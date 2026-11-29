@@ -70,7 +70,7 @@ func UpdateEnemies(w *MainWorld) {
 }
 
 func main() {
-	world := new(MainWorld)
+	world := NewMainWorld()
 
 	var enemyRefs []enemy.EnemyRef
 	for i := 1; i <= 2; i++ {

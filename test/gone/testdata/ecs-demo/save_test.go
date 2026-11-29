@@ -8,7 +8,7 @@ import (
 )
 
 func TestWorldSaveLoad(t *testing.T) {
-	w := new(MainWorld)
+	w := NewMainWorld()
 
 	enemy := w.Soldier.Make()
 	enemy.Health.HP = 77
@@ -23,7 +23,7 @@ func TestWorldSaveLoad(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	loaded := new(MainWorld)
+	loaded := NewMainWorld()
 	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
 	}

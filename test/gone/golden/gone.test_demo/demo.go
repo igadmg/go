@@ -93,6 +93,7 @@ func (e DemoEntity) EcsFields() []any {
 
 type DemoEntityStorage struct {
 	*ecs.BaseStorage
+	world             ecs.WorldT
 	compDemoComponent ecs.ComponentStorage[DemoComponent]
 	compTime          ecs.ComponentStorage[time.Time]
 }
@@ -106,14 +107,21 @@ func (s *DemoEntityStorage) initBase() {
 		RegisterWorld()
 	}
 	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorage(_DemoEntityType.Id)
+		b := ecs.MakeBaseStorageWorld(_DemoEntityType.Id, s.world)
 		s.BaseStorage = &b
 	}
-	ecs.RegisterStorage(s)
+	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *DemoEntityStorage) TypeName() string {
 	return _DemoEntityType.Name
+}
+
+func (s *DemoEntityStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
 }
 
 func (s *DemoEntityStorage) Version() int {
@@ -186,7 +194,7 @@ func (e DemoEntity) Ref() DemoEntityRef {
 
 func (r DemoEntityRef) Get() (DemoEntity, bool) {
 	if r.store == nil {
-		if s, ok := ecs.StorageByType(r.Id.GetType()).(*DemoEntityStorage); ok {
+		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DemoEntityStorage); ok {
 			r.store = s
 		}
 	}
@@ -354,10 +362,19 @@ var EcsPackage *ecs.Package
 
 func RegisterWorld() {
 	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType}, []*ecs.TypeDesc{_DemoComponentDesc, _DemoEntityDesc, _DemoQueryDesc})
+	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 }
 
 func init() {
 	RegisterWorld()
+}
+
+var _DemoWorldId ecs.WorldT
+
+func NewDemoWorld() *DemoWorld {
+	w := &DemoWorld{}
+	w.DemoEntity.SetWorld(_DemoWorldId)
+	return w
 }
 
 func (w *DemoWorld) Save(enc ecs.Encoder) error {
