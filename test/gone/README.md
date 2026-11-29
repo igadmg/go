@@ -15,6 +15,7 @@ test/gone/
     plain.go                 # обычный Go в том же пакете
   testdata/runtime/goecs/    # заглушка github.com/Mishka-Squat/goecs
   testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy
+  testdata/ecs-demo/         # консольный ECS-пример на GONE-синтаксисе
   golden/                    # schema + lowered/generated пакет
 ```
 
@@ -42,5 +43,11 @@ gone/scripts/golden.sh update   # перезаписать golden (с ревью
 3. форматирует дамп штатным `gofmt` (заодно проверяя, что это валидный Go);
 4. сравнивает с `test/gone/golden`;
 5. при `STOCK_GO_BIN=/path/to/stock/go` собирает дамп **стоковым** Go.
+
+ECS-пример:
+
+```sh
+gone/scripts/ecs-demo.sh
+```
 
 Полный прогон — `gone/scripts/test.sh`.

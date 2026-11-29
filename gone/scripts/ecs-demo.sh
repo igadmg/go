@@ -1,0 +1,52 @@
+#!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
+# Build and run the console ECS sample with the forked toolchain, then compare
+# its output with test/gone/testdata/ecs-demo/expected.txt.
+#
+# The sample uses GONE entity/component/query declarations and the in-compiler
+# ECS generator; it needs no raylib and no network.
+
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+gobin="$root/bin/go"
+mod="$root/test/gone/testdata/ecs-demo"
+expected="$mod/expected.txt"
+
+if [ ! -x "$gobin" ]; then
+	echo "ecs-demo.sh: toolchain is not built: $gobin" >&2
+	echo "ecs-demo.sh: run: (cd $root/src && ./make.bash)" >&2
+	exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+
+export GOROOT="$root"
+export PATH="$root/bin:$PATH"
+: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
+export GOCACHE
+mkdir -p "$GOCACHE"
+export GO111MODULE=on
+export GOFLAGS=-tags=gone
+export GOTOOLCHAIN=local
+export GOPROXY=off
+export GOSUMDB=off
+
+(
+	cd "$mod"
+	"$gobin" run .
+) >"$work/out.txt" 2>"$work/err.txt" || {
+	cat "$work/err.txt" >&2
+	exit 1
+}
+
+if ! diff -u "$expected" "$work/out.txt"; then
+	echo "ecs-demo.sh: output differs from expected.txt" >&2
+	exit 1
+fi
+
+echo "ecs-demo.sh: ok"

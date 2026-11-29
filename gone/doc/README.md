@@ -9,6 +9,7 @@
 | [`04.decisions.md`](04.decisions.md) | принятые и открытые решения |
 | [`05.verification.md`](05.verification.md) | дампы, golden, независимая проверка |
 | [`06.roadmap.md`](06.roadmap.md) | M0–M5, критерии готовности |
+| [`07.ecs-plan.md`](07.ecs-plan.md) | ECS-first план, слайсы и бэклог |
 
 Смежное:
 

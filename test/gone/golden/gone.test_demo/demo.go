@@ -48,6 +48,35 @@ func NewDemoLazy(seed int) *DemoLazy {
 	return d
 }
 
+type DemoEntityStorage struct {
+	items []*DemoEntity
+}
+
+func NewDemoEntityStorage() *DemoEntityStorage {
+	return &DemoEntityStorage{}
+}
+
+func (s *DemoEntityStorage) Create() *DemoEntity {
+	e := &DemoEntity{}
+	e.Id = len(s.items) + 1
+	s.items = append(s.items, e)
+	return e
+}
+
+func (s *DemoEntityStorage) Each(fn func(*DemoEntity)) {
+	for _, e := range s.items {
+		fn(e)
+	}
+}
+
+func (s *DemoEntityStorage) Len() int {
+	return len(s.items)
+}
+
+func (s *DemoEntityStorage) Reset() {
+	s.items = s.items[:0]
+}
+
 type lazy_data_DemoLazy struct {
 	_count lazy.Of[int]
 	_items lazy.Of[[]string]

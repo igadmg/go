@@ -16,7 +16,8 @@
 
 ## Статус
 
-M0–M2 закрыты. Следующий — M3 (`gog`, `net`, первая часть ECS).
+M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
+Первый вертикальный слайс (entity storage + консольный пример) готов.
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;
 - [x] M1: контекстный разбор `type X entity|component|query { ... }`;
@@ -25,8 +26,15 @@ M0–M2 закрыты. Следующий — M3 (`gog`, `net`, первая ч
 - [x] M1: `-gone-dump-gen` / `-gone-dump-schema` и golden-тесты;
 - [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
 - [x] M2: сохранение комментариев и `-gone-write-gen`;
-- [ ] M3: `gog`, `net`, первая часть ECS;
+- [x] M3/A: `gen/ecs` entity storage и консольный ECS-пример;
+- [ ] M3/B–E: queries, accessors, systems, настоящий `goecs`;
 - [ ] M4: полный ECS-порт.
+
+Быстрый запуск ECS-примера:
+
+```sh
+gone/scripts/ecs-demo.sh
+```
 
 Pure-Go поведение не изменилось: `goneProcess` работает только на пакетах,
 где есть GONE-декларации или аннотированные генераторы. Подробнее —
@@ -143,3 +151,4 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
 - [`doc/05.verification.md`](doc/05.verification.md) — как проверяем
   сгенерированный код.
 - [`doc/06.roadmap.md`](doc/06.roadmap.md) — этапы и критерии готовности.
+- [`doc/07.ecs-plan.md`](doc/07.ecs-plan.md) — ECS-first план и бэклог.

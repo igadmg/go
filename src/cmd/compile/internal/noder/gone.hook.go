@@ -15,6 +15,7 @@ import (
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/gone"
+	ecsgen "cmd/compile/internal/gone/gen/ecs"
 	lazygen "cmd/compile/internal/gone/gen/lazy"
 	"cmd/compile/internal/importer"
 	"cmd/compile/internal/syntax"
@@ -22,6 +23,7 @@ import (
 )
 
 func init() {
+	gone.Register(ecsgen.New())
 	gone.Register(lazygen.New())
 }
 
