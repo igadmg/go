@@ -6,6 +6,8 @@ package ecs
 
 import (
 	"fmt"
+	"path"
+	"strconv"
 	"strings"
 
 	"cmd/compile/internal/gone"
@@ -63,7 +65,8 @@ func (*Generator) NeedsTypes() bool { return false }
 
 type entityField struct {
 	name      string
-	typeName  string
+	expr      string // source type expression, e.g. Name or input.Component
+	key       string // canonical component identity
 	pointer   bool
 	component bool
 }
@@ -76,7 +79,7 @@ type entityMeta struct {
 
 type queryField struct {
 	name    string
-	comp    string
+	key     string
 	pointer bool
 }
 
@@ -118,15 +121,22 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				if f == nil || f.Name == nil {
 					continue
 				}
-				name, pointer, ok := typeName(f.Type)
+				expr, key, pointer, ok := typeRef(f.Type, spec.File)
 				if !ok {
 					continue
 				}
+				component := structs[key]
+				if strings.Contains(key, ".") {
+					// Imported selector types are assumed to be components; local
+					// names need a struct declaration in this package.
+					component = true
+				}
 				em.fields = append(em.fields, entityField{
 					name:      f.Name.Value,
-					typeName:  name,
+					expr:      expr,
+					key:       key,
 					pointer:   pointer,
-					component: structs[name],
+					component: component,
 				})
 			}
 		}
@@ -217,7 +227,7 @@ func renderStorage(em *entityMeta, alias string) string {
 	fmt.Fprintf(&b, "\te.Id = %s.MakeId(len(s.items)+1, 0, 0).Allocate()\n", alias)
 	for _, f := range em.fields {
 		if f.component && f.pointer {
-			fmt.Fprintf(&b, "\te.%s = &%s{}\n", f.name, f.typeName)
+			fmt.Fprintf(&b, "\te.%s = &%s{}\n", f.name, f.expr)
 		}
 	}
 	b.WriteString("\ts.items = append(s.items, e)\n\treturn e\n}\n\n")
@@ -250,7 +260,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 		for i, qf := range fields {
 			found := ""
 			for _, ef := range em.fields {
-				if !ef.component || ef.typeName != qf.comp || ef.pointer != qf.pointer {
+				if !ef.component || ef.key != qf.key || ef.pointer != qf.pointer {
 					continue
 				}
 				found = ef.name
@@ -320,27 +330,60 @@ func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
 		if f == nil || f.Name == nil {
 			continue
 		}
-		name, pointer, ok := typeName(f.Type)
-		if !ok || !structs[name] {
+		_, key, pointer, ok := typeRef(f.Type, spec.File)
+		if !ok {
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, comp: name, pointer: pointer})
+		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
+			continue
+		}
+		fields = append(fields, queryField{name: f.Name.Value, key: key, pointer: pointer})
 	}
 	return fields
 }
 
-func typeName(e syntax.Expr) (name string, pointer bool, ok bool) {
+func typeRef(e syntax.Expr, file *syntax.File) (expr, key string, pointer bool, ok bool) {
+	if op, isPtr := e.(*syntax.Operation); isPtr && op.Op == syntax.Mul && op.Y == nil {
+		expr, key, _, ok = typeRef(op.X, file)
+		return expr, key, true, ok
+	}
 	switch t := e.(type) {
 	case *syntax.Name:
-		return t.Value, false, true
-	case *syntax.Operation:
-		if t.Op == syntax.Mul && t.Y == nil {
-			if n, ok := t.X.(*syntax.Name); ok {
-				return n.Value, true, true
-			}
+		return t.Value, t.Value, false, true
+	case *syntax.SelectorExpr:
+		if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
+			return pkg.Value + "." + t.Sel.Value, importKey(file, pkg.Value, t.Sel.Value), false, true
 		}
 	}
-	return "", false, false
+	return "", "", false, false
+}
+
+// importKey resolves a selector's package alias to its import path, so the
+// same component imported under different aliases still matches.
+func importKey(file *syntax.File, alias, name string) string {
+	if file == nil {
+		return alias + "." + name
+	}
+	for _, d := range file.DeclList {
+		imp, ok := d.(*syntax.ImportDecl)
+		if !ok || imp.Path == nil {
+			continue
+		}
+		p, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		if imp.LocalPkgName != nil {
+			if imp.LocalPkgName.Value == alias {
+				return p + "." + name
+			}
+			continue
+		}
+		if path.Base(p) == alias {
+			return p + "." + name
+		}
+	}
+	return alias + "." + name
 }
 
 func packageName(spec *gone.Spec) string {

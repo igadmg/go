@@ -3,6 +3,8 @@
 package demo
 
 import (
+	"time"
+
 	"ecs"
 	lazy "github.com/hymkor/go-lazy"
 )
@@ -15,11 +17,13 @@ type DemoComponent struct {
 // DemoEntity is a GONE entity declaration.
 type DemoEntity entity {
 	Data *DemoComponent
+	When *time.Time
 }
 
 // DemoQuery is a GONE query declaration.
 type DemoQuery query {
 	Data *DemoComponent
+	When *time.Time
 }
 
 // DemoWorld lists the entities that belong to it.

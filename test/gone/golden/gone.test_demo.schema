@@ -1,7 +1,9 @@
 # package demo
 entity DemoEntity
   field Data *DemoComponent
+  field When *time.Time
 query DemoQuery
   field Data *DemoComponent
+  field When *time.Time
 world DemoWorld
   embedded DemoEntity

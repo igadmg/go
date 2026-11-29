@@ -3,6 +3,7 @@ package demo
 import (
 	"ecs"
 	lazy "github.com/hymkor/go-lazy"
+	"time"
 )
 
 type DemoComponent struct {
@@ -12,11 +13,13 @@ type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
 	Data *DemoComponent
+	When *time.Time
 }
 type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
 	ecs.Query
 	Data *DemoComponent
+	When *time.Time
 }
 type DemoWorld struct {
 	DemoEntity DemoEntityStorage
@@ -62,6 +65,7 @@ func (s *DemoEntityStorage) New() *DemoEntity {
 	e := &DemoEntity{}
 	e.Id = ecs.MakeId(len(s.items)+1, 0, 0).Allocate()
 	e.Data = &DemoComponent{}
+	e.When = &time.Time{}
 	s.items = append(s.items, e)
 	return e
 }
@@ -115,7 +119,7 @@ func (q *DemoQueryStorage) Each(fn func(DemoQuery)) {
 func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
 	q.items = q.items[:0]
 	for e := range s.Enum() {
-		if e.Data == nil {
+		if e.Data == nil || e.When == nil {
 			continue
 		}
 		q.items = append(q.items, DemoQuery{
@@ -123,6 +127,7 @@ func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
 				Id: e.Id,
 			},
 			Data: e.Data,
+			When: e.When,
 		})
 	}
 }
