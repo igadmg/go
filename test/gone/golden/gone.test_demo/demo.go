@@ -53,30 +53,47 @@ func NewDemoLazy(seed int) *DemoLazy {
 	return d
 }
 
+const _DemoEntityTypeId ecs.TypeT = 1
+
+var _DemoEntityType = ecs.TypeId{
+	Id:      _DemoEntityTypeId,
+	Name:    "demo.DemoEntity",
+	Version: 1,
+}
+
 type DemoEntityStorage struct {
 	*ecs.BaseStorage
-	items []*DemoEntity
+	items             []*DemoEntity
+	compDemoComponent ecs.ComponentStorage[DemoComponent]
+	compTime          ecs.ComponentStorage[time.Time]
 }
 
 func NewDemoEntityStorage() *DemoEntityStorage {
-	s := &DemoEntityStorage{}
-	s.initBase()
-	return s
+	return &DemoEntityStorage{}
 }
 
 func (s *DemoEntityStorage) initBase() {
 	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorage(0)
+		b := ecs.MakeBaseStorage(_DemoEntityTypeId)
 		s.BaseStorage = &b
 	}
+}
+
+func (s *DemoEntityStorage) TypeName() string {
+	return _DemoEntityType.Name
 }
 
 func (s *DemoEntityStorage) New() *DemoEntity {
 	s.initBase()
 	e := &DemoEntity{}
 	e.Id = s.ForgeId()
-	e.Data = &DemoComponent{}
-	e.When = &time.Time{}
+	index := e.Id.GetIndex()
+	s.compDemoComponent.Reserve(index + 1)
+	*s.compDemoComponent.Item(index) = DemoComponent{}
+	s.compTime.Reserve(index + 1)
+	*s.compTime.Item(index) = time.Time{}
+	e.Data = s.compDemoComponent.Item(index)
+	e.When = s.compTime.Item(index)
 	s.items = append(s.items, e)
 	return e
 }
@@ -105,6 +122,12 @@ func (s *DemoEntityStorage) Reset() {
 	s.initBase()
 	s.FreeAll()
 	s.items = s.items[:0]
+	s.compDemoComponent.Clear()
+	s.compTime.Clear()
+}
+
+func RegisterWorld() {
+	ecs.RegisterType(&_DemoEntityType)
 }
 
 type DemoQueryStorage struct {

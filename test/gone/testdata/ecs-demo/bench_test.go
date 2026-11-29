@@ -7,7 +7,7 @@ const benchEntities = 10000
 func BenchmarkMoverStorage(b *testing.B) {
 	store := NewMoverStorage()
 	for i := 0; i < benchEntities; i++ {
-		e := store.Create()
+		e := store.New()
 		e.Name = &Name{Value: "mover"}
 		e.Pos = &Position{X: i}
 		e.Vel = &Velocity{DX: 1, DY: 1}
@@ -21,7 +21,7 @@ func BenchmarkMoverStorage(b *testing.B) {
 			e.Pos.X += e.Vel.DX
 			e.Pos.Y += e.Vel.DY
 		})
-		query.CollectMover(store)
+		query.CollectMover(*store)
 		if query.Len() != benchEntities {
 			b.Fatalf("query Len() = %d, want %d", query.Len(), benchEntities)
 		}
