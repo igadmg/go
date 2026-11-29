@@ -208,3 +208,16 @@ func TestIdGeneration(t *testing.T) {
 	assert.Equal(t, uint8(6), next.GetGeneration())
 	assert.Equal(t, uint8(0), next.SetGeneration(15).IncGeneration().GetGeneration(), "generation must wrap at 4 bits")
 }
+
+func TestIdWorld(t *testing.T) {
+	id := MakeIdGenWorld(5, TypeT(3), 7, 2, 0)
+	assert.Equal(t, uint64(5), id.GetId())
+	assert.Equal(t, TypeT(3), id.GetType())
+	assert.Equal(t, WorldT(7), id.GetWorld())
+	assert.Equal(t, uint8(2), id.GetGeneration())
+
+	moved := id.MakeId(9)
+	assert.Equal(t, WorldT(7), moved.GetWorld(), "MakeId must preserve world")
+	assert.Equal(t, uint8(2), moved.GetGeneration(), "MakeId must preserve generation")
+	assert.Equal(t, uint64(9), moved.GetId())
+}

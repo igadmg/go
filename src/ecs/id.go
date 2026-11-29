@@ -21,16 +21,17 @@ var IdType IdType_ = IdType_{
 }
 
 /**
-* Id is sivided into
-* Flag Bits | Type Bits | Id Bits < most bits >
+* Id is divided into
+* Flag Bits | World Bits | Type Bits | Generation Bits | Id Bits
 * Id is in index + 1
  */
 const (
 	FlagBits       = 4
 	RemoteBits     = FlagBits - 1
+	WorldBits      = 4
 	TypeBits       = 15
 	GenerationBits = 4
-	IdBits         = 64 - FlagBits - TypeBits - GenerationBits
+	IdBits         = 64 - FlagBits - WorldBits - TypeBits - GenerationBits
 )
 
 //const (
@@ -53,8 +54,10 @@ const (
 
 	GenerationShift = IdBits
 	GenerationMask  = ((uint64(1) << GenerationBits) - 1) << GenerationShift
-	TypeMaskShift   = IdBits + GenerationBits
+	TypeMaskShift   = GenerationShift + GenerationBits
 	TypeMask        = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
+	WorldShift      = TypeMaskShift + TypeBits
+	WorldMask       = ((uint64(1) << WorldBits) - 1) << WorldShift
 	IdMask          = (uint64(1) << IdBits) - 1
 )
 
@@ -63,6 +66,7 @@ var (
 )
 
 type TypeT uint32
+type WorldT uint8
 type AgeT uint64
 
 const InvalidType = math.MaxUint32
@@ -71,10 +75,21 @@ func MakeId(id int, typ TypeT, fs int) Id {
 	return MakeIdGen(id, typ, 0, fs)
 }
 
-// MakeIdGen builds an Id with an explicit 4-bit generation.
+// MakeIdWorld builds an Id in a specific world with generation 0.
+func MakeIdWorld(id int, typ TypeT, world WorldT, fs int) Id {
+	return MakeIdGenWorld(id, typ, world, 0, fs)
+}
+
+// MakeIdGen builds an Id with an explicit 4-bit generation in world 0.
 func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
+	return MakeIdGenWorld(id, typ, 0, generation, fs)
+}
+
+// MakeIdGenWorld builds an Id with an explicit world and generation.
+func MakeIdGenWorld(id int, typ TypeT, world WorldT, generation uint8, fs int) Id {
 	return Id{uint64(id) |
 		(uint64(typ) << TypeMaskShift) |
+		((uint64(world) & 0xF) << WorldShift) |
 		((uint64(generation) & 0xF) << GenerationShift) |
 		(uint64(fs) << FlagMaskShift),
 	}
@@ -96,7 +111,7 @@ func (id Id) GetId() uint64 {
 //
 //	first_id.MakeId(first_id.GetId() + uint64(i))
 func (id Id) MakeId(nid uint64) Id {
-	return MakeIdGen(int(nid), id.GetType(), id.GetGeneration(), id.flags())
+	return MakeIdGenWorld(int(nid), id.GetType(), id.GetWorld(), id.GetGeneration(), id.flags())
 }
 
 func (id Id) Next() Id {
@@ -124,6 +139,17 @@ func (id Id) GetType() TypeT {
 
 // GetGeneration returns the 4-bit id generation. It changes when a freed id
 // is reused, which is what makes stale handles detectable.
+// GetWorld returns the 4-bit world/storage instance id.
+func (id Id) GetWorld() WorldT {
+	return WorldT((id.Value & WorldMask) >> WorldShift)
+}
+
+// SetWorld replaces the world bits.
+func (id Id) SetWorld(world WorldT) Id {
+	id.Value = (id.Value &^ WorldMask) | ((uint64(world) & 0xF) << WorldShift)
+	return id
+}
+
 func (id Id) GetGeneration() uint8 {
 	return uint8((id.Value & GenerationMask) >> GenerationShift)
 }
