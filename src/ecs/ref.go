@@ -88,9 +88,12 @@ type IsEntity[T any] interface {
 	IsDeferable
 }
 
-// Ref represents reference to ECS entity.
-// It stores entity Id.
-// Ref can be Defered when no longer in need.
+// Ref is the persistent reference to an ECS entity. It stores only Id;
+// the generation lives inside Id.
+//
+// Entity values are short-lived views: materialize one with a generated
+// storage Resolve(ref) and use it immediately. Ref.Get has no storage to
+// validate generation against; prefer Resolve/IsCurrent for lifecycle checks.
 type Ref[T any] struct {
 	Id Id
 }
