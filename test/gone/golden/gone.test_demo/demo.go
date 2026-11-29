@@ -58,6 +58,26 @@ var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
 	Version: 1,
 }
+var _DemoEntityDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DemoEntity",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name: "Data",
+		Type: "*DemoComponent",
+	}, {
+		Name: "When",
+		Type: "*time.Time",
+	}},
+}
+
+func (s *DemoEntityStorage) EcsDesc() *ecs.TypeDesc {
+	return _DemoEntityDesc
+}
+
+func (e DemoEntity) EcsFields() []any {
+	return []any{e.Data, e.When}
+}
 
 type DemoEntityStorage struct {
 	*ecs.BaseStorage
@@ -183,12 +203,25 @@ func (s *DemoEntityStorage) Reset() {
 	s.compTime.Clear()
 }
 
-func RegisterWorld() {
-	ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType})
+var _DemoQueryDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DemoQuery",
+	Kind:    ecs.KindQuery,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name: "Data",
+		Type: "*DemoComponent",
+	}, {
+		Name: "When",
+		Type: "*time.Time",
+	}},
 }
 
-func init() {
-	RegisterWorld()
+func (s *DemoQueryStorage) EcsDesc() *ecs.TypeDesc {
+	return _DemoQueryDesc
+}
+
+func (q DemoQuery) EcsFields() []any {
+	return []any{q.Data, q.When}
 }
 
 type DemoQueryStorage struct {
@@ -227,6 +260,16 @@ func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
 			When: e.When,
 		})
 	}
+}
+
+var EcsPackage *ecs.Package
+
+func RegisterWorld() {
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType}, []*ecs.TypeDesc{_DemoEntityDesc, _DemoQueryDesc})
+}
+
+func init() {
+	RegisterWorld()
 }
 
 type lazy_data_DemoLazy struct {

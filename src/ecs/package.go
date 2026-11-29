@@ -15,7 +15,11 @@ type PackageI interface {
 }
 
 type Package struct {
-	Id               int // Package Id, used for task barriers
+	Id   int // Package Id, used for task barriers
+	Path string
+
+	Types map[string]*TypeId
+
 	Entities         []HasTypeIdM
 	EntitiesByName   map[string]HasTypeIdM
 	Components       []HasTypeIdM
@@ -29,6 +33,28 @@ type Package struct {
 	// through a type's EcsDesc() are the same object.
 	Descs       []*TypeDesc
 	DescsByName map[string]*TypeDesc
+}
+
+// Name returns the package import path.
+func (p *Package) Name() string {
+	return p.Path
+}
+
+// GetTypeIdByName resolves a fully qualified type name in this package.
+func (p *Package) GetTypeIdByName(name string) TypeT {
+	if t, ok := p.Types[name]; ok {
+		return t.TypeId()
+	}
+	if t, ok := p.EntitiesByName[name]; ok {
+		return t.TypeId()
+	}
+	return InvalidType
+}
+
+// Register is a compatibility shim for the PackageI interface. GONE registers
+// packages through RegisterPackage, so there is nothing to allocate here.
+func (p *Package) Register(rts []any, startEntity, startComponent int) ([]any, int, int) {
+	return rts, startEntity, startComponent
 }
 
 // SetDescs stores the generated type descriptions of the package.

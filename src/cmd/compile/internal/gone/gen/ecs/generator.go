@@ -89,6 +89,7 @@ type entityMeta struct {
 
 type queryField struct {
 	name    string
+	expr    string
 	key     string
 	pointer bool
 }
@@ -120,6 +121,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	}
 
 	var entities []*entityMeta
+	descVars := make([]string, 0)
 	byName := make(map[string]*entityMeta)
 	for _, spec := range ctx.Specs {
 		if spec == nil || spec.Kind != syntax.GoneEntity {
@@ -160,6 +162,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 		buildComponentStorage(em)
 		entities = append(entities, em)
+		descVars = append(descVars, "_"+em.name+"Desc")
 		byName[em.name] = em
 	}
 
@@ -208,38 +211,6 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		outputs = append(outputs, gone.Output{File: em.spec.File, Decls: decls})
 	}
 
-	if len(entities) > 0 {
-		first := entities[0]
-		if first.spec.File == nil {
-			sink.Errorf(first.spec.Pos(), "ecs: entity %q has no source file", first.name)
-			return outputs, nil
-		}
-		alias, ok := gone.ImportAlias(first.spec.File, runtimePath, runtimeName)
-		if !ok {
-			sink.Errorf(first.spec.Pos(), "ecs: entity %s: add import %q", first.name, runtimePath)
-			return outputs, nil
-		}
-		pkgPath := ctx.PkgPath
-		if pkgPath == "" {
-			pkgPath = packageName(first.spec)
-		}
-		var b strings.Builder
-		fmt.Fprintf(&b, "package %s\n\n", packageName(first.spec))
-		line(first.spec.Pos(), &b)
-		b.WriteString("func RegisterWorld() {\n")
-		fmt.Fprintf(&b, "\t%s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
-		for _, em := range entities {
-			fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
-		}
-		b.WriteString("\t})\n}\n\n")
-		b.WriteString("func init() { RegisterWorld() }\n")
-		decls, err := gone.ParseGenerated(b.String())
-		if err != nil {
-			return nil, fmt.Errorf("ecs: generated RegisterWorld: %w", err)
-		}
-		outputs = append(outputs, gone.Output{File: first.spec.File, Decls: decls})
-	}
-
 	for _, spec := range ctx.Specs {
 		if spec == nil || spec.Kind != syntax.GoneQuery {
 			continue
@@ -257,7 +228,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			sink.Errorf(spec.Pos(), "ecs: query %s: add import %q", spec.Name(), runtimePath)
 			continue
 		}
-		src, ok := renderQuery(spec, fields, entities, alias, sink)
+		src, ok := renderQuery(spec, fields, entities, alias, fullTypeName(ctx, &entityMeta{name: spec.Name(), spec: spec}), sink)
 		if !ok {
 			continue
 		}
@@ -266,9 +237,84 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			return nil, fmt.Errorf("ecs: generated query %s: %w", spec.Name(), err)
 		}
 		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
+		descVars = append(descVars, "_"+spec.Name()+"Desc")
+	}
+
+	if len(entities) > 0 {
+		first := entities[0]
+		alias, ok := gone.ImportAlias(first.spec.File, runtimePath, runtimeName)
+		if !ok {
+			sink.Errorf(first.spec.Pos(), "ecs: entity %s: add import %q", first.name, runtimePath)
+			return outputs, nil
+		}
+		pkgPath := ctx.PkgPath
+		if pkgPath == "" {
+			pkgPath = packageName(first.spec)
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "package %s\n\n", packageName(first.spec))
+		line(first.spec.Pos(), &b)
+		fmt.Fprintf(&b, "var EcsPackage *%s.Package\n\n", alias)
+		b.WriteString("func RegisterWorld() {\n")
+		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
+		for _, em := range entities {
+			fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
+		}
+		fmt.Fprintf(&b, "\t}, []*%s.TypeDesc{\n", alias)
+		for _, d := range descVars {
+			fmt.Fprintf(&b, "\t\t%s,\n", d)
+		}
+		b.WriteString("\t})\n}\n\n")
+		b.WriteString("func init() { RegisterWorld() }\n")
+		decls, err := gone.ParseGenerated(b.String())
+		if err != nil {
+			return nil, fmt.Errorf("ecs: generated RegisterWorld: %w", err)
+		}
+		outputs = append(outputs, gone.Output{File: first.spec.File, Decls: decls})
 	}
 
 	return outputs, nil
+}
+
+type descField struct {
+	name string
+	typ  string
+}
+
+func fieldTypeString(expr string, pointer bool) string {
+	if pointer {
+		return "*" + expr
+	}
+	return expr
+}
+
+func entityDescFields(em *entityMeta) []descField {
+	fields := make([]descField, 0, len(em.fields))
+	for _, f := range em.fields {
+		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer)})
+	}
+	return fields
+}
+
+func queryDescFields(fields []queryField) []descField {
+	out := make([]descField, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer)})
+	}
+	return out
+}
+
+func renderDesc(alias, varName, fullName, kind string, fields []descField) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "var %s = &%s.TypeDesc{\n", varName, alias)
+	fmt.Fprintf(&b, "\tName: %q,\n", fullName)
+	fmt.Fprintf(&b, "\tKind: %s.%s,\n", alias, kind)
+	b.WriteString("\tVersion: 1,\n\tFields: []" + alias + ".FieldDesc{\n")
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q},\n", f.name, f.typ)
+	}
+	b.WriteString("\t},\n}\n\n")
+	return b.String()
 }
 
 func renderStorage(em *entityMeta, alias, fullName string) string {
@@ -280,6 +326,24 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	line(em.spec.Pos(), &b)
 
 	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: 1}\n\n", name, alias, fullName)
+
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entityDescFields(em)))
+
+	fmt.Fprintf(&b, "func (s *%s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", storage, alias, name)
+
+	fmt.Fprintf(&b, "func (e %s) EcsFields() []any {\n", name)
+	if len(em.fields) == 0 {
+		b.WriteString("\treturn nil\n}\n\n")
+	} else {
+		b.WriteString("\treturn []any{")
+		for i, f := range em.fields {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString("e." + f.name)
+		}
+		b.WriteString("}\n}\n\n")
+	}
 
 	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n", storage, alias)
 	for _, c := range em.components {
@@ -382,7 +446,7 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	return b.String()
 }
 
-func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias string, sink gone.Sink) (string, bool) {
+func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, sink gone.Sink) (string, bool) {
 	name := spec.Name()
 
 	type match struct {
@@ -422,6 +486,24 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	line(spec.Pos(), &b)
+
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", queryDescFields(fields)))
+
+	fmt.Fprintf(&b, "func (s *%sStorage) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", name, alias, name)
+
+	fmt.Fprintf(&b, "func (q %s) EcsFields() []any {\n", name)
+	if len(fields) == 0 {
+		b.WriteString("\treturn nil\n}\n\n")
+	} else {
+		b.WriteString("\treturn []any{")
+		for i, f := range fields {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString("q." + f.name)
+		}
+		b.WriteString("}\n}\n\n")
+	}
 
 	fmt.Fprintf(&b, "type %sStorage struct {\n\titems []%s\n}\n\n", name, name)
 	fmt.Fprintf(&b, "func New%sStorage() *%sStorage {\n\treturn &%sStorage{}\n}\n\n", name, name, name)
@@ -467,14 +549,14 @@ func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
 		if f == nil || f.Name == nil {
 			continue
 		}
-		_, key, pointer, ok := typeRef(f.Type, spec.File)
+		expr, key, pointer, ok := typeRef(f.Type, spec.File)
 		if !ok {
 			continue
 		}
 		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, key: key, pointer: pointer})
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer})
 	}
 	return fields
 }
