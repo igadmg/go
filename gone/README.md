@@ -38,6 +38,7 @@ M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус �
 
 ```sh
 gone/scripts/ecs-demo.sh
+gone/scripts/ecs-bench.sh   # 10k entities: update + query
 ```
 
 Pure-Go поведение не изменилось: `goneProcess` работает только на пакетах,
