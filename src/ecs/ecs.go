@@ -7,7 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"encoding/gob"
+	"goex/gobex"
+	"goex/slicesex"
 )
 
 type MetaTag struct{} // Used to add tags to structs
@@ -34,7 +35,7 @@ var EcsEntitiesByName = map[string]HasTypeIdM{}
 var EcsPacakagesByName = map[string]PackageI{}
 
 func RequestRegisterTypes(num int) []any {
-	registeredTypes = reserve(registeredTypes, num)
+	registeredTypes = slicesex.Reserve(registeredTypes, num)
 	return registeredTypes
 }
 
@@ -96,11 +97,11 @@ type Packer interface {
 }
 
 type Saver interface {
-	Save(w *gob.Encoder) error
+	Save(w *gobex.Encoder) error
 }
 
 type Loader interface {
-	Load(w *gob.Decoder) error
+	Load(w *gobex.Decoder) error
 }
 
 func With[T any](id Id, fn func()) {

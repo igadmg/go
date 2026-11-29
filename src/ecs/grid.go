@@ -4,12 +4,9 @@ import (
 	"iter"
 	"slices"
 
-	"ecs/vector2"
+	"gamemath/vector2"
+	"goex/deque"
 )
-
-type GridStorage[C any] interface {
-	Item(index int) *C
-}
 
 type Grid[T IsLoadable[T]] struct {
 	Size  vector2.Int
@@ -31,7 +28,7 @@ func (g Grid[T]) Clamp(xy vector2.Int) vector2.Int {
 	return xy.Clamp0V(g.Size.AddXY(-1, -1))
 }
 
-func ReadGrid[T IsLoadable[T], C any](g Grid[T], storage GridStorage[C]) []C {
+func ReadGrid[T IsLoadable[T], C any](g Grid[T], storage deque.Of[C]) []C {
 	return slices.Collect(func(yield func(C) bool) {
 		for i := range g.Size.Product() {
 			id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()

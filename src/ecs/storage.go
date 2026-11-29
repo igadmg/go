@@ -6,6 +6,11 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+
+	"xiter"
+
+	"goex/bitsex"
+	"goex/slicesex"
 )
 
 // That interface is a hack way to implement Free
@@ -104,11 +109,11 @@ func MakeBaseStorage(typeId TypeT) BaseStorage {
 }
 
 func BaseStorageReserve[T any](a []T, size int) []T {
-	return reserve(a, size)
+	return slicesex.Reserve(a, size)
 }
 
 func BaseStorageAllocate[T any](a []T, size int) []T {
-	return reserve(a, size)[:size]
+	return slicesex.Reserve(a, size)[:size]
 }
 
 func BaseStorageAppend[T any](a []T, b []T) []T {
@@ -123,7 +128,7 @@ func (s *BaseStorage) Lock() func() {
 }
 
 func (s *BaseStorage) TypeId() TypeT {
-	return s.typeId & TypeT(maskRight(PkgIdMaskShift-1))
+	return s.typeId & TypeT(bitsex.MaskRight(PkgIdMaskShift-1))
 }
 
 func (s *BaseStorage) SetTypeId(t TypeT) {
@@ -214,7 +219,7 @@ func (s *BaseStorage) ForgeId() (id Id) {
 
 	s.age++
 	index := s.StateIndex(id.GetIndex())
-	s.States = reserve(s.States, index+1)
+	s.States = slicesex.Reserve(s.States, index+1)
 	s.States[index] = id
 
 	return
@@ -233,7 +238,7 @@ func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
 
 	s.age++
 	index := s.StateIndex(first_id.GetIndex())
-	s.States = reserve(s.States, index+num)
+	s.States = slicesex.Reserve(s.States, index+num)
 	for i := range num {
 		s.States[first_i+i] = first_id.
 			MakeId(first_id_id + uint64(i)).
@@ -249,7 +254,8 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 	b := block{
 		start:  s.id_last,
 		length: length,
-		shift:  blockShift(s.blocks),
+		shift: xiter.Reduce(slices.Values(s.blocks),
+			0, func(prev int, b block) int { return prev + b.length }),
 	}
 	s.blocks = append(s.blocks, b)
 	id = MakeId(s.id_last, s.typeId, 0)

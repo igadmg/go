@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"encoding/gob"
+	"goex/gobex"
 )
 
 // cellDto mirrors the shape of a generated *ComponentDto such as
@@ -17,12 +17,12 @@ type cellDto struct {
 	Units   []int
 }
 
-// This reproduces, at the encoding/gob level, the exact decode pattern used by
+// This reproduces, at the gobex level, the exact decode pattern used by
 // (*Grid[T]).GobDecodeEx in grid_encode.go: a single reflect.Value
 // destination is allocated once and reused across dec.DecodeValue calls for
 // every cell in the grid block.
 //
-// gob never writes a struct
+// gob (and this gobex fork of it, see doc.go:151-157) never writes a struct
 // field to the wire when it holds its zero value at encode time. So a cell
 // with no units ("empty") never transmits anything for Units at all.
 // DecodeValue only overwrites fields that were actually present on the
@@ -34,14 +34,14 @@ func decodeCellsWithSharedDestination(t *testing.T, cells []cellDto) []cellDto {
 	t.Helper()
 
 	var buf bytes.Buffer
-	enc := gob.NewEncoder(&buf)
+	enc := gobex.NewEncoder(&buf)
 	for _, c := range cells {
 		if err := enc.Encode(c); err != nil {
 			t.Fatalf("encode: %v", err)
 		}
 	}
 
-	dec := gob.NewDecoder(&buf)
+	dec := gobex.NewDecoder(&buf)
 	data := reflect.New(reflect.TypeFor[cellDto]()) // allocated once, like grid_encode.go:58
 	got := make([]cellDto, len(cells))
 	for i := range cells {
@@ -57,14 +57,14 @@ func decodeCellsWithZeroedDestinationPerCell(t *testing.T, cells []cellDto) []ce
 	t.Helper()
 
 	var buf bytes.Buffer
-	enc := gob.NewEncoder(&buf)
+	enc := gobex.NewEncoder(&buf)
 	for _, c := range cells {
 		if err := enc.Encode(c); err != nil {
 			t.Fatalf("encode: %v", err)
 		}
 	}
 
-	dec := gob.NewDecoder(&buf)
+	dec := gobex.NewDecoder(&buf)
 	dataType := reflect.TypeFor[cellDto]()
 	data := reflect.New(dataType) // allocated once, like grid_encode.go:59
 	got := make([]cellDto, len(cells))

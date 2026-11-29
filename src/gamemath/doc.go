@@ -1,0 +1,9 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Package gamemath contains the subset of game math used by the GONE runtime.
+//
+// The vector subpackages are imported as gamemath/vector2, and the goex/mathex
+// helpers are part of this standard library fork.
+package gamemath

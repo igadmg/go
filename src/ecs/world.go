@@ -4,6 +4,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"goex/syncex"
 )
 
 type WorldI interface {
@@ -23,8 +25,8 @@ type World struct {
 	Systems     []SystemI
 	systemTasks map[SystemI]TaskId
 
-	pendingSchedule   syncSlice[Task]
-	pendingUnschedule syncSlice[TaskId]
+	pendingSchedule   syncex.Slice[Task]
+	pendingUnschedule syncex.Slice[TaskId]
 
 	main_thread chan func()
 }
@@ -87,7 +89,7 @@ func (w *World) RemoveSystem(system SystemI) {
 // running frame (including from within a currently executing task) never
 // mutate the queue a concurrently running Run() is iterating over.
 func (w *World) Schedule(task Task) TaskId {
-	w.pendingSchedule.do(func(v []Task) []Task {
+	w.pendingSchedule.Do(func(v []Task) []Task {
 		return append(v, task)
 	})
 	return task.Id()
@@ -96,20 +98,20 @@ func (w *World) Schedule(task Task) TaskId {
 // Unschedule queues removal of the task identified by id. Like Schedule, it
 // is applied at the start of the next Update call.
 func (w *World) Unschedule(id TaskId) {
-	w.pendingUnschedule.do(func(v []TaskId) []TaskId {
+	w.pendingUnschedule.Do(func(v []TaskId) []TaskId {
 		return append(v, id)
 	})
 }
 
 func (w *World) applyPendingTasks() {
 	var adds []Task
-	w.pendingSchedule.do(func(v []Task) []Task {
+	w.pendingSchedule.Do(func(v []Task) []Task {
 		adds = v
 		return nil
 	})
 
 	var removes []TaskId
-	w.pendingUnschedule.do(func(v []TaskId) []TaskId {
+	w.pendingUnschedule.Do(func(v []TaskId) []TaskId {
 		removes = v
 		return nil
 	})

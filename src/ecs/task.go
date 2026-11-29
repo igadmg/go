@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sync/atomic"
 	"time"
+
+	"goex/mapsex"
 )
 
 // ECS task used to update bulks of entities
@@ -115,9 +117,9 @@ func (b barriers) wallConflicts(o barriers) bool {
 // writes a type the other reads or writes (RAW/WAW/WAR), or either side
 // walls a whole package the other touches.
 func (b barriers) conflictsWith(o barriers) bool {
-	if intersects(b.block, o.read) ||
-		intersects(b.block, o.block) ||
-		intersects(b.read, o.block) {
+	if mapsex.Intersect(b.block, o.read) ||
+		mapsex.Intersect(b.block, o.block) ||
+		mapsex.Intersect(b.read, o.block) {
 		return true
 	}
 

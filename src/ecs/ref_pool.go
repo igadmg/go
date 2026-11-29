@@ -3,6 +3,8 @@ package ecs
 import (
 	"iter"
 	"slices"
+
+	"goex/mapsex"
 )
 
 type RefPool struct {
@@ -44,7 +46,7 @@ func (p RefPool) Store(ids ...Id) RefPool {
 		}
 
 		t := id.GetType()
-		p.pool = appendMultiMap(p.pool, t, id)
+		p.pool = mapsex.AppendMultiMap(p.pool, t, id)
 	}
 
 	return p
@@ -53,7 +55,7 @@ func (p RefPool) Store(ids ...Id) RefPool {
 func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
 	for id := range ids {
 		t := id.GetType()
-		p.pool = appendMultiMap(p.pool, t, id)
+		p.pool = mapsex.AppendMultiMap(p.pool, t, id)
 	}
 
 	return p
