@@ -129,6 +129,10 @@ type CmdFlags struct {
 	PgoProfile         string       "help:\"read profile or pre-process profile from `file`\""
 	ErrorURL           bool         "help:\"print explanatory URL with error message if applicable\""
 
+	// GONE-HOOK: gone dump flags
+	GoneDumpGen    string `flag:"gone-dump-gen" help:"write the lowered GONE package to directory"`
+	GoneDumpSchema string `flag:"gone-dump-schema" help:"write the GONE declaration schema to directory"`
+
 	// Configuration derived from flags; not a flag itself.
 	Cfg struct {
 		Embed struct { // set by -embedcfg

@@ -1,0 +1,169 @@
+#!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
+# Rebase the GONE branch onto a new upstream release.
+#
+# The script never fetches from the network: run `git fetch upstream --tags`
+# yourself first. This is deliberate, see the user's global rules.
+#
+# Usage:
+#   gone/scripts/sync-upstream.sh upstream/release-branch.go1.28          # dry run
+#   gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply  # rebase + test
+#   gone/scripts/sync-upstream.sh --snapshot                              # refresh patch series
+#
+# On --apply the script:
+#   1. refuses to run on a dirty tree;
+#   2. saves a `gone-backup-<timestamp>` branch;
+#   3. rebases `gone` onto the new upstream;
+#   4. runs check-hooks.sh --enforce;
+#   5. runs test.sh;
+#   6. prints the range-diff against the pre-rebase state.
+
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+lock="$root/gone/upstream.lock"
+
+usage() {
+	cat >&2 <<EOF
+usage: $0 <new-upstream-ref> [--apply]
+       $0 --snapshot
+EOF
+}
+
+if [ ! -f "$lock" ]; then
+	echo "sync-upstream: missing $lock" >&2
+	exit 1
+fi
+
+old_branch=$(sed -n 's/^branch=//p' "$lock")
+if [ -z "$old_branch" ]; then
+	echo "sync-upstream: branch= is missing in $lock" >&2
+	exit 1
+fi
+old_ref="upstream/$old_branch"
+
+action=dry-run
+snapshot=0
+new_ref=""
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--apply)
+		action=apply
+		;;
+	--dry-run)
+		action=dry-run
+		;;
+	--snapshot)
+		snapshot=1
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	-*)
+		echo "sync-upstream: unknown flag $1" >&2
+		usage
+		exit 2
+		;;
+	*)
+		if [ -n "$new_ref" ]; then
+			echo "sync-upstream: only one new ref is supported" >&2
+			exit 2
+		fi
+		new_ref=$1
+		;;
+	esac
+	shift
+done
+
+if [ "$snapshot" -eq 1 ] && [ -z "$new_ref" ]; then
+	if ! git -C "$root" rev-parse --verify "$old_ref" >/dev/null 2>&1; then
+		echo "sync-upstream: base ref $old_ref not found" >&2
+		echo "sync-upstream: add the upstream remote and fetch first:" >&2
+		echo "  git remote add upstream https://go.googlesource.com/go" >&2
+		echo "  git fetch upstream --tags" >&2
+		exit 1
+	fi
+	echo "== writing patch snapshot to gone/patches"
+	git -C "$root" format-patch "$old_ref..gone" -o "$root/gone/patches"
+	exit 0
+fi
+
+if [ -z "$new_ref" ]; then
+	usage
+	exit 2
+fi
+
+if [ "$action" = dry-run ]; then
+	cat <<EOF
+dry run; would execute:
+
+  git -C $root status --porcelain
+  git -C $root branch gone-backup-\$(date +%Y%m%d-%H%M%S) gone
+  git -C $root switch gone
+  git -C $root rebase --onto $new_ref $old_ref gone
+  $root/gone/scripts/check-hooks.sh --enforce
+  $root/gone/scripts/test.sh
+
+Run again with --apply to do it.
+EOF
+	exit 0
+fi
+
+if [ -n "$(git -C "$root" status --porcelain)" ]; then
+	echo "sync-upstream: working tree is dirty; commit or stash first" >&2
+	exit 1
+fi
+
+if ! git -C "$root" rev-parse --verify "$old_ref" >/dev/null 2>&1; then
+	echo "sync-upstream: base ref $old_ref not found" >&2
+	echo "sync-upstream: add the upstream remote and fetch first:" >&2
+	echo "  git remote add upstream https://go.googlesource.com/go" >&2
+	echo "  git fetch upstream --tags" >&2
+	exit 1
+fi
+
+if ! git -C "$root" rev-parse --verify "$new_ref" >/dev/null 2>&1; then
+	echo "sync-upstream: new ref $new_ref not found; run: git fetch upstream --tags" >&2
+	exit 1
+fi
+
+backup="gone-backup-$(date +%Y%m%d-%H%M%S)"
+echo "== backup branch: $backup"
+git -C "$root" branch "$backup" gone
+
+git -C "$root" switch gone
+
+echo "== rebasing gone onto $new_ref (from $old_ref)"
+if ! git -C "$root" rebase --onto "$new_ref" "$old_ref" gone; then
+	cat >&2 <<EOF
+sync-upstream: rebase failed.
+Resolve conflicts and run:
+  $root/gone/scripts/check-hooks.sh --enforce
+  $root/gone/scripts/test.sh
+or abort and restore:
+  git -C $root rebase --abort
+  git -C $root switch gone
+  git -C $root reset --hard $backup
+EOF
+	exit 1
+fi
+
+"$root/gone/scripts/check-hooks.sh" --enforce
+"$root/gone/scripts/test.sh"
+
+echo "== range-diff (pre-rebase commits vs post-rebase commits)"
+git -C "$root" range-diff "$old_ref...$backup" "$new_ref...gone" || true
+
+cat <<EOF
+== done
+Next steps:
+  1. update gone/upstream.lock (branch/version/commit);
+  2. commit it together with any hook fixes;
+  3. tag: git tag -a gone-vX.Y-goA.B.C -m "...";
+  4. refresh patches: $root/gone/scripts/sync-upstream.sh --snapshot.
+EOF

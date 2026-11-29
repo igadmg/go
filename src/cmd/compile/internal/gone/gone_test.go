@@ -1,0 +1,484 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gone
+
+import (
+	"fmt"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"cmd/compile/internal/syntax"
+)
+
+func mustParse(t *testing.T, src string) *syntax.File {
+	t.Helper()
+	var firstErr error
+	errh := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	f, err := syntax.Parse(
+		syntax.NewFileBase("gone_test.go"),
+		strings.NewReader(src),
+		errh,
+		nil,
+		syntax.CheckBranches,
+	)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if firstErr != nil {
+		t.Fatalf("parse: %v", firstErr)
+	}
+	if f == nil {
+		t.Fatal("parse: nil file")
+	}
+	return f
+}
+
+func TestNewPlanPlainGo(t *testing.T) {
+	f := mustParse(t, `package p
+
+type X struct {
+	A int
+}
+
+func F() int { return 1 }
+`)
+
+	p := NewPlan([]*syntax.File{f})
+	if !p.Empty() {
+		t.Fatalf("plain Go produced a non-empty plan: %d specs, %d generators", len(p.Specs), len(p.generators))
+	}
+	if p.NeedsTypes() {
+		t.Fatal("empty plan needs types")
+	}
+	if len(p.Generated()) != 0 {
+		t.Fatal("empty plan generated declarations")
+	}
+}
+
+func TestNewPlanCollectsSpec(t *testing.T) {
+	f := mustParse(t, `package p
+
+import ecs "github.com/Mishka-Squat/goecs"
+
+type X struct {
+	A int
+}
+`)
+
+	td, ok := f.DeclList[1].(*syntax.TypeDecl)
+	if !ok {
+		t.Fatalf("first decl is %T, want *syntax.TypeDecl", f.DeclList[0])
+	}
+	td.Gone = syntax.GoneEntity
+
+	p := NewPlan([]*syntax.File{f})
+	if p.Empty() {
+		t.Fatal("plan is empty")
+	}
+	if len(p.Specs) != 1 {
+		t.Fatalf("got %d specs, want 1", len(p.Specs))
+	}
+
+	s := p.Specs[0]
+	if got, want := s.Name(), "X"; got != want {
+		t.Errorf("Name() = %q, want %q", got, want)
+	}
+	if got, want := s.Kind, syntax.GoneEntity; got != want {
+		t.Errorf("Kind = %v, want %v", got, want)
+	}
+	if s.Struct == nil {
+		t.Error("Struct is nil")
+	}
+	if !s.IsGone() {
+		t.Error("IsGone() = false")
+	}
+
+	// M0: lowering and generation are no-ops and must be safe.
+	p.Lower(nil)
+	p.Generate(nil, nil)
+	if len(p.Generated()) != 0 {
+		t.Fatal("M0 plan generated declarations")
+	}
+}
+
+func TestSpecSortIsDeterministic(t *testing.T) {
+	f := mustParse(t, `package p
+
+type B struct{ B int }
+type A struct{ A int }
+type C struct{ C int }
+`)
+
+	for _, d := range f.DeclList {
+		d.(*syntax.TypeDecl).Gone = syntax.GoneComponent
+	}
+
+	p := NewPlan([]*syntax.File{f})
+	if len(p.Specs) != 3 {
+		t.Fatalf("got %d specs, want 3", len(p.Specs))
+	}
+
+	want := []string{"A", "B", "C"}
+	for i, s := range p.Specs {
+		if s.Name() != want[i] {
+			t.Fatalf("specs[%d] = %q, want %q", i, s.Name(), want[i])
+		}
+	}
+}
+
+func TestDumpGenerated(t *testing.T) {
+	f := mustParse(t, `package p
+
+type X struct {
+	A int
+}
+`)
+
+	var out strings.Builder
+	if err := DumpGenerated(&out, f.DeclList); err != nil {
+		t.Fatalf("DumpGenerated: %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "type X struct") {
+		t.Fatalf("dump = %q, want a type declaration", got)
+	}
+}
+
+func TestModeString(t *testing.T) {
+	for _, tc := range []struct {
+		mode Mode
+		want string
+	}{
+		{0, "none"},
+		{ModeAnnotation, "annotation"},
+		{ModeSyntax, "syntax"},
+		{ModeAnnotation | ModeSyntax, "annotation+syntax"},
+	} {
+		if got := tc.mode.String(); got != tc.want {
+			t.Errorf("Mode(%d).String() = %q, want %q", tc.mode, got, tc.want)
+		}
+	}
+}
+
+type fakeGenerator struct {
+	name    string
+	modes   Mode
+	applies bool
+	needs   bool
+}
+
+func (g fakeGenerator) Name() string                   { return g.name }
+func (g fakeGenerator) Modes() Mode                    { return g.modes }
+func (g fakeGenerator) Applicable([]*syntax.File) bool { return g.applies }
+func (g fakeGenerator) NeedsTypes() bool               { return g.needs }
+func (g fakeGenerator) Generate(*Context, Sink) ([]syntax.Decl, error) {
+	return nil, nil
+}
+
+func TestRegisterAndPlanActivation(t *testing.T) {
+	old := generators
+	t.Cleanup(func() { generators = old })
+	generators = nil
+
+	Register(fakeGenerator{name: "annotated", modes: ModeAnnotation, applies: true})
+
+	if got := Generators(); len(got) != 1 || got[0].Name() != "annotated" {
+		t.Fatalf("Generators() = %v, want one fake generator", got)
+	}
+
+	p := NewPlan(nil)
+	if p.Empty() {
+		t.Fatal("annotation generator did not activate the plan")
+	}
+	if p.NeedsTypes() {
+		t.Fatal("fake generator should not need types")
+	}
+}
+
+type testSink struct {
+	t *testing.T
+}
+
+func (s testSink) Errorf(pos syntax.Pos, format string, args ...any) {
+	s.t.Helper()
+	s.t.Errorf("unexpected diagnostic at %v: %s", pos, fmt.Sprintf(format, args...))
+}
+
+func findImport(t *testing.T, f *syntax.File, path string) *syntax.ImportDecl {
+	t.Helper()
+	for _, d := range f.DeclList {
+		imp, ok := d.(*syntax.ImportDecl)
+		if !ok || imp.Path == nil {
+			continue
+		}
+		p, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		if p == path {
+			return imp
+		}
+	}
+	return nil
+}
+
+func lowerOne(t *testing.T, src string) (*Plan, *syntax.File, *Spec) {
+	t.Helper()
+	f := mustParse(t, src)
+	p := NewPlan([]*syntax.File{f})
+	if len(p.Specs) != 1 {
+		t.Fatalf("got %d specs, want 1", len(p.Specs))
+	}
+	p.Lower(testSink{t: t})
+	return p, f, p.Specs[0]
+}
+
+func TestLowerEntity(t *testing.T) {
+	_, f, s := lowerOne(t, `package p
+
+import ecs "github.com/Mishka-Squat/goecs"
+
+type X entity {
+	A int
+}
+`)
+
+	if s.Kind != syntax.GoneEntity {
+		t.Errorf("Kind = %v, want entity", s.Kind)
+	}
+	if s.Decl.Gone != syntax.GoneNone {
+		t.Errorf("Decl.Gone = %v, want GoneNone after lowering", s.Decl.Gone)
+	}
+
+	st := s.Struct
+	want := []string{"", "", "A"}
+	if len(st.FieldList) != len(want) {
+		t.Fatalf("got %d fields, want %d", len(st.FieldList), len(want))
+	}
+	for i, name := range want {
+		got := ""
+		if st.FieldList[i].Name != nil {
+			got = st.FieldList[i].Name.Value
+		}
+		if got != name {
+			t.Errorf("field %d name = %q, want %q", i, got, name)
+		}
+	}
+
+	sel0, ok := st.FieldList[0].Type.(*syntax.SelectorExpr)
+	if !ok || sel0.Sel == nil || sel0.Sel.Value != "MetaTag" {
+		t.Fatalf("field 0 type = %v, want ecs.MetaTag", st.FieldList[0].Type)
+	}
+	sel1, ok := st.FieldList[1].Type.(*syntax.SelectorExpr)
+	if !ok || sel1.Sel == nil || sel1.Sel.Value != "Archetype" {
+		t.Fatalf("field 1 type = %v, want ecs.Archetype", st.FieldList[1].Type)
+	}
+	if len(st.TagList) < 2 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"archetype\"`" {
+		t.Errorf("TagList[0] = %v, want `ecs:\"archetype\"`", st.TagList)
+	}
+	if st.TagList[1] != nil {
+		t.Errorf("TagList[1] = %v, want nil", st.TagList[1])
+	}
+
+	imp := findImport(t, f, RuntimePath)
+	if imp == nil {
+		t.Fatalf("runtime import %q was not added", RuntimePath)
+	}
+	if imp.LocalPkgName == nil || imp.LocalPkgName.Value != "ecs" {
+		t.Errorf("import alias = %v, want ecs", imp.LocalPkgName)
+	}
+
+	// Lowering twice must not produce GONE specs again.
+	if p2 := NewPlan([]*syntax.File{f}); !p2.Empty() {
+		t.Errorf("plan after lowering is not empty: %d specs", len(p2.Specs))
+	}
+}
+
+func TestLowerComponentAndQuery(t *testing.T) {
+	for _, tc := range []struct {
+		kind      syntax.GoneKind
+		keyword   string
+		baseField string
+	}{
+		{syntax.GoneComponent, "component", ""},
+		{syntax.GoneQuery, "query", "Query"},
+	} {
+		t.Run(tc.keyword, func(t *testing.T) {
+			_, _, s := lowerOne(t, `package p
+
+import ecs "github.com/Mishka-Squat/goecs"
+
+type X `+tc.keyword+` {
+	A int
+}
+`)
+
+			st := s.Struct
+			n := 2
+			if tc.baseField == "" {
+				n = 1
+			}
+			if len(st.FieldList) != n+1 {
+				t.Fatalf("got %d fields, want %d", len(st.FieldList), n+1)
+			}
+			if tc.baseField != "" {
+				sel, ok := st.FieldList[1].Type.(*syntax.SelectorExpr)
+				if !ok || sel.Sel == nil || sel.Sel.Value != tc.baseField {
+					t.Fatalf("field 1 type = %v, want ecs.%s", st.FieldList[1].Type, tc.baseField)
+				}
+			}
+			if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\""+tc.keyword+"\"`" {
+				t.Errorf("TagList[0] = %v, want `ecs:\"%s\"`", st.TagList, tc.keyword)
+			}
+		})
+	}
+}
+
+func TestLowerReusesExistingImport(t *testing.T) {
+	_, f, s := lowerOne(t, `package p
+
+import e "github.com/Mishka-Squat/goecs"
+
+type X entity {
+	A int
+}
+`)
+
+	count := 0
+	for _, d := range f.DeclList {
+		if imp, ok := d.(*syntax.ImportDecl); ok && imp.Path != nil {
+			if p, err := strconv.Unquote(imp.Path.Value); err == nil && p == RuntimePath {
+				count++
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("runtime import appears %d times, want 1", count)
+	}
+
+	sel, ok := s.Struct.FieldList[0].Type.(*syntax.SelectorExpr)
+	if !ok {
+		t.Fatalf("field 0 type = %T", s.Struct.FieldList[0].Type)
+	}
+	x, ok := sel.X.(*syntax.Name)
+	if !ok || x.Value != "e" {
+		t.Fatalf("marker uses %v, want alias e", sel.X)
+	}
+}
+
+type recordingSink struct {
+	err string
+}
+
+func (s *recordingSink) Errorf(pos syntax.Pos, format string, args ...any) {
+	if s.err == "" {
+		s.err = fmt.Sprintf(format, args...)
+	}
+}
+
+func TestLowerRequiresRuntimeImport(t *testing.T) {
+	f := mustParse(t, `package p
+
+type X entity {
+	A int
+}
+`)
+	p := NewPlan([]*syntax.File{f})
+	sink := new(recordingSink)
+	p.Lower(sink)
+
+	if !strings.Contains(sink.err, RuntimePath) {
+		t.Fatalf("diagnostic = %q, want a hint mentioning %q", sink.err, RuntimePath)
+	}
+	if p.Specs[0].Decl.Gone == syntax.GoneNone {
+		t.Error("declaration was lowered without the runtime import")
+	}
+}
+
+func TestLowerKeepsExistingMarkers(t *testing.T) {
+	_, _, s := lowerOne(t, "package p\n\nimport ecs \"github.com/Mishka-Squat/goecs\"\n\ntype X entity {\n\tecs.MetaTag `ecs:\"custom\"`\n\tecs.Archetype\n\tA int\n}\n")
+
+	st := s.Struct
+	if len(st.FieldList) != 3 {
+		t.Fatalf("got %d fields, want the original 3", len(st.FieldList))
+	}
+	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"custom\"`" {
+		t.Errorf("existing tag was not preserved: %v", st.TagList)
+	}
+}
+
+func TestDumpSchema(t *testing.T) {
+	f := mustParse(t, "package p\n\ntype X entity {\n\tA int\n\tB *Y `tag`\n}\n")
+	p := NewPlan([]*syntax.File{f})
+
+	var buf strings.Builder
+	if err := DumpSchema(&buf, p); err != nil {
+		t.Fatalf("DumpSchema: %v", err)
+	}
+
+	got := buf.String()
+	for _, want := range []string{
+		"# package p\n",
+		"entity X\n",
+		"  field A int\n",
+		"  field B *Y `tag`\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("schema %q does not contain %q", got, want)
+		}
+	}
+}
+
+func TestWritePackageIsPlainGo(t *testing.T) {
+	f := mustParse(t, `package p
+
+import ecs "github.com/Mishka-Squat/goecs"
+
+type C component {
+	Gold int
+}
+
+type X entity {
+	Data *C
+}
+`)
+	p := NewPlan([]*syntax.File{f})
+	p.Lower(testSink{t: t})
+
+	dir := t.TempDir()
+	if err := WritePackage(p.Files, dir, "example.com/p"); err != nil {
+		t.Fatalf("WritePackage: %v", err)
+	}
+
+	pkgDir := filepath.Join(dir, "example.com_p")
+	entries, err := os.ReadDir(pkgDir)
+	if err != nil {
+		t.Fatalf("reading dump dir: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("got %d dumped files, want 1", len(entries))
+	}
+
+	name := filepath.Join(pkgDir, entries[0].Name())
+	src, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(src), " entity ") || strings.Contains(string(src), " component ") {
+		t.Errorf("dumped file still contains GONE syntax:\n%s", src)
+	}
+
+	if _, err := parser.ParseFile(token.NewFileSet(), name, src, 0); err != nil {
+		t.Fatalf("dumped file is not valid Go: %v\n%s", err, src)
+	}
+}

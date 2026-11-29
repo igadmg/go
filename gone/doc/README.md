@@ -1,0 +1,18 @@
+# Документация GONE
+
+| Файл | О чём |
+|---|---|
+| [`00.architecture.md`](00.architecture.md) | слои, конвейер, инварианты, границы форка |
+| [`01.language.md`](01.language.md) | синтаксис и семантика GONE-конструкций |
+| [`02.generator.md`](02.generator.md) | annotation/syntax режимы, Plan, Oracle, эмиссия |
+| [`03.upstream-sync.md`](03.upstream-sync.md) | runbook переезда на новый Go |
+| [`04.decisions.md`](04.decisions.md) | принятые и открытые решения |
+| [`05.verification.md`](05.verification.md) | дампы, golden, независимая проверка |
+| [`06.roadmap.md`](06.roadmap.md) | M0–M5, критерии готовности |
+
+Смежное:
+
+- [`../README.md`](../README.md) — сборка и раскладка;
+- [`../hooks.manifest`](../hooks.manifest) — единственный разрешённый дифф
+  с upstream;
+- [`../upstream.lock`](../upstream.lock) — базовая версия.

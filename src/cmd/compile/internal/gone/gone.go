@@ -1,0 +1,175 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gone
+
+import (
+	"cmp"
+	"slices"
+
+	"cmd/compile/internal/syntax"
+)
+
+// enabled is a compile-time switch for the whole front-end. A future compiler
+// flag (-gone) will be able to turn it off at run time; the constant keeps the
+// M0 build honest.
+const enabled = true
+
+// Enabled reports whether the GONE front-end should run at all.
+func Enabled() bool { return enabled }
+
+// Sink receives diagnostics produced by lowering and generators.
+//
+// The compiler integration implements it on top of base.ErrorfAt with a posMap
+// so that positions in the original source are preserved.
+type Sink interface {
+	Errorf(pos syntax.Pos, format string, args ...any)
+}
+
+// Plan is the GONE state of one package.
+//
+// It is created after all files of the package have been parsed, and before
+// types2 runs. A Plan is cheap to create for packages that use neither GONE
+// declarations nor annotations: NewPlan returns an empty plan and the
+// compiler proceeds exactly as upstream.
+type Plan struct {
+	// Files is the parsed package, in compiler order.
+	Files []*syntax.File
+
+	// Specs are GONE declarations found in Files, sorted by name.
+	Specs []*Spec
+
+	generators []Generator
+	generated  []syntax.Decl
+}
+
+// NewPlan scans files for GONE declarations and annotation-triggered
+// generators.
+//
+// The scan is intentionally shallow: top-level declarations only. It must not
+// build type information, mutate the AST, or do work proportional to the
+// number of expressions in function bodies.
+func NewPlan(files []*syntax.File) *Plan {
+	p := &Plan{Files: files}
+	p.Specs = collectSpecs(files)
+
+	for _, g := range generators {
+		if g == nil {
+			continue
+		}
+		modes := g.Modes()
+		if modes&ModeSyntax != 0 && len(p.Specs) > 0 {
+			p.generators = append(p.generators, g)
+			continue
+		}
+		if modes&ModeAnnotation != 0 && g.Applicable(files) {
+			p.generators = append(p.generators, g)
+		}
+	}
+
+	return p
+}
+
+// Empty reports whether there is nothing for GONE to do in this package.
+func (p *Plan) Empty() bool {
+	return p == nil || (len(p.Specs) == 0 && len(p.generators) == 0)
+}
+
+// Lower performs syntax-only lowering of GONE declarations.
+//
+// It runs before any type checking, so it may only use the syntax tree. For a
+// plain Go package it is not called at all.
+func (p *Plan) Lower(sink Sink) {
+	if p == nil {
+		return
+	}
+	p.lower(sink)
+}
+
+// NeedsTypes reports whether at least one active generator wants a shallow
+// type check before Generate.
+func (p *Plan) NeedsTypes() bool {
+	if p == nil {
+		return false
+	}
+	for _, g := range p.generators {
+		if g.NeedsTypes() {
+			return true
+		}
+	}
+	return false
+}
+
+// Generate runs the active generators and collects their declarations.
+//
+// oracle may be nil. A generator that requires types must report an error via
+// sink instead of panicking when the oracle is missing.
+func (p *Plan) Generate(oracle Oracle, sink Sink) {
+	if p == nil {
+		return
+	}
+
+	ctx := &Context{
+		Files:  p.Files,
+		Specs:  p.Specs,
+		Oracle: oracle,
+	}
+
+	for _, g := range p.generators {
+		if g.NeedsTypes() && oracle == nil {
+			sink.Errorf(firstSpecPos(p.Specs), "%s: generator requires type information, but the type oracle is unavailable", g.Name())
+			continue
+		}
+		decls, err := g.Generate(ctx, sink)
+		if err != nil {
+			sink.Errorf(firstSpecPos(p.Specs), "%s: %v", g.Name(), err)
+			continue
+		}
+		p.generated = append(p.generated, decls...)
+	}
+}
+
+// Generated returns declarations produced by Generate.
+func (p *Plan) Generated() []syntax.Decl {
+	if p == nil {
+		return nil
+	}
+	return p.generated
+}
+
+func collectSpecs(files []*syntax.File) []*Spec {
+	var specs []*Spec
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if !ok || !td.Gone.IsGone() {
+				continue
+			}
+			specs = append(specs, newSpec(f, td))
+		}
+	}
+
+	// Keep generation deterministic even if the compiler's file order ever
+	// changes. Names are unique in a valid package; Pos is a tie-breaker for
+	// the error case only.
+	cmpSpec := func(a, b *Spec) int {
+		return cmp.Or(
+			cmp.Compare(a.Name(), b.Name()),
+			cmp.Compare(a.Pos().Line(), b.Pos().Line()),
+			cmp.Compare(a.Pos().Col(), b.Pos().Col()),
+		)
+	}
+	slices.SortFunc(specs, cmpSpec)
+	return specs
+}
+
+func firstSpecPos(specs []*Spec) syntax.Pos {
+	if len(specs) == 0 {
+		return syntax.Pos{}
+	}
+	return specs[0].Pos()
+}

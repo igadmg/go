@@ -679,6 +679,9 @@ func (p *parser) typeDecl(group *Group) Decl {
 		d.Type = p.typeOrNil()
 	}
 
+	// GONE-HOOK: goneTypeDecl
+	p.goneTypeDecl(d)
+
 	if d.Type == nil {
 		d.Type = p.badExpr()
 		p.syntaxError("in type declaration")

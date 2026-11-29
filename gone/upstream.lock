@@ -1,0 +1,8 @@
+# Upstream base of the `gone` branch.
+#
+# Update this file in the same commit that performs an upstream rebase.
+# Format: key=value, comments with '#'.
+
+branch=release-branch.go1.27
+version=go1.27.4
+commit=7c2c79927e4f102302e64758eac326e050ba1f2a

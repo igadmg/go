@@ -1,0 +1,182 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package syntax
+
+// GoneKind identifies the contextual declaration form parsed after
+// `type X ...`:
+//
+//	type X entity    { ... }
+//	type X component { ... }
+//	type X query     { ... }
+//
+// The words are not keywords. They are recognized only in that position, when
+// followed by '{'. A plain definition `type X entity` (a defined type whose
+// underlying type is the type named entity) remains valid Go.
+//
+// The parser sets TypeDecl.Gone; the GONE front-end consumes it and is
+// responsible for lowering the declaration to plain Go before types2 runs.
+type GoneKind uint8
+
+const (
+	// GoneNone is a regular Go type declaration.
+	GoneNone GoneKind = iota
+
+	// GoneEntity is a GONE entity declaration.
+	GoneEntity
+
+	// GoneComponent is a GONE component declaration.
+	GoneComponent
+
+	// GoneQuery is a GONE query declaration.
+	GoneQuery
+)
+
+// IsGone reports whether k denotes a GONE declaration.
+func (k GoneKind) IsGone() bool { return k != GoneNone }
+
+// Keyword returns the contextual keyword for k, or "" for GoneNone.
+func (k GoneKind) Keyword() string {
+	switch k {
+	case GoneEntity:
+		return "entity"
+	case GoneComponent:
+		return "component"
+	case GoneQuery:
+		return "query"
+	default:
+		return ""
+	}
+}
+
+// String implements fmt.Stringer.
+func (k GoneKind) String() string {
+	if kw := k.Keyword(); kw != "" {
+		return kw
+	}
+	return "none"
+}
+
+// goneKindByKeyword maps the contextual declaration word to a GoneKind.
+func goneKindByKeyword(s string) (GoneKind, bool) {
+	switch s {
+	case "entity":
+		return GoneEntity, true
+	case "component":
+		return GoneComponent, true
+	case "query":
+		return GoneQuery, true
+	}
+	return GoneNone, false
+}
+
+// goneTypeDecl rewrites `type X entity { ... }` into a TypeDecl whose Type is
+// a regular StructType and whose Gone field records the declaration kind.
+//
+// The check is contextual and cannot change the meaning of valid Go:
+// `type X entity` (a defined type) and `type X = entity` are left alone, and
+// `{` after a type in a type declaration is a syntax error in Go.
+//
+// The call site is marked in typeDecl (see hooks.manifest).
+func (p *parser) goneTypeDecl(d *TypeDecl) {
+	if d == nil || d.Alias || d.Type == nil || p.tok != _Lbrace {
+		return
+	}
+	name, ok := d.Type.(*Name)
+	if !ok {
+		return
+	}
+	kind, ok := goneKindByKeyword(name.Value)
+	if !ok {
+		return
+	}
+
+	st := new(StructType)
+	st.pos = name.Pos()
+	p.next() // consume '{'
+	p.list("GONE type", _Semi, _Rbrace, func() bool {
+		p.fieldDecl(st)
+		return false
+	})
+
+	d.Gone = kind
+	d.Type = st
+}
+
+// printGoneType prints the body of a GONE declaration as
+// `entity { ... }`, `component { ... }` or `query { ... }`.
+//
+// It mirrors the *StructType case in printer.go; keeping it here avoids
+// touching more of the printer than the single call in printNode.
+func (p *printer) printGoneType(d *TypeDecl) {
+	p.print(_Name, d.Gone.Keyword())
+
+	st, _ := d.Type.(*StructType)
+	if st == nil {
+		p.print(_Lbrace, _Rbrace)
+		return
+	}
+	if len(st.FieldList) > 0 && p.linebreaks {
+		p.print(blank)
+	}
+	p.print(_Lbrace)
+	if len(st.FieldList) > 0 {
+		if p.linebreaks {
+			p.print(newline, indent)
+			p.printFieldList(st.FieldList, st.TagList, _Semi)
+			p.print(outdent, newline)
+		} else {
+			p.printFieldList(st.FieldList, st.TagList, _Semi)
+		}
+	}
+	p.print(_Rbrace)
+}
+
+// Constructors used by the GONE front-end when it lowers declarations and
+// adds runtime imports.
+//
+// These live in package syntax because only this package may set the
+// unexported position fields of syntax nodes.
+
+// NewImportDecl returns a single import declaration.
+func NewImportDecl(pos Pos, localPkgName *Name, path *BasicLit) *ImportDecl {
+	d := &ImportDecl{
+		LocalPkgName: localPkgName,
+		Path:         path,
+	}
+	d.pos = pos
+	return d
+}
+
+// NewBasicLit returns a literal node. value is the literal text as it appears
+// in source, including quotes or backticks.
+func NewBasicLit(pos Pos, kind LitKind, value string) *BasicLit {
+	lit := &BasicLit{
+		Value: value,
+		Kind:  kind,
+	}
+	lit.pos = pos
+	return lit
+}
+
+// NewSelectorExpr returns an X.Sel expression.
+func NewSelectorExpr(pos Pos, x Expr, sel *Name) *SelectorExpr {
+	e := &SelectorExpr{
+		X:   x,
+		Sel: sel,
+	}
+	e.pos = pos
+	return e
+}
+
+// NewField returns a struct field or embedded field. A nil name means the
+// field is embedded.
+func NewField(pos Pos, name *Name, typ Expr) *Field {
+	f := &Field{
+		Name: name,
+		Type: typ,
+	}
+	f.pos = pos
+	return f
+}
