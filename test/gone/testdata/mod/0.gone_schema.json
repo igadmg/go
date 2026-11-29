@@ -1,5 +1,13 @@
 {
   "types": {
+    "gone.test/demo.Alpha": {
+      "version": 3,
+      "hash": "447440bf9f441060c114a5c8d3869dc9"
+    },
+    "gone.test/demo.Beta": {
+      "version": 3,
+      "hash": "7e7e26a7e40778463591c3c8c9cfdc9f"
+    },
     "gone.test/demo.DemoComponent": {
       "version": 2,
       "hash": "5c9862d2f2e3c9c8b03ed7d780810507"
@@ -11,6 +19,14 @@
     "gone.test/demo.DemoQuery": {
       "version": 2,
       "hash": "37c2736e3d3ca8f0ffa81088397870c7"
+    },
+    "gone.test/demo.SharedPos": {
+      "version": 1,
+      "hash": "b2ee5299dc67d041efa6687edae433e9"
+    },
+    "gone.test/demo.SharedQuery": {
+      "version": 1,
+      "hash": "d4a892c7f9730c56ab8e4f947f29881e"
     }
   }
 }

@@ -1,0 +1,168 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"cmd/compile/internal/gone"
+	"cmd/compile/internal/syntax"
+)
+
+// packageMeta is the per-package build-time description used by the global
+// query phase. It contains no runtime state; it is a source-tree artifact.
+type packageMeta struct {
+	Package     string       `json:"package"`
+	PackageName string       `json:"package_name"`
+	Entities    []metaEntity `json:"entities"`
+	Queries     []metaQuery  `json:"queries"`
+	Worlds      []metaWorld  `json:"worlds"`
+}
+
+type metaEntity struct {
+	Name       string          `json:"name"`
+	LocalName  string          `json:"local"`
+	Storage    string          `json:"storage"`
+	Components []metaComponent `json:"components"`
+}
+
+type metaComponent struct {
+	Field string `json:"field"`
+	Key   string `json:"key"`
+	Type  string `json:"type"`
+	Flags uint32 `json:"flags,omitempty"`
+}
+
+type metaQuery struct {
+	Name    string      `json:"name"`
+	Package string      `json:"package"`
+	Fields  []metaField `json:"fields"`
+}
+
+type metaField struct {
+	Name  string `json:"name"`
+	Key   string `json:"key"`
+	Type  string `json:"type"`
+	Flags uint32 `json:"flags,omitempty"`
+}
+
+type metaWorld struct {
+	Name     string            `json:"name"`
+	Entities []metaWorldEntity `json:"entities"`
+}
+
+type metaWorldEntity struct {
+	Field       string `json:"field"`
+	Name        string `json:"name"`
+	Package     string `json:"package,omitempty"`
+	StoragePkg  string `json:"storage_pkg"`
+	StorageName string `json:"storage_name"`
+}
+
+func canonicalMetaKey(pkg, key string) string {
+	if strings.Contains(key, ".") {
+		return key
+	}
+	if pkg == "" {
+		return key
+	}
+	return pkg + "." + key
+}
+
+func metaDir(file *syntax.File) string {
+	if file == nil {
+		return ""
+	}
+	name := file.Pos().RelFilename()
+	if name == "" {
+		return ""
+	}
+	if !filepath.IsAbs(name) {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return ""
+		}
+		name = filepath.Join(cwd, name)
+	}
+	return filepath.Dir(name)
+}
+
+func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMeta, queries []*queryMeta, worlds []*gone.Spec) {
+	if first == nil || first.File == nil {
+		return
+	}
+	dir := metaDir(first.File)
+	if dir == "" {
+		return
+	}
+	pkg := ctx.PkgPath
+	if pkg == "" {
+		pkg = packageName(first)
+	}
+	m := packageMeta{Package: pkg, PackageName: packageName(first)}
+	for _, em := range entities {
+		me := metaEntity{
+			Name:      typeFullName(ctx, em.spec),
+			LocalName: em.name,
+			Storage:   gone.StorageTypeName(em.name),
+		}
+		for _, f := range em.fields {
+			if !f.component {
+				continue
+			}
+			me.Components = append(me.Components, metaComponent{
+				Field: f.name,
+				Key:   canonicalMetaKey(pkg, f.key),
+				Type:  fieldTypeString(f.expr, f.pointer),
+				Flags: f.flags,
+			})
+		}
+		m.Entities = append(m.Entities, me)
+	}
+	for _, qm := range queries {
+		mq := metaQuery{Name: qm.spec.Name(), Package: pkg}
+		for _, f := range qm.fields {
+			mq.Fields = append(mq.Fields, metaField{
+				Name:  f.name,
+				Key:   canonicalMetaKey(pkg, f.key),
+				Type:  fieldTypeString(f.expr, f.pointer),
+				Flags: f.flags,
+			})
+		}
+		m.Queries = append(m.Queries, mq)
+	}
+	for _, ws := range worlds {
+		mw := metaWorld{Name: ws.Name()}
+		for _, we := range ws.WorldEntities {
+			field := we.Field
+			if field == "" {
+				field = we.Name
+			}
+			fullPkg := we.Pkg
+			if fullPkg != "" && ws.File != nil {
+				if k := importKey(ws.File, fullPkg, we.Name); strings.Contains(k, ".") {
+					fullPkg = k[:strings.LastIndexByte(k, '.')]
+				}
+			}
+			mw.Entities = append(mw.Entities, metaWorldEntity{
+				Field:       field,
+				Name:        we.Name,
+				Package:     fullPkg,
+				StoragePkg:  we.Pkg,
+				StorageName: gone.StorageTypeName(we.Name),
+			})
+		}
+		m.Worlds = append(m.Worlds, mw)
+	}
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return
+	}
+	data = append(data, '\n')
+	_ = os.WriteFile(filepath.Join(dir, "0.gone_meta.json"), data, 0o644)
+}

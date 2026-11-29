@@ -157,7 +157,7 @@ func TestPackageDescriptors(t *testing.T) {
 	if got, want := EcsPackage.Name(), "gone.test/demo"; got != want {
 		t.Fatalf("package Name() = %q, want %q", got, want)
 	}
-	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.DemoEntity"}; len(got) != len(want) || got[0] != want[0] {
+	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.Alpha", "gone.test/demo.Beta", "gone.test/demo.DemoEntity"}; !slices.Equal(got, want) {
 		t.Fatalf("EntityTypeNames() = %v, want %v", got, want)
 	}
 
@@ -239,5 +239,19 @@ func TestWorldRegistry(t *testing.T) {
 	}
 	if name, ok := ecs.WorldName(_DemoWorldId); !ok || name != "gone.test/demo.DemoWorld" {
 		t.Fatalf("WorldName(%d) = %q, %v", _DemoWorldId, name, ok)
+	}
+}
+
+func TestLocalCrossEntityQuery(t *testing.T) {
+	w := NewMultiWorld()
+	w.Alpha.Make()
+	w.Beta.Make()
+
+	n := 0
+	for range w.SharedQuery() {
+		n++
+	}
+	if n != 2 {
+		t.Fatalf("SharedQuery rows = %d, want 2", n)
 	}
 }

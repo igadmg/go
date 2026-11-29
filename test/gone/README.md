@@ -13,6 +13,8 @@ test/gone/
     demo.gone.go             # //go:build gone + GONE-декларации + lazy
     lazy_test.go             # поведенческие тесты lazy/query/lifecycle/save
     0.gone_schema.json       # версии и MD5 сгенерированных типов
+    0.gone_meta.json         # entity/query/world metadata для глобальной query-фазы
+    zz_gone_queries.go       # сгенерированные world.XQuery() методы
     plain.go                 # обычный Go в том же пакете
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world
     player/                  # подпакет с Player

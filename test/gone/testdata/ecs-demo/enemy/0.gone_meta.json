@@ -1,0 +1,54 @@
+{
+  "package": "gone.test/ecsdemo/enemy",
+  "package_name": "enemy",
+  "entities": [
+    {
+      "name": "gone.test/ecsdemo/enemy.Enemy",
+      "local": "Enemy",
+      "storage": "EnemyStorage",
+      "components": [
+        {
+          "field": "Health",
+          "key": "gone.test/ecsdemo/enemy.Health",
+          "type": "*Health"
+        },
+        {
+          "field": "Pos",
+          "key": "gone.test/ecsdemo/enemy.Position",
+          "type": "*Position"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "EnemyQuery",
+      "package": "gone.test/ecsdemo/enemy",
+      "fields": [
+        {
+          "name": "Health",
+          "key": "gone.test/ecsdemo/enemy.Health",
+          "type": "*Health"
+        },
+        {
+          "name": "Pos",
+          "key": "gone.test/ecsdemo/enemy.Position",
+          "type": "*Position"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "EnemyWorld",
+      "entities": [
+        {
+          "field": "Enemy",
+          "name": "Enemy",
+          "storage_pkg": "",
+          "storage_name": "EnemyStorage"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "package": "gone.test/ecsdemo/player",
+  "package_name": "player",
+  "entities": [
+    {
+      "name": "gone.test/ecsdemo/player.Player",
+      "local": "Player",
+      "storage": "PlayerStorage",
+      "components": [
+        {
+          "field": "Stats",
+          "key": "gone.test/ecsdemo/player.Stats",
+          "type": "*Stats"
+        },
+        {
+          "field": "Pos",
+          "key": "gone.test/ecsdemo/player.Position",
+          "type": "*Position"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "PlayerQuery",
+      "package": "gone.test/ecsdemo/player",
+      "fields": [
+        {
+          "name": "Stats",
+          "key": "gone.test/ecsdemo/player.Stats",
+          "type": "*Stats"
+        },
+        {
+          "name": "Pos",
+          "key": "gone.test/ecsdemo/player.Position",
+          "type": "*Position"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "PlayerWorld",
+      "entities": [
+        {
+          "field": "Player",
+          "name": "Player",
+          "storage_pkg": "",
+          "storage_name": "PlayerStorage"
+        }
+      ]
+    }
+  ]
+}
