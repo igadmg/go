@@ -26,10 +26,11 @@ var IdType IdType_ = IdType_{
 * Id is in index + 1
  */
 const (
-	FlagBits   = 4
-	RemoteBits = FlagBits - 1
-	TypeBits   = 15
-	IdBits     = 64 - FlagBits - TypeBits
+	FlagBits       = 4
+	RemoteBits     = FlagBits - 1
+	TypeBits       = 15
+	GenerationBits = 4
+	IdBits         = 64 - FlagBits - TypeBits - GenerationBits
 )
 
 //const (
@@ -50,9 +51,11 @@ const (
 	RemoteIndexMaskShift = 64 - FlagBits
 	RemoteIndexMask      = ((uint64(1) << RemoteBits) - 1) << RemoteIndexMaskShift
 
-	TypeMaskShift = 64 - FlagBits - TypeBits
-	TypeMask      = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
-	IdMask        = (uint64(1) << IdBits) - 1
+	GenerationShift = IdBits
+	GenerationMask  = ((uint64(1) << GenerationBits) - 1) << GenerationShift
+	TypeMaskShift   = IdBits + GenerationBits
+	TypeMask        = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
+	IdMask          = (uint64(1) << IdBits) - 1
 )
 
 var (
@@ -65,14 +68,20 @@ type AgeT uint64
 const InvalidType = math.MaxUint32
 
 func MakeId(id int, typ TypeT, fs int) Id {
+	return MakeIdGen(id, typ, 0, fs)
+}
+
+// MakeIdGen builds an Id with an explicit 4-bit generation.
+func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
 	return Id{uint64(id) |
 		(uint64(typ) << TypeMaskShift) |
+		((uint64(generation) & 0xF) << GenerationShift) |
 		(uint64(fs) << FlagMaskShift),
 	}
 }
 
 func (id Id) String() string {
-	return fmt.Sprintf("Id(%d:%d:%s:%t:%t)", id.GetId(), id.GetType(), IdType.GetTypeName(id.GetType()), id.IsAllocated(), id.IsStored())
+	return fmt.Sprintf("Id(%d:%d:g%d:%s:%t:%t)", id.GetId(), id.GetType(), id.GetGeneration(), IdType.GetTypeName(id.GetType()), id.IsAllocated(), id.IsStored())
 }
 
 func (id Id) IsNull() bool {
@@ -87,7 +96,7 @@ func (id Id) GetId() uint64 {
 //
 //	first_id.MakeId(first_id.GetId() + uint64(i))
 func (id Id) MakeId(nid uint64) Id {
-	return MakeId(int(nid), id.GetType(), id.flags())
+	return MakeIdGen(int(nid), id.GetType(), id.GetGeneration(), id.flags())
 }
 
 func (id Id) Next() Id {
@@ -111,6 +120,23 @@ func (id Id) flags() int {
 
 func (id Id) GetType() TypeT {
 	return (TypeT)((id.Value & TypeMask) >> TypeMaskShift)
+}
+
+// GetGeneration returns the 4-bit id generation. It changes when a freed id
+// is reused, which is what makes stale handles detectable.
+func (id Id) GetGeneration() uint8 {
+	return uint8((id.Value & GenerationMask) >> GenerationShift)
+}
+
+// SetGeneration replaces the generation bits.
+func (id Id) SetGeneration(generation uint8) Id {
+	id.Value = (id.Value &^ GenerationMask) | ((uint64(generation) & 0xF) << GenerationShift)
+	return id
+}
+
+// IncGeneration advances the 4-bit generation, wrapping after 16 values.
+func (id Id) IncGeneration() Id {
+	return id.SetGeneration(id.GetGeneration() + 1)
 }
 
 func (id Id) SetType(t TypeT) Id {

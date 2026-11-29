@@ -193,3 +193,18 @@ func TestFlagBits_ArePairwiseDisjoint(t *testing.T) {
 		}
 	}
 }
+
+func TestIdGeneration(t *testing.T) {
+	id := MakeIdGen(7, TypeT(3), 5, 0)
+	assert.Equal(t, uint8(5), id.GetGeneration())
+	assert.Equal(t, uint64(7), id.GetId())
+	assert.Equal(t, TypeT(3), id.GetType())
+
+	moved := id.MakeId(9)
+	assert.Equal(t, uint8(5), moved.GetGeneration(), "MakeId must preserve generation")
+	assert.Equal(t, uint64(9), moved.GetId())
+
+	next := id.IncGeneration()
+	assert.Equal(t, uint8(6), next.GetGeneration())
+	assert.Equal(t, uint8(0), next.SetGeneration(15).IncGeneration().GetGeneration(), "generation must wrap at 4 bits")
+}
