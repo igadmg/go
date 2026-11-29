@@ -173,6 +173,17 @@ func TestPackageDescriptors(t *testing.T) {
 	if len(d.Fields) != 2 || d.Fields[0].Name != "Data" || d.Fields[0].Type != "*DemoComponent" {
 		t.Fatalf("DemoEntity fields = %+v", d.Fields)
 	}
+	if !d.Fields[0].Flags.Has(ecs.FlagRef) || !d.Fields[1].Flags.Has(ecs.FlagOptional) {
+		t.Fatalf("DemoEntity flags = %+v", d.Fields)
+	}
+
+	comp, ok := EcsPackage.TypeDescByName("gone.test/demo.DemoComponent")
+	if !ok {
+		t.Fatal("DemoComponent descriptor missing")
+	}
+	if len(comp.Fields) != 1 || !comp.Fields[0].Flags.Has(ecs.FlagA) || !comp.Fields[0].Flags.Has(ecs.FlagDto) {
+		t.Fatalf("DemoComponent flags = %+v", comp.Fields)
+	}
 
 	q, ok := EcsPackage.TypeDescByName("gone.test/demo.DemoQuery")
 	if !ok {

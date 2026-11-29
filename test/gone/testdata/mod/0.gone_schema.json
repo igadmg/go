@@ -1,16 +1,16 @@
 {
   "types": {
     "gone.test/demo.DemoComponent": {
-      "version": 1,
-      "hash": "161a0f7f0bffad3fc992646dae6f48f4"
+      "version": 2,
+      "hash": "5c9862d2f2e3c9c8b03ed7d780810507"
     },
     "gone.test/demo.DemoEntity": {
-      "version": 1,
-      "hash": "cb0be4cb6937157c4068b36473066aa2"
+      "version": 2,
+      "hash": "6e644c80b00d52359ace8cb537ea27f9"
     },
     "gone.test/demo.DemoQuery": {
-      "version": 1,
-      "hash": "e8be1b2781e63e20d8f0d84247d4d9e3"
+      "version": 2,
+      "hash": "37c2736e3d3ca8f0ffa81088397870c7"
     }
   }
 }

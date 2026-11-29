@@ -7,6 +7,7 @@ package ecs
 import (
 	"fmt"
 	"path"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,6 +74,7 @@ type entityField struct {
 	pointer   bool
 	component bool
 	storage   string // generated ComponentStorage field
+	flags     uint32
 }
 
 type componentMeta struct {
@@ -93,6 +95,7 @@ type queryField struct {
 	expr    string
 	key     string
 	pointer bool
+	flags   uint32
 }
 
 type queryMeta struct {
@@ -148,7 +151,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 		em := &entityMeta{name: spec.Name(), spec: spec}
 		if spec.Struct != nil {
-			for _, f := range spec.Struct.FieldList {
+			for i, f := range spec.Struct.FieldList {
 				if f == nil || f.Name == nil || f.Name.Value == "_store" {
 					continue
 				}
@@ -179,6 +182,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 					key:       key,
 					pointer:   pointer,
 					component: component,
+					flags:     fieldFlagsAt(spec.Struct, i),
 				})
 			}
 		}
@@ -415,8 +419,73 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 }
 
 type descField struct {
-	name string
-	typ  string
+	name  string
+	typ   string
+	flags uint32
+}
+
+const (
+	flagA uint32 = 1 << iota
+	flagDto
+	flagSave
+	flagVirtual
+	flagAbstract
+	flagTransient
+	flagReference
+	flagOptional
+	flagAbsent
+	flagSelf
+	flagRef
+)
+
+func fieldFlagsAt(st *syntax.StructType, i int) uint32 {
+	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {
+		return 0
+	}
+	return parseFieldFlags(st.TagList[i].Value)
+}
+
+func parseFieldFlags(lit string) uint32 {
+	value, err := strconv.Unquote(lit)
+	if err != nil {
+		return 0
+	}
+	tag := reflect.StructTag(value).Get("ecs")
+	if tag == "" {
+		return 0
+	}
+	var flags uint32
+	for _, part := range strings.Split(tag, ",") {
+		name := strings.TrimSpace(part)
+		if i := strings.IndexByte(name, ':'); i >= 0 {
+			name = strings.TrimSpace(name[:i])
+		}
+		switch name {
+		case "a":
+			flags |= flagA
+		case "dto":
+			flags |= flagDto
+		case "save":
+			flags |= flagSave
+		case "virtual":
+			flags |= flagVirtual
+		case "abstract":
+			flags |= flagAbstract
+		case "transient":
+			flags |= flagTransient
+		case "reference":
+			flags |= flagReference
+		case "optional":
+			flags |= flagOptional
+		case "absent":
+			flags |= flagAbsent
+		case "self":
+			flags |= flagSelf
+		case "ref":
+			flags |= flagRef
+		}
+	}
+	return flags
 }
 
 func fieldTypeString(expr string, pointer bool) string {
@@ -429,7 +498,7 @@ func fieldTypeString(expr string, pointer bool) string {
 func entityDescFields(em *entityMeta) []descField {
 	fields := make([]descField, 0, len(em.fields))
 	for _, f := range em.fields {
-		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer)})
+		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags})
 	}
 	return fields
 }
@@ -437,7 +506,7 @@ func entityDescFields(em *entityMeta) []descField {
 func queryDescFields(fields []queryField) []descField {
 	out := make([]descField, 0, len(fields))
 	for _, f := range fields {
-		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer)})
+		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags})
 	}
 	return out
 }
@@ -449,7 +518,7 @@ func renderDesc(alias, varName, fullName, kind string, version int, fields []des
 	fmt.Fprintf(&b, "\tKind: %s.%s,\n", alias, kind)
 	b.WriteString("\tVersion: 1,\n\tFields: []" + alias + ".FieldDesc{\n")
 	for _, f := range fields {
-		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q},\n", f.name, f.typ)
+		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q, Flags: %d},\n", f.name, f.typ, f.flags)
 	}
 	b.WriteString("\t},\n}\n\n")
 	return b.String()
@@ -721,7 +790,7 @@ func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
 		return nil
 	}
 	var fields []queryField
-	for _, f := range spec.Struct.FieldList {
+	for i, f := range spec.Struct.FieldList {
 		if f == nil || f.Name == nil {
 			continue
 		}
@@ -732,7 +801,7 @@ func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
 		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer})
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: fieldFlagsAt(spec.Struct, i)})
 	}
 	return fields
 }
@@ -902,7 +971,7 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 		return nil
 	}
 	var fields []descField
-	for _, f := range st.FieldList {
+	for idx, f := range st.FieldList {
 		if f == nil || f.Name == nil {
 			continue
 		}
@@ -910,7 +979,7 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 		if !ok {
 			continue
 		}
-		fields = append(fields, descField{name: f.Name.Value, typ: fieldTypeString(expr, pointer)})
+		fields = append(fields, descField{name: f.Name.Value, typ: fieldTypeString(expr, pointer), flags: fieldFlagsAt(st, idx)})
 	}
 	return fields
 }

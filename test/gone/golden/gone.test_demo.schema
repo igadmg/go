@@ -1,9 +1,9 @@
 # package demo
 entity DemoEntity
-  field Data *DemoComponent
-  field When *time.Time
+  field Data *DemoComponent `ecs:"ref"`
+  field When *time.Time `ecs:"optional"`
 query DemoQuery
-  field Data *DemoComponent
-  field When *time.Time
+  field Data *DemoComponent `ecs:"ref"`
+  field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity

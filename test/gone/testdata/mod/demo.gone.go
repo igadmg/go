@@ -11,19 +11,19 @@ import (
 
 // DemoComponent is an ordinary Go struct used as a component.
 type DemoComponent struct {
-	Gold int
+	Gold int `ecs:"a, dto"`
 }
 
 // DemoEntity is a GONE entity declaration.
 type DemoEntity entity {
-	Data *DemoComponent
-	When *time.Time
+	Data *DemoComponent `ecs:"ref"`
+	When *time.Time     `ecs:"optional"`
 }
 
 // DemoQuery is a GONE query declaration.
 type DemoQuery query {
-	Data *DemoComponent
-	When *time.Time
+	Data *DemoComponent `ecs:"ref"`
+	When *time.Time     `ecs:"optional"`
 }
 
 // DemoWorld lists the entities that belong to it.

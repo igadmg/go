@@ -7,20 +7,20 @@ import (
 )
 
 type DemoComponent struct {
-	Gold int
+	Gold int `ecs:"a, dto"`
 }
 type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Data   *DemoComponent
-	When   *time.Time
+	Data   *DemoComponent `ecs:"ref"`
+	When   *time.Time     `ecs:"optional"`
 	_store *DemoEntityStorage
 }
 type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
 	ecs.Query
-	Data *DemoComponent
-	When *time.Time
+	Data *DemoComponent `ecs:"ref"`
+	When *time.Time     `ecs:"optional"`
 }
 type DemoWorld struct {
 	DemoEntity DemoEntityStorage
@@ -59,8 +59,9 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 	Kind:    ecs.KindComponent,
 	Version: 1,
 	Fields: []ecs.FieldDesc{{
-		Name: "Gold",
-		Type: "int",
+		Name:  "Gold",
+		Type:  "int",
+		Flags: 3,
 	}},
 }
 var _DemoEntityType = ecs.TypeId{
@@ -72,11 +73,13 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 	Kind:    ecs.KindArchetype,
 	Version: 1,
 	Fields: []ecs.FieldDesc{{
-		Name: "Data",
-		Type: "*DemoComponent",
+		Name:  "Data",
+		Type:  "*DemoComponent",
+		Flags: 1024,
 	}, {
-		Name: "When",
-		Type: "*time.Time",
+		Name:  "When",
+		Type:  "*time.Time",
+		Flags: 128,
 	}},
 }
 
@@ -291,11 +294,13 @@ var _DemoQueryDesc = &ecs.TypeDesc{
 	Kind:    ecs.KindQuery,
 	Version: 1,
 	Fields: []ecs.FieldDesc{{
-		Name: "Data",
-		Type: "*DemoComponent",
+		Name:  "Data",
+		Type:  "*DemoComponent",
+		Flags: 1024,
 	}, {
-		Name: "When",
-		Type: "*time.Time",
+		Name:  "When",
+		Type:  "*time.Time",
+		Flags: 128,
 	}},
 }
 
