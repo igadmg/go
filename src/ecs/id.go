@@ -28,7 +28,7 @@ var IdType IdType_ = IdType_{
 const (
 	FlagBits   = 4
 	RemoteBits = FlagBits - 1
-	TypeBits   = 10
+	TypeBits   = 15
 	IdBits     = 64 - FlagBits - TypeBits
 )
 
