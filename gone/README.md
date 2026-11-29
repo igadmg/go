@@ -30,7 +30,8 @@ M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус �
 - [x] M3/A: `gen/ecs` entity storage и консольный ECS-пример;
 - [x] M3/B: генерация query (`XQueryStorage`, `Collect<Entity>`);
 - [x] M3/D: `type X system` + проверка `ecs.SystemI`;
-- [ ] M3/E: настоящий `goecs` (archetypes/pages/registration);
+- [x] M3/runtime: `goecs` перенесён в GOROOT как пакет `ecs`;
+- [ ] M3/E: использовать настоящие `ecs`-хранилища (archetypes/pages/registration/world);
 - [ ] M3/F: бенчмарки;
 - [ ] M4: полный ECS-порт.
 
@@ -106,7 +107,7 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 
 package demo
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type Gold component {
     Amount int

@@ -3,7 +3,7 @@
 package demo
 
 import (
-	ecs "github.com/Mishka-Squat/goecs"
+	"ecs"
 	lazy "github.com/hymkor/go-lazy"
 )
 

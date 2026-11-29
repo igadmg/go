@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	ecs "github.com/Mishka-Squat/goecs"
+	"ecs"
 )
 
 type Name component {
@@ -67,7 +67,7 @@ func main() {
 		query.CollectMover(store)
 		fmt.Printf("frame %d: %d entities\n", frame, query.Len())
 		query.Each(func(row MoverQuery) {
-			fmt.Printf("  #%d %s pos=(%d,%d)\n", row.Id, row.Name.Value, row.Pos.X, row.Pos.Y)
+			fmt.Printf("  #%d %s pos=(%d,%d)\n", row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
 		})
 	}
 }

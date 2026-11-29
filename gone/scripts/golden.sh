@@ -101,6 +101,27 @@ fi
 # STOCK_GO_BIN=/usr/lib/golang/bin/go.
 if [ -n "${STOCK_GO_BIN:-}" ]; then
 	stock_root=$(CDPATH= cd -- "$(dirname -- "$STOCK_GO_BIN")/.." && pwd)
+
+	# The dump imports the GOROOT package ecs. A stock GOROOT does not have it,
+	# so build a temporary GOROOT that symlinks everything except src/ecs,
+	# which is copied from this fork. This keeps the verification with the
+	# stock compiler while testing the lowered code against the new runtime.
+	stock_goroot="$work/stock-goroot"
+	mkdir -p "$stock_goroot/src"
+	for d in "$stock_root"/src/*; do
+		ln -s "$d" "$stock_goroot/src/$(basename "$d")"
+	done
+	rm -f "$stock_goroot/src/ecs"
+	cp -R "$root/src/ecs" "$stock_goroot/src/ecs"
+	for d in bin pkg lib; do
+		if [ -e "$stock_root/$d" ]; then
+			ln -s "$stock_root/$d" "$stock_goroot/$d"
+		fi
+	done
+	if [ -e "$stock_root/VERSION" ]; then
+		ln -s "$stock_root/VERSION" "$stock_goroot/VERSION"
+	fi
+
 	stock_work="$work/stock"
 	mkdir -p "$stock_work"
 	cp -R "$gen/$pkgdir/." "$stock_work/"
@@ -109,18 +130,13 @@ module gone.test/demo
 
 go 1.27
 
-require (
-	github.com/Mishka-Squat/goecs v0.0.0
-	github.com/hymkor/go-lazy v0.0.0
-)
-
-replace github.com/Mishka-Squat/goecs => $root/test/gone/testdata/runtime/goecs
+require github.com/hymkor/go-lazy v0.0.0
 
 replace github.com/hymkor/go-lazy => $root/test/gone/testdata/runtime/go-lazy
 EOF2
 	(
 		cd "$stock_work"
-		GOROOT="$stock_root" GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
+		GOROOT="$stock_goroot" GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
 			GOCACHE="${STOCK_GOCACHE:-$work/stock-gocache}" "$STOCK_GO_BIN" build ./...
 	)
 	echo "golden.sh: stock Go build ok"

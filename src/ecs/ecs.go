@@ -1,0 +1,108 @@
+package ecs
+
+import (
+	"bytes"
+	"crypto/md5"
+	"maps"
+	"slices"
+	"strings"
+
+	"encoding/gob"
+)
+
+type MetaTag struct{} // Used to add tags to structs
+
+type ReentrySet map[TypeT]struct{}
+
+func (s ReentrySet) Once(id TypeT) bool {
+	_, ok := s[id]
+	if ok {
+		return false
+	}
+
+	s[id] = struct{}{}
+	return true
+}
+
+//type Query[T any] struct {
+//	Age   uint64
+//	Items []T
+//}
+
+var registeredTypes = []any{}
+var EcsEntitiesByName = map[string]HasTypeIdM{}
+var EcsPacakagesByName = map[string]PackageI{}
+
+func RequestRegisterTypes(num int) []any {
+	registeredTypes = reserve(registeredTypes, num)
+	return registeredTypes
+}
+
+// RegisteredTypeName resolves a type id to the name of its registered storage.
+// It is the default implementation behind IdType.GetTypeName, which is what
+// Id.String() prints.
+func RegisteredTypeName(tid TypeT) string {
+	if int(tid) >= len(registeredTypes) {
+		return "<unk>"
+	}
+
+	if t, ok := registeredTypes[tid].(HasTypeId); ok {
+		return t.TypeName()
+	}
+
+	return "<unk>"
+}
+
+func FindTypeIdByName(name string) TypeT {
+	pkg, _, ok := strings.Cut(name, ".")
+	if !ok {
+		return InvalidType
+	}
+
+	if pkg, ok := EcsPacakagesByName[pkg]; ok {
+		return pkg.GetTypeIdByName(name)
+	}
+
+	return InvalidType
+}
+
+func EcsSignature() (hash [16]byte, err error) {
+	pkgNames := slices.Collect(maps.Keys(EcsPacakagesByName))
+	slices.Sort(pkgNames)
+
+	data := bytes.Buffer{}
+	for _, n := range pkgNames {
+		err = EcsPacakagesByName[n].Signature(&data)
+		if err != nil {
+			return
+		}
+	}
+
+	hash = md5.Sum(data.Bytes())
+	return
+}
+
+func RefId[T any](u Ref[T]) Id { return u.Id }
+func PackedRefId[T any](u Ref[T]) Id {
+	if c, ok := StorageOf[StorageI](u.Id); ok {
+		return c.PackedId(u.Id)
+	}
+	return u.Id
+}
+
+type Packer interface {
+	PrePack()
+	Pack()
+}
+
+type Saver interface {
+	Save(w *gob.Encoder) error
+}
+
+type Loader interface {
+	Load(w *gob.Decoder) error
+}
+
+func With[T any](id Id, fn func()) {
+
+}

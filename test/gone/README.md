@@ -13,8 +13,7 @@ test/gone/
     demo.gone.go             # //go:build gone + GONE-декларации + lazy
     lazy_test.go             # поведенческий тест сгенерированных lazy-методов
     plain.go                 # обычный Go в том же пакете
-  testdata/runtime/goecs/    # заглушка github.com/Mishka-Squat/goecs
-  testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy
+  testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy (ECS runtime — src/ecs)
   testdata/ecs-demo/         # консольный ECS-пример: entity/component/query/system
   golden/                    # schema + lowered/generated пакет
 ```
@@ -23,7 +22,7 @@ test/gone/
 
 - имя: `*.gone.go`;
 - шапка: `//go:build gone`;
-- в файле должен быть явный `import ecs "github.com/Mishka-Squat/goecs"`
+- в файле должен быть явный `import "ecs"` (стандартный пакет из `src/ecs`)
   (см. D12 в `gone/doc/04.decisions.md`).
 
 Стоковый Go без `-tags=gone` эти файлы игнорирует, поэтому не падает на
