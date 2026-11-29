@@ -6,6 +6,9 @@ import (
 	"fmt"
 
 	"ecs"
+
+	"gone.test/ecsdemo/enemy"
+	"gone.test/ecsdemo/player"
 )
 
 type Name struct {
@@ -36,13 +39,26 @@ type MoverQuery query {
 
 type MainWorld world {
 	Mover
+	player.Player
+	enemy.Enemy
 }
 
-// UpdateMovement is a plain Go system function over the world.
 func UpdateMovement(w *MainWorld) {
 	for e := range w.Mover.Enum() {
 		e.Pos.X += e.Vel.DX
 		e.Pos.Y += e.Vel.DY
+	}
+}
+
+func UpdatePlayers(w *MainWorld) {
+	for e := range w.Player.Enum() {
+		e.Stats.HP++
+	}
+}
+
+func UpdateEnemies(w *MainWorld) {
+	for e := range w.Enemy.Enum() {
+		e.Health.HP++
 	}
 }
 
@@ -57,15 +73,45 @@ func main() {
 		e.Vel.DY = 2 * i
 	}
 
-	query := NewMoverQueryStorage()
+	for i := 1; i <= 2; i++ {
+		e := world.Player.Make()
+		e.Stats.Name = fmt.Sprintf("player-%d", i)
+		e.Stats.HP = 100 + i
+		e.Pos.X = i * 5
+	}
+
+	for i := 1; i <= 2; i++ {
+		e := world.Enemy.Make()
+		e.Health.HP = 50 + i
+		e.Pos.X = i * 100
+	}
+
+	movers := NewMoverQueryStorage()
+	players := player.NewPlayerQueryStorage()
+	enemies := enemy.NewEnemyQueryStorage()
 
 	for frame := 1; frame <= 3; frame++ {
 		UpdateMovement(world)
+		UpdatePlayers(world)
+		UpdateEnemies(world)
 
-		query.CollectMover(world.Mover)
-		fmt.Printf("frame %d: %d entities\n", frame, query.Len())
-		query.Each(func(row MoverQuery) {
-			fmt.Printf("  #%d %s pos=(%d,%d)\n", row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
+		movers.CollectMover(world.Mover)
+		players.CollectPlayer(world.Player)
+		enemies.CollectEnemy(world.Enemy)
+
+		fmt.Printf("frame %d: movers=%d players=%d enemies=%d\n",
+			frame, movers.Len(), players.Len(), enemies.Len())
+
+		movers.Each(func(row MoverQuery) {
+			fmt.Printf("  mover  #%d %s pos=(%d,%d)\n", row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
+		})
+		players.Each(func(row player.PlayerQuery) {
+			fmt.Printf("  player #%d %s hp=%d pos=(%d,%d)\n",
+				row.Id.GetId(), row.Stats.Name, row.Stats.HP, row.Pos.X, row.Pos.Y)
+		})
+		enemies.Each(func(row enemy.EnemyQuery) {
+			fmt.Printf("  enemy  #%d hp=%d pos=(%d,%d)\n",
+				row.Id.GetId(), row.Health.HP, row.Pos.X, row.Pos.Y)
 		})
 	}
 }

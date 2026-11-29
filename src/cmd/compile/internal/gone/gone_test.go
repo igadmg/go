@@ -389,7 +389,10 @@ type X query {
 
 	f := mustParse(t, `package p
 
-import "ecs"
+import (
+	"ecs"
+	other "example.com/other"
+)
 
 type C struct{ A int }
 
@@ -399,6 +402,7 @@ type E entity {
 
 type W world {
 	E
+	other.T
 }
 `)
 	p := NewPlan([]*syntax.File{f})
@@ -413,15 +417,15 @@ type W world {
 	if world == nil {
 		t.Fatal("world spec not found")
 	}
-	if got, want := strings.Join(world.WorldEntities, ","), "E"; got != want {
+	if got, want := strings.Join(world.WorldEntities, ","), "E,other.T"; got != want {
 		t.Fatalf("WorldEntities = %q, want %q", got, want)
 	}
 	if world.Decl.Gone != syntax.GoneNone {
 		t.Fatalf("world Gone = %v, want none after lowering", world.Decl.Gone)
 	}
 	st, ok := world.Decl.Type.(*syntax.StructType)
-	if !ok || len(st.FieldList) != 1 {
-		t.Fatalf("lowered world type = %#v, want one storage field", world.Decl.Type)
+	if !ok || len(st.FieldList) != 2 {
+		t.Fatalf("lowered world type = %#v, want two storage fields", world.Decl.Type)
 	}
 	wf := st.FieldList[0]
 	if wf.Name == nil || wf.Name.Value != "E" {
@@ -429,6 +433,16 @@ type W world {
 	}
 	if n, ok := wf.Type.(*syntax.Name); !ok || n.Value != "EStorage" {
 		t.Fatalf("world field type = %v, want EStorage", wf.Type)
+	}
+	// Imported entity: field name is the local type name; type is a selector
+	// pkg.TStorage, not a single identifier containing a dot.
+	wf = st.FieldList[1]
+	if wf.Name == nil || wf.Name.Value != "T" {
+		t.Fatalf("world field name = %v, want T", wf.Name)
+	}
+	sel, ok := wf.Type.(*syntax.SelectorExpr)
+	if !ok || sel.X == nil || sel.X.(*syntax.Name).Value != "other" || sel.Sel == nil || sel.Sel.Value != "TStorage" {
+		t.Fatalf("world field type = %v, want other.TStorage", wf.Type)
 	}
 }
 

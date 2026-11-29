@@ -35,8 +35,13 @@ func newSpec(file *syntax.File, td *syntax.TypeDecl) *Spec {
 				if f == nil || f.Name != nil {
 					continue
 				}
-				if n, ok := f.Type.(*syntax.Name); ok {
-					s.WorldEntities = append(s.WorldEntities, n.Value)
+				switch t := f.Type.(type) {
+				case *syntax.Name:
+					s.WorldEntities = append(s.WorldEntities, t.Value)
+				case *syntax.SelectorExpr:
+					if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
+						s.WorldEntities = append(s.WorldEntities, pkg.Value+"."+t.Sel.Value)
+					}
 				}
 			}
 		}

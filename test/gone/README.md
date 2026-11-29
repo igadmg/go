@@ -15,6 +15,8 @@ test/gone/
     plain.go                 # обычный Go в том же пакете
   testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy (ECS runtime — src/ecs)
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world
+    player/                  # подпакет с Player
+    enemy/                   # подпакет с Enemy
   golden/                    # schema + lowered/generated пакет
 ```
 

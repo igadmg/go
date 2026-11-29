@@ -6,6 +6,7 @@ package gone
 
 import (
 	"strconv"
+	"strings"
 
 	"cmd/compile/internal/syntax"
 )
@@ -83,13 +84,25 @@ func StorageTypeName(entity string) string {
 func lowerWorld(spec *Spec) *syntax.StructType {
 	st := syntax.NewStructType(spec.Pos())
 	seen := make(map[string]bool)
-	for _, name := range spec.WorldEntities {
-		if seen[name] {
+	for _, ref := range spec.WorldEntities {
+		if seen[ref] {
 			continue
 		}
-		seen[name] = true
+		seen[ref] = true
+
+		field := ref
+		var fieldType syntax.Expr
+		if i := strings.LastIndexByte(ref, '.'); i >= 0 {
+			alias, name := ref[:i], ref[i+1:]
+			field = name
+			fieldType = syntax.NewSelectorExpr(spec.Pos(),
+				syntax.NewName(spec.Pos(), alias),
+				syntax.NewName(spec.Pos(), StorageTypeName(name)))
+		} else {
+			fieldType = syntax.NewName(spec.Pos(), StorageTypeName(ref))
+		}
 		st.FieldList = append(st.FieldList,
-			syntax.NewField(spec.Pos(), syntax.NewName(spec.Pos(), name), syntax.NewName(spec.Pos(), StorageTypeName(name))))
+			syntax.NewField(spec.Pos(), syntax.NewName(spec.Pos(), field), fieldType))
 		st.TagList = append(st.TagList, nil)
 	}
 	return st
