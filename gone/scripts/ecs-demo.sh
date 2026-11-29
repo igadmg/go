@@ -70,4 +70,10 @@ if [ "$quiet" -eq 0 ]; then
 	cat "$work/out.txt"
 fi
 
+# Storage save/load round-trip, including typed refs.
+(
+	cd "$mod"
+	"$gobin" test -vet=off -run '^TestWorldSaveLoad$' . >/dev/null
+)
+
 echo "ecs-demo.sh: ok"

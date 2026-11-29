@@ -1,0 +1,28 @@
+{
+  "types": {
+    "gone.test/ecsdemo.Mover": {
+      "version": 1,
+      "hash": "05a51d883c61ac259bb5498a8763ffe7"
+    },
+    "gone.test/ecsdemo.MoverQuery": {
+      "version": 1,
+      "hash": "e3b2e535407125bea91eccd4b432aeea"
+    },
+    "gone.test/ecsdemo.Name": {
+      "version": 1,
+      "hash": "cf8fd8aa3eafd86344b9b6ba1d1c9289"
+    },
+    "gone.test/ecsdemo.Position": {
+      "version": 1,
+      "hash": "81a5f60ed39a263cdde2221f5dd413b1"
+    },
+    "gone.test/ecsdemo.Target": {
+      "version": 1,
+      "hash": "f5b4960919e011e9092ee06db325ff27"
+    },
+    "gone.test/ecsdemo.Velocity": {
+      "version": 1,
+      "hash": "aea05fc40e2cdf2a3cfc4bd714c3ecff"
+    }
+  }
+}

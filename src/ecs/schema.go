@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"goex/gobex"
+	"internal/ecsschema"
 )
 
 // SchemaFormat is the version of the schema header itself.
@@ -32,6 +33,8 @@ type Schema struct {
 	Types  map[string]TypeSchema
 }
 
+// Fingerprint returns an MD5 of the type structure. Version is excluded so
+// that it can be bumped independently when the structure changes.
 func writeString(h hash.Hash, s string) {
 	var b [8]byte
 	binary.LittleEndian.PutUint64(b[:], uint64(len(s)))
@@ -39,25 +42,12 @@ func writeString(h hash.Hash, s string) {
 	h.Write([]byte(s))
 }
 
-// Fingerprint returns an MD5 of the type structure. Version is excluded so
-// that it can be bumped independently when the structure changes.
 func (d *TypeDesc) Fingerprint() [16]byte {
-	h := md5.New()
-	writeString(h, d.Name)
-	var b [8]byte
-	binary.LittleEndian.PutUint64(b[:], uint64(d.Kind))
-	h.Write(b[:])
-	binary.LittleEndian.PutUint64(b[:], uint64(len(d.Fields)))
-	h.Write(b[:])
+	fields := make([]ecsschema.Field, 0, len(d.Fields))
 	for _, f := range d.Fields {
-		writeString(h, f.Name)
-		writeString(h, f.Type)
-		binary.LittleEndian.PutUint32(b[:4], uint32(f.Flags))
-		h.Write(b[:4])
+		fields = append(fields, ecsschema.Field{Name: f.Name, Type: f.Type, Flags: uint32(f.Flags)})
 	}
-	var out [16]byte
-	copy(out[:], h.Sum(nil))
-	return out
+	return ecsschema.Hash(d.Name, uint8(d.Kind), fields)
 }
 
 func schemaOf(pkgs []PackageI) Schema {

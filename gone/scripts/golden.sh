@@ -109,8 +109,18 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 	stock_goroot="$work/stock-goroot"
 	mkdir -p "$stock_goroot/src"
 	for d in "$stock_root"/src/*; do
+		if [ "$(basename "$d")" = internal ]; then
+			continue
+		fi
 		ln -s "$d" "$stock_goroot/src/$(basename "$d")"
 	done
+	# internal/ecsschema is new in this fork, so internal/ cannot be a single
+	# symlink to the stock tree.
+	mkdir -p "$stock_goroot/src/internal"
+	for d in "$stock_root"/src/internal/*; do
+		ln -s "$d" "$stock_goroot/src/internal/$(basename "$d")"
+	done
+	cp -R "$root/src/internal/ecsschema" "$stock_goroot/src/internal/ecsschema"
 	for pkg in ecs goex gamemath xiter constraints lazy; do
 		rm -rf "$stock_goroot/src/$pkg"
 		cp -R "$root/src/$pkg" "$stock_goroot/src/$pkg"

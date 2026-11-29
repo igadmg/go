@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
 	f, err := syntax.Parse(
-		syntax.NewFileBase("demo.gone.go"),
+		syntax.NewFileBase(filepath.Join(t.TempDir(), "demo.gone.go")),
 		strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {

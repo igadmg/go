@@ -383,6 +383,19 @@ func (s *BaseStorage) PopId() (id Id) {
 	return id
 }
 
+// RestoreID puts a saved id back into States without touching the free pool.
+func (s *BaseStorage) RestoreID(id Id) {
+	if id.IsNull() {
+		return
+	}
+	index := id.GetIndex()
+	s.States = slicesex.Reserve(s.States, index+1)
+	s.States[index] = id
+	if n := int(id.GetId()); n > s.id_last {
+		s.id_last = n
+	}
+}
+
 func (s *BaseStorage) FreeAll() {
 	s.id_last = 0
 	s.id_pool = []Id{}
