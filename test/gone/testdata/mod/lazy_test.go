@@ -2,6 +2,7 @@ package demo
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"ecs"
@@ -56,13 +57,11 @@ func TestDemoQuery(t *testing.T) {
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 5
 
-	q := NewDemoQueryStorage()
-	q.CollectDemoEntity(w.DemoEntity)
-
-	if got, want := q.Len(), 1; got != want {
+	rows := slices.Collect(w.DemoQuery())
+	if got, want := len(rows), 1; got != want {
 		t.Fatalf("query Len() = %d, want %d", got, want)
 	}
-	q.Each(func(row DemoQuery) {
+	for _, row := range rows {
 		if row.Id != e.Id {
 			t.Fatalf("query row Id = %v, want %v", row.Id, e.Id)
 		}
@@ -72,7 +71,7 @@ func TestDemoQuery(t *testing.T) {
 		if row.When == nil {
 			t.Fatal("imported component time.Time was not allocated")
 		}
-	})
+	}
 }
 
 func TestRegisterWorld(t *testing.T) {
@@ -131,9 +130,8 @@ func TestLifecycle(t *testing.T) {
 		t.Fatalf("Len = %d, want %d", got, want)
 	}
 
-	q := NewDemoQueryStorage()
-	q.CollectDemoEntity(w.DemoEntity)
-	if got, want := q.Len(), 1; got != want {
+	rows := slices.Collect(w.DemoQuery())
+	if got, want := len(rows), 1; got != want {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
 
@@ -219,19 +217,18 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	q := NewDemoQueryStorage()
-	q.CollectDemoEntity(loaded.DemoEntity)
-	if got, want := q.Len(), 1; got != want {
+	rows := slices.Collect(loaded.DemoQuery())
+	if got, want := len(rows), 1; got != want {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
-	q.Each(func(row DemoQuery) {
+	for _, row := range rows {
 		if row.Id != e.Id {
 			t.Fatalf("loaded id = %v, want %v", row.Id, e.Id)
 		}
 		if row.Data == nil || row.Data.Gold != 42 {
 			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)
 		}
-	})
+	}
 }
 
 func TestWorldRegistry(t *testing.T) {

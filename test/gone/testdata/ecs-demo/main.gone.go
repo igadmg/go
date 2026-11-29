@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 
 	"ecs"
 
@@ -98,23 +99,19 @@ func main() {
 		e.Pos.X = i * 5
 	}
 
-	movers := NewMoverQueryStorage()
-	players := player.NewPlayerQueryStorage()
-	enemies := enemy.NewEnemyQueryStorage()
-
 	for frame := 1; frame <= 3; frame++ {
 		UpdateMovement(world)
 		UpdatePlayers(world)
 		UpdateEnemies(world)
 
-		movers.CollectMover(world.Mover)
-		players.CollectPlayer(world.Player)
-		enemies.CollectEnemy(world.Soldier)
+		movers := slices.Collect(world.MoverQuery())
+		players := slices.Collect(player.EachPlayerQuery(&world.Player))
+		enemies := slices.Collect(enemy.EachEnemyQuery(&world.Soldier))
 
 		fmt.Printf("frame %d: movers=%d players=%d enemies=%d\n",
-			frame, movers.Len(), players.Len(), enemies.Len())
+			frame, len(movers), len(players), len(enemies))
 
-		movers.Each(func(row MoverQuery) {
+		for _, row := range movers {
 			if target, ok := row.Target.Enemy.Get(); ok {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=#%d\n",
 					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y, target.Id.GetId())
@@ -122,15 +119,15 @@ func main() {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=stale\n",
 					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
 			}
-		})
-		players.Each(func(row player.PlayerQuery) {
+		}
+		for _, row := range players {
 			fmt.Printf("  player #%d %s hp=%d pos=(%d,%d)\n",
 				row.Id.GetId(), row.Stats.Name, row.Stats.HP, row.Pos.X, row.Pos.Y)
-		})
-		enemies.Each(func(row enemy.EnemyQuery) {
+		}
+		for _, row := range enemies {
 			fmt.Printf("  enemy  #%d hp=%d pos=(%d,%d)\n",
 				row.Id.GetId(), row.Health.HP, row.Pos.X, row.Pos.Y)
-		})
+		}
 
 		if frame == 1 {
 			// Lifecycle example: keep the old refs to show that generation
