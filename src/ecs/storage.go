@@ -10,6 +10,8 @@ import (
 	"xiter"
 
 	"goex/bitsex"
+	"goex/cache"
+	"goex/deque"
 	"goex/slicesex"
 )
 
@@ -415,4 +417,56 @@ func (s *BaseStorage) Repack(id Id) Id {
 	}
 
 	return id.setIndex(id.GetIndex() - i)
+}
+
+// ComponentStorage is a paged store for one component type. It keeps generated
+// code independent of the concrete deque import: generators only need ecs.
+type ComponentStorage[T any] struct {
+	d *deque.Of[T]
+}
+
+func newComponentDeque[T any]() *deque.Of[T] {
+	d := deque.Make[T](cache.CacheLinePadSize)
+	return &d
+}
+
+// MakeComponentStorage returns an initialized component store.
+func MakeComponentStorage[T any]() ComponentStorage[T] {
+	return ComponentStorage[T]{d: newComponentDeque[T]()}
+}
+
+func (s *ComponentStorage[T]) ensure() *deque.Of[T] {
+	if s.d == nil {
+		s.d = newComponentDeque[T]()
+	}
+	return s.d
+}
+
+// Reserve ensures that the store can hold at least n components.
+func (s *ComponentStorage[T]) Reserve(n int) {
+	d := s.ensure()
+	*d = d.Reserve(n)
+}
+
+// Item returns a pointer to component i, or nil if it was not reserved.
+func (s *ComponentStorage[T]) Item(i int) *T {
+	if s.d == nil {
+		return nil
+	}
+	return s.d.Item(i)
+}
+
+// Len returns the number of reserved component slots.
+func (s *ComponentStorage[T]) Len() int {
+	if s.d == nil {
+		return 0
+	}
+	return s.d.Len()
+}
+
+// Clear drops all pages.
+func (s *ComponentStorage[T]) Clear() {
+	if s.d != nil {
+		s.d.Clear()
+	}
 }

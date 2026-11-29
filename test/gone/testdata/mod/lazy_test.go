@@ -1,6 +1,10 @@
 package demo
 
-import "testing"
+import (
+	"testing"
+
+	"ecs"
+)
 
 func TestLazy(t *testing.T) {
 	d := NewDemoLazy(5)
@@ -66,4 +70,16 @@ func TestDemoQuery(t *testing.T) {
 			t.Fatal("imported component time.Time was not allocated")
 		}
 	})
+}
+
+func TestRegisterWorld(t *testing.T) {
+	RegisterWorld()
+
+	id := ecs.FindTypeIdByName("demo.DemoEntity")
+	if id == ecs.InvalidType {
+		t.Fatal("DemoEntity was not registered")
+	}
+	if got, want := ecs.RegisteredTypeName(id), "demo.DemoEntity"; got != want {
+		t.Fatalf("RegisteredTypeName(%d) = %q, want %q", id, got, want)
+	}
 }

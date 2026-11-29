@@ -39,6 +39,19 @@ func RequestRegisterTypes(num int) []any {
 	return registeredTypes
 }
 
+// RegisterType makes a generated type id visible to name lookup and to
+// Id.String. The type id itself is assigned by the generator.
+func RegisterType(t *TypeId) {
+	if t == nil || t.Name == "" {
+		return
+	}
+	if int(t.Id) >= len(registeredTypes) {
+		registeredTypes = slicesex.Reserve(registeredTypes, int(t.Id)+1)
+	}
+	registeredTypes[t.Id] = t
+	EcsEntitiesByName[t.Name] = t
+}
+
 // RegisteredTypeName resolves a type id to the name of its registered storage.
 // It is the default implementation behind IdType.GetTypeName, which is what
 // Id.String() prints.
@@ -62,6 +75,9 @@ func FindTypeIdByName(name string) TypeT {
 
 	if pkg, ok := EcsPacakagesByName[pkg]; ok {
 		return pkg.GetTypeIdByName(name)
+	}
+	if t, ok := EcsEntitiesByName[name]; ok {
+		return t.TypeId()
 	}
 
 	return InvalidType

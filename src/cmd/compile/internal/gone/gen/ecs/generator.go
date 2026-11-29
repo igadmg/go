@@ -9,6 +9,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
@@ -69,12 +71,20 @@ type entityField struct {
 	key       string // canonical component identity
 	pointer   bool
 	component bool
+	storage   string // generated ComponentStorage field
+}
+
+type componentMeta struct {
+	field    string
+	expr     string
+	typeName string
 }
 
 type entityMeta struct {
-	name   string
-	spec   *gone.Spec
-	fields []entityField
+	name       string
+	spec       *gone.Spec
+	fields     []entityField
+	components []componentMeta
 }
 
 type queryField struct {
@@ -140,6 +150,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				})
 			}
 		}
+		buildComponentStorage(em)
 		entities = append(entities, em)
 		byName[em.name] = em
 	}
@@ -163,7 +174,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	}
 
 	var outputs []gone.Output
-	for _, em := range entities {
+	for i, em := range entities {
 		if em.spec.File == nil {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %q has no source file", em.name)
 			continue
@@ -173,11 +184,37 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			sink.Errorf(em.spec.Pos(), "ecs: entity %s: add import %q", em.name, runtimePath)
 			continue
 		}
-		decls, err := gone.ParseGenerated(renderStorage(em, alias))
+		decls, err := gone.ParseGenerated(renderStorage(em, alias, i+1))
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated storage for %s: %w", em.name, err)
 		}
 		outputs = append(outputs, gone.Output{File: em.spec.File, Decls: decls})
+	}
+
+	if len(entities) > 0 {
+		first := entities[0]
+		if first.spec.File == nil {
+			sink.Errorf(first.spec.Pos(), "ecs: entity %q has no source file", first.name)
+			return outputs, nil
+		}
+		alias, ok := gone.ImportAlias(first.spec.File, runtimePath, runtimeName)
+		if !ok {
+			sink.Errorf(first.spec.Pos(), "ecs: entity %s: add import %q", first.name, runtimePath)
+			return outputs, nil
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "package %s\n\n", packageName(first.spec))
+		line(first.spec.Pos(), &b)
+		b.WriteString("func RegisterWorld() {\n")
+		for _, em := range entities {
+			fmt.Fprintf(&b, "\t%s.RegisterType(&_%sType)\n", alias, em.name)
+		}
+		b.WriteString("}\n")
+		decls, err := gone.ParseGenerated(b.String())
+		if err != nil {
+			return nil, fmt.Errorf("ecs: generated RegisterWorld: %w", err)
+		}
+		outputs = append(outputs, gone.Output{File: first.spec.File, Decls: decls})
 	}
 
 	for _, spec := range ctx.Specs {
@@ -211,7 +248,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	return outputs, nil
 }
 
-func renderStorage(em *entityMeta, alias string) string {
+func renderStorage(em *entityMeta, alias string, typeID int) string {
 	name := em.name
 	storage := gone.StorageTypeName(name)
 
@@ -219,22 +256,38 @@ func renderStorage(em *entityMeta, alias string) string {
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	line(em.spec.Pos(), &b)
 
-	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n\titems []*%s\n}\n\n", storage, alias, name)
-	fmt.Fprintf(&b, "func New%s() *%s {\n", storage, storage)
-	fmt.Fprintf(&b, "\ts := &%s{}\n\ts.initBase()\n\treturn s\n}\n\n", storage)
+	fmt.Fprintf(&b, "const _%sTypeId %s.TypeT = %d\n\n", name, alias, typeID)
+	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Id: _%sTypeId, Name: %q, Version: 1}\n\n", name, alias, name, packageName(em.spec)+"."+name)
+
+	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n\titems []*%s\n", storage, alias, name)
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\t%s %s.ComponentStorage[%s]\n", c.field, alias, c.expr)
+	}
+	b.WriteString("}\n\n")
+
+	fmt.Fprintf(&b, "func New%s() *%s {\n\treturn &%s{}\n}\n\n", storage, storage, storage)
 
 	fmt.Fprintf(&b, "func (s *%s) initBase() {\n", storage)
 	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
-	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(0)\n", alias)
+	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(_%sTypeId)\n", alias, name)
 	b.WriteString("\t\ts.BaseStorage = &b\n\t}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
 
 	fmt.Fprintf(&b, "func (s *%s) New() *%s {\n", storage, name)
 	b.WriteString("\ts.initBase()\n")
 	fmt.Fprintf(&b, "\te := &%s{}\n", name)
 	b.WriteString("\te.Id = s.ForgeId()\n")
-	for _, f := range em.fields {
-		if f.component && f.pointer {
-			fmt.Fprintf(&b, "\te.%s = &%s{}\n", f.name, f.expr)
+	if len(em.components) > 0 {
+		b.WriteString("\tindex := e.Id.GetIndex()\n")
+		for _, c := range em.components {
+			fmt.Fprintf(&b, "\ts.%s.Reserve(index + 1)\n", c.field)
+			fmt.Fprintf(&b, "\t*s.%s.Item(index) = %s{}\n", c.field, c.expr)
+		}
+		for _, f := range em.fields {
+			if f.component && f.pointer {
+				fmt.Fprintf(&b, "\te.%s = s.%s.Item(index)\n", f.name, f.storage)
+			}
 		}
 	}
 	b.WriteString("\ts.items = append(s.items, e)\n\treturn e\n}\n\n")
@@ -247,8 +300,13 @@ func renderStorage(em *entityMeta, alias string) string {
 	fmt.Fprintf(&b, "func (s *%s) Len() int {\n\treturn len(s.items)\n}\n\n", storage)
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(*%s)) {\n", storage, name)
 	b.WriteString("\tfor _, e := range s.items {\n\t\tfn(e)\n\t}\n}\n\n")
+
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
-	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n\ts.items = s.items[:0]\n}\n\n")
+	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n\ts.items = s.items[:0]\n")
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\ts.%s.Clear()\n", c.field)
+	}
+	b.WriteString("}\n\n")
 
 	return b.String()
 }
@@ -392,6 +450,49 @@ func importKey(file *syntax.File, alias, name string) string {
 		}
 	}
 	return alias + "." + name
+}
+
+func buildComponentStorage(em *entityMeta) {
+	byKey := make(map[string]string)
+	used := make(map[string]bool)
+	for i := range em.fields {
+		f := &em.fields[i]
+		if !f.component {
+			continue
+		}
+		if field, ok := byKey[f.key]; ok {
+			f.storage = field
+			continue
+		}
+		base := "comp" + upperCamel(lastTypeName(f.expr))
+		field := base
+		for n := 2; used[field]; n++ {
+			field = base + fmt.Sprint(n)
+		}
+		used[field] = true
+		byKey[f.key] = field
+		f.storage = field
+		em.components = append(em.components, componentMeta{
+			field:    field,
+			expr:     f.expr,
+			typeName: lastTypeName(f.expr),
+		})
+	}
+}
+
+func lastTypeName(expr string) string {
+	if i := strings.LastIndexByte(expr, '.'); i >= 0 {
+		return expr[i+1:]
+	}
+	return expr
+}
+
+func upperCamel(s string) string {
+	if s == "" {
+		return s
+	}
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[size:]
 }
 
 func packageName(spec *gone.Spec) string {

@@ -17,9 +17,9 @@
 ## Статус
 
 M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
-Готовы world/storage (`w.Mover.New()`, `w.Mover.Enum()`), query-генерация и
-свободные системы; консольный пример проходит полный цикл
-create → update → query → print.
+Готовы world/storage (`w.Mover.New()`, `w.Mover.Enum()`), paged component
+storage, type IDs/`RegisterWorld`, query-генерация и свободные системы;
+консольный пример проходит полный цикл create → update → query → print.
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;
 - [x] M1: контекстный разбор `type X entity|query|world { ... }`;
