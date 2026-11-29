@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"goex/gobex"
 	"goex/slicesex"
@@ -34,22 +35,54 @@ var registeredTypes = []any{}
 var EcsEntitiesByName = map[string]HasTypeIdM{}
 var EcsPacakagesByName = map[string]PackageI{}
 
+var (
+	registerMu        sync.Mutex
+	nextTypeID        TypeT = 1
+	registeredPackage       = map[string][]*TypeId{}
+)
+
 func RequestRegisterTypes(num int) []any {
 	registeredTypes = slicesex.Reserve(registeredTypes, num)
 	return registeredTypes
 }
 
-// RegisterType makes a generated type id visible to name lookup and to
-// Id.String. The type id itself is assigned by the generator.
-func RegisterType(t *TypeId) {
-	if t == nil || t.Name == "" {
+// RegisterPackage registers the generated ECS types of one package.
+//
+// Type ids are assigned globally in registration order, so every type in the
+// process gets a distinct id. Registration is idempotent per package path:
+// generated init and an explicit RegisterWorld call may both run.
+//
+// Package paths must be stable across builds; numeric ids are not stable and
+// must not be persisted. Use EcsEntitiesByName or TypeId.Name for save data.
+func RegisterPackage(path string, types []*TypeId) {
+	registerMu.Lock()
+	defer registerMu.Unlock()
+
+	if path == "" {
+		path = "?"
+	}
+	if _, ok := registeredPackage[path]; ok {
 		return
 	}
-	if int(t.Id) >= len(registeredTypes) {
-		registeredTypes = slicesex.Reserve(registeredTypes, int(t.Id)+1)
+
+	for _, t := range types {
+		if t == nil || t.Name == "" {
+			continue
+		}
+		if nextTypeID >= TypeT(1)<<TypeBits {
+			panic("ecs: type id space exhausted (increase TypeBits or reduce types)")
+		}
+		t.Id = nextTypeID
+		nextTypeID++
+
+		if int(t.Id) >= len(registeredTypes) {
+			registeredTypes = slicesex.Reserve(registeredTypes, int(t.Id)+1)
+		}
+		registeredTypes[t.Id] = t
+		EcsEntitiesByName[t.Name] = t
 	}
-	registeredTypes[t.Id] = t
-	EcsEntitiesByName[t.Name] = t
+
+	registeredPackage[path] = types
 }
 
 // RegisteredTypeName resolves a type id to the name of its registered storage.

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"ecs"
+	"gone.test/demo/other"
 )
 
 func TestLazy(t *testing.T) {
@@ -51,7 +52,7 @@ func TestDemoQuery(t *testing.T) {
 	w := new(DemoWorld)
 
 	e := w.DemoEntity.Make()
-	e.Data = &DemoComponent{Gold: 5}
+	e.Data.Gold = 5
 
 	q := NewDemoQueryStorage()
 	q.CollectDemoEntity(w.DemoEntity)
@@ -75,11 +76,21 @@ func TestDemoQuery(t *testing.T) {
 func TestRegisterWorld(t *testing.T) {
 	RegisterWorld()
 
-	id := ecs.FindTypeIdByName("demo.DemoEntity")
-	if id == ecs.InvalidType {
+	demoID := ecs.FindTypeIdByName("gone.test/demo.DemoEntity")
+	if demoID == ecs.InvalidType {
 		t.Fatal("DemoEntity was not registered")
 	}
-	if got, want := ecs.RegisteredTypeName(id), "demo.DemoEntity"; got != want {
-		t.Fatalf("RegisteredTypeName(%d) = %q, want %q", id, got, want)
+	if got, want := ecs.RegisteredTypeName(demoID), "gone.test/demo.DemoEntity"; got != want {
+		t.Fatalf("RegisteredTypeName(%d) = %q, want %q", demoID, got, want)
+	}
+
+	// Import other for its init; its entity must get a different global id.
+	_ = other.NewThingStorage()
+	otherID := ecs.FindTypeIdByName("gone.test/demo/other.Thing")
+	if otherID == ecs.InvalidType {
+		t.Fatal("other.Thing was not registered")
+	}
+	if otherID == demoID {
+		t.Fatalf("type ids collide: DemoEntity=%d other.Thing=%d", demoID, otherID)
 	}
 }

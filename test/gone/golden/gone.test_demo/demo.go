@@ -53,11 +53,8 @@ func NewDemoLazy(seed int) *DemoLazy {
 	return d
 }
 
-const _DemoEntityTypeId ecs.TypeT = 1
-
 var _DemoEntityType = ecs.TypeId{
-	Id:      _DemoEntityTypeId,
-	Name:    "demo.DemoEntity",
+	Name:    "gone.test/demo.DemoEntity",
 	Version: 1,
 }
 
@@ -72,8 +69,11 @@ func NewDemoEntityStorage() *DemoEntityStorage {
 }
 
 func (s *DemoEntityStorage) initBase() {
+	if _DemoEntityType.Id == 0 {
+		RegisterWorld()
+	}
 	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorage(_DemoEntityTypeId)
+		b := ecs.MakeBaseStorage(_DemoEntityType.Id)
 		s.BaseStorage = &b
 	}
 }
@@ -133,7 +133,11 @@ func (s *DemoEntityStorage) Reset() {
 }
 
 func RegisterWorld() {
-	ecs.RegisterType(&_DemoEntityType)
+	ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType})
+}
+
+func init() {
+	RegisterWorld()
 }
 
 type DemoQueryStorage struct {

@@ -40,6 +40,9 @@ type Plan struct {
 	// Specs are GONE declarations found in Files, sorted by name.
 	Specs []*Spec
 
+	// PkgPath is the import path of the package being compiled.
+	PkgPath string
+
 	generators []Generator
 	generated  []syntax.Decl
 }
@@ -69,6 +72,13 @@ func NewPlan(files []*syntax.File) *Plan {
 	}
 
 	return p
+}
+
+// SetPkgPath records the import path of the package being compiled.
+func (p *Plan) SetPkgPath(path string) {
+	if p != nil {
+		p.PkgPath = path
+	}
 }
 
 // Empty reports whether there is nothing for GONE to do in this package.
@@ -112,9 +122,10 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 	}
 
 	ctx := &Context{
-		Files:  p.Files,
-		Specs:  p.Specs,
-		Oracle: oracle,
+		Files:   p.Files,
+		Specs:   p.Specs,
+		Oracle:  oracle,
+		PkgPath: p.PkgPath,
 	}
 
 	declared := p.topLevelNames()

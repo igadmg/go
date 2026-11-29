@@ -81,6 +81,9 @@ type Context struct {
 
 	// Oracle is nil unless at least one generator requested types.
 	Oracle Oracle
+
+	// PkgPath is the import path of the package being compiled.
+	PkgPath string
 }
 
 // Embed adds an embedded field of type fieldName to the named package-level

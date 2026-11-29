@@ -72,6 +72,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	}
 
 	plan := gone.NewPlan(files)
+	plan.SetPkgPath(base.Ctxt.Pkgpath)
 	if plan.Empty() {
 		return
 	}

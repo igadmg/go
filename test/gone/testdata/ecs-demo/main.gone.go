@@ -47,7 +47,6 @@ func UpdateMovement(w *MainWorld) {
 }
 
 func main() {
-	RegisterWorld()
 	world := new(MainWorld)
 
 	for i := 1; i <= 3; i++ {
