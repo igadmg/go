@@ -22,8 +22,8 @@ var IdType IdType_ = IdType_{
 
 /**
 * Id is divided into
-* Flag Bits | Type Bits | Generation Bits | Index Bits | World Bits
-* World lives in the low 4 bits, index is shifted left by 4.
+* Flag Bits | Type Bits | Generation Bits | World Bits | Index Bits
+* Index is in the low bits; generation and world sit above it.
 * Id is in index + 1
  */
 const (
@@ -54,15 +54,15 @@ const (
 	RemoteIndexMaskShift = 64 - FlagBits
 	RemoteIndexMask      = ((uint64(1) << RemoteBits) - 1) << RemoteIndexMaskShift
 
-	WorldShift      = 0
-	WorldMask       = (uint64(1) << WorldBits) - 1
-	IndexShift      = WorldBits
-	IndexMask       = ((uint64(1) << IndexBits) - 1) << IndexShift
-	GenerationShift = WorldBits + IndexBits
+	IndexShift      = 0
+	IndexMask       = (uint64(1) << IndexBits) - 1
+	WorldShift      = IndexBits
+	WorldMask       = ((uint64(1) << WorldBits) - 1) << WorldShift
+	GenerationShift = WorldShift + WorldBits
 	GenerationMask  = ((uint64(1) << GenerationBits) - 1) << GenerationShift
 	TypeMaskShift   = GenerationShift + GenerationBits
 	TypeMask        = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
-	IdMask          = (uint64(1) << IdBits) - 1
+	IdMask          = IndexMask
 )
 
 var (
@@ -91,7 +91,7 @@ func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
 
 // MakeIdGenWorld builds an Id with an explicit world and generation.
 func MakeIdGenWorld(id int, typ TypeT, world WorldT, generation uint8, fs int) Id {
-	return Id{(uint64(id) << IndexShift) |
+	return Id{uint64(id) |
 		(uint64(typ) << TypeMaskShift) |
 		((uint64(world) & 0xF) << WorldShift) |
 		((uint64(generation) & 0xF) << GenerationShift) |
@@ -108,7 +108,7 @@ func (id Id) IsNull() bool {
 }
 
 func (id Id) GetId() uint64 {
-	return (id.Value & IndexMask) >> IndexShift
+	return id.Value & IndexMask
 }
 
 // idomatic way to do SetIndex --
@@ -145,12 +145,12 @@ func (id Id) GetType() TypeT {
 // is reused, which is what makes stale handles detectable.
 // GetWorld returns the 4-bit world/storage instance id.
 func (id Id) GetWorld() WorldT {
-	return WorldT(id.Value & WorldMask)
+	return WorldT((id.Value & WorldMask) >> WorldShift)
 }
 
 // SetWorld replaces the world bits.
 func (id Id) SetWorld(world WorldT) Id {
-	id.Value = (id.Value &^ WorldMask) | (uint64(world) & 0xF)
+	id.Value = (id.Value &^ WorldMask) | ((uint64(world) & 0xF) << WorldShift)
 	return id
 }
 
