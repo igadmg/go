@@ -182,7 +182,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	}
 
 	var outputs []gone.Output
-	for i, em := range entities {
+	for _, em := range entities {
 		if em.spec.File == nil {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %q has no source file", em.name)
 			continue
@@ -192,7 +192,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			sink.Errorf(em.spec.Pos(), "ecs: entity %s: add import %q", em.name, runtimePath)
 			continue
 		}
-		decls, err := gone.ParseGenerated(renderStorage(em, alias, i+1))
+		decls, err := gone.ParseGenerated(renderStorage(em, alias, fullTypeName(ctx, em)))
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated storage for %s: %w", em.name, err)
 		}
@@ -210,14 +210,20 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			sink.Errorf(first.spec.Pos(), "ecs: entity %s: add import %q", first.name, runtimePath)
 			return outputs, nil
 		}
+		pkgPath := ctx.PkgPath
+		if pkgPath == "" {
+			pkgPath = packageName(first.spec)
+		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "package %s\n\n", packageName(first.spec))
 		line(first.spec.Pos(), &b)
 		b.WriteString("func RegisterWorld() {\n")
+		fmt.Fprintf(&b, "\t%s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
 		for _, em := range entities {
-			fmt.Fprintf(&b, "\t%s.RegisterType(&_%sType)\n", alias, em.name)
+			fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
 		}
-		b.WriteString("}\n")
+		b.WriteString("\t})\n}\n\n")
+		b.WriteString("func init() { RegisterWorld() }\n")
 		decls, err := gone.ParseGenerated(b.String())
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated RegisterWorld: %w", err)
@@ -256,7 +262,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	return outputs, nil
 }
 
-func renderStorage(em *entityMeta, alias string, typeID int) string {
+func renderStorage(em *entityMeta, alias, fullName string) string {
 	name := em.name
 	storage := gone.StorageTypeName(name)
 
@@ -264,8 +270,7 @@ func renderStorage(em *entityMeta, alias string, typeID int) string {
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	line(em.spec.Pos(), &b)
 
-	fmt.Fprintf(&b, "const _%sTypeId %s.TypeT = %d\n\n", name, alias, typeID)
-	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Id: _%sTypeId, Name: %q, Version: 1}\n\n", name, alias, name, packageName(em.spec)+"."+name)
+	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: 1}\n\n", name, alias, fullName)
 
 	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n", storage, alias)
 	for _, c := range em.components {
@@ -276,8 +281,10 @@ func renderStorage(em *entityMeta, alias string, typeID int) string {
 	fmt.Fprintf(&b, "func New%s() *%s {\n\treturn &%s{}\n}\n\n", storage, storage, storage)
 
 	fmt.Fprintf(&b, "func (s *%s) initBase() {\n", storage)
+	fmt.Fprintf(&b, "\tif _%sType.Id == 0 {\n", name)
+	b.WriteString("\t\tRegisterWorld()\n\t}\n")
 	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
-	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(_%sTypeId)\n", alias, name)
+	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(_%sType.Id)\n", alias, name)
 	b.WriteString("\t\ts.BaseStorage = &b\n\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
@@ -515,6 +522,17 @@ func upperCamel(s string) string {
 	}
 	r, size := utf8.DecodeRuneInString(s)
 	return string(unicode.ToUpper(r)) + s[size:]
+}
+
+func fullTypeName(ctx *gone.Context, em *entityMeta) string {
+	pkg := ""
+	if ctx != nil {
+		pkg = ctx.PkgPath
+	}
+	if pkg == "" {
+		pkg = packageName(em.spec)
+	}
+	return pkg + "." + em.name
 }
 
 func packageName(spec *gone.Spec) string {
