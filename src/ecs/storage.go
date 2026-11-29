@@ -35,7 +35,8 @@ type StorageI interface {
 
 func Cast[U, T any](r Ref[T]) Ref[U] {
 	return Ref[U]{
-		Id: r.Id,
+		Id:  r.Id,
+		Age: r.Age,
 	}
 }
 
@@ -101,6 +102,7 @@ type BaseStorage struct {
 	// Bevys spawn trees looks horrifying tbh
 
 	States []Id    // wastefull Id section is recomputed from that index - so it can be used for internal data storage
+	Ages   []AgeT  // generation of each States slot; detects reused ids
 	blocks []block // sorted list of block allocations, they dont have ids
 }
 
@@ -222,7 +224,9 @@ func (s *BaseStorage) ForgeId() (id Id) {
 	s.age++
 	index := s.StateIndex(id.GetIndex())
 	s.States = slicesex.Reserve(s.States, index+1)
+	s.Ages = slicesex.Reserve(s.Ages, index+1)
 	s.States[index] = id
+	s.Ages[index] = s.age
 
 	return
 }
@@ -241,11 +245,13 @@ func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
 	s.age++
 	index := s.StateIndex(first_id.GetIndex())
 	s.States = slicesex.Reserve(s.States, index+num)
+	s.Ages = slicesex.Reserve(s.Ages, index+num)
 	for i := range num {
 		s.States[first_i+i] = first_id.
 			MakeId(first_id_id + uint64(i)).
 			Allocate().
 			Restore()
+		s.Ages[first_i+i] = s.age
 	}
 
 	return
@@ -359,7 +365,23 @@ func (s *BaseStorage) FreeAll() {
 	s.id_last = 0
 	s.id_pool = []Id{}
 	s.States = []Id{}
+	s.Ages = []AgeT{}
 	s.blocks = []block{}
+}
+
+// AgeOf returns the generation stored in the slot for id.
+func (s *BaseStorage) AgeOf(id Id) (AgeT, bool) {
+	if id.IsNull() || !id.IsAllocated() {
+		return 0, false
+	}
+	i := id.GetIndex()
+	if i < 0 || i >= len(s.Ages) || i >= len(s.States) {
+		return 0, false
+	}
+	if !s.States[i].IsAllocated() {
+		return 0, false
+	}
+	return s.Ages[i], true
 }
 
 func (s *BaseStorage) Free(id Id) Id {

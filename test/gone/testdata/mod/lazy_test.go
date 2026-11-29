@@ -94,3 +94,50 @@ func TestRegisterWorld(t *testing.T) {
 		t.Fatalf("type ids collide: DemoEntity=%d other.Thing=%d", demoID, otherID)
 	}
 }
+
+func TestLifecycle(t *testing.T) {
+	w := new(DemoWorld)
+
+	e := w.DemoEntity.Make()
+	e.Data.Gold = 5
+
+	ref := w.DemoEntity.Ref(e)
+	if !w.DemoEntity.IsCurrent(e) {
+		t.Fatal("fresh entity is not current")
+	}
+	if !w.DemoEntity.Free(e) {
+		t.Fatal("Free returned false for a current entity")
+	}
+	if w.DemoEntity.IsCurrent(e) {
+		t.Fatal("freed entity is still current")
+	}
+	if _, ok := w.DemoEntity.Resolve(ref); ok {
+		t.Fatal("stale ref resolved after Free")
+	}
+	if w.DemoEntity.Free(e) {
+		t.Fatal("second Free returned true")
+	}
+
+	e2 := w.DemoEntity.Make()
+	if !w.DemoEntity.IsCurrent(e2) {
+		t.Fatal("new entity is not current")
+	}
+	if e2.Data.Gold != 0 {
+		t.Fatalf("reused component = %d, want 0", e2.Data.Gold)
+	}
+	if _, ok := w.DemoEntity.Resolve(ref); ok {
+		t.Fatal("stale ref resolved after id reuse")
+	}
+	if !w.DemoEntity.IsCurrent(e2) {
+		t.Fatal("new entity became stale")
+	}
+	if got, want := w.DemoEntity.Len(), 1; got != want {
+		t.Fatalf("Len = %d, want %d", got, want)
+	}
+
+	q := NewDemoQueryStorage()
+	q.CollectDemoEntity(w.DemoEntity)
+	if got, want := q.Len(), 1; got != want {
+		t.Fatalf("query Len = %d, want %d", got, want)
+	}
+}

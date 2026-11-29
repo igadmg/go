@@ -86,6 +86,7 @@ func (s *DemoEntityStorage) Make() DemoEntity {
 	s.initBase()
 	e := DemoEntity{}
 	e.Id = s.ForgeId()
+	e.Age, _ = s.AgeOf(e.Id)
 	index := e.Id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
 	*s.compDemoComponent.Item(index) = DemoComponent{}
@@ -99,6 +100,7 @@ func (s *DemoEntityStorage) Make() DemoEntity {
 func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
 	e := DemoEntity{}
 	e.Id = id
+	e.Age, _ = s.AgeOf(id)
 	index := id.GetIndex()
 	e.Data = s.compDemoComponent.Item(index)
 	e.When = s.compTime.Item(index)
@@ -123,6 +125,43 @@ func (s *DemoEntityStorage) Each(fn func(DemoEntity)) {
 	for e := range s.Enum() {
 		fn(e)
 	}
+}
+
+func (s *DemoEntityStorage) IsCurrent(e DemoEntity) bool {
+	if s.BaseStorage == nil || !e.Id.IsAllocated() {
+		return false
+	}
+	age, ok := s.AgeOf(e.Id)
+	return ok && age == e.Age
+}
+
+func (s *DemoEntityStorage) Ref(e DemoEntity) ecs.Ref[DemoEntity] {
+	return ecs.Ref[DemoEntity]{
+		Id:  e.Id,
+		Age: e.Age,
+	}
+}
+
+func (s *DemoEntityStorage) Resolve(r ecs.Ref[DemoEntity]) (DemoEntity, bool) {
+	if s.BaseStorage == nil || !r.Id.IsAllocated() {
+		return DemoEntity{}, false
+	}
+	age, ok := s.AgeOf(r.Id)
+	if !ok || age != r.Age {
+		return DemoEntity{}, false
+	}
+	return s.entityAt(r.Id), true
+}
+
+func (s *DemoEntityStorage) Free(e DemoEntity) bool {
+	if !s.IsCurrent(e) {
+		return false
+	}
+	index := e.Id.GetIndex()
+	s.BaseStorage.Free(e.Id)
+	*s.compDemoComponent.Item(index) = DemoComponent{}
+	*s.compTime.Item(index) = time.Time{}
+	return true
 }
 
 func (s *DemoEntityStorage) Reset() {
