@@ -73,3 +73,26 @@ func TestSchemaGobexRoundTrip(t *testing.T) {
 		t.Fatalf("version = %d, want 1", got.Types["example.test/game.Player"].Version)
 	}
 }
+
+func TestSchemaCheckDirection(t *testing.T) {
+	old := schemaOf([]PackageI{testPackage("string", 1)})
+	newer := schemaOf([]PackageI{testPackage("string", 2)})
+	if err := newer.Check(old); err == nil {
+		t.Fatal("older save did not request migration")
+	} else if _, ok := err.(*MigrationNeeded); !ok {
+		t.Fatalf("error = %v, want MigrationNeeded", err)
+	}
+	if err := old.Check(newer); err == nil {
+		t.Fatal("newer save was accepted by an older build")
+	}
+
+	same := schemaOf([]PackageI{testPackage("string", 1)})
+	if err := same.Check(old); err != nil {
+		t.Fatalf("same schema rejected: %v", err)
+	}
+
+	changedSameVersion := schemaOf([]PackageI{testPackage("int", 1)})
+	if err := changedSameVersion.Check(old); err == nil {
+		t.Fatal("same-version structure change was accepted")
+	}
+}
