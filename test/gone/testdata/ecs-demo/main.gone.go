@@ -51,7 +51,7 @@ func main() {
 	world := new(MainWorld)
 
 	for i := 1; i <= 3; i++ {
-		e := world.Mover.New()
+		e := world.Mover.Make()
 		e.Name.Value = fmt.Sprintf("mover-%d", i)
 		e.Pos.X = i * 10
 		e.Vel.DX = i

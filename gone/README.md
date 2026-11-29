@@ -17,7 +17,7 @@
 ## Статус
 
 M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
-Готовы world/storage (`w.Mover.New()`, `w.Mover.Enum()`), paged component
+Готовы world/storage (`w.Mover.Make()`, `w.Mover.Enum()`), paged component
 storage, type IDs/`RegisterWorld`, query-генерация и свободные системы;
 консольный пример проходит полный цикл create → update → query → print.
 
@@ -147,7 +147,7 @@ type MainWorld struct {
 
 ```go
 w := new(MainWorld)
-e := w.Player.New()
+e := w.Player.Make()
 for e := range w.Player.Enum() { ... }
 ```
 

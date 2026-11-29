@@ -7,7 +7,7 @@ const benchEntities = 10000
 func BenchmarkMoverStorage(b *testing.B) {
 	store := NewMoverStorage()
 	for i := 0; i < benchEntities; i++ {
-		e := store.New()
+		e := store.Make()
 		e.Name = &Name{Value: "mover"}
 		e.Pos = &Position{X: i}
 		e.Vel = &Velocity{DX: 1, DY: 1}
@@ -17,7 +17,7 @@ func BenchmarkMoverStorage(b *testing.B) {
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
-		store.Each(func(e *Mover) {
+		store.Each(func(e Mover) {
 			e.Pos.X += e.Vel.DX
 			e.Pos.Y += e.Vel.DY
 		})

@@ -50,7 +50,7 @@ func TestLazy(t *testing.T) {
 func TestDemoQuery(t *testing.T) {
 	w := new(DemoWorld)
 
-	e := w.DemoEntity.New()
+	e := w.DemoEntity.Make()
 	e.Data = &DemoComponent{Gold: 5}
 
 	q := NewDemoQueryStorage()
