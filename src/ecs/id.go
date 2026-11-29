@@ -22,7 +22,8 @@ var IdType IdType_ = IdType_{
 
 /**
 * Id is divided into
-* Flag Bits | World Bits | Type Bits | Generation Bits | Id Bits
+* Flag Bits | Type Bits | Generation Bits | Index Bits | World Bits
+* World lives in the low 4 bits, index is shifted left by 4.
 * Id is in index + 1
  */
 const (
@@ -31,7 +32,8 @@ const (
 	WorldBits      = 4
 	TypeBits       = 15
 	GenerationBits = 4
-	IdBits         = 64 - FlagBits - WorldBits - TypeBits - GenerationBits
+	IndexBits      = 64 - FlagBits - TypeBits - GenerationBits - WorldBits
+	IdBits         = WorldBits + IndexBits
 )
 
 //const (
@@ -52,12 +54,14 @@ const (
 	RemoteIndexMaskShift = 64 - FlagBits
 	RemoteIndexMask      = ((uint64(1) << RemoteBits) - 1) << RemoteIndexMaskShift
 
-	GenerationShift = IdBits
+	WorldShift      = 0
+	WorldMask       = (uint64(1) << WorldBits) - 1
+	IndexShift      = WorldBits
+	IndexMask       = ((uint64(1) << IndexBits) - 1) << IndexShift
+	GenerationShift = WorldBits + IndexBits
 	GenerationMask  = ((uint64(1) << GenerationBits) - 1) << GenerationShift
 	TypeMaskShift   = GenerationShift + GenerationBits
 	TypeMask        = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
-	WorldShift      = TypeMaskShift + TypeBits
-	WorldMask       = ((uint64(1) << WorldBits) - 1) << WorldShift
 	IdMask          = (uint64(1) << IdBits) - 1
 )
 
@@ -87,7 +91,7 @@ func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
 
 // MakeIdGenWorld builds an Id with an explicit world and generation.
 func MakeIdGenWorld(id int, typ TypeT, world WorldT, generation uint8, fs int) Id {
-	return Id{uint64(id) |
+	return Id{(uint64(id) << IndexShift) |
 		(uint64(typ) << TypeMaskShift) |
 		((uint64(world) & 0xF) << WorldShift) |
 		((uint64(generation) & 0xF) << GenerationShift) |
@@ -104,7 +108,7 @@ func (id Id) IsNull() bool {
 }
 
 func (id Id) GetId() uint64 {
-	return id.Value & IdMask
+	return (id.Value & IndexMask) >> IndexShift
 }
 
 // idomatic way to do SetIndex --
@@ -141,12 +145,12 @@ func (id Id) GetType() TypeT {
 // is reused, which is what makes stale handles detectable.
 // GetWorld returns the 4-bit world/storage instance id.
 func (id Id) GetWorld() WorldT {
-	return WorldT((id.Value & WorldMask) >> WorldShift)
+	return WorldT(id.Value & WorldMask)
 }
 
 // SetWorld replaces the world bits.
 func (id Id) SetWorld(world WorldT) Id {
-	id.Value = (id.Value &^ WorldMask) | ((uint64(world) & 0xF) << WorldShift)
+	id.Value = (id.Value &^ WorldMask) | (uint64(world) & 0xF)
 	return id
 }
 
