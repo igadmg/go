@@ -2,7 +2,7 @@ package demo
 
 import (
 	"ecs"
-	lazy "github.com/hymkor/go-lazy"
+	"lazy"
 	"time"
 )
 
@@ -140,6 +140,18 @@ func (s *DemoEntityStorage) Resolve(r ecs.Ref[DemoEntity]) (DemoEntity, bool) {
 		return DemoEntity{}, false
 	}
 	return s.entityAt(r.Id), true
+}
+
+func (s *DemoEntityStorage) Load(r ecs.Ref[DemoEntity]) (DemoEntity, bool) {
+	return s.Resolve(r)
+}
+
+func (s *DemoEntityStorage) Release(r ecs.Ref[DemoEntity]) bool {
+	e, ok := s.Resolve(r)
+	if !ok {
+		return false
+	}
+	return s.Free(e)
 }
 
 func (s *DemoEntityStorage) Free(e DemoEntity) bool {

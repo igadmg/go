@@ -62,7 +62,7 @@ func declNames(decls []syntax.Decl) []string {
 func TestGenerate(t *testing.T) {
 	f := parse(t, `package demo
 
-import lazy "github.com/hymkor/go-lazy"
+import "lazy"
 
 type Demo struct {
 	Seed int

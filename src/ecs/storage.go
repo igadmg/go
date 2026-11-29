@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"time"
 
 	"xiter"
 
@@ -102,11 +103,37 @@ type BaseStorage struct {
 
 	States []Id    // wastefull Id section is recomputed from that index - so it can be used for internal data storage
 	blocks []block // sorted list of block allocations, they dont have ids
+
+	freeDelay time.Duration
+	delayed   []delayedId
+}
+
+type delayedId struct {
+	id Id
+	at time.Time
 }
 
 func MakeBaseStorage(typeId TypeT) BaseStorage {
 	return BaseStorage{
 		typeId: typeId,
+	}
+}
+
+// SetFreeDelay postpones reuse of freed ids. A positive delay keeps old ids
+// (and their generation) out of circulation for that long, which gives stale
+// Ref values more time to be detected before generation wraps.
+func (s *BaseStorage) SetFreeDelay(d time.Duration) {
+	s.freeDelay = d
+}
+
+func (s *BaseStorage) promoteDelayed() {
+	if len(s.delayed) == 0 {
+		return
+	}
+	now := time.Now()
+	for len(s.delayed) > 0 && now.Sub(s.delayed[0].at) >= s.freeDelay {
+		s.id_pool = append(s.id_pool, s.delayed[0].id)
+		s.delayed = s.delayed[1:]
 	}
 }
 
@@ -207,6 +234,7 @@ func (s *BaseStorage) IsBlock(id int) bool {
 }
 
 func (s *BaseStorage) ForgeId() (id Id) {
+	s.promoteDelayed()
 	if len(s.id_pool) > 0 {
 		id = s.PopId().IncGeneration()
 	} else {
@@ -358,6 +386,7 @@ func (s *BaseStorage) PopId() (id Id) {
 func (s *BaseStorage) FreeAll() {
 	s.id_last = 0
 	s.id_pool = []Id{}
+	s.delayed = nil
 	s.States = []Id{}
 	s.blocks = []block{}
 }
@@ -392,7 +421,11 @@ func (s *BaseStorage) Free(id Id) Id {
 	id = id.Free()
 	s.age++
 	//if !id.IsStored() { // leave stored entities in db
-	s.id_pool = append(s.id_pool, id)
+	if s.freeDelay > 0 {
+		s.delayed = append(s.delayed, delayedId{id: id, at: time.Now()})
+	} else {
+		s.id_pool = append(s.id_pool, id)
+	}
 	//}
 	s.States[index] = id
 
@@ -400,7 +433,7 @@ func (s *BaseStorage) Free(id Id) Id {
 }
 
 func (s *BaseStorage) EntitiesCount() int64 {
-	return int64(s.id_last) - int64(len(s.id_pool))
+	return int64(s.id_last) - int64(len(s.id_pool)) - int64(len(s.delayed))
 }
 
 /*

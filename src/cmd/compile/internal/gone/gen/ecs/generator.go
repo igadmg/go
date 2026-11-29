@@ -349,6 +349,12 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(r.Id) {\n\t\treturn " + name + "{}, false\n\t}\n")
 	b.WriteString("\treturn s.entityAt(r.Id), true\n}\n\n")
 
+	fmt.Fprintf(&b, "func (s *%s) Load(r %s.Ref[%s]) (%s, bool) {\n", storage, alias, name, name)
+	b.WriteString("\treturn s.Resolve(r)\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Release(r %s.Ref[%s]) bool {\n", storage, alias, name)
+	b.WriteString("\te, ok := s.Resolve(r)\n\tif !ok {\n\t\treturn false\n\t}\n\treturn s.Free(e)\n}\n\n")
+
 	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
 	b.WriteString("\tif !s.IsCurrent(e) {\n\t\treturn false\n\t}\n")
 	b.WriteString("\tindex := e.Id.GetIndex()\n")

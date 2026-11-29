@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"ecs"
-	lazy "github.com/hymkor/go-lazy"
+	"lazy"
 )
 
 // DemoComponent is an ordinary Go struct used as a component.

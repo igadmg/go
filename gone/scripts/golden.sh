@@ -111,7 +111,7 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 	for d in "$stock_root"/src/*; do
 		ln -s "$d" "$stock_goroot/src/$(basename "$d")"
 	done
-	for pkg in ecs goex gamemath xiter constraints; do
+	for pkg in ecs goex gamemath xiter constraints lazy; do
 		rm -rf "$stock_goroot/src/$pkg"
 		cp -R "$root/src/$pkg" "$stock_goroot/src/$pkg"
 	done
@@ -131,10 +131,6 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 module gone.test/demo
 
 go 1.27
-
-require github.com/hymkor/go-lazy v0.0.0
-
-replace github.com/hymkor/go-lazy => $root/test/gone/testdata/runtime/go-lazy
 EOF2
 	(
 		cd "$stock_work"
