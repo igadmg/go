@@ -421,28 +421,10 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
 	}
 
-	for _, spec := range worldSpecs {
-		if spec.File == nil {
-			continue
-		}
-		alias, ok := gone.ImportAlias(spec.File, runtimePath, runtimeName)
-		if !ok {
-			continue
-		}
-		src := renderWorldQueries(spec, queries, entities, alias)
-		if src == "" {
-			continue
-		}
-		decls, err := gone.ParseGenerated(src)
-		if err != nil {
-			return nil, fmt.Errorf("ecs: generated world queries for %s: %w", spec.Name(), err)
-		}
-		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
-	}
-
 	if schema != nil {
 		schema.write()
 	}
+	writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs)
 
 	return outputs, nil
 }
@@ -755,20 +737,9 @@ func matchQuery(fields []queryField, entities []*entityMeta) []queryMatch {
 	return matches
 }
 
-func queryFuncName(name string, matches []queryMatch, m queryMatch) string {
-	if len(matches) == 1 {
-		return "Each" + name
-	}
-	return "Each" + name + m.entity.name
-}
-
 func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, version int, sink gone.Sink) (string, bool) {
 	name := spec.Name()
 	matches := matchQuery(fields, entities)
-	if len(matches) == 0 {
-		sink.Errorf(spec.Pos(), "ecs: query %s has no matching entity", name)
-		return "", false
-	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
@@ -792,92 +763,43 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 		b.WriteString("}\n}\n\n")
 	}
 
-	for _, m := range matches {
-		fn := queryFuncName(name, matches, m)
+	params := make([]string, len(matches))
+	for i, m := range matches {
+		params[i] = fmt.Sprintf("s%d *%s", i, gone.StorageTypeName(m.entity.name))
+	}
+	line(spec.Pos(), &b)
+	fmt.Fprintf(&b, "func Each%s(%s) %s.Seq[%s] {\n", name, strings.Join(params, ", "), alias, name)
+	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
+
+	for i, m := range matches {
 		line(spec.Pos(), &b)
-		fmt.Fprintf(&b, "func %s(s *%s) %s.Seq[%s] {\n", fn, gone.StorageTypeName(m.entity.name), alias, name)
-		fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
-		b.WriteString("\t\tfor e := range s.Enum() {\n")
+		fmt.Fprintf(&b, "\t\tif s%d != nil {\n", i)
+		fmt.Fprintf(&b, "\t\t\tfor e := range s%d.Enum() {\n", i)
 
 		var conds []string
-		for i, qf := range fields {
+		for j, qf := range fields {
 			if qf.pointer {
-				conds = append(conds, fmt.Sprintf("e.%s == nil", m.fields[i]))
+				conds = append(conds, fmt.Sprintf("e.%s == nil", m.fields[j]))
 			}
 		}
 		if len(conds) > 0 {
-			fmt.Fprintf(&b, "\t\t\tif !(%s) {\n", strings.Join(conds, " || "))
+			fmt.Fprintf(&b, "\t\t\t\tif !(%s) {\n", strings.Join(conds, " || "))
 		}
 
-		fmt.Fprintf(&b, "\t\t\t\tif !yield(%s{\n", name)
-		fmt.Fprintf(&b, "\t\t\t\t\tQuery: %s.Query{Id: e.Id},\n", alias)
-		for i, qf := range fields {
-			fmt.Fprintf(&b, "\t\t\t\t\t%s: e.%s,\n", qf.name, m.fields[i])
+		fmt.Fprintf(&b, "\t\t\t\t\tif !yield(%s{\n", name)
+		fmt.Fprintf(&b, "\t\t\t\t\t\tQuery: %s.Query{Id: e.Id},\n", alias)
+		for j, qf := range fields {
+			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: e.%s,\n", qf.name, m.fields[j])
 		}
-		b.WriteString("\t\t\t\t}) {\n\t\t\t\t\treturn\n\t\t\t\t}\n")
+		b.WriteString("\t\t\t\t\t}) {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n")
 		if len(conds) > 0 {
-			b.WriteString("\t\t\t}\n")
+			b.WriteString("\t\t\t\t}\n")
 		}
-		b.WriteString("\t\t}\n\t}\n}\n\n")
+		b.WriteString("\t\t\t}\n\t\t}\n")
 	}
 
+	b.WriteString("\t}\n}\n\n")
 	return b.String(), true
-}
-
-func worldEntityField(spec *gone.Spec, entity string) (string, bool) {
-	for _, we := range spec.WorldEntities {
-		if we.Pkg != "" || we.Name != entity {
-			continue
-		}
-		field := we.Field
-		if field == "" {
-			field = we.Name
-		}
-		return field, true
-	}
-	return "", false
-}
-
-func renderWorldQueries(spec *gone.Spec, queries []*queryMeta, entities []*entityMeta, alias string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
-	line(spec.Pos(), &b)
-
-	first := true
-	for _, qm := range queries {
-		matches := matchQuery(qm.fields, entities)
-		if len(matches) == 0 {
-			continue
-		}
-		type presentMatch struct {
-			field string
-			fn    string
-		}
-		var present []presentMatch
-		for _, m := range matches {
-			field, ok := worldEntityField(spec, m.entity.name)
-			if !ok {
-				continue
-			}
-			present = append(present, presentMatch{field: field, fn: queryFuncName(qm.spec.Name(), matches, m)})
-		}
-		if len(present) == 0 {
-			continue
-		}
-		first = false
-		line(spec.Pos(), &b)
-		fmt.Fprintf(&b, "func (w *%s) %s() %s.Seq[%s] {\n", spec.Name(), qm.spec.Name(), alias, qm.spec.Name())
-		fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", qm.spec.Name())
-		for _, p := range present {
-			fmt.Fprintf(&b, "\t\tfor row := range %s(&w.%s) {\n", p.fn, p.field)
-			b.WriteString("\t\t\tif !yield(row) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n")
-		}
-		b.WriteString("\t}\n}\n\n")
-	}
-	if first {
-		return ""
-	}
-	return b.String()
 }
 
 func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {

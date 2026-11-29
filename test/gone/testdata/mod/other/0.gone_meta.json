@@ -1,0 +1,44 @@
+{
+  "package": "gone.test/demo/other",
+  "package_name": "other",
+  "entities": [
+    {
+      "name": "gone.test/demo/other.Thing",
+      "local": "Thing",
+      "storage": "ThingStorage",
+      "components": [
+        {
+          "field": "Data",
+          "key": "gone.test/demo/other.Data",
+          "type": "*Data"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "ThingQuery",
+      "package": "gone.test/demo/other",
+      "fields": [
+        {
+          "name": "Data",
+          "key": "gone.test/demo/other.Data",
+          "type": "*Data"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "OtherWorld",
+      "entities": [
+        {
+          "field": "Thing",
+          "name": "Thing",
+          "storage_pkg": "",
+          "storage_name": "ThingStorage"
+        }
+      ]
+    }
+  ]
+}

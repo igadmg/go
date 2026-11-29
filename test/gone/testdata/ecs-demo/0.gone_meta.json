@@ -1,0 +1,88 @@
+{
+  "package": "gone.test/ecsdemo",
+  "package_name": "main",
+  "entities": [
+    {
+      "name": "gone.test/ecsdemo.Mover",
+      "local": "Mover",
+      "storage": "MoverStorage",
+      "components": [
+        {
+          "field": "Name",
+          "key": "gone.test/ecsdemo.Name",
+          "type": "*Name"
+        },
+        {
+          "field": "Pos",
+          "key": "gone.test/ecsdemo.Position",
+          "type": "*Position"
+        },
+        {
+          "field": "Vel",
+          "key": "gone.test/ecsdemo.Velocity",
+          "type": "*Velocity"
+        },
+        {
+          "field": "Target",
+          "key": "gone.test/ecsdemo.Target",
+          "type": "*Target"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "MoverQuery",
+      "package": "gone.test/ecsdemo",
+      "fields": [
+        {
+          "name": "Name",
+          "key": "gone.test/ecsdemo.Name",
+          "type": "*Name"
+        },
+        {
+          "name": "Pos",
+          "key": "gone.test/ecsdemo.Position",
+          "type": "*Position"
+        },
+        {
+          "name": "Vel",
+          "key": "gone.test/ecsdemo.Velocity",
+          "type": "*Velocity"
+        },
+        {
+          "name": "Target",
+          "key": "gone.test/ecsdemo.Target",
+          "type": "*Target"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "MainWorld",
+      "entities": [
+        {
+          "field": "Mover",
+          "name": "Mover",
+          "storage_pkg": "",
+          "storage_name": "MoverStorage"
+        },
+        {
+          "field": "Player",
+          "name": "Player",
+          "package": "gone.test/ecsdemo/player",
+          "storage_pkg": "player",
+          "storage_name": "PlayerStorage"
+        },
+        {
+          "field": "Soldier",
+          "name": "Enemy",
+          "package": "gone.test/ecsdemo/enemy",
+          "storage_pkg": "enemy",
+          "storage_name": "EnemyStorage"
+        }
+      ]
+    }
+  ]
+}

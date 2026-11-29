@@ -54,6 +54,31 @@ func NewDemoLazy(seed int) *DemoLazy {
 	return d
 }
 
+type SharedPos struct {
+	X int
+}
+type Alpha struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Pos    *SharedPos
+	_store *AlphaStorage
+}
+type Beta struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Pos    *SharedPos
+	_store *BetaStorage
+}
+type SharedQuery struct {
+	ecs.MetaTag `ecs:"query"`
+	ecs.Query
+	Pos *SharedPos
+}
+type MultiWorld struct {
+	Alpha AlphaStorage
+	Beta  BetaStorage
+}
+
 var _DemoComponentDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoComponent",
 	Kind:    ecs.KindComponent,
@@ -64,6 +89,428 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 		Flags: 3,
 	}},
 }
+var _SharedPosDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.SharedPos",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "X",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var _AlphaType = ecs.TypeId{
+	Name:    "gone.test/demo.Alpha",
+	Version: 1,
+}
+var _AlphaDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Alpha",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Pos",
+		Type:  "*SharedPos",
+		Flags: 0,
+	}},
+}
+
+func (s *AlphaStorage) EcsDesc() *ecs.TypeDesc {
+	return _AlphaDesc
+}
+
+func (e Alpha) EcsFields() []any {
+	return []any{e.Pos}
+}
+
+type AlphaStorage struct {
+	*ecs.BaseStorage
+	world         ecs.WorldT
+	compSharedPos ecs.ComponentStorage[SharedPos]
+}
+
+func NewAlphaStorage() *AlphaStorage {
+	return &AlphaStorage{}
+}
+
+func (s *AlphaStorage) initBase() {
+	if _AlphaType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_AlphaType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *AlphaStorage) TypeName() string {
+	return _AlphaType.Name
+}
+
+func (s *AlphaStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *AlphaStorage) Version() int {
+	return _AlphaDesc.Version
+}
+
+func (s *AlphaStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *AlphaStorage) Make() Alpha {
+	s.initBase()
+	e := Alpha{}
+	e.Id = s.ForgeId()
+	e._store = s
+	index := e.Id.GetIndex()
+	s.compSharedPos.Reserve(index + 1)
+	*s.compSharedPos.Item(index) = SharedPos{}
+	e.Pos = s.compSharedPos.Item(index)
+	return e
+}
+
+func (s *AlphaStorage) entityAt(id ecs.Id) Alpha {
+	e := Alpha{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Pos = s.compSharedPos.Item(index)
+	return e
+}
+
+func (s *AlphaStorage) Enum() func(yield func(Alpha) bool) {
+	return func(yield func(Alpha) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *AlphaStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *AlphaStorage) Each(fn func(Alpha)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type AlphaRef struct {
+	Id    ecs.Id
+	store *AlphaStorage
+}
+
+func (e Alpha) Ref() AlphaRef {
+	return AlphaRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r AlphaRef) Get() (Alpha, bool) {
+	if r.store == nil {
+		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*AlphaStorage); ok {
+			r.store = s
+		}
+	}
+	if r.store == nil {
+		return Alpha{}, false
+	}
+	return r.store.load(r.Id)
+}
+
+func (r AlphaRef) Release() bool {
+	if r.store == nil {
+		return false
+	}
+	return r.store.release(r.Id)
+}
+
+func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return Alpha{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *AlphaStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compSharedPos.Item(index) = SharedPos{}
+	return true
+}
+
+func (s *AlphaStorage) Free(e Alpha) bool {
+	return s.release(e.Id)
+}
+
+func (s *AlphaStorage) Save(w ecs.Encoder) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]SharedPos, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compSharedPos.Item(id.GetIndex())
+	}
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *AlphaStorage) Load(w ecs.Decoder) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []SharedPos
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	for i, id := range ids {
+		index := id.GetIndex()
+		s.BaseStorage.RestoreID(id)
+		s.compSharedPos.Reserve(index + 1)
+		*s.compSharedPos.Item(index) = vals0[i]
+	}
+	return nil
+}
+
+func (s *AlphaStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compSharedPos.Clear()
+}
+
+var _BetaType = ecs.TypeId{
+	Name:    "gone.test/demo.Beta",
+	Version: 1,
+}
+var _BetaDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Beta",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Pos",
+		Type:  "*SharedPos",
+		Flags: 0,
+	}},
+}
+
+func (s *BetaStorage) EcsDesc() *ecs.TypeDesc {
+	return _BetaDesc
+}
+
+func (e Beta) EcsFields() []any {
+	return []any{e.Pos}
+}
+
+type BetaStorage struct {
+	*ecs.BaseStorage
+	world         ecs.WorldT
+	compSharedPos ecs.ComponentStorage[SharedPos]
+}
+
+func NewBetaStorage() *BetaStorage {
+	return &BetaStorage{}
+}
+
+func (s *BetaStorage) initBase() {
+	if _BetaType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_BetaType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *BetaStorage) TypeName() string {
+	return _BetaType.Name
+}
+
+func (s *BetaStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *BetaStorage) Version() int {
+	return _BetaDesc.Version
+}
+
+func (s *BetaStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *BetaStorage) Make() Beta {
+	s.initBase()
+	e := Beta{}
+	e.Id = s.ForgeId()
+	e._store = s
+	index := e.Id.GetIndex()
+	s.compSharedPos.Reserve(index + 1)
+	*s.compSharedPos.Item(index) = SharedPos{}
+	e.Pos = s.compSharedPos.Item(index)
+	return e
+}
+
+func (s *BetaStorage) entityAt(id ecs.Id) Beta {
+	e := Beta{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Pos = s.compSharedPos.Item(index)
+	return e
+}
+
+func (s *BetaStorage) Enum() func(yield func(Beta) bool) {
+	return func(yield func(Beta) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *BetaStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *BetaStorage) Each(fn func(Beta)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type BetaRef struct {
+	Id    ecs.Id
+	store *BetaStorage
+}
+
+func (e Beta) Ref() BetaRef {
+	return BetaRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r BetaRef) Get() (Beta, bool) {
+	if r.store == nil {
+		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*BetaStorage); ok {
+			r.store = s
+		}
+	}
+	if r.store == nil {
+		return Beta{}, false
+	}
+	return r.store.load(r.Id)
+}
+
+func (r BetaRef) Release() bool {
+	if r.store == nil {
+		return false
+	}
+	return r.store.release(r.Id)
+}
+
+func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return Beta{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *BetaStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compSharedPos.Item(index) = SharedPos{}
+	return true
+}
+
+func (s *BetaStorage) Free(e Beta) bool {
+	return s.release(e.Id)
+}
+
+func (s *BetaStorage) Save(w ecs.Encoder) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]SharedPos, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compSharedPos.Item(id.GetIndex())
+	}
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *BetaStorage) Load(w ecs.Decoder) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []SharedPos
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	for i, id := range ids {
+		index := id.GetIndex()
+		s.BaseStorage.RestoreID(id)
+		s.compSharedPos.Reserve(index + 1)
+		*s.compSharedPos.Item(index) = vals0[i]
+	}
+	return nil
+}
+
+func (s *BetaStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compSharedPos.Clear()
+}
+
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
 	Version: 1,
@@ -320,18 +767,72 @@ func (q DemoQuery) EcsFields() []any {
 	return []any{q.Data, q.When}
 }
 
-func EachDemoQuery(s *DemoEntityStorage) ecs.Seq[DemoQuery] {
+func EachDemoQuery(s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
 	return func(yield func(DemoQuery) bool) {
-		for e := range s.Enum() {
-			if !(e.Data == nil || e.When == nil) {
-				if !yield(DemoQuery{
-					Query: ecs.Query{
-						Id: e.Id,
-					},
-					Data: e.Data,
-					When: e.When,
-				}) {
-					return
+		if s0 != nil {
+			for e := range s0.Enum() {
+				if !(e.Data == nil || e.When == nil) {
+					if !yield(DemoQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						Data: e.Data,
+						When: e.When,
+					}) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+var _SharedQueryDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.SharedQuery",
+	Kind:    ecs.KindQuery,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Pos",
+		Type:  "*SharedPos",
+		Flags: 0,
+	}},
+}
+
+func (q SharedQuery) EcsDesc() *ecs.TypeDesc {
+	return _SharedQueryDesc
+}
+
+func (q SharedQuery) EcsFields() []any {
+	return []any{q.Pos}
+}
+
+func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
+	return func(yield func(SharedQuery) bool) {
+		if s0 != nil {
+			for e := range s0.Enum() {
+				if !(e.Pos == nil) {
+					if !yield(SharedQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						Pos: e.Pos,
+					}) {
+						return
+					}
+				}
+			}
+		}
+		if s1 != nil {
+			for e := range s1.Enum() {
+				if !(e.Pos == nil) {
+					if !yield(SharedQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						Pos: e.Pos,
+					}) {
+						return
+					}
 				}
 			}
 		}
@@ -341,8 +842,9 @@ func EachDemoQuery(s *DemoEntityStorage) ecs.Seq[DemoQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType}, []*ecs.TypeDesc{_DemoComponentDesc, _DemoEntityDesc, _DemoQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DemoEntityType}, []*ecs.TypeDesc{_DemoComponentDesc, _SharedPosDesc, _AlphaDesc, _BetaDesc, _DemoEntityDesc, _DemoQueryDesc, _SharedQueryDesc})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
+	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
 }
 
 func init() {
@@ -396,14 +898,65 @@ func (w *DemoWorld) Load(dec ecs.Decoder) error {
 	return nil
 }
 
-func (w *DemoWorld) DemoQuery() ecs.Seq[DemoQuery] {
-	return func(yield func(DemoQuery) bool) {
-		for row := range EachDemoQuery(&w.DemoEntity) {
-			if !yield(row) {
-				return
-			}
-		}
+var _MultiWorldId ecs.WorldT
+
+func NewMultiWorld() *MultiWorld {
+	w := &MultiWorld{}
+	w.Alpha.SetWorld(_MultiWorldId)
+	w.Beta.SetWorld(_MultiWorldId)
+	return w
+}
+
+func (w *MultiWorld) Save(enc ecs.Encoder) error {
+	header := ecs.SaveHeader{
+		Format: 1,
+		Schema: ecs.CurrentSchema().Header(),
+		Storages: []ecs.SaveStorage{{
+			Name:    w.Alpha.TypeName(),
+			Version: w.Alpha.Version(),
+			Hash:    w.Alpha.EcsDesc().Fingerprint(),
+		}, {
+			Name:    w.Beta.TypeName(),
+			Version: w.Beta.Version(),
+			Hash:    w.Beta.EcsDesc().Fingerprint(),
+		}},
 	}
+	if err := enc.Encode(header); err != nil {
+		return err
+	}
+	if err := w.Alpha.Save(enc); err != nil {
+		return err
+	}
+	if err := w.Beta.Save(enc); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *MultiWorld) Load(dec ecs.Decoder) error {
+	var header ecs.SaveHeader
+	if err := dec.Decode(&header); err != nil {
+		return err
+	}
+	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
+		return err
+	}
+	if len(header.Storages) != 2 {
+		return ecs.ErrInvalidSave
+	}
+	if header.Storages[0].Name != w.Alpha.TypeName() {
+		return ecs.ErrInvalidSave
+	}
+	if header.Storages[1].Name != w.Beta.TypeName() {
+		return ecs.ErrInvalidSave
+	}
+	if err := w.Alpha.Load(dec); err != nil {
+		return err
+	}
+	if err := w.Beta.Load(dec); err != nil {
+		return err
+	}
+	return nil
 }
 
 type lazy_data_DemoLazy struct {

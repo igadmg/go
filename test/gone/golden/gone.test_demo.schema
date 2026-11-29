@@ -1,4 +1,8 @@
 # package demo
+entity Alpha
+  field Pos *SharedPos
+entity Beta
+  field Pos *SharedPos
 entity DemoEntity
   field Data *DemoComponent `ecs:"ref"`
   field When *time.Time `ecs:"optional"`
@@ -7,3 +11,8 @@ query DemoQuery
   field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity
+world MultiWorld
+  embedded Alpha
+  embedded Beta
+query SharedQuery
+  field Pos *SharedPos

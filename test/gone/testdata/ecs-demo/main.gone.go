@@ -105,8 +105,8 @@ func main() {
 		UpdateEnemies(world)
 
 		movers := slices.Collect(world.MoverQuery())
-		players := slices.Collect(player.EachPlayerQuery(&world.Player))
-		enemies := slices.Collect(enemy.EachEnemyQuery(&world.Soldier))
+		players := slices.Collect(world.PlayerQuery())
+		enemies := slices.Collect(world.EnemyQuery())
 
 		fmt.Printf("frame %d: movers=%d players=%d enemies=%d\n",
 			frame, len(movers), len(players), len(enemies))

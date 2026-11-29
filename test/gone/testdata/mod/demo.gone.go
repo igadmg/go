@@ -51,3 +51,24 @@ func NewDemoLazy(seed int) *DemoLazy {
 	d.lazy_data_init()
 	return d
 }
+
+type SharedPos struct {
+	X int
+}
+
+type Alpha entity {
+	Pos *SharedPos
+}
+
+type Beta entity {
+	Pos *SharedPos
+}
+
+type SharedQuery query {
+	Pos *SharedPos
+}
+
+type MultiWorld world {
+	Alpha
+	Beta
+}

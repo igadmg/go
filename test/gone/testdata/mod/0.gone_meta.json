@@ -1,0 +1,110 @@
+{
+  "package": "gone.test/demo",
+  "package_name": "demo",
+  "entities": [
+    {
+      "name": "gone.test/demo.Alpha",
+      "local": "Alpha",
+      "storage": "AlphaStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo.SharedPos",
+          "type": "*SharedPos"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo.Beta",
+      "local": "Beta",
+      "storage": "BetaStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo.SharedPos",
+          "type": "*SharedPos"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo.DemoEntity",
+      "local": "DemoEntity",
+      "storage": "DemoEntityStorage",
+      "components": [
+        {
+          "field": "Data",
+          "key": "gone.test/demo.DemoComponent",
+          "type": "*DemoComponent",
+          "flags": 1024
+        },
+        {
+          "field": "When",
+          "key": "time.Time",
+          "type": "*time.Time",
+          "flags": 128
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "DemoQuery",
+      "package": "gone.test/demo",
+      "fields": [
+        {
+          "name": "Data",
+          "key": "gone.test/demo.DemoComponent",
+          "type": "*DemoComponent",
+          "flags": 1024
+        },
+        {
+          "name": "When",
+          "key": "time.Time",
+          "type": "*time.Time",
+          "flags": 128
+        }
+      ]
+    },
+    {
+      "name": "SharedQuery",
+      "package": "gone.test/demo",
+      "fields": [
+        {
+          "name": "Pos",
+          "key": "gone.test/demo.SharedPos",
+          "type": "*SharedPos"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "DemoWorld",
+      "entities": [
+        {
+          "field": "DemoEntity",
+          "name": "DemoEntity",
+          "storage_pkg": "",
+          "storage_name": "DemoEntityStorage"
+        }
+      ]
+    },
+    {
+      "name": "MultiWorld",
+      "entities": [
+        {
+          "field": "Alpha",
+          "name": "Alpha",
+          "storage_pkg": "",
+          "storage_name": "AlphaStorage"
+        },
+        {
+          "field": "Beta",
+          "name": "Beta",
+          "storage_pkg": "",
+          "storage_name": "BetaStorage"
+        }
+      ]
+    }
+  ]
+}

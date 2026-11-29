@@ -31,7 +31,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
 - [x] M2: сохранение комментариев и `-gone-write-gen`;
 - [x] M3/A: `gen/ecs` entity storage, world и консольный ECS-пример;
-- [x] M3/B: stateless query (`Each<Query>` + world-метод);
+- [x] M3/B: stateless query (`Each<Query>` + глобальные `world.XQuery()`);
 - [x] M3/D: `world` с полями-хранилищами и свободные системы;
 - [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
