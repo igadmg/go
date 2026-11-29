@@ -1,6 +1,9 @@
 package demo
 
-import ecs "github.com/Mishka-Squat/goecs"
+import (
+	ecs "github.com/Mishka-Squat/goecs"
+	lazy "github.com/hymkor/go-lazy"
+)
 
 type DemoComponent struct {
 	ecs.MetaTag `ecs:"component"`
@@ -15,4 +18,100 @@ type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
 	ecs.Query
 	Data *DemoComponent
+}
+type DemoLazy struct {
+	Seed int
+	lazy_data_DemoLazy
+}
+
+func (d *DemoLazy) lazy_Name() string {
+	return "demo"
+}
+
+func (d *DemoLazy) lazy_Count() int {
+	return d.Seed
+}
+
+func (d *DemoLazy) lazy_Items() []string {
+	return []string{"a", "b"}
+}
+
+func (d *DemoLazy) lazy_Pair() (string, int) {
+	return "pair", d.Seed
+}
+
+func NewDemoLazy(seed int) *DemoLazy {
+	d := &DemoLazy{
+		Seed: seed,
+	}
+	d.lazy_data_init()
+	return d
+}
+
+type lazy_data_DemoLazy struct {
+	_count lazy.Of[int]
+	_items lazy.Of[[]string]
+	_name  lazy.Of[string]
+	_pair  lazy.Of2[string, int]
+}
+
+func (lo *DemoLazy) lazy_data_init() {
+	lo._count = lazy.NewRefFn((*DemoLazy).lazy_Count)
+	lo._items = lazy.NewRefFn((*DemoLazy).lazy_Items)
+	lo._name = lazy.NewRefFn((*DemoLazy).lazy_Name)
+	lo._pair = lazy.New2RefFn((*DemoLazy).lazy_Pair)
+}
+
+func (lo *DemoLazy) Count() int {
+	return lo._count.Value(lo)
+}
+
+func (lo *DemoLazy) CountRef() *int {
+	return lo._count.ValueRef(lo)
+}
+
+func (lo *DemoLazy) SetCount(value int) {
+	lo._count.(lazy.OfM[int]).SetValue(value)
+}
+
+func (lo *DemoLazy) ResetCount() {
+	lo._count.Reset()
+}
+
+func (lo *DemoLazy) Items() []string {
+	return lo._items.Value(lo)
+}
+
+func (lo *DemoLazy) ItemsSeq() func(yield func(string) bool) {
+	return func(yield func(string) bool) {
+		for _, v := range lo.Items() {
+			if !yield(v) {
+				return
+			}
+		}
+	}
+}
+
+func (lo *DemoLazy) ResetItems() {
+	lo._items.Reset()
+}
+
+func (lo *DemoLazy) Name() string {
+	return lo._name.Value(lo)
+}
+
+func (lo *DemoLazy) ResetName() {
+	lo._name.Reset()
+}
+
+func (lo *DemoLazy) Pair() (string, int) {
+	return lo._pair.Value(lo)
+}
+
+func (lo *DemoLazy) SetPair(value1 string, value2 int) {
+	lo._pair.(lazy.Of2M[string, int]).SetValue(value1, value2)
+}
+
+func (lo *DemoLazy) ResetPair() {
+	lo._pair.Reset()
 }
