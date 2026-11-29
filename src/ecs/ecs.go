@@ -1,10 +1,6 @@
 package ecs
 
 import (
-	"bytes"
-	"crypto/md5"
-	"maps"
-	"slices"
 	"strings"
 	"sync"
 
@@ -127,19 +123,7 @@ func FindTypeIdByName(name string) TypeT {
 }
 
 func EcsSignature() (hash [16]byte, err error) {
-	pkgNames := slices.Collect(maps.Keys(EcsPacakagesByName))
-	slices.Sort(pkgNames)
-
-	data := bytes.Buffer{}
-	for _, n := range pkgNames {
-		err = EcsPacakagesByName[n].Signature(&data)
-		if err != nil {
-			return
-		}
-	}
-
-	hash = md5.Sum(data.Bytes())
-	return
+	return CurrentSchema().Hash, nil
 }
 
 func RefId[T any](u Ref[T]) Id { return u.Id }
