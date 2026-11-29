@@ -54,7 +54,11 @@ func newSchemaState(file *syntax.File) *schemaState {
 	}
 	name := file.Pos().RelFilename()
 	if !filepath.IsAbs(name) {
-		return s
+		cwd, err := os.Getwd()
+		if err != nil {
+			return s
+		}
+		name = filepath.Join(cwd, name)
 	}
 	s.dir = filepath.Dir(name)
 	var m schemaManifest
@@ -85,7 +89,7 @@ func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
 	for _, f := range fields {
 		writeSchemaString(h, f.name)
 		writeSchemaString(h, f.typ)
-		binary.LittleEndian.PutUint32(b[:4], 0)
+		binary.LittleEndian.PutUint32(b[:4], f.flags)
 		h.Write(b[:4])
 	}
 	var out [16]byte
