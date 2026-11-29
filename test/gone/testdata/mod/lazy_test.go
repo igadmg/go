@@ -44,13 +44,13 @@ func TestLazy(t *testing.T) {
 }
 
 func TestDemoQuery(t *testing.T) {
-	store := NewDemoEntityStorage()
+	w := new(DemoWorld)
 
-	e := store.Create()
+	e := w.DemoEntity.New()
 	e.Data = &DemoComponent{Gold: 5}
 
 	q := NewDemoQueryStorage()
-	q.CollectDemoEntity(store)
+	q.CollectDemoEntity(w.DemoEntity)
 
 	if got, want := q.Len(), 1; got != want {
 		t.Fatalf("query Len() = %d, want %d", got, want)

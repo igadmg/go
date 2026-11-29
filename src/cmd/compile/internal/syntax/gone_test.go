@@ -27,9 +27,8 @@ func TestGoneTypeDeclParse(t *testing.T) {
 		kind    GoneKind
 	}{
 		{"entity", GoneEntity},
-		{"component", GoneComponent},
 		{"query", GoneQuery},
-		{"system", GoneSystem},
+		{"world", GoneWorld},
 	} {
 		t.Run(tc.keyword, func(t *testing.T) {
 			f := parseGone(t, `package p
@@ -130,9 +129,8 @@ func TestGoneKindKeyword(t *testing.T) {
 	}{
 		{GoneNone, "", false},
 		{GoneEntity, "entity", true},
-		{GoneComponent, "component", true},
 		{GoneQuery, "query", true},
-		{GoneSystem, "system", true},
+		{GoneWorld, "world", true},
 	} {
 		if got := tc.kind.Keyword(); got != tc.keyword {
 			t.Errorf("%v.Keyword() = %q, want %q", tc.kind, got, tc.keyword)

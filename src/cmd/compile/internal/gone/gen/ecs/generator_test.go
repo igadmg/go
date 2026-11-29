@@ -46,12 +46,12 @@ func parse(t *testing.T, src string) *syntax.File {
 	return f
 }
 
-func TestGenerateEntitiesQueriesSystems(t *testing.T) {
+func TestGenerateWorldQueries(t *testing.T) {
 	f := parse(t, `package demo
 
 import "ecs"
 
-type Position component {
+type Position struct {
 	X int
 }
 
@@ -63,13 +63,9 @@ type DemoQuery query {
 	Pos *Position
 }
 
-type DemoSystem system {
-	Store *DemoStorage
+type MainWorld world {
+	Demo
 }
-
-func (s *DemoSystem) Update(dt time.Duration) {}
-
-func (s *DemoSystem) Defer() {}
 `)
 
 	plan := gone.NewPlan([]*syntax.File{f})
@@ -99,9 +95,10 @@ func (s *DemoSystem) Defer() {}
 	for _, want := range []string{
 		"type DemoStorage",
 		"func NewDemoStorage",
-		"func CollectDemo",
+		"func New",
+		"func Enum",
 		"type DemoQueryStorage",
-		"var _",
+		"func CollectDemo",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("generated declarations do not contain %q:\n%s", want, joined)

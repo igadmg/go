@@ -17,19 +17,20 @@
 ## Статус
 
 M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
-Готовы entity storage, query-генерация и system-декларация; консольный
-пример проходит полный цикл create → update → query → print.
+Готовы world/storage (`w.Mover.New()`, `w.Mover.Enum()`), query-генерация и
+свободные системы; консольный пример проходит полный цикл
+create → update → query → print.
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;
-- [x] M1: контекстный разбор `type X entity|component|query { ... }`;
+- [x] M1: контекстный разбор `type X entity|query|world { ... }`;
 - [x] M1: printer печатает GONE-объявления (для `gonefmt`);
 - [x] M1: lowering в форму, которую понимает текущий ECS-тулинг;
 - [x] M1: `-gone-dump-gen` / `-gone-dump-schema` и golden-тесты;
 - [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
 - [x] M2: сохранение комментариев и `-gone-write-gen`;
-- [x] M3/A: `gen/ecs` entity storage и консольный ECS-пример;
+- [x] M3/A: `gen/ecs` entity storage, world и консольный ECS-пример;
 - [x] M3/B: генерация query (`XQueryStorage`, `Collect<Entity>`);
-- [x] M3/D: `type X system` + проверка `ecs.SystemI`;
+- [x] M3/D: `world` с полями-хранилищами и свободные системы;
 - [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
 - [ ] M3/E: использовать настоящие `ecs`-хранилища (archetypes/pages/registration/world);
@@ -40,6 +41,7 @@ M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус �
 
 ```sh
 gone/scripts/ecs-demo.sh
+gone/scripts/ecs-dump.sh    # сгенерированный код примера
 gone/scripts/ecs-bench.sh   # 10k entities: update + query
 ```
 
@@ -110,7 +112,7 @@ package demo
 
 import "ecs"
 
-type Gold component {
+type Gold struct {
     Amount int
 }
 
@@ -120,6 +122,10 @@ type Player entity {
 
 type RichQuery query {
     Gold *Gold
+}
+
+type MainWorld world {
+    Player
 }
 ```
 
@@ -131,6 +137,18 @@ type Player struct {
     ecs.Archetype
     Gold *Gold
 }
+
+type MainWorld struct {
+    Player PlayerStorage
+}
+```
+
+Использование:
+
+```go
+w := new(MainWorld)
+e := w.Player.New()
+for e := range w.Player.Enum() { ... }
 ```
 
 Имя файла — `*.gone.go`, импорт runtime — явный (D12 в

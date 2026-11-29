@@ -17,6 +17,9 @@ type Spec struct {
 	Decl   *syntax.TypeDecl
 	Struct *syntax.StructType
 	File   *syntax.File
+
+	// WorldEntities are the entity type names listed in a world body.
+	WorldEntities []string
 }
 
 func newSpec(file *syntax.File, td *syntax.TypeDecl) *Spec {
@@ -27,6 +30,16 @@ func newSpec(file *syntax.File, td *syntax.TypeDecl) *Spec {
 	}
 	if st, ok := td.Type.(*syntax.StructType); ok {
 		s.Struct = st
+		if td.Gone == syntax.GoneWorld {
+			for _, f := range st.FieldList {
+				if f == nil || f.Name != nil {
+					continue
+				}
+				if n, ok := f.Type.(*syntax.Name); ok {
+					s.WorldEntities = append(s.WorldEntities, n.Value)
+				}
+			}
+		}
 	}
 	return s
 }

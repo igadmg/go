@@ -7,8 +7,8 @@ import (
 	lazy "github.com/hymkor/go-lazy"
 )
 
-// DemoComponent is a GONE component declaration.
-type DemoComponent component {
+// DemoComponent is an ordinary Go struct used as a component.
+type DemoComponent struct {
 	Gold int
 }
 
@@ -20,6 +20,11 @@ type DemoEntity entity {
 // DemoQuery is a GONE query declaration.
 type DemoQuery query {
 	Data *DemoComponent
+}
+
+// DemoWorld lists the entities that belong to it.
+type DemoWorld world {
+	DemoEntity
 }
 
 // DemoLazy has annotation-driven lazy values.

@@ -121,7 +121,7 @@ type C struct{ C int }
 `)
 
 	for _, d := range f.DeclList {
-		d.(*syntax.TypeDecl).Gone = syntax.GoneComponent
+		d.(*syntax.TypeDecl).Gone = syntax.GoneQuery
 	}
 
 	p := NewPlan([]*syntax.File{f})
@@ -363,67 +363,72 @@ type X entity {
 	}
 }
 
-func TestLowerComponentAndQuery(t *testing.T) {
-	for _, tc := range []struct {
-		kind      syntax.GoneKind
-		keyword   string
-		baseField string
-	}{
-		{syntax.GoneComponent, "component", ""},
-		{syntax.GoneQuery, "query", "Query"},
-	} {
-		t.Run(tc.keyword, func(t *testing.T) {
-			_, _, s := lowerOne(t, `package p
+func TestLowerQueryAndWorld(t *testing.T) {
+	_, _, q := lowerOne(t, `package p
 
 import "ecs"
 
-type X `+tc.keyword+` {
+type X query {
 	A int
 }
 `)
 
-			st := s.Struct
-			n := 2
-			if tc.baseField == "" {
-				n = 1
-			}
-			if len(st.FieldList) != n+1 {
-				t.Fatalf("got %d fields, want %d", len(st.FieldList), n+1)
-			}
-			if tc.baseField != "" {
-				sel, ok := st.FieldList[1].Type.(*syntax.SelectorExpr)
-				if !ok || sel.Sel == nil || sel.Sel.Value != tc.baseField {
-					t.Fatalf("field 1 type = %v, want ecs.%s", st.FieldList[1].Type, tc.baseField)
-				}
-			}
-			if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\""+tc.keyword+"\"`" {
-				t.Errorf("TagList[0] = %v, want `ecs:\"%s\"`", st.TagList, tc.keyword)
-			}
-		})
+	if q.Kind != syntax.GoneQuery {
+		t.Fatalf("Kind = %v, want query", q.Kind)
 	}
-}
-
-func TestLowerSystem(t *testing.T) {
-	_, _, s := lowerOne(t, `package p
-
-import "ecs"
-
-type X system {
-	A int
-}
-`)
-
-	st := s.Struct
-	// MetaTag with ecs:"system", embedded ecs.System, then A.
+	st := q.Struct
 	if len(st.FieldList) != 3 {
 		t.Fatalf("got %d fields, want 3", len(st.FieldList))
 	}
-	sel, ok := st.FieldList[1].Type.(*syntax.SelectorExpr)
-	if !ok || sel.Sel == nil || sel.Sel.Value != "System" {
-		t.Fatalf("field 1 type = %v, want ecs.System", st.FieldList[1].Type)
+	if sel, ok := st.FieldList[1].Type.(*syntax.SelectorExpr); !ok || sel.Sel == nil || sel.Sel.Value != "Query" {
+		t.Fatalf("field 1 type = %v, want ecs.Query", st.FieldList[1].Type)
 	}
-	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"system\"`" {
-		t.Errorf("TagList[0] = %v, want `ecs:\"system\"`", st.TagList)
+	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"query\"`" {
+		t.Errorf("TagList[0] = %v, want `ecs:\"query\"`", st.TagList)
+	}
+
+	f := mustParse(t, `package p
+
+import "ecs"
+
+type C struct{ A int }
+
+type E entity {
+	C *C
+}
+
+type W world {
+	E
+}
+`)
+	p := NewPlan([]*syntax.File{f})
+	p.Lower(testSink{t: t})
+
+	var world *Spec
+	for _, spec := range p.Specs {
+		if spec.Kind == syntax.GoneWorld {
+			world = spec
+		}
+	}
+	if world == nil {
+		t.Fatal("world spec not found")
+	}
+	if got, want := strings.Join(world.WorldEntities, ","), "E"; got != want {
+		t.Fatalf("WorldEntities = %q, want %q", got, want)
+	}
+	if world.Decl.Gone != syntax.GoneNone {
+		t.Fatalf("world Gone = %v, want none after lowering", world.Decl.Gone)
+	}
+	st, ok := world.Decl.Type.(*syntax.StructType)
+	if !ok || len(st.FieldList) != 1 {
+		t.Fatalf("lowered world type = %#v, want one storage field", world.Decl.Type)
+	}
+	wf := st.FieldList[0]
+	if wf.Name == nil || wf.Name.Value != "E" {
+		t.Fatalf("world field name = %v, want E", wf.Name)
+	}
+	if n, ok := wf.Type.(*syntax.Name); !ok || n.Value != "EStorage" {
+		t.Fatalf("world field type = %v, want EStorage", wf.Type)
 	}
 }
 
@@ -527,7 +532,7 @@ func TestWritePackageIsPlainGo(t *testing.T) {
 
 import "ecs"
 
-type C component {
+type C struct {
 	Gold int
 }
 
@@ -557,7 +562,7 @@ type X entity {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(src), " entity ") || strings.Contains(string(src), " component ") {
+	if strings.Contains(string(src), " entity ") {
 		t.Errorf("dumped file still contains GONE syntax:\n%s", src)
 	}
 

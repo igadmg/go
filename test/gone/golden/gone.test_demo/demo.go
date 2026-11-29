@@ -6,8 +6,7 @@ import (
 )
 
 type DemoComponent struct {
-	ecs.MetaTag `ecs:"component"`
-	Gold        int
+	Gold int
 }
 type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
@@ -18,6 +17,9 @@ type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
 	ecs.Query
 	Data *DemoComponent
+}
+type DemoWorld struct {
+	DemoEntity DemoEntityStorage
 }
 type DemoLazy struct {
 	Seed int
@@ -56,21 +58,32 @@ func NewDemoEntityStorage() *DemoEntityStorage {
 	return &DemoEntityStorage{}
 }
 
-func (s *DemoEntityStorage) Create() *DemoEntity {
+func (s *DemoEntityStorage) New() *DemoEntity {
 	e := &DemoEntity{}
 	e.Id = ecs.MakeId(len(s.items)+1, 0, 0).Allocate()
+	e.Data = &DemoComponent{}
 	s.items = append(s.items, e)
 	return e
+}
+
+func (s *DemoEntityStorage) Enum() func(yield func(*DemoEntity) bool) {
+	return func(yield func(*DemoEntity) bool) {
+		for _, e := range s.items {
+			if !yield(e) {
+				return
+			}
+		}
+	}
+}
+
+func (s *DemoEntityStorage) Len() int {
+	return len(s.items)
 }
 
 func (s *DemoEntityStorage) Each(fn func(*DemoEntity)) {
 	for _, e := range s.items {
 		fn(e)
 	}
-}
-
-func (s *DemoEntityStorage) Len() int {
-	return len(s.items)
 }
 
 func (s *DemoEntityStorage) Reset() {
@@ -99,11 +112,11 @@ func (q *DemoQueryStorage) Each(fn func(DemoQuery)) {
 	}
 }
 
-func (q *DemoQueryStorage) CollectDemoEntity(s *DemoEntityStorage) {
+func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
 	q.items = q.items[:0]
-	s.Each(func(e *DemoEntity) {
+	for e := range s.Enum() {
 		if e.Data == nil {
-			return
+			continue
 		}
 		q.items = append(q.items, DemoQuery{
 			Query: ecs.Query{
@@ -111,7 +124,7 @@ func (q *DemoQueryStorage) CollectDemoEntity(s *DemoEntityStorage) {
 			},
 			Data: e.Data,
 		})
-	})
+	}
 }
 
 type lazy_data_DemoLazy struct {

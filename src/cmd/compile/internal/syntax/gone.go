@@ -9,9 +9,9 @@ import "strings"
 // GoneKind identifies the contextual declaration form parsed after
 // `type X ...`:
 //
-//	type X entity    { ... }
-//	type X component { ... }
-//	type X query     { ... }
+//	type X entity { ... }
+//	type X query  { ... }
+//	type X world  { ... }
 //
 // The words are not keywords. They are recognized only in that position, when
 // followed by '{'. A plain definition `type X entity` (a defined type whose
@@ -28,14 +28,11 @@ const (
 	// GoneEntity is a GONE entity declaration.
 	GoneEntity
 
-	// GoneComponent is a GONE component declaration.
-	GoneComponent
-
 	// GoneQuery is a GONE query declaration.
 	GoneQuery
 
-	// GoneSystem is a GONE system declaration.
-	GoneSystem
+	// GoneWorld is a GONE world declaration.
+	GoneWorld
 )
 
 // IsGone reports whether k denotes a GONE declaration.
@@ -46,12 +43,10 @@ func (k GoneKind) Keyword() string {
 	switch k {
 	case GoneEntity:
 		return "entity"
-	case GoneComponent:
-		return "component"
 	case GoneQuery:
 		return "query"
-	case GoneSystem:
-		return "system"
+	case GoneWorld:
+		return "world"
 	default:
 		return ""
 	}
@@ -70,12 +65,10 @@ func goneKindByKeyword(s string) (GoneKind, bool) {
 	switch s {
 	case "entity":
 		return GoneEntity, true
-	case "component":
-		return GoneComponent, true
 	case "query":
 		return GoneQuery, true
-	case "system":
-		return GoneSystem, true
+	case "world":
+		return GoneWorld, true
 	}
 	return GoneNone, false
 }
@@ -206,4 +199,14 @@ type SourceComment struct {
 // EndLine returns the last source line occupied by the comment.
 func (c SourceComment) EndLine() uint {
 	return c.Pos.Line() + uint(strings.Count(c.Text, "\n"))
+}
+
+// NewStructType returns an empty struct type node at pos.
+//
+// GONE lowering uses it for world declarations: the listed entity names are
+// metadata consumed by the generator, not real struct fields.
+func NewStructType(pos Pos) *StructType {
+	st := new(StructType)
+	st.pos = pos
+	return st
 }
