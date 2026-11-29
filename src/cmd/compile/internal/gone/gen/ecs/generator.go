@@ -219,12 +219,19 @@ func renderStorage(em *entityMeta, alias string) string {
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	line(em.spec.Pos(), &b)
 
-	fmt.Fprintf(&b, "type %s struct {\n\titems []*%s\n}\n\n", storage, name)
-	fmt.Fprintf(&b, "func New%s() *%s {\n\treturn &%s{}\n}\n\n", storage, storage, storage)
+	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n\titems []*%s\n}\n\n", storage, alias, name)
+	fmt.Fprintf(&b, "func New%s() *%s {\n", storage, storage)
+	fmt.Fprintf(&b, "\ts := &%s{}\n\ts.initBase()\n\treturn s\n}\n\n", storage)
+
+	fmt.Fprintf(&b, "func (s *%s) initBase() {\n", storage)
+	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
+	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(0)\n", alias)
+	b.WriteString("\t\ts.BaseStorage = &b\n\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) New() *%s {\n", storage, name)
+	b.WriteString("\ts.initBase()\n")
 	fmt.Fprintf(&b, "\te := &%s{}\n", name)
-	fmt.Fprintf(&b, "\te.Id = %s.MakeId(len(s.items)+1, 0, 0).Allocate()\n", alias)
+	b.WriteString("\te.Id = s.ForgeId()\n")
 	for _, f := range em.fields {
 		if f.component && f.pointer {
 			fmt.Fprintf(&b, "\te.%s = &%s{}\n", f.name, f.expr)
@@ -240,7 +247,8 @@ func renderStorage(em *entityMeta, alias string) string {
 	fmt.Fprintf(&b, "func (s *%s) Len() int {\n\treturn len(s.items)\n}\n\n", storage)
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(*%s)) {\n", storage, name)
 	b.WriteString("\tfor _, e := range s.items {\n\t\tfn(e)\n\t}\n}\n\n")
-	fmt.Fprintf(&b, "func (s *%s) Reset() {\n\ts.items = s.items[:0]\n}\n\n", storage)
+	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
+	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n\ts.items = s.items[:0]\n}\n\n")
 
 	return b.String()
 }

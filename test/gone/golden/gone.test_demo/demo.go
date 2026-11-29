@@ -54,16 +54,27 @@ func NewDemoLazy(seed int) *DemoLazy {
 }
 
 type DemoEntityStorage struct {
+	*ecs.BaseStorage
 	items []*DemoEntity
 }
 
 func NewDemoEntityStorage() *DemoEntityStorage {
-	return &DemoEntityStorage{}
+	s := &DemoEntityStorage{}
+	s.initBase()
+	return s
+}
+
+func (s *DemoEntityStorage) initBase() {
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorage(0)
+		s.BaseStorage = &b
+	}
 }
 
 func (s *DemoEntityStorage) New() *DemoEntity {
+	s.initBase()
 	e := &DemoEntity{}
-	e.Id = ecs.MakeId(len(s.items)+1, 0, 0).Allocate()
+	e.Id = s.ForgeId()
 	e.Data = &DemoComponent{}
 	e.When = &time.Time{}
 	s.items = append(s.items, e)
@@ -91,6 +102,8 @@ func (s *DemoEntityStorage) Each(fn func(*DemoEntity)) {
 }
 
 func (s *DemoEntityStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
 	s.items = s.items[:0]
 }
 
