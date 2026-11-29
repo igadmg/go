@@ -62,5 +62,8 @@ func TestDemoQuery(t *testing.T) {
 		if row.Data == nil || row.Data.Gold != 5 {
 			t.Fatalf("query row Data = %+v, want Gold=5", row.Data)
 		}
+		if row.When == nil {
+			t.Fatal("imported component time.Time was not allocated")
+		}
 	})
 }
