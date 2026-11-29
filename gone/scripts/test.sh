@@ -61,6 +61,6 @@ echo "== golden tests"
 "$root/gone/scripts/golden.sh" check
 
 echo "== console ECS demo"
-"$root/gone/scripts/ecs-demo.sh"
+"$root/gone/scripts/ecs-demo.sh" --quiet
 
 echo "== ok"

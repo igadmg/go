@@ -46,7 +46,8 @@ gone/scripts/golden.sh update   # перезаписать golden (с ревью
 ECS-пример и бенчмарк:
 
 ```sh
-gone/scripts/ecs-demo.sh
+gone/scripts/ecs-demo.sh          # печатает кадры примера
+gone/scripts/ecs-demo.sh --quiet  # только проверка вывода
 gone/scripts/ecs-bench.sh
 ```
 

@@ -8,8 +8,25 @@
 #
 # The sample uses GONE entity/component/query declarations and the in-compiler
 # ECS generator; it needs no raylib and no network.
+#
+# Usage: ecs-demo.sh [--quiet]
+#   --quiet  only check the output; do not print it.
 
 set -eu
+
+quiet=0
+case "${1:-}" in
+"") ;;
+-q | --quiet) quiet=1 ;;
+-h | --help)
+	echo "usage: $0 [--quiet]"
+	exit 0
+	;;
+*)
+	echo "usage: $0 [--quiet]" >&2
+	exit 2
+	;;
+esac
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 gobin="$root/bin/go"
@@ -47,6 +64,10 @@ export GOSUMDB=off
 if ! diff -u "$expected" "$work/out.txt"; then
 	echo "ecs-demo.sh: output differs from expected.txt" >&2
 	exit 1
+fi
+
+if [ "$quiet" -eq 0 ]; then
+	cat "$work/out.txt"
 fi
 
 echo "ecs-demo.sh: ok"
