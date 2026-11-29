@@ -40,7 +40,7 @@ type MoverQuery query {
 type MainWorld world {
 	Mover
 	player.Player
-	enemy.Enemy
+	Soldier enemy.Enemy
 }
 
 func UpdateMovement(w *MainWorld) {
@@ -57,7 +57,7 @@ func UpdatePlayers(w *MainWorld) {
 }
 
 func UpdateEnemies(w *MainWorld) {
-	for e := range w.Enemy.Enum() {
+	for e := range w.Soldier.Enum() {
 		e.Health.HP++
 	}
 }
@@ -81,7 +81,7 @@ func main() {
 	}
 
 	for i := 1; i <= 2; i++ {
-		e := world.Enemy.Make()
+		e := world.Soldier.Make()
 		e.Health.HP = 50 + i
 		e.Pos.X = i * 100
 	}
@@ -97,7 +97,7 @@ func main() {
 
 		movers.CollectMover(world.Mover)
 		players.CollectPlayer(world.Player)
-		enemies.CollectEnemy(world.Enemy)
+		enemies.CollectEnemy(world.Soldier)
 
 		fmt.Printf("frame %d: movers=%d players=%d enemies=%d\n",
 			frame, movers.Len(), players.Len(), enemies.Len())

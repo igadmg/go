@@ -10,5 +10,6 @@
 // fork: goex/..., gamemath/vector2 and xiter.
 //
 // The package provides entity ids, typed storages, archetype blocks, queries,
-// references, events, systems, tasks and a world.
+// references, events, systems, tasks and a world. See gone/doc/09.id-layout.md
+// for the 64-bit Id layout.
 package ecs

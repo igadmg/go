@@ -18,8 +18,45 @@ type Spec struct {
 	Struct *syntax.StructType
 	File   *syntax.File
 
-	// WorldEntities are the entity type names listed in a world body.
-	WorldEntities []string
+	// WorldEntities are the entity storage fields listed in a world body.
+	WorldEntities []WorldEntity
+}
+
+// WorldEntity is one entry of a world body. Field is the storage field name;
+// Type is the entity type as written (for example "player.Player").
+type WorldEntity struct {
+	Field string
+	Type  string
+	Pkg   string
+	Name  string
+}
+
+func makeWorldEntity(f *syntax.Field) (WorldEntity, bool) {
+	if f == nil || f.Type == nil {
+		return WorldEntity{}, false
+	}
+	we := WorldEntity{}
+	switch t := f.Type.(type) {
+	case *syntax.Name:
+		we.Type = t.Value
+		we.Name = t.Value
+	case *syntax.SelectorExpr:
+		pkg, ok := t.X.(*syntax.Name)
+		if !ok || t.Sel == nil {
+			return WorldEntity{}, false
+		}
+		we.Pkg = pkg.Value
+		we.Name = t.Sel.Value
+		we.Type = we.Pkg + "." + we.Name
+	default:
+		return WorldEntity{}, false
+	}
+	if f.Name != nil {
+		we.Field = f.Name.Value
+	} else {
+		we.Field = we.Name
+	}
+	return we, true
 }
 
 func newSpec(file *syntax.File, td *syntax.TypeDecl) *Spec {
@@ -32,16 +69,11 @@ func newSpec(file *syntax.File, td *syntax.TypeDecl) *Spec {
 		s.Struct = st
 		if td.Gone == syntax.GoneWorld {
 			for _, f := range st.FieldList {
-				if f == nil || f.Name != nil {
+				if f == nil {
 					continue
 				}
-				switch t := f.Type.(type) {
-				case *syntax.Name:
-					s.WorldEntities = append(s.WorldEntities, t.Value)
-				case *syntax.SelectorExpr:
-					if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
-						s.WorldEntities = append(s.WorldEntities, pkg.Value+"."+t.Sel.Value)
-					}
+				if we, ok := makeWorldEntity(f); ok {
+					s.WorldEntities = append(s.WorldEntities, we)
 				}
 			}
 		}
