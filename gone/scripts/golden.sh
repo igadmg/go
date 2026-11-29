@@ -111,8 +111,10 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 	for d in "$stock_root"/src/*; do
 		ln -s "$d" "$stock_goroot/src/$(basename "$d")"
 	done
-	rm -f "$stock_goroot/src/ecs"
-	cp -R "$root/src/ecs" "$stock_goroot/src/ecs"
+	for pkg in ecs goex gamemath xiter constraints; do
+		rm -rf "$stock_goroot/src/$pkg"
+		cp -R "$root/src/$pkg" "$stock_goroot/src/$pkg"
+	done
 	for d in bin pkg lib; do
 		if [ -e "$stock_root/$d" ]; then
 			ln -s "$stock_root/$d" "$stock_goroot/$d"

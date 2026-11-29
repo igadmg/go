@@ -1,8 +1,14 @@
 package ecs
 
-import ()
+import (
+	"goex/unsafeex"
+)
 
-var CacheLinePadSize = 64 // conservative cache line/padding size
+type cacheLinePad struct {
+	_ [64]byte
+}
+
+var CacheLinePadSize = int(unsafeex.Sizeof[cacheLinePad]())
 var MinPageSize = CacheLinePadSize
 var MinPerPage = 4
 

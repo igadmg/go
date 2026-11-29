@@ -30,7 +30,8 @@ M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус �
 - [x] M3/A: `gen/ecs` entity storage и консольный ECS-пример;
 - [x] M3/B: генерация query (`XQueryStorage`, `Collect<Entity>`);
 - [x] M3/D: `type X system` + проверка `ecs.SystemI`;
-- [x] M3/runtime: `goecs` перенесён в GOROOT как пакет `ecs`;
+- [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
+      `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
 - [ ] M3/E: использовать настоящие `ecs`-хранилища (archetypes/pages/registration/world);
 - [ ] M3/F: бенчмарки;
 - [ ] M4: полный ECS-порт.

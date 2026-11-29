@@ -4,7 +4,7 @@ import (
 	"iter"
 	"reflect"
 
-	"encoding/gob"
+	"goex/gobex"
 )
 
 type anyDto interface {
@@ -12,7 +12,7 @@ type anyDto interface {
 	FromDtoAny(v any)
 }
 
-func (g Grid[T]) GobEncodeEx(enc *gob.Encoder) error {
+func (g Grid[T]) GobEncodeEx(enc *gobex.Encoder) error {
 	err := enc.Encode(g.Size)
 	if err != nil {
 		return err
@@ -36,7 +36,9 @@ type allocateBlock[T any] interface {
 	AllocateBlock(length int) iter.Seq[Ref[T]]
 }
 
-func (g *Grid[T]) GobDecodeEx(dec *gob.Decoder) error {
+func (g *Grid[T]) GobDecodeEx(dec *gobex.Decoder) error {
+	var _ gobex.GobDecoderEx = (*Grid[T])(nil)
+
 	err := dec.Decode(&g.Size)
 	if err != nil {
 		return err
