@@ -4,21 +4,20 @@ package main
 
 import (
 	"fmt"
-	"time"
 
 	"ecs"
 )
 
-type Name component {
+type Name struct {
 	Value string
 }
 
-type Position component {
+type Position struct {
 	X int
 	Y int
 }
 
-type Velocity component {
+type Velocity struct {
 	DX int
 	DY int
 }
@@ -35,36 +34,35 @@ type MoverQuery query {
 	Vel  *Velocity
 }
 
-type MovementSystem system {
-	Store *MoverStorage
+type MainWorld world {
+	Mover
 }
 
-func (s *MovementSystem) Update(dt time.Duration) {
-	s.Store.Each(func(e *Mover) {
+// UpdateMovement is a plain Go system function over the world.
+func UpdateMovement(w *MainWorld) {
+	for e := range w.Mover.Enum() {
 		e.Pos.X += e.Vel.DX
 		e.Pos.Y += e.Vel.DY
-	})
+	}
 }
 
-func (s *MovementSystem) Defer() {}
-
 func main() {
-	store := NewMoverStorage()
+	world := new(MainWorld)
 
 	for i := 1; i <= 3; i++ {
-		e := store.Create()
-		e.Name = &Name{Value: fmt.Sprintf("mover-%d", i)}
-		e.Pos = &Position{X: i * 10}
-		e.Vel = &Velocity{DX: i, DY: 2 * i}
+		e := world.Mover.New()
+		e.Name.Value = fmt.Sprintf("mover-%d", i)
+		e.Pos.X = i * 10
+		e.Vel.DX = i
+		e.Vel.DY = 2 * i
 	}
 
-	movement := &MovementSystem{Store: store}
 	query := NewMoverQueryStorage()
 
 	for frame := 1; frame <= 3; frame++ {
-		movement.Update(time.Second)
+		UpdateMovement(world)
 
-		query.CollectMover(store)
+		query.CollectMover(world.Mover)
 		fmt.Printf("frame %d: %d entities\n", frame, query.Len())
 		query.Each(func(row MoverQuery) {
 			fmt.Printf("  #%d %s pos=(%d,%d)\n", row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)

@@ -20,7 +20,7 @@ const runtimePkgName = "ecs"
 
 // lower performs syntax-only lowering of GONE declarations.
 //
-// It rewrites `type X entity { ... }` (and component/query) into the plain
+// It rewrites `type X entity { ... }` (and query/world) into the plain
 // struct shape that the existing ECS tooling understands:
 //
 //	type X struct {
@@ -46,6 +46,15 @@ func (p *Plan) lower(sink Sink) {
 			continue
 		}
 
+		if spec.Kind == syntax.GoneWorld {
+			// Every listed entity becomes an exported field named after the
+			// entity, so w.Mover.New() and w.Mover.Enum() work. The generator
+			// emits the MoverStorage type.
+			spec.Decl.Type = lowerWorld(spec)
+			spec.Decl.Gone = syntax.GoneNone
+			continue
+		}
+
 		alias, ok := ensureRuntimeImport(spec.File, spec.Pos(), sink)
 		if !ok {
 			continue
@@ -56,6 +65,34 @@ func (p *Plan) lower(sink Sink) {
 		// Keep the kind in Spec; the compiler must see plain Go.
 		spec.Decl.Gone = syntax.GoneNone
 	}
+}
+
+// StorageTypeName returns the generated storage type for an entity. A world
+// field with the entity name has this type, so w.Mover.New() is valid.
+func StorageTypeName(entity string) string {
+	return entity + "Storage"
+}
+
+// lowerWorld turns the entity list of a world body into storage fields:
+//
+//	type MainWorld struct {
+//	    Mover MoverStorage
+//	}
+//
+// Spec.WorldEntities keeps the original list for validation.
+func lowerWorld(spec *Spec) *syntax.StructType {
+	st := syntax.NewStructType(spec.Pos())
+	seen := make(map[string]bool)
+	for _, name := range spec.WorldEntities {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		st.FieldList = append(st.FieldList,
+			syntax.NewField(spec.Pos(), syntax.NewName(spec.Pos(), name), syntax.NewName(spec.Pos(), StorageTypeName(name))))
+		st.TagList = append(st.TagList, nil)
+	}
+	return st
 }
 
 // ensureRuntimeImport returns the alias generated declarations should use for
@@ -117,11 +154,6 @@ func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string
 	case syntax.GoneQuery:
 		if !hasEmbedded(st, "Query") {
 			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "Query", pos)))
-			tags = append(tags, nil)
-		}
-	case syntax.GoneSystem:
-		if !hasEmbedded(st, "System") {
-			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "System", pos)))
 			tags = append(tags, nil)
 		}
 	}

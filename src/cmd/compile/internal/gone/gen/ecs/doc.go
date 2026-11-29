@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package ecs generates the ECS surface for GONE entity, component and query
-// declarations.
+// Package ecs generates world storage and queries for GONE entity, query and
+// world declarations. Components are ordinary Go structs.
 //
 // It is a port of pkg/gogen-ecs from mengine, adapted to run inside the
 // compiler on the already parsed syntax tree.
