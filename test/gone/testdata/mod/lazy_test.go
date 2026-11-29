@@ -101,35 +101,29 @@ func TestLifecycle(t *testing.T) {
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 5
 
-	ref := w.DemoEntity.Ref(e)
-	if !w.DemoEntity.IsCurrent(e) {
-		t.Fatal("fresh entity is not current")
+	ref := e.Ref()
+	if _, ok := ref.Get(); !ok {
+		t.Fatal("fresh ref did not resolve")
 	}
-	if !w.DemoEntity.Free(e) {
-		t.Fatal("Free returned false for a current entity")
+	if !ref.Release() {
+		t.Fatal("Release returned false for a current ref")
 	}
-	if w.DemoEntity.IsCurrent(e) {
-		t.Fatal("freed entity is still current")
+	if _, ok := ref.Get(); ok {
+		t.Fatal("stale ref resolved after Release")
 	}
-	if _, ok := w.DemoEntity.Resolve(ref); ok {
-		t.Fatal("stale ref resolved after Free")
-	}
-	if w.DemoEntity.Free(e) {
-		t.Fatal("second Free returned true")
+	if ref.Release() {
+		t.Fatal("second Release returned true")
 	}
 
 	e2 := w.DemoEntity.Make()
-	if !w.DemoEntity.IsCurrent(e2) {
-		t.Fatal("new entity is not current")
+	if _, ok := e2.Ref().Get(); !ok {
+		t.Fatal("new ref did not resolve")
 	}
 	if e2.Data.Gold != 0 {
 		t.Fatalf("reused component = %d, want 0", e2.Data.Gold)
 	}
-	if _, ok := w.DemoEntity.Resolve(ref); ok {
+	if _, ok := ref.Get(); ok {
 		t.Fatal("stale ref resolved after id reuse")
-	}
-	if !w.DemoEntity.IsCurrent(e2) {
-		t.Fatal("new entity became stale")
 	}
 	if got, want := w.DemoEntity.Len(), 1; got != want {
 		t.Fatalf("Len = %d, want %d", got, want)
@@ -142,14 +136,14 @@ func TestLifecycle(t *testing.T) {
 	}
 
 	e3 := w.DemoEntity.Make()
-	ref3 := w.DemoEntity.Ref(e3)
-	if got, ok := w.DemoEntity.Load(ref3); !ok || got.Id != e3.Id {
-		t.Fatalf("Load(ref) = (%v, %v), want id %v", got, ok, e3.Id)
+	ref3 := e3.Ref()
+	if got, ok := ref3.Get(); !ok || got.Id != e3.Id {
+		t.Fatalf("Get() = (%v, %v), want id %v", got, ok, e3.Id)
 	}
-	if !w.DemoEntity.Release(ref3) {
-		t.Fatal("Release(ref) returned false")
+	if !ref3.Release() {
+		t.Fatal("Release() returned false")
 	}
-	if w.DemoEntity.Release(ref3) {
-		t.Fatal("second Release(ref) returned true")
+	if ref3.Release() {
+		t.Fatal("second Release() returned true")
 	}
 }

@@ -128,7 +128,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		em := &entityMeta{name: spec.Name(), spec: spec}
 		if spec.Struct != nil {
 			for _, f := range spec.Struct.FieldList {
-				if f == nil || f.Name == nil {
+				if f == nil || f.Name == nil || f.Name.Value == "_store" {
 					continue
 				}
 				expr, key, pointer, ok := typeRef(f.Type, spec.File)
@@ -302,6 +302,7 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	b.WriteString("\ts.initBase()\n")
 	b.WriteString("\te := " + name + "{}\n")
 	b.WriteString("\te.Id = s.ForgeId()\n")
+	b.WriteString("\te._store = s\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := e.Id.GetIndex()\n")
 		for _, c := range em.components {
@@ -318,6 +319,7 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
+	b.WriteString("\te._store = s\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := id.GetIndex()\n")
 		for _, f := range em.fields {
@@ -339,30 +341,36 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(%s)) {\n", storage, name)
 	b.WriteString("\tfor e := range s.Enum() {\n\t\tfn(e)\n\t}\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) IsCurrent(e %s) bool {\n", storage, name)
-	b.WriteString("\treturn s.BaseStorage != nil && s.BaseStorage.IsCurrent(e.Id)\n}\n\n")
+	fmt.Fprintf(&b, "type %sRef struct {\n\tId %s.Id\n\tstore *%s\n}\n\n", name, alias, storage)
 
-	fmt.Fprintf(&b, "func (s *%s) Ref(e %s) %s.Ref[%s] {\n", storage, name, alias, name)
-	b.WriteString("\treturn " + alias + ".Ref[" + name + "]{Id: e.Id}\n}\n\n")
+	fmt.Fprintf(&b, "func (e %s) Ref() %sRef {\n", name, name)
+	b.WriteString("\treturn " + name + "Ref{Id: e.Id, store: e._store}\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Resolve(r %s.Ref[%s]) (%s, bool) {\n", storage, alias, name, name)
-	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(r.Id) {\n\t\treturn " + name + "{}, false\n\t}\n")
-	b.WriteString("\treturn s.entityAt(r.Id), true\n}\n\n")
+	fmt.Fprintf(&b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
+	b.WriteString("\tif r.store == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
+	b.WriteString("\treturn r.store.load(r.Id)\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Load(r %s.Ref[%s]) (%s, bool) {\n", storage, alias, name, name)
-	b.WriteString("\treturn s.Resolve(r)\n}\n\n")
+	fmt.Fprintf(&b, "func (r %sRef) Release() bool {\n", name)
+	b.WriteString("\tif r.store == nil {\n\t\treturn false\n\t}\n")
+	b.WriteString("\treturn r.store.release(r.Id)\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Release(r %s.Ref[%s]) bool {\n", storage, alias, name)
-	b.WriteString("\te, ok := s.Resolve(r)\n\tif !ok {\n\t\treturn false\n\t}\n\treturn s.Free(e)\n}\n\n")
+	fmt.Fprintf(&b, "func (s *%s) load(id %s.Id) (%s, bool) {\n", storage, alias, name)
+	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {\n")
+	b.WriteString("\t\treturn " + name + "{}, false\n\t}\n")
+	b.WriteString("\treturn s.entityAt(id), true\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
-	b.WriteString("\tif !s.IsCurrent(e) {\n\t\treturn false\n\t}\n")
-	b.WriteString("\tindex := e.Id.GetIndex()\n")
-	b.WriteString("\ts.BaseStorage.Free(e.Id)\n")
+	fmt.Fprintf(&b, "func (s *%s) release(id %s.Id) bool {\n", storage, alias)
+	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {\n")
+	b.WriteString("\t\treturn false\n\t}\n")
+	b.WriteString("\tindex := id.GetIndex()\n")
+	b.WriteString("\ts.BaseStorage.Free(id)\n")
 	for _, c := range em.components {
 		fmt.Fprintf(&b, "\t*s.%s.Item(index) = %s{}\n", c.field, c.expr)
 	}
 	b.WriteString("\treturn true\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
+	b.WriteString("\treturn s.release(e.Id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
 	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n")

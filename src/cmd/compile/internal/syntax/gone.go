@@ -210,3 +210,10 @@ func NewStructType(pos Pos) *StructType {
 	st.pos = pos
 	return st
 }
+
+// NewPointerType returns a *T type expression.
+func NewPointerType(pos Pos, elem Expr) *Operation {
+	op := &Operation{Op: Mul, X: elem}
+	op.pos = pos
+	return op
+}

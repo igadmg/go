@@ -12,8 +12,9 @@ type DemoComponent struct {
 type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Data *DemoComponent
-	When *time.Time
+	Data   *DemoComponent
+	When   *time.Time
+	_store *DemoEntityStorage
 }
 type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -86,6 +87,7 @@ func (s *DemoEntityStorage) Make() DemoEntity {
 	s.initBase()
 	e := DemoEntity{}
 	e.Id = s.ForgeId()
+	e._store = s
 	index := e.Id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
 	*s.compDemoComponent.Item(index) = DemoComponent{}
@@ -99,6 +101,7 @@ func (s *DemoEntityStorage) Make() DemoEntity {
 func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
 	e := DemoEntity{}
 	e.Id = id
+	e._store = s
 	index := id.GetIndex()
 	e.Data = s.compDemoComponent.Item(index)
 	e.When = s.compTime.Item(index)
@@ -125,44 +128,52 @@ func (s *DemoEntityStorage) Each(fn func(DemoEntity)) {
 	}
 }
 
-func (s *DemoEntityStorage) IsCurrent(e DemoEntity) bool {
-	return s.BaseStorage != nil && s.BaseStorage.IsCurrent(e.Id)
+type DemoEntityRef struct {
+	Id    ecs.Id
+	store *DemoEntityStorage
 }
 
-func (s *DemoEntityStorage) Ref(e DemoEntity) ecs.Ref[DemoEntity] {
-	return ecs.Ref[DemoEntity]{
-		Id: e.Id,
+func (e DemoEntity) Ref() DemoEntityRef {
+	return DemoEntityRef{
+		Id:    e.Id,
+		store: e._store,
 	}
 }
 
-func (s *DemoEntityStorage) Resolve(r ecs.Ref[DemoEntity]) (DemoEntity, bool) {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(r.Id) {
+func (r DemoEntityRef) Get() (DemoEntity, bool) {
+	if r.store == nil {
 		return DemoEntity{}, false
 	}
-	return s.entityAt(r.Id), true
+	return r.store.load(r.Id)
 }
 
-func (s *DemoEntityStorage) Load(r ecs.Ref[DemoEntity]) (DemoEntity, bool) {
-	return s.Resolve(r)
-}
-
-func (s *DemoEntityStorage) Release(r ecs.Ref[DemoEntity]) bool {
-	e, ok := s.Resolve(r)
-	if !ok {
+func (r DemoEntityRef) Release() bool {
+	if r.store == nil {
 		return false
 	}
-	return s.Free(e)
+	return r.store.release(r.Id)
 }
 
-func (s *DemoEntityStorage) Free(e DemoEntity) bool {
-	if !s.IsCurrent(e) {
+func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return DemoEntity{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *DemoEntityStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
 		return false
 	}
-	index := e.Id.GetIndex()
-	s.BaseStorage.Free(e.Id)
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
 	*s.compDemoComponent.Item(index) = DemoComponent{}
 	*s.compTime.Item(index) = time.Time{}
 	return true
+}
+
+func (s *DemoEntityStorage) Free(e DemoEntity) bool {
+	return s.release(e.Id)
 }
 
 func (s *DemoEntityStorage) Reset() {
