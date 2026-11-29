@@ -27,7 +27,7 @@ type Velocity struct {
 
 // Target is a component that stores a persistent reference to another entity.
 type Target struct {
-	Enemy ecs.Ref[enemy.Enemy]
+	Enemy enemy.EnemyRef
 }
 
 type Mover entity {
@@ -72,17 +72,15 @@ func UpdateEnemies(w *MainWorld) {
 func main() {
 	world := new(MainWorld)
 
-	var enemyRefs []ecs.Ref[enemy.Enemy]
-	var enemyEnts []enemy.Enemy
+	var enemyRefs []enemy.EnemyRef
 	for i := 1; i <= 2; i++ {
 		e := world.Soldier.Make()
 		e.Health.HP = 50 + i
 		e.Pos.X = i * 100
-		enemyRefs = append(enemyRefs, world.Soldier.Ref(e))
-		enemyEnts = append(enemyEnts, e)
+		enemyRefs = append(enemyRefs, e.Ref())
 	}
 
-	var moverEnts []Mover
+	var moverRefs []MoverRef
 	for i := 1; i <= 3; i++ {
 		e := world.Mover.Make()
 		e.Name.Value = fmt.Sprintf("mover-%d", i)
@@ -90,7 +88,7 @@ func main() {
 		e.Vel.DX = i
 		e.Vel.DY = 2 * i
 		e.Target.Enemy = enemyRefs[(i-1)%len(enemyRefs)]
-		moverEnts = append(moverEnts, e)
+		moverRefs = append(moverRefs, e.Ref())
 	}
 
 	for i := 1; i <= 2; i++ {
@@ -117,7 +115,7 @@ func main() {
 			frame, movers.Len(), players.Len(), enemies.Len())
 
 		movers.Each(func(row MoverQuery) {
-			if target, ok := world.Soldier.Resolve(row.Target.Enemy); ok {
+			if target, ok := row.Target.Enemy.Get(); ok {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=#%d\n",
 					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y, target.Id.GetId())
 			} else {
@@ -137,16 +135,16 @@ func main() {
 		if frame == 1 {
 			// Lifecycle example: keep the old refs to show that generation
 			// checks reject them after the slots are reused.
-			staleMover := world.Mover.Ref(moverEnts[1])
-			staleTarget := moverEnts[1].Target.Enemy
+			staleMover := moverRefs[1]
+			staleTarget := enemyRefs[1]
 
-			world.Mover.Free(moverEnts[1])
-			world.Soldier.Free(enemyEnts[1])
+			moverRefs[1].Release()
+			enemyRefs[1].Release()
 
 			newEnemy := world.Soldier.Make()
 			newEnemy.Health.HP = 60
 			newEnemy.Pos.X = 300
-			newEnemyRef := world.Soldier.Ref(newEnemy)
+			newEnemyRef := newEnemy.Ref()
 
 			newMover := world.Mover.Make()
 			newMover.Name.Value = "mover-4"
@@ -155,8 +153,8 @@ func main() {
 			newMover.Vel.DY = 8
 			newMover.Target.Enemy = newEnemyRef
 
-			_, moverOK := world.Mover.Resolve(staleMover)
-			_, enemyOK := world.Soldier.Resolve(staleTarget)
+			_, moverOK := staleMover.Get()
+			_, enemyOK := staleTarget.Get()
 			fmt.Printf("lifecycle: freed mover-2/enemy-2; stale refs: mover=%t enemy=%t\n",
 				!moverOK, !enemyOK)
 			fmt.Printf("lifecycle: recreated mover-4 target=#%d\n", newEnemy.Id.GetId())

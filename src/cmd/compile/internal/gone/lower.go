@@ -61,10 +61,25 @@ func (p *Plan) lower(sink Sink) {
 		}
 
 		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos())
+		if spec.Kind == syntax.GoneEntity {
+			addEntityStore(spec)
+		}
 
 		// Keep the kind in Spec; the compiler must see plain Go.
 		spec.Decl.Gone = syntax.GoneNone
 	}
+}
+
+// entityStoreField is the unexported back-pointer an entity needs so that
+// e.Ref() can return a self-contained typed reference.
+const entityStoreField = "_store"
+
+func addEntityStore(spec *Spec) {
+	field := syntax.NewField(spec.Pos(),
+		syntax.NewName(spec.Pos(), entityStoreField),
+		syntax.NewPointerType(spec.Pos(), syntax.NewName(spec.Pos(), StorageTypeName(spec.Name()))))
+	spec.Struct.FieldList = append(spec.Struct.FieldList, field)
+	spec.Struct.TagList = append(spec.Struct.TagList, nil)
 }
 
 // StorageTypeName returns the generated storage type for an entity. A world
