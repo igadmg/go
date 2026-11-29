@@ -63,7 +63,6 @@ var _DemoEntityType = ecs.TypeId{
 
 type DemoEntityStorage struct {
 	*ecs.BaseStorage
-	items             []*DemoEntity
 	compDemoComponent ecs.ComponentStorage[DemoComponent]
 	compTime          ecs.ComponentStorage[time.Time]
 }
@@ -83,9 +82,9 @@ func (s *DemoEntityStorage) TypeName() string {
 	return _DemoEntityType.Name
 }
 
-func (s *DemoEntityStorage) New() *DemoEntity {
+func (s *DemoEntityStorage) Make() DemoEntity {
 	s.initBase()
-	e := &DemoEntity{}
+	e := DemoEntity{}
 	e.Id = s.ForgeId()
 	index := e.Id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
@@ -94,14 +93,22 @@ func (s *DemoEntityStorage) New() *DemoEntity {
 	*s.compTime.Item(index) = time.Time{}
 	e.Data = s.compDemoComponent.Item(index)
 	e.When = s.compTime.Item(index)
-	s.items = append(s.items, e)
 	return e
 }
 
-func (s *DemoEntityStorage) Enum() func(yield func(*DemoEntity) bool) {
-	return func(yield func(*DemoEntity) bool) {
-		for _, e := range s.items {
-			if !yield(e) {
+func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
+	e := DemoEntity{}
+	e.Id = id
+	index := id.GetIndex()
+	e.Data = s.compDemoComponent.Item(index)
+	e.When = s.compTime.Item(index)
+	return e
+}
+
+func (s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
+	return func(yield func(DemoEntity) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
 				return
 			}
 		}
@@ -109,11 +116,11 @@ func (s *DemoEntityStorage) Enum() func(yield func(*DemoEntity) bool) {
 }
 
 func (s *DemoEntityStorage) Len() int {
-	return len(s.items)
+	return int(s.EntitiesCount())
 }
 
-func (s *DemoEntityStorage) Each(fn func(*DemoEntity)) {
-	for _, e := range s.items {
+func (s *DemoEntityStorage) Each(fn func(DemoEntity)) {
+	for e := range s.Enum() {
 		fn(e)
 	}
 }
@@ -121,7 +128,6 @@ func (s *DemoEntityStorage) Each(fn func(*DemoEntity)) {
 func (s *DemoEntityStorage) Reset() {
 	s.initBase()
 	s.FreeAll()
-	s.items = s.items[:0]
 	s.compDemoComponent.Clear()
 	s.compTime.Clear()
 }

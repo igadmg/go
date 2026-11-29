@@ -29,9 +29,9 @@ const (
 //
 // the generator emits a storage type:
 //
-//	type MoverStorage struct{ items []*Mover }
-//	func (s *MoverStorage) New() *Mover
-//	func (s *MoverStorage) Enum() func(yield func(*Mover) bool)
+//	type MoverStorage struct { *ecs.BaseStorage; ...components... }
+//	func (s *MoverStorage) Make() Mover
+//	func (s *MoverStorage) Enum() func(yield func(Mover) bool)
 //
 // A world declaration turns its entity list into storage fields:
 //
@@ -140,6 +140,14 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 					// Imported selector types are assumed to be components; local
 					// names need a struct declaration in this package.
 					component = true
+				}
+				if !component {
+					sink.Errorf(spec.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
+					continue
+				}
+				if !pointer {
+					sink.Errorf(spec.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
+					continue
 				}
 				em.fields = append(em.fields, entityField{
 					name:      f.Name.Value,
@@ -259,7 +267,7 @@ func renderStorage(em *entityMeta, alias string, typeID int) string {
 	fmt.Fprintf(&b, "const _%sTypeId %s.TypeT = %d\n\n", name, alias, typeID)
 	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Id: _%sTypeId, Name: %q, Version: 1}\n\n", name, alias, name, packageName(em.spec)+"."+name)
 
-	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n\titems []*%s\n", storage, alias, name)
+	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n", storage, alias)
 	for _, c := range em.components {
 		fmt.Fprintf(&b, "\t%s %s.ComponentStorage[%s]\n", c.field, alias, c.expr)
 	}
@@ -274,9 +282,9 @@ func renderStorage(em *entityMeta, alias string, typeID int) string {
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
 
-	fmt.Fprintf(&b, "func (s *%s) New() *%s {\n", storage, name)
+	fmt.Fprintf(&b, "func (s *%s) Make() %s {\n", storage, name)
 	b.WriteString("\ts.initBase()\n")
-	fmt.Fprintf(&b, "\te := &%s{}\n", name)
+	b.WriteString("\te := " + name + "{}\n")
 	b.WriteString("\te.Id = s.ForgeId()\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := e.Id.GetIndex()\n")
@@ -290,19 +298,33 @@ func renderStorage(em *entityMeta, alias string, typeID int) string {
 			}
 		}
 	}
-	b.WriteString("\ts.items = append(s.items, e)\n\treturn e\n}\n\n")
+	b.WriteString("\treturn e\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(*%s) bool) {\n", storage, name)
-	b.WriteString("\treturn func(yield func(*" + name + ") bool) {\n")
-	b.WriteString("\t\tfor _, e := range s.items {\n")
-	b.WriteString("\t\t\tif !yield(e) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
+	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
+	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
+	if len(em.components) > 0 {
+		b.WriteString("\tindex := id.GetIndex()\n")
+		for _, f := range em.fields {
+			if f.component && f.pointer {
+				fmt.Fprintf(&b, "\te.%s = s.%s.Item(index)\n", f.name, f.storage)
+			}
+		}
+	}
+	b.WriteString("\treturn e\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Len() int {\n\treturn len(s.items)\n}\n\n", storage)
-	fmt.Fprintf(&b, "func (s *%s) Each(fn func(*%s)) {\n", storage, name)
-	b.WriteString("\tfor _, e := range s.items {\n\t\tfn(e)\n\t}\n}\n\n")
+	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
+	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
+	b.WriteString("\t\tfor id := range s.EntityIds() {\n")
+	b.WriteString("\t\t\tif !yield(s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Len() int {\n", storage)
+	b.WriteString("\treturn int(s.EntitiesCount())\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Each(fn func(%s)) {\n", storage, name)
+	b.WriteString("\tfor e := range s.Enum() {\n\t\tfn(e)\n\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
-	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n\ts.items = s.items[:0]\n")
+	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n")
 	for _, c := range em.components {
 		fmt.Fprintf(&b, "\ts.%s.Clear()\n", c.field)
 	}
