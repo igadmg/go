@@ -92,13 +92,21 @@ type IsEntity[T any] interface {
 // It stores entity Id.
 // Ref can be Defered when no longer in need.
 type Ref[T any] struct {
-	Id Id
+	Id  Id
+	Age AgeT
 }
 
 func MakeRef[T any](id Id) Ref[T] {
 	return Ref[T]{
 		Id: id,
 	}
+}
+
+// MakeRefAge creates a reference that also carries the entity generation.
+// Use it together with a generated storage Resolve/IsCurrent check to detect
+// stale references after an id is reused.
+func MakeRefAge[T any](id Id, age AgeT) Ref[T] {
+	return Ref[T]{Id: id, Age: age}
 }
 
 func (r Ref[T]) IsValid() bool {

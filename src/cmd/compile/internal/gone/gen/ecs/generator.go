@@ -302,6 +302,7 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 	b.WriteString("\ts.initBase()\n")
 	b.WriteString("\te := " + name + "{}\n")
 	b.WriteString("\te.Id = s.ForgeId()\n")
+	b.WriteString("\te.Age, _ = s.AgeOf(e.Id)\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := e.Id.GetIndex()\n")
 		for _, c := range em.components {
@@ -318,6 +319,7 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
+	b.WriteString("\te.Age, _ = s.AgeOf(id)\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := id.GetIndex()\n")
 		for _, f := range em.fields {
@@ -338,6 +340,29 @@ func renderStorage(em *entityMeta, alias, fullName string) string {
 
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(%s)) {\n", storage, name)
 	b.WriteString("\tfor e := range s.Enum() {\n\t\tfn(e)\n\t}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) IsCurrent(e %s) bool {\n", storage, name)
+	b.WriteString("\tif s.BaseStorage == nil || !e.Id.IsAllocated() {\n\t\treturn false\n\t}\n")
+	b.WriteString("\tage, ok := s.AgeOf(e.Id)\n")
+	b.WriteString("\treturn ok && age == e.Age\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Ref(e %s) %s.Ref[%s] {\n", storage, name, alias, name)
+	b.WriteString("\treturn " + alias + ".Ref[" + name + "]{Id: e.Id, Age: e.Age}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Resolve(r %s.Ref[%s]) (%s, bool) {\n", storage, alias, name, name)
+	b.WriteString("\tif s.BaseStorage == nil || !r.Id.IsAllocated() {\n\t\treturn " + name + "{}, false\n\t}\n")
+	b.WriteString("\tage, ok := s.AgeOf(r.Id)\n")
+	b.WriteString("\tif !ok || age != r.Age {\n\t\treturn " + name + "{}, false\n\t}\n")
+	b.WriteString("\treturn s.entityAt(r.Id), true\n}\n\n")
+
+	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
+	b.WriteString("\tif !s.IsCurrent(e) {\n\t\treturn false\n\t}\n")
+	b.WriteString("\tindex := e.Id.GetIndex()\n")
+	b.WriteString("\ts.BaseStorage.Free(e.Id)\n")
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\t*s.%s.Item(index) = %s{}\n", c.field, c.expr)
+	}
+	b.WriteString("\treturn true\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
 	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n")

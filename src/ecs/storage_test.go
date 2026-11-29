@@ -249,3 +249,26 @@ func TestBaseStorage_IsBlock(t *testing.T) {
 	assert.False(t, storage.IsBlock(6))
 	assert.False(t, storage.IsBlock(7))
 }
+
+func TestBaseStorage_AgeOfReusedId(t *testing.T) {
+	storage := MakeBaseStorage(1)
+
+	id := storage.ForgeId()
+	age, ok := storage.AgeOf(id)
+	assert.True(t, ok)
+	assert.True(t, age != 0)
+
+	storage.Free(id)
+	_, ok = storage.AgeOf(id)
+	assert.False(t, ok)
+
+	id2 := storage.ForgeId()
+	if id2.GetId() != id.GetId() {
+		t.Fatalf("expected id reuse, got %d and %d", id.GetId(), id2.GetId())
+	}
+	age2, ok := storage.AgeOf(id2)
+	assert.True(t, ok)
+	if age2 == age {
+		t.Fatalf("reused id kept generation %d", age)
+	}
+}
