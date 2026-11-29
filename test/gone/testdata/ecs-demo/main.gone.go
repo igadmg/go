@@ -25,16 +25,23 @@ type Velocity struct {
 	DY int
 }
 
+// Target is a component that stores a persistent reference to another entity.
+type Target struct {
+	Enemy ecs.Ref[enemy.Enemy]
+}
+
 type Mover entity {
-	Name *Name
-	Pos  *Position
-	Vel  *Velocity
+	Name   *Name
+	Pos    *Position
+	Vel    *Velocity
+	Target *Target
 }
 
 type MoverQuery query {
-	Name *Name
-	Pos  *Position
-	Vel  *Velocity
+	Name   *Name
+	Pos    *Position
+	Vel    *Velocity
+	Target *Target
 }
 
 type MainWorld world {
@@ -65,12 +72,21 @@ func UpdateEnemies(w *MainWorld) {
 func main() {
 	world := new(MainWorld)
 
+	var enemyRefs []ecs.Ref[enemy.Enemy]
+	for i := 1; i <= 2; i++ {
+		e := world.Soldier.Make()
+		e.Health.HP = 50 + i
+		e.Pos.X = i * 100
+		enemyRefs = append(enemyRefs, world.Soldier.Ref(e))
+	}
+
 	for i := 1; i <= 3; i++ {
 		e := world.Mover.Make()
 		e.Name.Value = fmt.Sprintf("mover-%d", i)
 		e.Pos.X = i * 10
 		e.Vel.DX = i
 		e.Vel.DY = 2 * i
+		e.Target.Enemy = enemyRefs[(i-1)%len(enemyRefs)]
 	}
 
 	for i := 1; i <= 2; i++ {
@@ -78,12 +94,6 @@ func main() {
 		e.Stats.Name = fmt.Sprintf("player-%d", i)
 		e.Stats.HP = 100 + i
 		e.Pos.X = i * 5
-	}
-
-	for i := 1; i <= 2; i++ {
-		e := world.Soldier.Make()
-		e.Health.HP = 50 + i
-		e.Pos.X = i * 100
 	}
 
 	movers := NewMoverQueryStorage()
@@ -103,7 +113,13 @@ func main() {
 			frame, movers.Len(), players.Len(), enemies.Len())
 
 		movers.Each(func(row MoverQuery) {
-			fmt.Printf("  mover  #%d %s pos=(%d,%d)\n", row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
+			if target, ok := world.Soldier.Resolve(row.Target.Enemy); ok {
+				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=#%d\n",
+					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y, target.Id.GetId())
+			} else {
+				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=stale\n",
+					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
+			}
 		})
 		players.Each(func(row player.PlayerQuery) {
 			fmt.Printf("  player #%d %s hp=%d pos=(%d,%d)\n",
