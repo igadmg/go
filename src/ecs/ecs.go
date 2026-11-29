@@ -36,9 +36,8 @@ var EcsEntitiesByName = map[string]HasTypeIdM{}
 var EcsPacakagesByName = map[string]PackageI{}
 
 var (
-	registerMu        sync.Mutex
-	nextTypeID        TypeT = 1
-	registeredPackage       = map[string][]*TypeId{}
+	registerMu sync.Mutex
+	nextTypeID TypeT = 1
 )
 
 func RequestRegisterTypes(num int) []any {
@@ -46,7 +45,8 @@ func RequestRegisterTypes(num int) []any {
 	return registeredTypes
 }
 
-// RegisterPackage registers the generated ECS types of one package.
+// RegisterPackage registers the generated ECS types and descriptors of one
+// package.
 //
 // Type ids are assigned globally in registration order, so every type in the
 // process gets a distinct id. Registration is idempotent per package path:
@@ -54,16 +54,22 @@ func RequestRegisterTypes(num int) []any {
 //
 // Package paths must be stable across builds; numeric ids are not stable and
 // must not be persisted. Use EcsEntitiesByName or TypeId.Name for save data.
-func RegisterPackage(path string, types []*TypeId) {
+func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 	registerMu.Lock()
 	defer registerMu.Unlock()
 
 	if path == "" {
 		path = "?"
 	}
-	if _, ok := registeredPackage[path]; ok {
-		return
+	if existing, ok := EcsPacakagesByName[path].(*Package); ok {
+		return existing
 	}
+
+	p := &Package{
+		Path:  path,
+		Types: make(map[string]*TypeId, len(types)),
+	}
+	p.Entities = make([]HasTypeIdM, 0, len(types))
 
 	for _, t := range types {
 		if t == nil || t.Name == "" {
@@ -80,9 +86,13 @@ func RegisterPackage(path string, types []*TypeId) {
 		}
 		registeredTypes[t.Id] = t
 		EcsEntitiesByName[t.Name] = t
+		p.Types[t.Name] = t
+		p.Entities = append(p.Entities, t)
 	}
 
-	registeredPackage[path] = types
+	p.SetDescs(descs)
+	EcsPacakagesByName[path] = p
+	return p
 }
 
 // RegisteredTypeName resolves a type id to the name of its registered storage.

@@ -147,3 +147,45 @@ func TestLifecycle(t *testing.T) {
 		t.Fatal("second Release() returned true")
 	}
 }
+
+func TestPackageDescriptors(t *testing.T) {
+	RegisterWorld()
+
+	if EcsPackage == nil {
+		t.Fatal("EcsPackage is nil")
+	}
+	if got, want := EcsPackage.Name(), "gone.test/demo"; got != want {
+		t.Fatalf("package Name() = %q, want %q", got, want)
+	}
+	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.DemoEntity"}; len(got) != len(want) || got[0] != want[0] {
+		t.Fatalf("EntityTypeNames() = %v, want %v", got, want)
+	}
+
+	d, ok := EcsPackage.TypeDescByName("gone.test/demo.DemoEntity")
+	if !ok {
+		t.Fatal("DemoEntity descriptor missing")
+	}
+	if d.Kind != ecs.KindArchetype {
+		t.Fatalf("DemoEntity kind = %v, want archetype", d.Kind)
+	}
+	if len(d.Fields) != 2 || d.Fields[0].Name != "Data" || d.Fields[0].Type != "*DemoComponent" {
+		t.Fatalf("DemoEntity fields = %+v", d.Fields)
+	}
+
+	q, ok := EcsPackage.TypeDescByName("gone.test/demo.DemoQuery")
+	if !ok {
+		t.Fatal("DemoQuery descriptor missing")
+	}
+	if q.Kind != ecs.KindQuery {
+		t.Fatalf("DemoQuery kind = %v, want query", q.Kind)
+	}
+
+	w := new(DemoWorld)
+	e := w.DemoEntity.Make()
+	if got := len(e.EcsFields()); got != 2 {
+		t.Fatalf("EcsFields() len = %d, want 2", got)
+	}
+	if w.DemoEntity.EcsDesc() != d {
+		t.Fatal("storage EcsDesc() is not the package descriptor")
+	}
+}
