@@ -121,6 +121,11 @@ func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string
 			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "Query", pos)))
 			tags = append(tags, nil)
 		}
+	case syntax.GoneSystem:
+		if !hasEmbedded(st, "System") {
+			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "System", pos)))
+			tags = append(tags, nil)
+		}
 	}
 
 	if len(fields) == 0 {

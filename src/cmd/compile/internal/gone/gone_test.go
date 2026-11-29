@@ -403,6 +403,30 @@ type X `+tc.keyword+` {
 	}
 }
 
+func TestLowerSystem(t *testing.T) {
+	_, _, s := lowerOne(t, `package p
+
+import ecs "github.com/Mishka-Squat/goecs"
+
+type X system {
+	A int
+}
+`)
+
+	st := s.Struct
+	// MetaTag with ecs:"system", embedded ecs.System, then A.
+	if len(st.FieldList) != 3 {
+		t.Fatalf("got %d fields, want 3", len(st.FieldList))
+	}
+	sel, ok := st.FieldList[1].Type.(*syntax.SelectorExpr)
+	if !ok || sel.Sel == nil || sel.Sel.Value != "System" {
+		t.Fatalf("field 1 type = %v, want ecs.System", st.FieldList[1].Type)
+	}
+	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"system\"`" {
+		t.Errorf("TagList[0] = %v, want `ecs:\"system\"`", st.TagList)
+	}
+}
+
 func TestLowerReusesExistingImport(t *testing.T) {
 	_, f, s := lowerOne(t, `package p
 

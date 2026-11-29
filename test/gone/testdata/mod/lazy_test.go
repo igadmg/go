@@ -42,3 +42,25 @@ func TestLazy(t *testing.T) {
 		t.Fatalf("Pair() after set = %q, %d; want x, 7", s, n)
 	}
 }
+
+func TestDemoQuery(t *testing.T) {
+	store := NewDemoEntityStorage()
+
+	e := store.Create()
+	e.Data = &DemoComponent{Gold: 5}
+
+	q := NewDemoQueryStorage()
+	q.CollectDemoEntity(store)
+
+	if got, want := q.Len(), 1; got != want {
+		t.Fatalf("query Len() = %d, want %d", got, want)
+	}
+	q.Each(func(row DemoQuery) {
+		if row.Id != e.Id {
+			t.Fatalf("query row Id = %v, want %v", row.Id, e.Id)
+		}
+		if row.Data == nil || row.Data.Gold != 5 {
+			t.Fatalf("query row Data = %+v, want Gold=5", row.Data)
+		}
+	})
+}

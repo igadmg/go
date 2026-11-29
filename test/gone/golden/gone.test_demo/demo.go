@@ -58,7 +58,7 @@ func NewDemoEntityStorage() *DemoEntityStorage {
 
 func (s *DemoEntityStorage) Create() *DemoEntity {
 	e := &DemoEntity{}
-	e.Id = len(s.items) + 1
+	e.Id = ecs.Id(len(s.items) + 1)
 	s.items = append(s.items, e)
 	return e
 }
@@ -75,6 +75,43 @@ func (s *DemoEntityStorage) Len() int {
 
 func (s *DemoEntityStorage) Reset() {
 	s.items = s.items[:0]
+}
+
+type DemoQueryStorage struct {
+	items []DemoQuery
+}
+
+func NewDemoQueryStorage() *DemoQueryStorage {
+	return &DemoQueryStorage{}
+}
+
+func (q *DemoQueryStorage) Reset() {
+	q.items = q.items[:0]
+}
+
+func (q *DemoQueryStorage) Len() int {
+	return len(q.items)
+}
+
+func (q *DemoQueryStorage) Each(fn func(DemoQuery)) {
+	for _, row := range q.items {
+		fn(row)
+	}
+}
+
+func (q *DemoQueryStorage) CollectDemoEntity(s *DemoEntityStorage) {
+	q.items = q.items[:0]
+	s.Each(func(e *DemoEntity) {
+		if e.Data == nil {
+			return
+		}
+		q.items = append(q.items, DemoQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Data: e.Data,
+		})
+	})
 }
 
 type lazy_data_DemoLazy struct {
