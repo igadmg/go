@@ -9,11 +9,10 @@
 ```
 test/gone/
   testdata/mod/              # модуль gone.test/demo
-    go.mod                   # require + replace только для go-lazy
+    go.mod                   # без внешних зависимостей
     demo.gone.go             # //go:build gone + GONE-декларации + lazy
     lazy_test.go             # поведенческий тест сгенерированных lazy-методов
     plain.go                 # обычный Go в том же пакете
-  testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy (ECS runtime — src/ecs)
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world
     player/                  # подпакет с Player
     enemy/                   # подпакет с Enemy
@@ -25,7 +24,9 @@ test/gone/
 - имя: `*.gone.go`;
 - шапка: `//go:build gone`;
 - в файлах с `entity`/`query` должен быть явный `import "ecs"` (стандартный
-  пакет из `src/ecs`, см. D12); файлу только с `world` импорт не нужен.
+  пакет из `src/ecs`, см. D12); файлу только с `world` импорт не нужен;
+- annotation-генератору `lazy` нужен `import "lazy"` (стандартный пакет
+  `src/lazy`).
 
 Стоковый Go без `-tags=gone` эти файлы игнорирует, поэтому не падает на
 незнакомом синтаксисе.

@@ -6,19 +6,21 @@ frame 1: movers=3 players=2 enemies=2
   player #2 player-2 hp=103 pos=(10,0)
   enemy  #1 hp=52 pos=(100,0)
   enemy  #2 hp=53 pos=(200,0)
+lifecycle: freed mover-2/enemy-2; stale refs: mover=true enemy=true
+lifecycle: recreated mover-4 target=#2
 frame 2: movers=3 players=2 enemies=2
   mover  #1 mover-1 pos=(12,4) target=#1
-  mover  #2 mover-2 pos=(24,8) target=#2
+  mover  #2 mover-4 pos=(44,8) target=#2
   mover  #3 mover-3 pos=(36,12) target=#1
   player #1 player-1 hp=103 pos=(5,0)
   player #2 player-2 hp=104 pos=(10,0)
   enemy  #1 hp=53 pos=(100,0)
-  enemy  #2 hp=54 pos=(200,0)
+  enemy  #2 hp=61 pos=(300,0)
 frame 3: movers=3 players=2 enemies=2
   mover  #1 mover-1 pos=(13,6) target=#1
-  mover  #2 mover-2 pos=(26,12) target=#2
+  mover  #2 mover-4 pos=(48,16) target=#2
   mover  #3 mover-3 pos=(39,18) target=#1
   player #1 player-1 hp=104 pos=(5,0)
   player #2 player-2 hp=105 pos=(10,0)
   enemy  #1 hp=54 pos=(100,0)
-  enemy  #2 hp=55 pos=(200,0)
+  enemy  #2 hp=62 pos=(300,0)

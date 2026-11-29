@@ -35,7 +35,7 @@ import (
 )
 
 const (
-	runtimePath  = "github.com/hymkor/go-lazy"
+	runtimePath  = "lazy"
 	runtimeName  = "lazy"
 	methodPrefix = "lazy_"
 )

@@ -140,4 +140,16 @@ func TestLifecycle(t *testing.T) {
 	if got, want := q.Len(), 1; got != want {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
+
+	e3 := w.DemoEntity.Make()
+	ref3 := w.DemoEntity.Ref(e3)
+	if got, ok := w.DemoEntity.Load(ref3); !ok || got.Id != e3.Id {
+		t.Fatalf("Load(ref) = (%v, %v), want id %v", got, ok, e3.Id)
+	}
+	if !w.DemoEntity.Release(ref3) {
+		t.Fatal("Release(ref) returned false")
+	}
+	if w.DemoEntity.Release(ref3) {
+		t.Fatal("second Release(ref) returned true")
+	}
 }

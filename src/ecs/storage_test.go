@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"testing"
+	"time"
 )
 
 func TestBlock_Contain(t *testing.T) {
@@ -276,5 +277,24 @@ func TestBaseStorage_ReusedIdGeneration(t *testing.T) {
 	}
 	if !storage.IsCurrent(id2) {
 		t.Fatal("new id is not current")
+	}
+}
+
+func TestBaseStorage_DelayedFree(t *testing.T) {
+	storage := MakeBaseStorage(1)
+	storage.SetFreeDelay(time.Hour)
+
+	id := storage.ForgeId()
+	storage.Free(id)
+	id2 := storage.ForgeId()
+
+	if id2.GetId() == id.GetId() {
+		t.Fatalf("id %d was reused before the free delay elapsed", id.GetId())
+	}
+	if storage.IsCurrent(id) {
+		t.Fatal("freed id is current")
+	}
+	if got, want := storage.EntitiesCount(), int64(1); got != want {
+		t.Fatalf("EntitiesCount = %d, want %d", got, want)
 	}
 }
