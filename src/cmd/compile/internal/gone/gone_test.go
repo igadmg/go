@@ -69,7 +69,7 @@ func F() int { return 1 }
 func TestNewPlanCollectsSpec(t *testing.T) {
 	f := mustParse(t, `package p
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type X struct {
 	A int
@@ -305,7 +305,7 @@ func lowerOne(t *testing.T, src string) (*Plan, *syntax.File, *Spec) {
 func TestLowerEntity(t *testing.T) {
 	_, f, s := lowerOne(t, `package p
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type X entity {
 	A int
@@ -353,8 +353,8 @@ type X entity {
 	if imp == nil {
 		t.Fatalf("runtime import %q was not added", RuntimePath)
 	}
-	if imp.LocalPkgName == nil || imp.LocalPkgName.Value != "ecs" {
-		t.Errorf("import alias = %v, want ecs", imp.LocalPkgName)
+	if imp.LocalPkgName != nil && imp.LocalPkgName.Value != "ecs" {
+		t.Errorf("import alias = %v, want default ecs", imp.LocalPkgName)
 	}
 
 	// Lowering twice must not produce GONE specs again.
@@ -375,7 +375,7 @@ func TestLowerComponentAndQuery(t *testing.T) {
 		t.Run(tc.keyword, func(t *testing.T) {
 			_, _, s := lowerOne(t, `package p
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type X `+tc.keyword+` {
 	A int
@@ -406,7 +406,7 @@ type X `+tc.keyword+` {
 func TestLowerSystem(t *testing.T) {
 	_, _, s := lowerOne(t, `package p
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type X system {
 	A int
@@ -430,7 +430,7 @@ type X system {
 func TestLowerReusesExistingImport(t *testing.T) {
 	_, f, s := lowerOne(t, `package p
 
-import e "github.com/Mishka-Squat/goecs"
+import e "ecs"
 
 type X entity {
 	A int
@@ -489,7 +489,7 @@ type X entity {
 }
 
 func TestLowerKeepsExistingMarkers(t *testing.T) {
-	_, _, s := lowerOne(t, "package p\n\nimport ecs \"github.com/Mishka-Squat/goecs\"\n\ntype X entity {\n\tecs.MetaTag `ecs:\"custom\"`\n\tecs.Archetype\n\tA int\n}\n")
+	_, _, s := lowerOne(t, "package p\n\nimport \"ecs\"\n\ntype X entity {\n\tecs.MetaTag `ecs:\"custom\"`\n\tecs.Archetype\n\tA int\n}\n")
 
 	st := s.Struct
 	if len(st.FieldList) != 3 {
@@ -525,7 +525,7 @@ func TestDumpSchema(t *testing.T) {
 func TestWritePackageIsPlainGo(t *testing.T) {
 	f := mustParse(t, `package p
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type C component {
 	Gold int

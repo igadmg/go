@@ -1,7 +1,7 @@
 package demo
 
 import (
-	ecs "github.com/Mishka-Squat/goecs"
+	"ecs"
 	lazy "github.com/hymkor/go-lazy"
 )
 
@@ -58,7 +58,7 @@ func NewDemoEntityStorage() *DemoEntityStorage {
 
 func (s *DemoEntityStorage) Create() *DemoEntity {
 	e := &DemoEntity{}
-	e.Id = ecs.Id(len(s.items) + 1)
+	e.Id = ecs.MakeId(len(s.items)+1, 0, 0).Allocate()
 	s.items = append(s.items, e)
 	return e
 }

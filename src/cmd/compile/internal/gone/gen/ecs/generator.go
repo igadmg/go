@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	runtimePath = "github.com/Mishka-Squat/goecs"
+	runtimePath = "ecs"
 	runtimeName = "ecs"
 )
 
@@ -178,7 +178,7 @@ func renderStorage(spec *gone.Spec, alias string) string {
 	fmt.Fprintf(&b, "func New%sStorage() *%sStorage {\n\treturn &%sStorage{}\n}\n\n", name, name, name)
 	fmt.Fprintf(&b, "func (s *%sStorage) Create() *%s {\n", name, name)
 	fmt.Fprintf(&b, "\te := &%s{}\n", name)
-	fmt.Fprintf(&b, "\te.Id = %s.Id(len(s.items) + 1)\n", alias)
+	fmt.Fprintf(&b, "\te.Id = %s.MakeId(len(s.items) + 1, 0, 0).Allocate()\n", alias)
 	b.WriteString("\ts.items = append(s.items, e)\n\treturn e\n}\n\n")
 	fmt.Fprintf(&b, "func (s *%sStorage) Each(fn func(*%s)) {\n", name, name)
 	b.WriteString("\tfor _, e := range s.items {\n\t\tfn(e)\n\t}\n}\n\n")

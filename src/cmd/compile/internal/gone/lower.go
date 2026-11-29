@@ -11,11 +11,9 @@ import (
 )
 
 // RuntimePath is the import path of the ECS runtime referenced by lowered
-// declarations.
-//
-// M1 deliberately hardcodes it. Moving the base types into GOROOT (src/gone)
-// or making the path configurable is decision D7 in gone/doc/04.decisions.md.
-const RuntimePath = "github.com/Mishka-Squat/goecs"
+// declarations. The runtime now lives in GOROOT as the standard-library-style
+// package ecs (see src/ecs), so no module dependency is needed.
+const RuntimePath = "ecs"
 
 // runtimePkgName is the package name of RuntimePath.
 const runtimePkgName = "ecs"
@@ -65,7 +63,7 @@ func (p *Plan) lower(sink Sink) {
 //
 // M1 requires GONE files to import the runtime explicitly:
 //
-//	import ecs "github.com/Mishka-Squat/goecs"
+//	import "ecs"
 //
 // The go command builds the import graph from source imports, before the
 // compiler runs lowering. An import added only by the compiler would therefore

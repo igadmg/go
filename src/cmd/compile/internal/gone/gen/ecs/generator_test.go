@@ -49,7 +49,7 @@ func parse(t *testing.T, src string) *syntax.File {
 func TestGenerateEntitiesQueriesSystems(t *testing.T) {
 	f := parse(t, `package demo
 
-import ecs "github.com/Mishka-Squat/goecs"
+import "ecs"
 
 type Position component {
 	X int

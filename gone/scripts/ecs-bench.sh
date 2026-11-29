@@ -4,7 +4,7 @@
 # license that can be found in the LICENSE file.
 #
 # Run the ECS console-project benchmark (10k entities) with the forked
-# toolchain. This is a baseline for the real-goecs comparison in slice E.
+# toolchain. This is a baseline for the real ecs-storage comparison in slice E.
 #
 # Usage: gone/scripts/ecs-bench.sh [benchtime]
 

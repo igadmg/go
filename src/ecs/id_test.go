@@ -1,0 +1,195 @@
+package ecs
+
+import (
+	"testing"
+)
+
+func TestMakeId_Basic(t *testing.T) {
+	id := MakeId(5, TypeT(7), 0)
+
+	assert.Equal(t, uint64(5), id.GetId())
+	assert.Equal(t, 4, id.GetIndex())
+	assert.Equal(t, TypeT(7), id.GetType())
+	assert.Equal(t, 0, id.flags())
+	assert.False(t, id.IsAllocated())
+	assert.False(t, id.IsStored())
+}
+
+func TestMakeId_FlagsRoundtrip(t *testing.T) {
+	for fs := 0; fs < 16; fs++ {
+		id := MakeId(1, TypeT(3), fs)
+		assert.Equal(t, fs, id.flags(), "flags mismatch for fs=%d", fs)
+		assert.Equal(t, uint64(1), id.GetId())
+		assert.Equal(t, TypeT(3), id.GetType())
+	}
+}
+
+func TestId_GetIndex(t *testing.T) {
+	id := MakeId(1, 0, 0)
+	assert.Equal(t, 0, id.GetIndex())
+
+	id = MakeId(42, 0, 0)
+	assert.Equal(t, 41, id.GetIndex())
+}
+
+func TestId_MakeIdMethod_PreservesTypeAndFlags(t *testing.T) {
+	id := MakeId(3, TypeT(9), 0).Allocate().Store()
+	assert.True(t, id.IsAllocated())
+	assert.True(t, id.IsStored())
+
+	moved := id.MakeId(10)
+
+	assert.Equal(t, uint64(10), moved.GetId())
+	assert.Equal(t, TypeT(9), moved.GetType(), "type must survive re-indexing")
+	assert.True(t, moved.IsAllocated(), "Allocated flag must survive re-indexing")
+	assert.True(t, moved.IsStored(), "Stored flag must survive re-indexing")
+}
+
+func TestId_setIndex_PreservesTypeAndFlags(t *testing.T) {
+	id := MakeId(5, TypeT(2), 0).Allocate()
+
+	moved := id.setIndex(1) // GetIndex()==1 => GetId()==2
+
+	assert.Equal(t, 1, moved.GetIndex())
+	assert.Equal(t, TypeT(2), moved.GetType())
+	assert.True(t, moved.IsAllocated())
+}
+
+func TestId_Next_PreservesTypeAndFlags(t *testing.T) {
+	id := MakeId(1, TypeT(4), 0).Allocate().Restore()
+
+	n := id.Next()
+
+	assert.Equal(t, uint64(2), n.GetId())
+	assert.Equal(t, TypeT(4), n.GetType())
+	assert.True(t, n.IsAllocated())
+	assert.False(t, n.IsStored())
+}
+
+func TestId_Next_ChainPreservesFlags(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0).Allocate()
+
+	cur := id
+	for i := 2; i <= 5; i++ {
+		cur = cur.Next()
+		assert.Equal(t, uint64(i), cur.GetId())
+		assert.True(t, cur.IsAllocated(), "flag lost after %d Next() calls", i-1)
+		assert.Equal(t, TypeT(1), cur.GetType())
+	}
+}
+
+func TestId_SetType_PreservesIdAndFlags(t *testing.T) {
+	id := MakeId(7, TypeT(1), 0).Allocate().Store()
+
+	retyped := id.SetType(TypeT(99))
+
+	assert.Equal(t, uint64(7), retyped.GetId())
+	assert.Equal(t, TypeT(99), retyped.GetType())
+	assert.True(t, retyped.IsAllocated())
+	assert.True(t, retyped.IsStored())
+}
+
+func TestId_Allocate_Free_Independent(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0)
+
+	id = id.Store() // set Store first, unrelated flag
+	assert.True(t, id.IsStored())
+	assert.False(t, id.IsAllocated())
+
+	id = id.Allocate()
+	assert.True(t, id.IsAllocated())
+	assert.True(t, id.IsStored(), "Allocate must not clear Store")
+
+	id = id.Free()
+	assert.False(t, id.IsAllocated())
+	assert.True(t, id.IsStored(), "Free must not clear Store")
+}
+
+func TestId_Store_Restore_Independent(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0).Allocate()
+
+	id = id.Store()
+	assert.True(t, id.IsStored())
+	assert.True(t, id.IsAllocated(), "Store must not clear Allocate")
+
+	id = id.Restore()
+	assert.False(t, id.IsStored())
+	assert.True(t, id.IsAllocated(), "Restore must not clear Allocate")
+}
+
+func TestId_IsNull(t *testing.T) {
+	assert.True(t, InvalidId.IsNull())
+	assert.True(t, Id{}.IsNull())
+
+	id := MakeId(1, 0, 0)
+	assert.False(t, id.IsNull())
+}
+
+func TestId_Local_ClearsOnlyRemoteBit(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0).Allocate().Store()
+	remoteOnly := Id{id.Value | RemoteBit}
+
+	assert.True(t, remoteOnly.IsRemote())
+
+	local := remoteOnly.Local()
+
+	assert.False(t, local.IsRemote())
+	assert.True(t, local.IsAllocated(), "Local must not disturb Allocate bit")
+	assert.True(t, local.IsStored(), "Local must not disturb Store bit")
+	assert.Equal(t, uint64(1), local.GetId())
+	assert.Equal(t, TypeT(1), local.GetType())
+}
+
+func TestId_Remote_RoundtripsLinkIndex(t *testing.T) {
+	id := MakeId(5, TypeT(2), 0)
+
+	remote := id.Remote(3)
+
+	assert.True(t, remote.IsRemote())
+	assert.Equal(t, 3, remote.RemoteIndex())
+	assert.Equal(t, uint64(5), remote.GetId(), "index/id payload must survive Remote()")
+	assert.Equal(t, TypeT(2), remote.GetType(), "type must survive Remote()")
+}
+
+// Remote ids intentionally repurpose the Allocate/Store bit positions to
+// store the link index (RemoteIndexMask overlaps them), so marking an id
+// Remote necessarily drops any local Allocate/Store state. This test
+// documents that trade-off so a future bit-layout change doesn't silently
+// alter it.
+func TestId_Remote_DropsLocalAllocateAndStoreBits_ByDesign(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0).Allocate().Store()
+
+	remote := id.Remote(1)
+
+	assert.False(t, remote.IsAllocated())
+	assert.False(t, remote.IsStored())
+}
+
+func TestId_String_DoesNotPanic(t *testing.T) {
+	id := MakeId(1, TypeT(1), 0).Allocate()
+	assert.NotPanics(t, func() { _ = id.String() })
+}
+
+// Regression guard: the individual flag bits must be pairwise disjoint and
+// fully contained in FlagMask. This previously failed to hold for a
+// (now-removed) LifeCycleBit constant that silently overlapped StoreBit.
+func TestFlagBits_ArePairwiseDisjoint(t *testing.T) {
+	bits := map[string]uint64{
+		"RemoteBit":   RemoteBit,
+		"AllocateBit": AllocateBit,
+		"StoreBit":    StoreBit,
+	}
+
+	for name, bit := range bits {
+		assert.Equal(t, bit, bit&FlagMask, "%s must lie within FlagMask", name)
+	}
+
+	for aName, a := range bits {
+		for bName, b := range bits {
+			if aName == bName {
+				continue
+			}
+			assert.Zero(t, a&b, "%s and %s must not overlap", aName, bName)
+		}
+	}
+}
