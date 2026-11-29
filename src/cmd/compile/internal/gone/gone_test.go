@@ -403,6 +403,8 @@ type E entity {
 type W world {
 	E
 	other.T
+	Soldier other.U
+	Local E
 }
 `)
 	p := NewPlan([]*syntax.File{f})
@@ -417,15 +419,26 @@ type W world {
 	if world == nil {
 		t.Fatal("world spec not found")
 	}
-	if got, want := strings.Join(world.WorldEntities, ","), "E,other.T"; got != want {
-		t.Fatalf("WorldEntities = %q, want %q", got, want)
+	wantEntities := []WorldEntity{
+		{Field: "E", Type: "E", Name: "E"},
+		{Field: "T", Type: "other.T", Pkg: "other", Name: "T"},
+		{Field: "Soldier", Type: "other.U", Pkg: "other", Name: "U"},
+		{Field: "Local", Type: "E", Name: "E"},
+	}
+	if len(world.WorldEntities) != len(wantEntities) {
+		t.Fatalf("WorldEntities = %#v, want %#v", world.WorldEntities, wantEntities)
+	}
+	for i, want := range wantEntities {
+		if got := world.WorldEntities[i]; got != want {
+			t.Fatalf("WorldEntities[%d] = %#v, want %#v", i, got, want)
+		}
 	}
 	if world.Decl.Gone != syntax.GoneNone {
 		t.Fatalf("world Gone = %v, want none after lowering", world.Decl.Gone)
 	}
 	st, ok := world.Decl.Type.(*syntax.StructType)
-	if !ok || len(st.FieldList) != 2 {
-		t.Fatalf("lowered world type = %#v, want two storage fields", world.Decl.Type)
+	if !ok || len(st.FieldList) != 4 {
+		t.Fatalf("lowered world type = %#v, want four storage fields", world.Decl.Type)
 	}
 	wf := st.FieldList[0]
 	if wf.Name == nil || wf.Name.Value != "E" {
@@ -443,6 +456,23 @@ type W world {
 	sel, ok := wf.Type.(*syntax.SelectorExpr)
 	if !ok || sel.X == nil || sel.X.(*syntax.Name).Value != "other" || sel.Sel == nil || sel.Sel.Value != "TStorage" {
 		t.Fatalf("world field type = %v, want other.TStorage", wf.Type)
+	}
+
+	wf = st.FieldList[2]
+	if wf.Name == nil || wf.Name.Value != "Soldier" {
+		t.Fatalf("world field name = %v, want Soldier", wf.Name)
+	}
+	sel, ok = wf.Type.(*syntax.SelectorExpr)
+	if !ok || sel.Sel == nil || sel.Sel.Value != "UStorage" {
+		t.Fatalf("world field type = %v, want other.UStorage", wf.Type)
+	}
+
+	wf = st.FieldList[3]
+	if wf.Name == nil || wf.Name.Value != "Local" {
+		t.Fatalf("world field name = %v, want Local", wf.Name)
+	}
+	if n, ok := wf.Type.(*syntax.Name); !ok || n.Value != "EStorage" {
+		t.Fatalf("world field type = %v, want EStorage", wf.Type)
 	}
 }
 
