@@ -18,7 +18,6 @@ func newBenchStore() *MoverStorage {
 
 func BenchmarkMoverStorage(b *testing.B) {
 	store := newBenchStore()
-	query := NewMoverQueryStorage()
 	b.ReportAllocs()
 	b.ResetTimer()
 
@@ -27,9 +26,12 @@ func BenchmarkMoverStorage(b *testing.B) {
 			e.Pos.X += e.Vel.DX
 			e.Pos.Y += e.Vel.DY
 		})
-		query.CollectMover(*store)
-		if query.Len() != benchEntities {
-			b.Fatalf("query Len() = %d, want %d", query.Len(), benchEntities)
+		n := 0
+		for range EachMoverQuery(store) {
+			n++
+		}
+		if n != benchEntities {
+			b.Fatalf("query Len() = %d, want %d", n, benchEntities)
 		}
 	}
 }
@@ -49,14 +51,16 @@ func BenchmarkMoverUpdate(b *testing.B) {
 
 func BenchmarkMoverQuery(b *testing.B) {
 	store := newBenchStore()
-	query := NewMoverQueryStorage()
 	b.ReportAllocs()
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
-		query.CollectMover(*store)
-		if query.Len() != benchEntities {
-			b.Fatalf("query Len() = %d, want %d", query.Len(), benchEntities)
+		n := 0
+		for range EachMoverQuery(store) {
+			n++
+		}
+		if n != benchEntities {
+			b.Fatalf("query Len() = %d, want %d", n, benchEntities)
 		}
 	}
 }

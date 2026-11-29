@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"slices"
 	"testing"
 
 	"goex/gobex"
@@ -28,12 +29,11 @@ func TestWorldSaveLoad(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 
-	q := NewMoverQueryStorage()
-	q.CollectMover(loaded.Mover)
-	if got, want := q.Len(), 1; got != want {
+	rows := slices.Collect(loaded.MoverQuery())
+	if got, want := len(rows), 1; got != want {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
-	q.Each(func(row MoverQuery) {
+	for _, row := range rows {
 		target, ok := row.Target.Enemy.Get()
 		if !ok {
 			t.Fatal("saved ref did not resolve after load")
@@ -41,5 +41,5 @@ func TestWorldSaveLoad(t *testing.T) {
 		if target.Health.HP != 77 {
 			t.Fatalf("target HP = %d, want 77", target.Health.HP)
 		}
-	})
+	}
 }

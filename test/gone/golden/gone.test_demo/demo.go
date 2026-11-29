@@ -312,7 +312,7 @@ var _DemoQueryDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *DemoQueryStorage) EcsDesc() *ecs.TypeDesc {
+func (q DemoQuery) EcsDesc() *ecs.TypeDesc {
 	return _DemoQueryDesc
 }
 
@@ -320,41 +320,21 @@ func (q DemoQuery) EcsFields() []any {
 	return []any{q.Data, q.When}
 }
 
-type DemoQueryStorage struct {
-	items []DemoQuery
-}
-
-func NewDemoQueryStorage() *DemoQueryStorage {
-	return &DemoQueryStorage{}
-}
-
-func (q *DemoQueryStorage) Reset() {
-	q.items = q.items[:0]
-}
-
-func (q *DemoQueryStorage) Len() int {
-	return len(q.items)
-}
-
-func (q *DemoQueryStorage) Each(fn func(DemoQuery)) {
-	for _, row := range q.items {
-		fn(row)
-	}
-}
-
-func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
-	q.items = q.items[:0]
-	for e := range s.Enum() {
-		if e.Data == nil || e.When == nil {
-			continue
+func EachDemoQuery(s *DemoEntityStorage) ecs.Seq[DemoQuery] {
+	return func(yield func(DemoQuery) bool) {
+		for e := range s.Enum() {
+			if !(e.Data == nil || e.When == nil) {
+				if !yield(DemoQuery{
+					Query: ecs.Query{
+						Id: e.Id,
+					},
+					Data: e.Data,
+					When: e.When,
+				}) {
+					return
+				}
+			}
 		}
-		q.items = append(q.items, DemoQuery{
-			Query: ecs.Query{
-				Id: e.Id,
-			},
-			Data: e.Data,
-			When: e.When,
-		})
 	}
 }
 
@@ -414,6 +394,16 @@ func (w *DemoWorld) Load(dec ecs.Decoder) error {
 		return err
 	}
 	return nil
+}
+
+func (w *DemoWorld) DemoQuery() ecs.Seq[DemoQuery] {
+	return func(yield func(DemoQuery) bool) {
+		for row := range EachDemoQuery(&w.DemoEntity) {
+			if !yield(row) {
+				return
+			}
+		}
+	}
 }
 
 type lazy_data_DemoLazy struct {

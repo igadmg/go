@@ -98,8 +98,8 @@ type MainWorld world {
 		"func NewDemoStorage",
 		"func New",
 		"func Enum",
-		"type DemoQueryStorage",
-		"func CollectDemo",
+		"func EachDemoQuery",
+		"func DemoQuery",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("generated declarations do not contain %q:\n%s", want, joined)
