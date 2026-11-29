@@ -9,11 +9,13 @@
 ```
 test/gone/
   testdata/mod/              # модуль gone.test/demo
-    go.mod                   # require + replace на заглушку runtime
-    demo.gone.go             # //go:build gone + GONE-декларации
+    go.mod                   # require + replace на заглушки runtime
+    demo.gone.go             # //go:build gone + GONE-декларации + lazy
+    lazy_test.go             # поведенческий тест сгенерированных lazy-методов
     plain.go                 # обычный Go в том же пакете
-  testdata/runtime/goecs/    # минимальная заглушка github.com/Mishka-Squat/goecs
-  golden/                    # эталон: schema + отформатированный lowered-пакет
+  testdata/runtime/goecs/    # заглушка github.com/Mishka-Squat/goecs
+  testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy
+  golden/                    # schema + lowered/generated пакет
 ```
 
 ## Соглашение о файлах
@@ -35,10 +37,10 @@ gone/scripts/golden.sh update   # перезаписать golden (с ревью
 
 `golden.sh`:
 
-1. собирает `test/gone/testdata/mod` форковым тулчейном с
-   `-gone-dump-gen` и `-gone-dump-schema`;
-2. форматирует дамп штатным `gofmt` (заодно проверяя, что это валидный Go);
-3. сравнивает с `test/gone/golden`;
-4. при `STOCK_GO_BIN=/path/to/stock/go` собирает дамп **стоковым** Go.
+1. собирает и запускает `go test -vet=off` на `test/gone/testdata/mod`;
+2. собирает пакет с `-gone-dump-gen` и `-gone-dump-schema`;
+3. форматирует дамп штатным `gofmt` (заодно проверяя, что это валидный Go);
+4. сравнивает с `test/gone/golden`;
+5. при `STOCK_GO_BIN=/path/to/stock/go` собирает дамп **стоковым** Go.
 
 Полный прогон — `gone/scripts/test.sh`.

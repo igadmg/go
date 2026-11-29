@@ -109,9 +109,14 @@ module gone.test/demo
 
 go 1.27
 
-require github.com/Mishka-Squat/goecs v0.0.0
+require (
+	github.com/Mishka-Squat/goecs v0.0.0
+	github.com/hymkor/go-lazy v0.0.0
+)
 
 replace github.com/Mishka-Squat/goecs => $root/test/gone/testdata/runtime/goecs
+
+replace github.com/hymkor/go-lazy => $root/test/gone/testdata/runtime/go-lazy
 EOF2
 	(
 		cd "$stock_work"

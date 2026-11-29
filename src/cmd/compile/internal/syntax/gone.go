@@ -4,6 +4,8 @@
 
 package syntax
 
+import "strings"
+
 // GoneKind identifies the contextual declaration form parsed after
 // `type X ...`:
 //
@@ -179,4 +181,22 @@ func NewField(pos Pos, name *Name, typ Expr) *Field {
 	}
 	f.pos = pos
 	return f
+}
+
+// SaveComments makes the parser retain source comments in File.Comments.
+// It is used for GONE files so annotation generators can read doc tags
+// without re-reading or re-parsing the source.
+const SaveComments Mode = 1 << 1
+
+// Comment is a source comment retained in File.Comments when SaveComments is
+// set. Text does not include the // or /* */ delimiters.
+type SourceComment struct {
+	Pos   Pos
+	Text  string
+	Blank bool // a blank line precedes this comment
+}
+
+// EndLine returns the last source line occupied by the comment.
+func (c SourceComment) EndLine() uint {
+	return c.Pos.Line() + uint(strings.Count(c.Text, "\n"))
 }

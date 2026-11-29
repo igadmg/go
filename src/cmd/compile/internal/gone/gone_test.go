@@ -30,7 +30,7 @@ func mustParse(t *testing.T, src string) *syntax.File {
 		strings.NewReader(src),
 		errh,
 		nil,
-		syntax.CheckBranches,
+		syntax.CheckBranches|syntax.SaveComments,
 	)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -137,6 +137,26 @@ type C struct{ C int }
 	}
 }
 
+func TestDocText(t *testing.T) {
+	f := mustParse(t, "package p\n\n// lazy:\"set, ref\"\n// second line\nfunc (x X) lazy_Name() string { return \"\" }\n")
+
+	var fd *syntax.FuncDecl
+	for _, d := range f.DeclList {
+		if fn, ok := d.(*syntax.FuncDecl); ok {
+			fd = fn
+		}
+	}
+	if fd == nil {
+		t.Fatal("func declaration not found")
+	}
+
+	got := DocText(f, fd.Pos())
+	want := "lazy:\"set, ref\"\nsecond line"
+	if got != want {
+		t.Fatalf("DocText = %q, want %q", got, want)
+	}
+}
+
 func TestDumpGenerated(t *testing.T) {
 	f := mustParse(t, `package p
 
@@ -175,14 +195,53 @@ type fakeGenerator struct {
 	modes   Mode
 	applies bool
 	needs   bool
+	decls   []Output
 }
 
 func (g fakeGenerator) Name() string                   { return g.name }
 func (g fakeGenerator) Modes() Mode                    { return g.modes }
 func (g fakeGenerator) Applicable([]*syntax.File) bool { return g.applies }
 func (g fakeGenerator) NeedsTypes() bool               { return g.needs }
-func (g fakeGenerator) Generate(*Context, Sink) ([]syntax.Decl, error) {
-	return nil, nil
+func (g fakeGenerator) Generate(*Context, Sink) ([]Output, error) {
+	return g.decls, nil
+}
+
+func TestGenerateInsertsDecls(t *testing.T) {
+	src := mustParse(t, `package p
+
+type X struct{ A int }
+`)
+	gen := mustParse(t, `package p
+
+type Generated struct{ B int }
+`)
+	generatedDecl := gen.DeclList[0]
+
+	old := generators
+	t.Cleanup(func() { generators = old })
+	generators = nil
+	Register(fakeGenerator{
+		name:    "inserter",
+		modes:   ModeAnnotation,
+		applies: true,
+		decls:   []Output{{File: src, Decls: []syntax.Decl{generatedDecl}}},
+	})
+
+	p := NewPlan([]*syntax.File{src})
+	p.Generate(nil, testSink{t: t})
+
+	if len(p.Generated()) != 1 {
+		t.Fatalf("Generated() = %d decls, want 1", len(p.Generated()))
+	}
+	found := false
+	for _, d := range src.DeclList {
+		if d == generatedDecl {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("generated declaration was not appended to File.DeclList")
+	}
 }
 
 func TestRegisterAndPlanActivation(t *testing.T) {

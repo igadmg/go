@@ -5,6 +5,8 @@
 package gone
 
 import (
+	"strings"
+
 	"cmd/compile/internal/syntax"
 )
 
@@ -27,7 +29,40 @@ func (g *Generated) AppendTo(dst []syntax.Decl) []syntax.Decl {
 	return append(dst, g.Decls...)
 }
 
-// TODO(M2): add an AST builder backend and a text->parse backend here.
+// ParseGenerated parses a complete Go file produced by a generator and
+// returns its declarations.
+//
+// This is the text->parse emission backend: generators that are ports of the
+// existing .go.el templates can build source text, parse it in memory, and
+// return the declarations. No file is written and no source is re-read from
+// disk. Generated text may contain //line directives to map positions back to
+// the original declarations.
+func ParseGenerated(src string) ([]syntax.Decl, error) {
+	var firstErr error
+	f, err := syntax.Parse(
+		syntax.NewFileBase("<gone>.gen.go"),
+		strings.NewReader(src),
+		func(err error) {
+			if firstErr == nil {
+				firstErr = err
+			}
+		},
+		nil,
+		0,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	if f == nil {
+		return nil, nil
+	}
+	return f.DeclList, nil
+}
+
+// TODO(M2+): add an AST builder backend here.
 //
 // The AST backend needs constructors for nodes with unexported positions. They
 // belong in src/cmd/compile/internal/syntax/builder.go, which is the only

@@ -26,4 +26,9 @@ type Oracle interface {
 	// UnderlyingTypeString returns the underlying type of expr. It is used
 	// for value components, aliases and embedded fields.
 	UnderlyingTypeString(expr syntax.Expr) (string, bool)
+
+	// FuncResultTypes returns the result types of fd as resolved by types2.
+	// The current package is unqualified, so the strings are valid in
+	// generated code in the same package.
+	FuncResultTypes(fd *syntax.FuncDecl) ([]string, bool)
 }

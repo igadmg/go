@@ -1,0 +1,44 @@
+package demo
+
+import "testing"
+
+func TestLazy(t *testing.T) {
+	d := NewDemoLazy(5)
+
+	if got, want := d.Name(), "demo"; got != want {
+		t.Fatalf("Name() = %q, want %q", got, want)
+	}
+	if got, want := d.Count(), 5; got != want {
+		t.Fatalf("Count() = %d, want %d", got, want)
+	}
+
+	d.SetCount(9)
+	if got, want := d.Count(), 9; got != want {
+		t.Fatalf("Count() after set = %d, want %d", got, want)
+	}
+	if ref := d.CountRef(); ref == nil || *ref != 9 {
+		t.Fatalf("CountRef() = %v, want 9", ref)
+	}
+
+	d.ResetCount()
+	if got, want := d.Count(), 5; got != want {
+		t.Fatalf("Count() after reset = %d, want %d", got, want)
+	}
+
+	var items []string
+	for v := range d.ItemsSeq() {
+		items = append(items, v)
+	}
+	if len(items) != 2 || items[0] != "a" || items[1] != "b" {
+		t.Fatalf("ItemsSeq() = %v, want [a b]", items)
+	}
+
+	s, n := d.Pair()
+	if s != "pair" || n != 5 {
+		t.Fatalf("Pair() = %q, %d; want pair, 5", s, n)
+	}
+	d.SetPair("x", 7)
+	if s, n := d.Pair(); s != "x" || n != 7 {
+		t.Fatalf("Pair() after set = %q, %d; want x, 7", s, n)
+	}
+}

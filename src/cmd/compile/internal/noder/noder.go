@@ -55,7 +55,8 @@ func LoadPackage(filenames []string) {
 				}
 				defer f.Close()
 
-				p.file, _ = syntax.Parse(fbase, f, p.error, p.pragma, syntax.CheckBranches) // errors are tracked via p.error
+				// GONE-HOOK: goneParseMode
+				p.file, _ = syntax.Parse(fbase, f, p.error, p.pragma, syntax.CheckBranches|goneParseMode(filename)) // errors are tracked via p.error
 			}()
 		}
 	}()

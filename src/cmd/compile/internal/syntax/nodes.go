@@ -41,6 +41,7 @@ type File struct {
 	Pragma    Pragma
 	PkgName   *Name
 	DeclList  []Decl
+	Comments  []SourceComment // GONE-HOOK: File.Comments - retained only when SaveComments is set
 	EOF       Pos
 	GoVersion string
 	node

@@ -23,11 +23,12 @@ type parser struct {
 	pragh PragmaHandler
 	scanner
 
-	base      *PosBase // current position base
-	first     error    // first error encountered
-	errcnt    int      // number of errors encountered
-	pragma    Pragma   // pragmas
-	goVersion string   // Go version from //go:build line
+	base      *PosBase        // current position base
+	first     error           // first error encountered
+	errcnt    int             // number of errors encountered
+	pragma    Pragma          // pragmas
+	comments  []SourceComment // GONE-HOOK: parser.comments - retained only with SaveComments
+	goVersion string          // Go version from //go:build line
 
 	top    bool   // in top of file (before package clause)
 	fnest  int    // function nesting level (for error handling)
@@ -41,6 +42,13 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 	p.errh = errh
 	p.mode = mode
 	p.pragh = pragh
+	// GONE-HOOK: save comments
+	scannerMode := directives
+	if mode&SaveComments != 0 {
+		// The scanner must report every comment, not just directives, so
+		// annotation generators can read doc tags.
+		scannerMode = comments
+	}
 	p.scanner.init(
 		r,
 		// Error and directive handler for scanner.
@@ -74,6 +82,11 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 				return
 			}
 
+			// GONE-HOOK: save comments
+			if p.mode&SaveComments != 0 {
+				p.comments = append(p.comments, SourceComment{Pos: p.posAt(line, col), Text: text, Blank: p.scanner.blank})
+			}
+
 			// go: directive (but be conservative and test)
 			if strings.HasPrefix(text, "go:") {
 				if p.top && strings.HasPrefix(msg, "//go:build") {
@@ -86,7 +99,7 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 				}
 			}
 		},
-		directives,
+		scannerMode,
 	)
 
 	p.base = file
@@ -410,6 +423,12 @@ func (p *parser) fileOrNil() *File {
 
 	f := new(File)
 	f.pos = p.pos()
+	defer func() {
+		// GONE-HOOK: save comments
+		if p.mode&SaveComments != 0 {
+			f.Comments = p.comments
+		}
+	}()
 
 	// PackageClause
 	f.GoVersion = p.goVersion

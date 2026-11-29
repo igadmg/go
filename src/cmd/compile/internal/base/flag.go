@@ -132,6 +132,7 @@ type CmdFlags struct {
 	// GONE-HOOK: gone dump flags
 	GoneDumpGen    string `flag:"gone-dump-gen" help:"write the lowered GONE package to directory"`
 	GoneDumpSchema string `flag:"gone-dump-schema" help:"write the GONE declaration schema to directory"`
+	GoneWriteGen   string `flag:"gone-write-gen" help:"write the generated GONE package to directory for tooling"`
 
 	// Configuration derived from flags; not a flag itself.
 	Cfg struct {

@@ -16,14 +16,15 @@
 
 ## Статус
 
-M0 и M1 закрыты. Следующий — M2 (annotation-генераторы).
+M0–M2 закрыты. Следующий — M3 (`gog`, `net`, первая часть ECS).
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;
 - [x] M1: контекстный разбор `type X entity|component|query { ... }`;
 - [x] M1: printer печатает GONE-объявления (для `gonefmt`);
 - [x] M1: lowering в форму, которую понимает текущий ECS-тулинг;
 - [x] M1: `-gone-dump-gen` / `-gone-dump-schema` и golden-тесты;
-- [ ] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
+- [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
+- [x] M2: сохранение комментариев и `-gone-write-gen`;
 - [ ] M3: `gog`, `net`, первая часть ECS;
 - [ ] M4: полный ECS-порт.
 

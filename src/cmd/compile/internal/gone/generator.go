@@ -55,9 +55,19 @@ type Generator interface {
 	NeedsTypes() bool
 
 	// Generate returns declarations to add to the package. It must not
-	// write files or mutate the AST in place; all mutations of
-	// File.DeclList are done by the caller.
-	Generate(ctx *Context, sink Sink) ([]syntax.Decl, error)
+	// write files or mutate the AST directly; all mutations of
+	// File.DeclList are done by the caller. Use Context.Embed for
+	// generated embeds.
+	Generate(ctx *Context, sink Sink) ([]Output, error)
+}
+
+// Output is a set of declarations produced for one source file.
+//
+// A generator may return declarations for several files; the caller appends
+// them to File.DeclList in order and records them in Plan.Generated.
+type Output struct {
+	File  *syntax.File
+	Decls []syntax.Decl
 }
 
 // Context is passed to generators.
@@ -71,6 +81,43 @@ type Context struct {
 
 	// Oracle is nil unless at least one generator requested types.
 	Oracle Oracle
+}
+
+// Embed adds an embedded field of type fieldName to the named package-level
+// type, if it is not embedded already.
+//
+// Generators whose generated type must be embedded in a user type call this
+// instead of mutating the AST directly. It runs after the shallow check and
+// before the full check, so the user's source does not need to mention the
+// generated type. It returns false if the type declaration is not found or is
+// not a struct.
+func (ctx *Context) Embed(typeName, fieldName string) bool {
+	for _, f := range ctx.Files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if !ok || td.Name == nil || td.Name.Value != typeName {
+				continue
+			}
+			st, ok := td.Type.(*syntax.StructType)
+			if !ok {
+				return false
+			}
+			for _, fld := range st.FieldList {
+				if fld == nil || fld.Name != nil {
+					continue
+				}
+				if n, ok := fld.Type.(*syntax.Name); ok && n.Value == fieldName {
+					return true
+				}
+			}
+			st.FieldList = append(st.FieldList, syntax.NewField(td.Pos(), nil, syntax.NewName(td.Pos(), fieldName)))
+			return true
+		}
+	}
+	return false
 }
 
 var generators []Generator

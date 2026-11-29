@@ -101,7 +101,8 @@ func (p *Plan) NeedsTypes() bool {
 	return false
 }
 
-// Generate runs the active generators and collects their declarations.
+// Generate runs the active generators, appends their declarations to the
+// target files, and records them for dumps.
 //
 // oracle may be nil. A generator that requires types must report an error via
 // sink instead of panicking when the oracle is missing.
@@ -116,18 +117,106 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 		Oracle: oracle,
 	}
 
+	declared := p.topLevelNames()
+
 	for _, g := range p.generators {
 		if g.NeedsTypes() && oracle == nil {
-			sink.Errorf(firstSpecPos(p.Specs), "%s: generator requires type information, but the type oracle is unavailable", g.Name())
+			goneErrorf(sink, firstFilePos(p.Files), "%s: generator requires type information, but the type oracle is unavailable", g.Name())
 			continue
 		}
-		decls, err := g.Generate(ctx, sink)
+
+		outputs, err := g.Generate(ctx, sink)
 		if err != nil {
-			sink.Errorf(firstSpecPos(p.Specs), "%s: %v", g.Name(), err)
+			goneErrorf(sink, firstFilePos(p.Files), "%s: %v", g.Name(), err)
 			continue
 		}
-		p.generated = append(p.generated, decls...)
+
+		for _, out := range outputs {
+			if out.File == nil {
+				goneErrorf(sink, firstFilePos(p.Files), "%s: generated declarations without a target file", g.Name())
+				continue
+			}
+			for _, d := range out.Decls {
+				if d == nil {
+					continue
+				}
+				names := topLevelNames(d)
+				duplicate := false
+				for _, name := range names {
+					if declared[name] {
+						duplicate = true
+						break
+					}
+				}
+				if duplicate {
+					goneErrorf(sink, d.Pos(), "%s: declaration %q already exists", g.Name(), names[0])
+					continue
+				}
+				for _, name := range names {
+					declared[name] = true
+				}
+				out.File.DeclList = append(out.File.DeclList, d)
+				p.generated = append(p.generated, d)
+			}
+		}
 	}
+}
+
+// topLevelNames returns the package-level names declared by pkg files.
+func (p *Plan) topLevelNames() map[string]bool {
+	names := make(map[string]bool)
+	for _, f := range p.Files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			for _, name := range topLevelNames(d) {
+				names[name] = true
+			}
+		}
+	}
+	return names
+}
+
+// topLevelNames returns the package-level names introduced by d. Methods and
+// imports have no package-level name for duplicate detection here.
+func topLevelNames(d syntax.Decl) []string {
+	switch d := d.(type) {
+	case *syntax.TypeDecl:
+		if d.Name != nil {
+			return []string{d.Name.Value}
+		}
+	case *syntax.FuncDecl:
+		if d.Name != nil && d.Recv == nil {
+			return []string{d.Name.Value}
+		}
+	case *syntax.VarDecl:
+		names := make([]string, 0, len(d.NameList))
+		for _, n := range d.NameList {
+			if n != nil {
+				names = append(names, n.Value)
+			}
+		}
+		return names
+	case *syntax.ConstDecl:
+		names := make([]string, 0, len(d.NameList))
+		for _, n := range d.NameList {
+			if n != nil {
+				names = append(names, n.Value)
+			}
+		}
+		return names
+	}
+	return nil
+}
+
+func firstFilePos(files []*syntax.File) syntax.Pos {
+	for _, f := range files {
+		if f != nil && f.Pos().IsKnown() {
+			return f.Pos()
+		}
+	}
+	return syntax.Pos{}
 }
 
 // Generated returns declarations produced by Generate.
