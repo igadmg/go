@@ -44,10 +44,11 @@ gone/scripts/golden.sh update   # перезаписать golden (с ревью
 4. сравнивает с `test/gone/golden`;
 5. при `STOCK_GO_BIN=/path/to/stock/go` собирает дамп **стоковым** Go.
 
-ECS-пример:
+ECS-пример и бенчмарк:
 
 ```sh
 gone/scripts/ecs-demo.sh
+gone/scripts/ecs-bench.sh
 ```
 
 Полный прогон — `gone/scripts/test.sh`.
