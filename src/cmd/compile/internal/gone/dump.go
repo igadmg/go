@@ -1,0 +1,165 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gone
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"cmd/compile/internal/syntax"
+)
+
+// DumpGenerated prints declarations in Go syntax.
+//
+// This is the backend of -gone-dump-gen's declaration view: the output is
+// plain Go and can be inspected, diffed or fed to tooling. The build itself
+// never reads it.
+func DumpGenerated(w io.Writer, decls []syntax.Decl) error {
+	for i, d := range decls {
+		if i > 0 {
+			if _, err := fmt.Fprintln(w); err != nil {
+				return err
+			}
+		}
+		if _, err := syntax.Fprint(w, d, syntax.LineForm); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DumpSchema prints the GONE declarations of a package in a small, stable,
+// human-readable form.
+//
+// It must be called before Lower: it describes what the user asked for, not
+// the marker fields added during lowering. The output contains no positions,
+// absolute paths or timestamps, so it can be diffed in golden tests.
+func DumpSchema(w io.Writer, p *Plan) error {
+	if p == nil {
+		return nil
+	}
+
+	pkg := "?"
+	if len(p.Files) > 0 && p.Files[0] != nil && p.Files[0].PkgName != nil {
+		pkg = p.Files[0].PkgName.Value
+	}
+	if _, err := fmt.Fprintf(w, "# package %s\n", pkg); err != nil {
+		return err
+	}
+
+	for _, s := range p.Specs {
+		if s == nil {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s %s\n", s.Kind, s.Name()); err != nil {
+			return err
+		}
+		if s.Struct == nil {
+			if _, err := fmt.Fprintln(w, "  <no struct body>"); err != nil {
+				return err
+			}
+			continue
+		}
+		if len(s.Struct.FieldList) == 0 {
+			if _, err := fmt.Fprintln(w, "  <empty>"); err != nil {
+				return err
+			}
+			continue
+		}
+		for i, f := range s.Struct.FieldList {
+			tag := ""
+			if i < len(s.Struct.TagList) && s.Struct.TagList[i] != nil {
+				tag = " " + s.Struct.TagList[i].Value
+			}
+			var err error
+			if f.Name == nil {
+				_, err = fmt.Fprintf(w, "  embedded %s%s\n", syntax.String(f.Type), tag)
+			} else {
+				_, err = fmt.Fprintf(w, "  field %s %s%s\n", f.Name.Value, syntax.String(f.Type), tag)
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// WriteSchema writes DumpSchema output to <dir>/<pkgPath>.schema.
+func WriteSchema(p *Plan, dir, pkgPath string) error {
+	var buf strings.Builder
+	if err := DumpSchema(&buf, p); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	name := filepath.Join(dir, sanitizePkgPath(pkgPath)+".schema")
+	return os.WriteFile(name, []byte(buf.String()), 0o644)
+}
+
+// WritePackage writes every file after lowering to
+// <dir>/<pkgPath>/<basename>.go.
+//
+// The result is ordinary Go (build constraints and comments are not preserved
+// by the syntax printer), suitable for inspection and for an independent
+// `go/parser` check with the stock toolchain.
+func WritePackage(files []*syntax.File, dir, pkgPath string) error {
+	pkgDir := filepath.Join(dir, sanitizePkgPath(pkgPath))
+	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
+		return err
+	}
+
+	for i, f := range files {
+		if f == nil {
+			continue
+		}
+
+		name := ""
+		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
+			name = filepath.Base(pos.Base().Filename())
+		}
+		if name == "" || name == "." || name == string(filepath.Separator) {
+			name = fmt.Sprintf("file%d.go", i)
+		}
+		// The dump is plain Go; drop the .gone suffix so tools (and humans)
+		// do not mistake it for GONE source.
+		if strings.HasSuffix(name, ".gone.go") {
+			name = strings.TrimSuffix(name, ".gone.go") + ".go"
+		}
+		if !strings.HasSuffix(name, ".go") {
+			name += ".go"
+		}
+
+		var buf strings.Builder
+		if _, err := syntax.Fprint(&buf, f, 0); err != nil {
+			return err
+		}
+		if !strings.HasSuffix(buf.String(), "\n") {
+			buf.WriteByte('\n')
+		}
+		if err := os.WriteFile(filepath.Join(pkgDir, name), []byte(buf.String()), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sanitizePkgPath(p string) string {
+	if p == "" {
+		return "pkg"
+	}
+	r := strings.NewReplacer(
+		"/", "_",
+		"\\", "_",
+		":", "_",
+		" ", "_",
+		"@", "_",
+	)
+	return r.Replace(p)
+}

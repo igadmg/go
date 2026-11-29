@@ -73,6 +73,9 @@ func LoadPackage(filenames []string) {
 	}
 	base.Timer.AddEvent(int64(lines), "lines")
 
+	// GONE-HOOK: goneProcess
+	goneProcess(&m, noders)
+
 	unified(m, noders)
 }
 

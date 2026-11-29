@@ -88,6 +88,7 @@ type (
 		Name       *Name
 		TParamList []*Field // nil means no type parameters
 		Alias      bool
+		Gone       GoneKind // GONE-HOOK: TypeDecl.Gone - declaration kind, zero for plain Go
 		Type       Expr
 		decl
 	}

@@ -1,0 +1,63 @@
+#!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
+# Local test suite for the GONE toolchain.
+#
+# It never touches the network and never requires root. The toolchain must be
+# built first:
+#
+#   (cd src && ./make.bash)
+#
+# Usage: gone/scripts/test.sh
+
+set -eu
+
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+gobin="$root/bin/go"
+
+if [ ! -x "$gobin" ]; then
+	echo "test.sh: toolchain is not built: $gobin" >&2
+	echo "test.sh: run: (cd $root/src && ./make.bash)" >&2
+	exit 1
+fi
+
+export GOROOT="$root"
+export PATH="$root/bin:$PATH"
+# Keep build artifacts inside a writable temp area; the sandbox may mount
+# the default ~/.cache/go-build read-only.
+: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
+export GOCACHE
+mkdir -p "$GOCACHE"
+# The fork is a GOROOT tree, not a module. In module mode the go command
+# refuses to resolve cmd/... packages ("not in std").
+export GO111MODULE=off
+
+echo "== go test cmd/compile/internal/gone/..."
+"$gobin" test cmd/compile/internal/gone/...
+
+echo "== go test cmd/compile/internal/syntax"
+"$gobin" test cmd/compile/internal/syntax -count=1
+
+echo "== go build cmd/compile/gonefmt"
+"$gobin" build -o "$root/bin/gonefmt" cmd/compile/gonefmt
+
+echo "== gonefmt smoke test"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT HUP INT TERM
+cat >"$tmp/x.go" <<'EOF'
+package x
+
+type X struct {
+	A int
+}
+
+func (x X) Get() int { return x.A }
+EOF
+"$root/bin/gonefmt" "$tmp/x.go" >/dev/null
+
+echo "== golden tests"
+"$root/gone/scripts/golden.sh" check
+
+echo "== ok"

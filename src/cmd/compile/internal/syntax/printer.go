@@ -667,7 +667,12 @@ func (p *printer) printRawNode(n Node) {
 		if n.Alias {
 			p.print(_Assign, blank)
 		}
-		p.print(n.Type)
+		if n.Gone != 0 {
+			// GONE-HOOK: print gone kind
+			p.printGoneType(n)
+		} else {
+			p.print(n.Type)
+		}
 
 	case *VarDecl:
 		if n.Group == nil {

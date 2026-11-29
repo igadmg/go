@@ -1,0 +1,7 @@
+# package demo
+component DemoComponent
+  field Gold int
+entity DemoEntity
+  field Data *DemoComponent
+query DemoQuery
+  field Data *DemoComponent
