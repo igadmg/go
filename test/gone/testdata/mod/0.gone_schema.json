@@ -1,0 +1,16 @@
+{
+  "types": {
+    "gone.test/demo.DemoComponent": {
+      "version": 1,
+      "hash": "161a0f7f0bffad3fc992646dae6f48f4"
+    },
+    "gone.test/demo.DemoEntity": {
+      "version": 1,
+      "hash": "cb0be4cb6937157c4068b36473066aa2"
+    },
+    "gone.test/demo.DemoQuery": {
+      "version": 1,
+      "hash": "e8be1b2781e63e20d8f0d84247d4d9e3"
+    }
+  }
+}

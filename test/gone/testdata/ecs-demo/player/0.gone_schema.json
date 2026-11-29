@@ -1,0 +1,20 @@
+{
+  "types": {
+    "gone.test/ecsdemo/player.Player": {
+      "version": 1,
+      "hash": "5dfe2f71dde79b506dda5f9f1381df4b"
+    },
+    "gone.test/ecsdemo/player.PlayerQuery": {
+      "version": 1,
+      "hash": "56ea56ed37056090a2cd1fe4fa2a49dd"
+    },
+    "gone.test/ecsdemo/player.Position": {
+      "version": 1,
+      "hash": "b73dabfe3a1dad0819ad0e8f10a755b2"
+    },
+    "gone.test/ecsdemo/player.Stats": {
+      "version": 1,
+      "hash": "136bbe0fdd6fe95f0752b174f82621e0"
+    }
+  }
+}

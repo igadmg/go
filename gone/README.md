@@ -18,8 +18,9 @@
 
 M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
 Готовы world/storage (`w.Mover.Make()`, `w.Mover.Enum()`), paged component
-storage, refs в компонентах, lifecycle с generation, type IDs/descriptors/`EcsPackage`, MD5-схема
-сохранений, query-генерация и свободные системы;
+storage, refs в компонентах, lifecycle с generation, type IDs/descriptors/`EcsPackage`, MD5-схема,
+generation-манифест версий и save/load storage, query-генерация и свободные
+системы;
 консольный пример проходит полный цикл create → update → query → print.
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;

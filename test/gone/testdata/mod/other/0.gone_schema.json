@@ -1,0 +1,16 @@
+{
+  "types": {
+    "gone.test/demo/other.Data": {
+      "version": 1,
+      "hash": "d33b3c76f4b3a0c3d9f4a0869261b3eb"
+    },
+    "gone.test/demo/other.Thing": {
+      "version": 1,
+      "hash": "74b5e764987fa22988a399bd848c3786"
+    },
+    "gone.test/demo/other.ThingQuery": {
+      "version": 1,
+      "hash": "eac8bb7eecc6b151ae08863f4e20e56e"
+    }
+  }
+}

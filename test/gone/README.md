@@ -11,7 +11,8 @@ test/gone/
   testdata/mod/              # модуль gone.test/demo
     go.mod                   # без внешних зависимостей
     demo.gone.go             # //go:build gone + GONE-декларации + lazy
-    lazy_test.go             # поведенческий тест сгенерированных lazy-методов
+    lazy_test.go             # поведенческие тесты lazy/query/lifecycle/save
+    0.gone_schema.json       # версии и MD5 сгенерированных типов
     plain.go                 # обычный Go в том же пакете
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world
     player/                  # подпакет с Player

@@ -1,9 +1,11 @@
 package demo
 
 import (
+	"bytes"
 	"testing"
 
 	"ecs"
+	"goex/gobex"
 	"gone.test/demo/other"
 )
 
@@ -188,4 +190,35 @@ func TestPackageDescriptors(t *testing.T) {
 	if w.DemoEntity.EcsDesc() != d {
 		t.Fatal("storage EcsDesc() is not the package descriptor")
 	}
+}
+
+func TestSaveLoad(t *testing.T) {
+	w := new(DemoWorld)
+	e := w.DemoEntity.Make()
+	e.Data.Gold = 42
+	e.When = nil // not needed for this storage round-trip
+
+	var buf bytes.Buffer
+	if err := w.Save(gobex.NewEncoder(&buf)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	loaded := new(DemoWorld)
+	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	q := NewDemoQueryStorage()
+	q.CollectDemoEntity(loaded.DemoEntity)
+	if got, want := q.Len(), 1; got != want {
+		t.Fatalf("query Len = %d, want %d", got, want)
+	}
+	q.Each(func(row DemoQuery) {
+		if row.Id != e.Id {
+			t.Fatalf("loaded id = %v, want %v", row.Id, e.Id)
+		}
+		if row.Data == nil || row.Data.Gold != 42 {
+			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)
+		}
+	})
 }

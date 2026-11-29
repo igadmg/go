@@ -54,6 +54,15 @@ func NewDemoLazy(seed int) *DemoLazy {
 	return d
 }
 
+var _DemoComponentDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DemoComponent",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name: "Gold",
+		Type: "int",
+	}},
+}
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
 	Version: 1,
@@ -97,10 +106,19 @@ func (s *DemoEntityStorage) initBase() {
 		b := ecs.MakeBaseStorage(_DemoEntityType.Id)
 		s.BaseStorage = &b
 	}
+	ecs.RegisterStorage(s)
 }
 
 func (s *DemoEntityStorage) TypeName() string {
 	return _DemoEntityType.Name
+}
+
+func (s *DemoEntityStorage) Version() int {
+	return _DemoEntityDesc.Version
+}
+
+func (s *DemoEntityStorage) ClearAll() {
+	s.Reset()
 }
 
 func (s *DemoEntityStorage) Make() DemoEntity {
@@ -139,6 +157,9 @@ func (s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
 }
 
 func (s *DemoEntityStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
 	return int(s.EntitiesCount())
 }
 
@@ -161,6 +182,11 @@ func (e DemoEntity) Ref() DemoEntityRef {
 }
 
 func (r DemoEntityRef) Get() (DemoEntity, bool) {
+	if r.store == nil {
+		if s, ok := ecs.StorageByType(r.Id.GetType()).(*DemoEntityStorage); ok {
+			r.store = s
+		}
+	}
 	if r.store == nil {
 		return DemoEntity{}, false
 	}
@@ -194,6 +220,63 @@ func (s *DemoEntityStorage) release(id ecs.Id) bool {
 
 func (s *DemoEntityStorage) Free(e DemoEntity) bool {
 	return s.release(e.Id)
+}
+
+func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]DemoComponent, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compDemoComponent.Item(id.GetIndex())
+	}
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]time.Time, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compTime.Item(id.GetIndex())
+	}
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []DemoComponent
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	var vals1 []time.Time
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	for i, id := range ids {
+		index := id.GetIndex()
+		s.BaseStorage.RestoreID(id)
+		s.compDemoComponent.Reserve(index + 1)
+		*s.compDemoComponent.Item(index) = vals0[i]
+		s.compTime.Reserve(index + 1)
+		*s.compTime.Item(index) = vals1[i]
+	}
+	return nil
 }
 
 func (s *DemoEntityStorage) Reset() {
@@ -265,11 +348,50 @@ func (q *DemoQueryStorage) CollectDemoEntity(s DemoEntityStorage) {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType}, []*ecs.TypeDesc{_DemoEntityDesc, _DemoQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_DemoEntityType}, []*ecs.TypeDesc{_DemoComponentDesc, _DemoEntityDesc, _DemoQueryDesc})
 }
 
 func init() {
 	RegisterWorld()
+}
+
+func (w *DemoWorld) Save(enc ecs.Encoder) error {
+	header := ecs.SaveHeader{
+		Format: 1,
+		Schema: ecs.CurrentSchema().Header(),
+		Storages: []ecs.SaveStorage{{
+			Name:    w.DemoEntity.TypeName(),
+			Version: w.DemoEntity.Version(),
+			Hash:    w.DemoEntity.EcsDesc().Fingerprint(),
+		}},
+	}
+	if err := enc.Encode(header); err != nil {
+		return err
+	}
+	if err := w.DemoEntity.Save(enc); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *DemoWorld) Load(dec ecs.Decoder) error {
+	var header ecs.SaveHeader
+	if err := dec.Decode(&header); err != nil {
+		return err
+	}
+	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
+		return err
+	}
+	if len(header.Storages) != 1 {
+		return ecs.ErrInvalidSave
+	}
+	if header.Storages[0].Name != w.DemoEntity.TypeName() {
+		return ecs.ErrInvalidSave
+	}
+	if err := w.DemoEntity.Load(dec); err != nil {
+		return err
+	}
+	return nil
 }
 
 type lazy_data_DemoLazy struct {

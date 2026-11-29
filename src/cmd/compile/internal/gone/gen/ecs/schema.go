@@ -1,0 +1,147 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+import (
+	"crypto/md5"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"hash"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"cmd/compile/internal/syntax"
+)
+
+const schemaManifestName = "0.gone_schema.json"
+
+const (
+	kindArchetype = 1
+	kindComponent = 3
+	kindQuery     = 5
+)
+
+type schemaEntry struct {
+	Version int    `json:"version"`
+	Hash    string `json:"hash"`
+}
+
+type schemaManifest struct {
+	Types map[string]schemaEntry `json:"types"`
+}
+
+type schemaState struct {
+	dir      string
+	loaded   map[string]schemaEntry
+	next     map[string]schemaEntry
+	versions map[string]int
+	hashes   map[string][16]byte
+}
+
+func newSchemaState(file *syntax.File) *schemaState {
+	s := &schemaState{
+		loaded:   map[string]schemaEntry{},
+		next:     map[string]schemaEntry{},
+		versions: map[string]int{},
+		hashes:   map[string][16]byte{},
+	}
+	if file == nil {
+		return s
+	}
+	name := file.Pos().RelFilename()
+	if !filepath.IsAbs(name) {
+		return s
+	}
+	s.dir = filepath.Dir(name)
+	var m schemaManifest
+	data, err := os.ReadFile(filepath.Join(s.dir, schemaManifestName))
+	if err == nil {
+		if json.Unmarshal(data, &m) == nil {
+			s.loaded = m.Types
+		}
+	}
+	return s
+}
+
+func writeSchemaString(h hash.Hash, s string) {
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(len(s)))
+	h.Write(b[:])
+	h.Write([]byte(s))
+}
+
+func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
+	h := md5.New()
+	writeSchemaString(h, name)
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(kind))
+	h.Write(b[:])
+	binary.LittleEndian.PutUint64(b[:], uint64(len(fields)))
+	h.Write(b[:])
+	for _, f := range fields {
+		writeSchemaString(h, f.name)
+		writeSchemaString(h, f.typ)
+		binary.LittleEndian.PutUint32(b[:4], 0)
+		h.Write(b[:4])
+	}
+	var out [16]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+func combineHash(base [16]byte, refs map[string][16]byte) [16]byte {
+	if len(refs) == 0 {
+		return base
+	}
+	h := md5.New()
+	h.Write(base[:])
+	names := make([]string, 0, len(refs))
+	for name := range refs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		writeSchemaString(h, name)
+		ref := refs[name]
+		h.Write(ref[:])
+	}
+	var out [16]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// add assigns a schema version, bumping it only when the structural hash
+// (including referenced component hashes) changed since the manifest.
+func (s *schemaState) add(name string, kind uint8, fields []descField, refs map[string][16]byte) (int, [16]byte) {
+	h := combineHash(descriptorHash(name, kind, fields), refs)
+	hash := hex.EncodeToString(h[:])
+
+	version := 1
+	if prev, ok := s.loaded[name]; ok {
+		if prev.Hash == hash {
+			version = prev.Version
+		} else {
+			version = prev.Version + 1
+		}
+	}
+	s.next[name] = schemaEntry{Version: version, Hash: hash}
+	s.versions[name] = version
+	s.hashes[name] = h
+	return version, h
+}
+
+func (s *schemaState) write() {
+	if s.dir == "" || len(s.next) == 0 {
+		return
+	}
+	data, err := json.MarshalIndent(schemaManifest{Types: s.next}, "", "  ")
+	if err != nil {
+		return
+	}
+	data = append(data, '\n')
+	_ = os.WriteFile(filepath.Join(s.dir, schemaManifestName), data, 0o644)
+}
