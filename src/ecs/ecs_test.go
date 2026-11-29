@@ -10,11 +10,11 @@ func TestId_String(t *testing.T) {
 		id       Id
 		expected string
 	}{
-		{MakeId(1, 1, 0), "Id(1:1:<unk>:false:false)"},
-		{MakeId(0, 0, 0), "Id(0:0:<unk>:false:false)"},
-		{MakeId(12345, 3, 0), "Id(12345:3:<unk>:false:false)"},
-		{MakeId(1, 1, 0).Allocate(), "Id(1:1:<unk>:true:false)"},
-		{MakeId(12345, 3, 0).Store(), "Id(12345:3:<unk>:false:true)"},
+		{MakeId(1, 1, 0), "Id(1:1:g0:<unk>:false:false)"},
+		{MakeId(0, 0, 0), "Id(0:0:g0:<unk>:false:false)"},
+		{MakeId(12345, 3, 0), "Id(12345:3:g0:<unk>:false:false)"},
+		{MakeId(1, 1, 0).Allocate(), "Id(1:1:g0:<unk>:true:false)"},
+		{MakeId(12345, 3, 0).Store(), "Id(12345:3:g0:<unk>:false:true)"},
 	}
 
 	for _, tt := range tests {
