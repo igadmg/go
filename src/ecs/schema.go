@@ -3,6 +3,7 @@ package ecs
 import (
 	"crypto/md5"
 	"encoding/binary"
+	"fmt"
 	"hash"
 	"slices"
 
@@ -171,6 +172,48 @@ func setTypeVersion(name string, version int) {
 			}
 		}
 	}
+}
+
+// MigrationNeeded reports that the save is older and needs forward migrators.
+type MigrationNeeded struct {
+	Types []string
+}
+
+func (e *MigrationNeeded) Error() string {
+	return fmt.Sprintf("ecs: save needs migration: %v", e.Types)
+}
+
+// Check verifies the save direction.
+//
+// A newer save must never be loaded into an older binary. An older save is
+// allowed only if the caller provides forward migrators for the listed types.
+// Version-only mismatches and same-version/hash mismatches are errors.
+func (s Schema) Check(saved Schema) error {
+	if saved.Format != 0 && saved.Format != s.Format {
+		return fmt.Errorf("ecs: unsupported save schema format %d (current %d)", saved.Format, s.Format)
+	}
+
+	var migrate []string
+	for name, cur := range s.Types {
+		old, ok := saved.Types[name]
+		if !ok {
+			// New type: there is no old data to migrate.
+			continue
+		}
+		switch {
+		case old.Version > cur.Version:
+			return fmt.Errorf("ecs: save is newer than this build for %s: %d > %d", name, old.Version, cur.Version)
+		case old.Version < cur.Version:
+			migrate = append(migrate, name)
+		case old.Hash != cur.Hash:
+			return fmt.Errorf("ecs: same version but different structure for %s", name)
+		}
+	}
+	if len(migrate) > 0 {
+		slices.Sort(migrate)
+		return &MigrationNeeded{Types: migrate}
+	}
+	return nil
 }
 
 // SchemaHeader is the save-file header. It stores the global hash and the
