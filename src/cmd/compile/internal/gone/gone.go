@@ -191,23 +191,23 @@ func topLevelNames(d syntax.Decl) []string {
 			return []string{d.Name.Value}
 		}
 	case *syntax.VarDecl:
-		names := make([]string, 0, len(d.NameList))
-		for _, n := range d.NameList {
-			if n != nil {
-				names = append(names, n.Value)
-			}
-		}
-		return names
+		return valueNames(d.NameList)
 	case *syntax.ConstDecl:
-		names := make([]string, 0, len(d.NameList))
-		for _, n := range d.NameList {
-			if n != nil {
-				names = append(names, n.Value)
-			}
-		}
-		return names
+		return valueNames(d.NameList)
 	}
 	return nil
+}
+
+// valueNames returns non-blank names declared by a var/const declaration.
+// The blank identifier may be repeated and is never a package-level name.
+func valueNames(list []*syntax.Name) []string {
+	names := make([]string, 0, len(list))
+	for _, n := range list {
+		if n != nil && n.Value != "_" {
+			names = append(names, n.Value)
+		}
+	}
+	return names
 }
 
 func firstFilePos(files []*syntax.File) syntax.Pos {

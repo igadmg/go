@@ -138,7 +138,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			continue
 		}
 
-		alias, ok := runtimeAlias(lt.file)
+		alias, ok := gone.ImportAlias(lt.file, runtimePath, runtimeName)
 		if !ok {
 			errf(sink, lt.pos, "lazy: add import lazy %q to this file", runtimePath)
 			continue
@@ -365,32 +365,6 @@ func isGoneFile(f *syntax.File) bool {
 
 func isLazyMethod(fd *syntax.FuncDecl) bool {
 	return fd != nil && fd.Recv != nil && fd.Name != nil && strings.HasPrefix(fd.Name.Value, methodPrefix)
-}
-
-func runtimeAlias(f *syntax.File) (string, bool) {
-	if f == nil {
-		return "", false
-	}
-	for _, d := range f.DeclList {
-		imp, ok := d.(*syntax.ImportDecl)
-		if !ok || imp.Path == nil {
-			continue
-		}
-		p, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || p != runtimePath {
-			continue
-		}
-		if imp.LocalPkgName == nil {
-			return runtimeName, true
-		}
-		switch imp.LocalPkgName.Value {
-		case ".", "_":
-			return "", false
-		default:
-			return imp.LocalPkgName.Value, true
-		}
-	}
-	return "", false
 }
 
 func hasType(files []*syntax.File, name string) bool {

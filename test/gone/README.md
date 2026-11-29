@@ -15,7 +15,7 @@ test/gone/
     plain.go                 # обычный Go в том же пакете
   testdata/runtime/goecs/    # заглушка github.com/Mishka-Squat/goecs
   testdata/runtime/go-lazy/  # заглушка github.com/hymkor/go-lazy
-  testdata/ecs-demo/         # консольный ECS-пример на GONE-синтаксисе
+  testdata/ecs-demo/         # консольный ECS-пример: entity/component/query/system
   golden/                    # schema + lowered/generated пакет
 ```
 

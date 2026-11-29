@@ -33,6 +33,9 @@ const (
 
 	// GoneQuery is a GONE query declaration.
 	GoneQuery
+
+	// GoneSystem is a GONE system declaration.
+	GoneSystem
 )
 
 // IsGone reports whether k denotes a GONE declaration.
@@ -47,6 +50,8 @@ func (k GoneKind) Keyword() string {
 		return "component"
 	case GoneQuery:
 		return "query"
+	case GoneSystem:
+		return "system"
 	default:
 		return ""
 	}
@@ -69,6 +74,8 @@ func goneKindByKeyword(s string) (GoneKind, bool) {
 		return GoneComponent, true
 	case "query":
 		return GoneQuery, true
+	case "system":
+		return GoneSystem, true
 	}
 	return GoneNone, false
 }

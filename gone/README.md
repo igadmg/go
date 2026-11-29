@@ -17,7 +17,8 @@
 ## Статус
 
 M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус — ECS.
-Первый вертикальный слайс (entity storage + консольный пример) готов.
+Готовы entity storage, query-генерация и system-декларация; консольный
+пример проходит полный цикл create → update → query → print.
 
 - [x] M0: структура репозитория, документация, скрипты, скелет `internal/gone`;
 - [x] M1: контекстный разбор `type X entity|component|query { ... }`;
@@ -27,7 +28,10 @@ M0–M2 закрыты. M3 идёт: `gog`/`net` отложены, фокус �
 - [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
 - [x] M2: сохранение комментариев и `-gone-write-gen`;
 - [x] M3/A: `gen/ecs` entity storage и консольный ECS-пример;
-- [ ] M3/B–E: queries, accessors, systems, настоящий `goecs`;
+- [x] M3/B: генерация query (`XQueryStorage`, `Collect<Entity>`);
+- [x] M3/D: `type X system` + проверка `ecs.SystemI`;
+- [ ] M3/E: настоящий `goecs` (archetypes/pages/registration);
+- [ ] M3/F: бенчмарки;
 - [ ] M4: полный ECS-порт.
 
 Быстрый запуск ECS-примера:
@@ -152,3 +156,5 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
   сгенерированный код.
 - [`doc/06.roadmap.md`](doc/06.roadmap.md) — этапы и критерии готовности.
 - [`doc/07.ecs-plan.md`](doc/07.ecs-plan.md) — ECS-first план и бэклог.
+- [`doc/08.extensions.md`](doc/08.extensions.md) — кодоген как внешняя
+  библиотека: словарь вместо грамматики, ABI «факты → текст», драйвер.

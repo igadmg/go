@@ -10,6 +10,7 @@
 | [`05.verification.md`](05.verification.md) | дампы, golden, независимая проверка |
 | [`06.roadmap.md`](06.roadmap.md) | M0–M5, критерии готовности |
 | [`07.ecs-plan.md`](07.ecs-plan.md) | ECS-first план, слайсы и бэклог |
+| [`08.extensions.md`](08.extensions.md) | кодоген как внешняя библиотека: словарь, ABI, драйвер |
 
 Смежное:
 
