@@ -92,6 +92,7 @@ type BaseStorage struct {
 	id_last int
 	id_pool []Id
 	typeId  TypeT
+	world   WorldT
 	age     AgeT
 
 	// Idea: Implement list of retaken ids, fill it if we are iterating over storage (??abstract storage iteration??)
@@ -114,9 +115,25 @@ type delayedId struct {
 }
 
 func MakeBaseStorage(typeId TypeT) BaseStorage {
+	return MakeBaseStorageWorld(typeId, 0)
+}
+
+// MakeBaseStorageWorld creates a storage bound to a world id.
+func MakeBaseStorageWorld(typeId TypeT, world WorldT) BaseStorage {
 	return BaseStorage{
 		typeId: typeId,
+		world:  world,
 	}
+}
+
+// SetWorld changes the world used by ForgeId.
+func (s *BaseStorage) SetWorld(world WorldT) {
+	s.world = world
+}
+
+// World returns the storage world id.
+func (s *BaseStorage) World() WorldT {
+	return s.world
 }
 
 // SetFreeDelay postpones reuse of freed ids. A positive delay keeps old ids
@@ -239,7 +256,7 @@ func (s *BaseStorage) ForgeId() (id Id) {
 		id = s.PopId().IncGeneration()
 	} else {
 		s.id_last++
-		id = MakeIdGen(s.id_last, s.typeId, 1, 0)
+		id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
 	}
 
 	// init
@@ -256,7 +273,7 @@ func (s *BaseStorage) ForgeId() (id Id) {
 }
 
 func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
-	first_id = MakeIdGen(s.id_last+1, s.typeId, 1, 0)
+	first_id = MakeIdGenWorld(s.id_last+1, s.typeId, s.world, 1, 0)
 	s.id_last += num
 
 	// init
@@ -288,7 +305,7 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 			0, func(prev int, b block) int { return prev + b.length }),
 	}
 	s.blocks = append(s.blocks, b)
-	id = MakeIdGen(s.id_last, s.typeId, 1, 0)
+	id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
 
 	id = id.
 		Allocate().
@@ -324,7 +341,7 @@ func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 		}
 
 		for _, b := range s.blocks {
-			first_id := MakeIdGen(b.start, s.typeId, 1, 0).Allocate().Restore()
+			first_id := MakeIdGenWorld(b.start, s.typeId, s.world, 1, 0).Allocate().Restore()
 			for range b.length {
 				if !yield(first_id) {
 					return
@@ -355,7 +372,7 @@ func (s *BaseStorage) PackedIds() {
 
 func (s *BaseStorage) NewId_() (id Id) {
 	s.id_last++
-	id = MakeIdGen(s.id_last, s.typeId, 1, 0)
+	id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
 
 	// init
 	id = id.

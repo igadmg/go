@@ -40,17 +40,36 @@ func (h SaveHeader) SavedSchema() Schema {
 	return s
 }
 
-var storageByType sync.Map // TypeT -> storage instance
-
-// RegisterStorage makes a storage discoverable from a saved reference when
-// the reference's storage pointer is not serialized.
-func RegisterStorage(v any) {
-	if s, ok := v.(HasTypeId); ok {
-		storageByType.Store(s.TypeId(), v)
-	}
+type storageKey struct {
+	world WorldT
+	typ   TypeT
 }
 
-// StorageByType returns the last registered storage for a type.
+var (
+	storageByWorldType sync.Map // storageKey -> storage instance
+	storageByType      sync.Map // TypeT -> last storage instance
+)
+
+// RegisterStorage makes a storage discoverable from a saved reference when
+// the reference's storage pointer is not serialized. The world is part of the
+// key, so several worlds can register the same type.
+func RegisterStorage(world WorldT, v any) {
+	s, ok := v.(HasTypeId)
+	if !ok {
+		return
+	}
+	storageByWorldType.Store(storageKey{world: world, typ: s.TypeId()}, v)
+	storageByType.Store(s.TypeId(), v)
+}
+
+// StorageFor returns the storage for (world, type).
+func StorageFor(world WorldT, typ TypeT) any {
+	v, _ := storageByWorldType.Load(storageKey{world: world, typ: typ})
+	return v
+}
+
+// StorageByType returns the last registered storage for a type, regardless of
+// world. Kept as a compatibility fallback for single-world code.
 func StorageByType(t TypeT) any {
 	v, _ := storageByType.Load(t)
 	return v

@@ -51,7 +51,7 @@ func TestLazy(t *testing.T) {
 }
 
 func TestDemoQuery(t *testing.T) {
-	w := new(DemoWorld)
+	w := NewDemoWorld()
 
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 5
@@ -98,7 +98,7 @@ func TestRegisterWorld(t *testing.T) {
 }
 
 func TestLifecycle(t *testing.T) {
-	w := new(DemoWorld)
+	w := NewDemoWorld()
 
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 5
@@ -193,7 +193,7 @@ func TestPackageDescriptors(t *testing.T) {
 		t.Fatalf("DemoQuery kind = %v, want query", q.Kind)
 	}
 
-	w := new(DemoWorld)
+	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	if got := len(e.EcsFields()); got != 2 {
 		t.Fatalf("EcsFields() len = %d, want 2", got)
@@ -204,7 +204,7 @@ func TestPackageDescriptors(t *testing.T) {
 }
 
 func TestSaveLoad(t *testing.T) {
-	w := new(DemoWorld)
+	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 42
 	e.When = nil // not needed for this storage round-trip
@@ -214,7 +214,7 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
-	loaded := new(DemoWorld)
+	loaded := NewDemoWorld()
 	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -232,4 +232,15 @@ func TestSaveLoad(t *testing.T) {
 			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)
 		}
 	})
+}
+
+func TestWorldRegistry(t *testing.T) {
+	w := NewDemoWorld()
+	e := w.DemoEntity.Make()
+	if got := e.Id.GetWorld(); got != _DemoWorldId {
+		t.Fatalf("entity world = %d, want %d", got, _DemoWorldId)
+	}
+	if name, ok := ecs.WorldName(_DemoWorldId); !ok || name != "gone.test/demo.DemoWorld" {
+		t.Fatalf("WorldName(%d) = %q, %v", _DemoWorldId, name, ok)
+	}
 }

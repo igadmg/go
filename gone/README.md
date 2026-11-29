@@ -148,7 +148,7 @@ type MainWorld struct {
 Использование:
 
 ```go
-w := new(MainWorld)
+w := NewMainWorld()
 e := w.Player.Make()
 for e := range w.Player.Enum() { ... }
 ```

@@ -371,7 +371,17 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		for _, d := range descVars {
 			fmt.Fprintf(&b, "\t\t%s,\n", d)
 		}
-		b.WriteString("\t})\n}\n\n")
+		b.WriteString("\t})\n")
+		for _, ws := range worldSpecs {
+			if ws.File == nil {
+				continue
+			}
+			if _, ok := gone.ImportAlias(ws.File, runtimePath, runtimeName); !ok {
+				continue
+			}
+			fmt.Fprintf(&b, "\t_%sId = %s.RegisterWorld(%q)\n", ws.Name(), alias, pkgPath+"."+ws.Name())
+		}
+		b.WriteString("}\n\n")
 		b.WriteString("func init() { RegisterWorld() }\n")
 		decls, err := gone.ParseGenerated(b.String())
 		if err != nil {
@@ -552,7 +562,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 		b.WriteString("}\n}\n\n")
 	}
 
-	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n", storage, alias)
+	fmt.Fprintf(&b, "type %s struct {\n\t*%s.BaseStorage\n\tworld %s.WorldT\n", storage, alias, alias)
 	for _, c := range em.components {
 		fmt.Fprintf(&b, "\t%s %s.ComponentStorage[%s]\n", c.field, alias, c.expr)
 	}
@@ -564,12 +574,15 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	fmt.Fprintf(&b, "\tif _%sType.Id == 0 {\n", name)
 	b.WriteString("\t\tRegisterWorld()\n\t}\n")
 	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
-	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorage(_%sType.Id)\n", alias, name)
+	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorageWorld(_%sType.Id, s.world)\n", alias, name)
 	b.WriteString("\t\ts.BaseStorage = &b\n\t}\n")
-	fmt.Fprintf(&b, "\t%s.RegisterStorage(s)\n", alias)
+	fmt.Fprintf(&b, "\t%s.RegisterStorage(s.world, s)\n", alias)
 	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
+	fmt.Fprintf(&b, "func (s *%s) SetWorld(world %s.WorldT) {\n", storage, alias)
+	b.WriteString("\ts.world = world\n")
+	b.WriteString("\tif s.BaseStorage != nil {\n\t\ts.BaseStorage.SetWorld(world)\n\t}\n}\n\n")
 	fmt.Fprintf(&b, "func (s *%s) Version() int {\n\treturn _%sDesc.Version\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) ClearAll() {\n\ts.Reset()\n}\n\n", storage)
 
@@ -624,7 +637,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 
 	fmt.Fprintf(&b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
 	b.WriteString("\tif r.store == nil {\n")
-	fmt.Fprintf(&b, "\t\tif s, ok := %s.StorageByType(r.Id.GetType()).(*%s); ok {\n", alias, storage)
+	fmt.Fprintf(&b, "\t\tif s, ok := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*%s); ok {\n", alias, storage)
 	b.WriteString("\t\t\tr.store = s\n\t\t}\n\t}\n")
 	b.WriteString("\tif r.store == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
 	b.WriteString("\treturn r.store.load(r.Id)\n}\n\n")
@@ -912,6 +925,14 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	line(spec.Pos(), &b)
+	fmt.Fprintf(&b, "var _%sId %s.WorldT\n\n", spec.Name(), alias)
+
+	fmt.Fprintf(&b, "func New%s() *%s {\n", spec.Name(), spec.Name())
+	fmt.Fprintf(&b, "\tw := &%s{}\n", spec.Name())
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\tw.%s.SetWorld(_%sId)\n", f.field, spec.Name())
+	}
+	b.WriteString("\treturn w\n}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) Save(enc %s.Encoder) error {\n", spec.Name(), alias)
 	fmt.Fprintf(&b, "\theader := %s.SaveHeader{\n", alias)
