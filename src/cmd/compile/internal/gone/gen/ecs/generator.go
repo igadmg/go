@@ -32,7 +32,7 @@ const (
 // the generator emits a storage type:
 //
 //	type MoverStorage struct { *ecs.BaseStorage; ...components... }
-//	func (s *MoverStorage) Make() Mover
+//	func (s *MoverStorage) Make(size ...int) Mover
 //	func (s *MoverStorage) Enum() func(yield func(Mover) bool)
 //
 // A world declaration turns its entity list into storage fields:
@@ -51,6 +51,7 @@ const (
 //
 //	w := NewMainWorld()
 //	e := w.Mover.Make()
+//	block := w.Mover.Make(1000) // a block of 1000 entities
 //	for e := range w.Mover.Enum() { ... }
 //
 // Queries take storages: EachMoverQuery(&w.Mover) returns ecs.Seq[MoverQuery].
@@ -755,8 +756,23 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) Version() int {\n\treturn _%sDesc.Version\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) ClearAll() {\n\ts.Reset()\n}\n\n", storage)
 
-	fmt.Fprintf(&b, "func (s *%s) Make() %s {\n", storage, name)
+	fmt.Fprintf(&b, "func (s *%s) Make(size ...int) %s {\n", storage, name)
 	b.WriteString("\ts.initBase()\n")
+	b.WriteString("\tif len(size) > 1 {\n")
+	fmt.Fprintf(&b, "\t\tpanic(\"ecs: %s.Make: at most one block size\")\n", name)
+	b.WriteString("\t}\n")
+	b.WriteString("\tif len(size) == 1 {\n")
+	b.WriteString("\t\tn := size[0]\n")
+	b.WriteString("\t\tif n <= 0 {\n")
+	fmt.Fprintf(&b, "\t\t\tpanic(\"ecs: %s.Make: block size must be positive\")\n", name)
+	b.WriteString("\t\t}\n")
+	b.WriteString("\t\tblock := s.ForgeBlock(n)\n")
+	b.WriteString("\t\tindex := block.GetIndex()\n")
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + n)\n", c.field)
+	}
+	b.WriteString("\t\treturn s.entityAt(block)\n")
+	b.WriteString("\t}\n")
 	b.WriteString("\tid := s.ForgeId()\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := id.GetIndex()\n")

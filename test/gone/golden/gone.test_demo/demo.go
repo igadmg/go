@@ -423,8 +423,21 @@ func (s *AlphaStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *AlphaStorage) Make() Alpha {
+func (s *AlphaStorage) Make(size ...int) Alpha {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: Alpha.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Alpha.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compSharedPos.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
@@ -678,8 +691,21 @@ func (s *BetaStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *BetaStorage) Make() Beta {
+func (s *BetaStorage) Make(size ...int) Beta {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: Beta.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Beta.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compSharedPos.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
@@ -944,8 +970,23 @@ func (s *ButtonStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *ButtonStorage) Make() Button {
+func (s *ButtonStorage) Make(size ...int) Button {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: Button.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Button.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compPos.Reserve(index + n)
+		s.compFancyLabel.Reserve(index + n)
+		s.compClicks.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compPos.Reserve(index + 1)
@@ -1281,8 +1322,23 @@ func (s *DeepScreenStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *DeepScreenStorage) Make() DeepScreen {
+func (s *DeepScreenStorage) Make(size ...int) DeepScreen {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: DeepScreen.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: DeepScreen.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compScreenLayout.Reserve(index + n)
+		s.compDeepView.Reserve(index + n)
+		s.compSubScreenModel.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compScreenLayout.Reserve(index + 1)
@@ -1638,8 +1694,22 @@ func (s *DemoEntityStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *DemoEntityStorage) Make() DemoEntity {
+func (s *DemoEntityStorage) Make(size ...int) DemoEntity {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: DemoEntity.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: DemoEntity.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compDemoComponent.Reserve(index + n)
+		s.compTime.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
@@ -1927,8 +1997,23 @@ func (s *KnobStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *KnobStorage) Make() Knob {
+func (s *KnobStorage) Make(size ...int) Knob {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: Knob.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Knob.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compPos.Reserve(index + n)
+		s.compFancyLabel.Reserve(index + n)
+		s.compData.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compPos.Reserve(index + 1)
@@ -2268,8 +2353,21 @@ func (s *LinkerStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *LinkerStorage) Make() Linker {
+func (s *LinkerStorage) Make(size ...int) Linker {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: Linker.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Linker.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compDemoLink.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compDemoLink.Reserve(index + 1)
@@ -2534,8 +2632,23 @@ func (s *PlainScreenStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *PlainScreenStorage) Make() PlainScreen {
+func (s *PlainScreenStorage) Make(size ...int) PlainScreen {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: PlainScreen.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: PlainScreen.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compScreenLayout.Reserve(index + n)
+		s.compScreenView.Reserve(index + n)
+		s.compScreenModel.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compScreenLayout.Reserve(index + 1)
@@ -2930,8 +3043,23 @@ func (s *SubScreenStorage) ClearAll() {
 	s.Reset()
 }
 
-func (s *SubScreenStorage) Make() SubScreen {
+func (s *SubScreenStorage) Make(size ...int) SubScreen {
 	s.initBase()
+	if len(size) > 1 {
+		panic("ecs: SubScreen.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: SubScreen.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compScreenLayout.Reserve(index + n)
+		s.compSubScreenView.Reserve(index + n)
+		s.compSubScreenModel.Reserve(index + n)
+		return s.entityAt(block)
+	}
 	id := s.ForgeId()
 	index := id.GetIndex()
 	s.compScreenLayout.Reserve(index + 1)
