@@ -35,7 +35,7 @@ expected="$mod/expected.txt"
 
 if [ ! -x "$gobin" ]; then
 	echo "ecs-demo.sh: toolchain is not built: $gobin" >&2
-	echo "ecs-demo.sh: run: (cd $root/src && ./make.bash)" >&2
+	echo "ecs-demo.sh: run: $root/gone/scripts/rebuild.sh" >&2
 	exit 1
 fi
 

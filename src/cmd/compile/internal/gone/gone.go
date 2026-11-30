@@ -43,6 +43,10 @@ type Plan struct {
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
 
+	// DumpOnly marks a build whose only goal is a dump (-gone-dump-gen).
+	// Such a build must not rewrite the source-tree schema and meta files.
+	DumpOnly bool
+
 	// Imports reads imported packages for generators; nil in tests that
 	// do not set it.
 	Imports Imports
@@ -126,11 +130,12 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 	}
 
 	ctx := &Context{
-		Files:   p.Files,
-		Specs:   p.Specs,
-		Oracle:  oracle,
-		PkgPath: p.PkgPath,
-		Imports: p.Imports,
+		Files:    p.Files,
+		Specs:    p.Specs,
+		Oracle:   oracle,
+		PkgPath:  p.PkgPath,
+		DumpOnly: p.DumpOnly,
+		Imports:  p.Imports,
 	}
 
 	declared := p.topLevelNames()

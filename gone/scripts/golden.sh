@@ -21,7 +21,7 @@
 #   gone/scripts/golden.sh          # check
 #   gone/scripts/golden.sh update   # rewrite golden files (review the diff!)
 #
-# Requirements: src/make.bash has been run.
+# Requirements: the toolchain has been built (gone/scripts/rebuild.sh).
 
 set -eu
 
@@ -30,7 +30,7 @@ gobin="$root/bin/go"
 
 if [ ! -x "$gobin" ]; then
 	echo "golden.sh: toolchain is not built: $gobin" >&2
-	echo "golden.sh: run: (cd $root/src && ./make.bash)" >&2
+	echo "golden.sh: run: $root/gone/scripts/rebuild.sh" >&2
 	exit 1
 fi
 

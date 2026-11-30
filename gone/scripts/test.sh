@@ -8,7 +8,7 @@
 # It never touches the network and never requires root. The toolchain must be
 # built first:
 #
-#   (cd src && ./make.bash)
+#   gone/scripts/rebuild.sh
 #
 # Usage: gone/scripts/test.sh
 
@@ -19,7 +19,7 @@ gobin="$root/bin/go"
 
 if [ ! -x "$gobin" ]; then
 	echo "test.sh: toolchain is not built: $gobin" >&2
-	echo "test.sh: run: (cd $root/src && ./make.bash)" >&2
+	echo "test.sh: run: $root/gone/scripts/rebuild.sh" >&2
 	exit 1
 fi
 

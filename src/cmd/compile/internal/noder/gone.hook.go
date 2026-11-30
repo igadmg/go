@@ -81,6 +81,7 @@ func goneProcess(m *posMap, noders []*noder) {
 
 	plan := gone.NewPlan(files)
 	plan.SetPkgPath(base.Ctxt.Pkgpath)
+	plan.DumpOnly = base.Flag.GoneDumpGen != ""
 	if plan.Empty() {
 		return
 	}

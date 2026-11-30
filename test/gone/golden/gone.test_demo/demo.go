@@ -399,8 +399,8 @@ func (s *AlphaStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_AlphaType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *AlphaStorage) TypeName() string {
@@ -411,6 +411,7 @@ func (s *AlphaStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -488,7 +489,15 @@ func (r AlphaRef) ecsStore() *AlphaStorage {
 }
 
 func (r AlphaRef) Get() (Alpha, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r AlphaRef) getRegistered() (Alpha, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
@@ -498,7 +507,15 @@ func (r AlphaRef) Get() (Alpha, bool) {
 }
 
 func (r AlphaRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r AlphaRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
@@ -637,8 +654,8 @@ func (s *BetaStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_BetaType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *BetaStorage) TypeName() string {
@@ -649,6 +666,7 @@ func (s *BetaStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -726,7 +744,15 @@ func (r BetaRef) ecsStore() *BetaStorage {
 }
 
 func (r BetaRef) Get() (Beta, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r BetaRef) getRegistered() (Beta, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
@@ -736,7 +762,15 @@ func (r BetaRef) Get() (Beta, bool) {
 }
 
 func (r BetaRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r BetaRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
@@ -886,8 +920,8 @@ func (s *ButtonStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_ButtonType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *ButtonStorage) TypeName() string {
@@ -898,6 +932,7 @@ func (s *ButtonStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -983,7 +1018,15 @@ func (r ButtonRef) ecsStore() *ButtonStorage {
 }
 
 func (r ButtonRef) Get() (Button, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r ButtonRef) getRegistered() (Button, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
@@ -993,7 +1036,15 @@ func (r ButtonRef) Get() (Button, bool) {
 }
 
 func (r ButtonRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r ButtonRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
@@ -1206,8 +1257,8 @@ func (s *DeepScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *DeepScreenStorage) TypeName() string {
@@ -1218,6 +1269,7 @@ func (s *DeepScreenStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -1307,7 +1359,15 @@ func (r DeepScreenRef) ecsStore() *DeepScreenStorage {
 }
 
 func (r DeepScreenRef) Get() (DeepScreen, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r DeepScreenRef) getRegistered() (DeepScreen, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
@@ -1317,7 +1377,15 @@ func (r DeepScreenRef) Get() (DeepScreen, bool) {
 }
 
 func (r DeepScreenRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r DeepScreenRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
@@ -1546,8 +1614,8 @@ func (s *DemoEntityStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_DemoEntityType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *DemoEntityStorage) TypeName() string {
@@ -1558,6 +1626,7 @@ func (s *DemoEntityStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -1638,7 +1707,15 @@ func (r DemoEntityRef) ecsStore() *DemoEntityStorage {
 }
 
 func (r DemoEntityRef) Get() (DemoEntity, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r DemoEntityRef) getRegistered() (DemoEntity, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
@@ -1648,7 +1725,15 @@ func (r DemoEntityRef) Get() (DemoEntity, bool) {
 }
 
 func (r DemoEntityRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r DemoEntityRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
@@ -1818,8 +1903,8 @@ func (s *KnobStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_KnobType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *KnobStorage) TypeName() string {
@@ -1830,6 +1915,7 @@ func (s *KnobStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -1916,7 +2002,15 @@ func (r KnobRef) ecsStore() *KnobStorage {
 }
 
 func (r KnobRef) Get() (Knob, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r KnobRef) getRegistered() (Knob, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
@@ -1926,7 +2020,15 @@ func (r KnobRef) Get() (Knob, bool) {
 }
 
 func (r KnobRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r KnobRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
@@ -2142,8 +2244,8 @@ func (s *LinkerStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_LinkerType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *LinkerStorage) TypeName() string {
@@ -2154,6 +2256,7 @@ func (s *LinkerStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -2231,7 +2334,15 @@ func (r LinkerRef) ecsStore() *LinkerStorage {
 }
 
 func (r LinkerRef) Get() (Linker, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r LinkerRef) getRegistered() (Linker, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
@@ -2241,7 +2352,15 @@ func (r LinkerRef) Get() (Linker, bool) {
 }
 
 func (r LinkerRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r LinkerRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
@@ -2391,8 +2510,8 @@ func (s *PlainScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *PlainScreenStorage) TypeName() string {
@@ -2403,6 +2522,7 @@ func (s *PlainScreenStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -2489,7 +2609,15 @@ func (r PlainScreenRef) ecsStore() *PlainScreenStorage {
 }
 
 func (r PlainScreenRef) Get() (PlainScreen, bool) {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r PlainScreenRef) getRegistered() (PlainScreen, bool) {
+	s := r.ecsStore()
+	if s != nil {
 		return s.load(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
@@ -2499,7 +2627,15 @@ func (r PlainScreenRef) Get() (PlainScreen, bool) {
 }
 
 func (r PlainScreenRef) Release() bool {
-	if s := r.ecsStore(); s != nil {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r PlainScreenRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
 		return s.release(r.Id)
 	}
 	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
@@ -2690,6 +2826,13 @@ func (r ScreenRef) ecsStore() ScreenStorageI {
 }
 
 func (r ScreenRef) Get() (Screen, bool) {
+	if s := r.store; s != nil {
+		return s.AsScreen(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r ScreenRef) getRegistered() (Screen, bool) {
 	s := r.ecsStore()
 	if s == nil {
 		return Screen{}, false
@@ -2698,6 +2841,13 @@ func (r ScreenRef) Get() (Screen, bool) {
 }
 
 func (r ScreenRef) Release() bool {
+	if s := r.store; s != nil {
+		return s.ReleaseId(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r ScreenRef) releaseRegistered() bool {
 	s := r.ecsStore()
 	if s == nil {
 		return false
@@ -2756,8 +2906,8 @@ func (s *SubScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_SubScreenType.Id, s.world)
 		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
 	}
-	ecs.RegisterStorage(s.world, s)
 }
 
 func (s *SubScreenStorage) TypeName() string {
@@ -2768,6 +2918,7 @@ func (s *SubScreenStorage) SetWorld(world ecs.WorldT) {
 	s.world = world
 	if s.BaseStorage != nil {
 		s.BaseStorage.SetWorld(world)
+		ecs.RegisterStorage(world, s)
 	}
 }
 
@@ -2855,6 +3006,13 @@ func (r SubScreenRef) ecsStore() SubScreenStorageI {
 }
 
 func (r SubScreenRef) Get() (SubScreen, bool) {
+	if s := r.store; s != nil {
+		return s.AsSubScreen(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r SubScreenRef) getRegistered() (SubScreen, bool) {
 	s := r.ecsStore()
 	if s == nil {
 		return SubScreen{}, false
@@ -2863,6 +3021,13 @@ func (r SubScreenRef) Get() (SubScreen, bool) {
 }
 
 func (r SubScreenRef) Release() bool {
+	if s := r.store; s != nil {
+		return s.ReleaseId(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r SubScreenRef) releaseRegistered() bool {
 	s := r.ecsStore()
 	if s == nil {
 		return false

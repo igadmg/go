@@ -145,14 +145,26 @@ func (d *Of[T]) Clear(capacity ...int) {
 
 // Item returns a pointer to the item at index, counting from the front,
 // or nil if index is out of range.
+//
+// The bounds check works on the page slice directly instead of calling Len:
+// Len recomputes physLen, and generated entity accessors call Item once per
+// component (four times per entity in the 10k benchmark), which made every
+// query and update several times slower.
 func (d Of[T]) Item(index int) *T {
-	if index < 0 || index >= d.Len() {
+	if index < 0 {
 		return nil
 	}
 
 	pp := d.perPage()
 	i := index + d.first_page_offset
-	return &d.pages[i/pp][i%pp]
+	pi := i / pp
+	if pi >= len(d.pages) {
+		return nil
+	}
+	if off := i % pp; off < len(d.pages[pi]) {
+		return &d.pages[pi][off]
+	}
+	return nil
 }
 
 func (d Of[T]) Last() *T {
