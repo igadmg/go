@@ -85,6 +85,11 @@ type Context struct {
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
 
+	// DumpOnly is set for -gone-dump-gen builds. Generators must not write
+	// source-tree artifacts (schema manifest, package meta) then: a dump must
+	// leave the tree as it found it.
+	DumpOnly bool
+
 	// Imports reads the export data of imported packages. It may be nil
 	// (unit tests); a generator that needs it reports an error then.
 	Imports Imports

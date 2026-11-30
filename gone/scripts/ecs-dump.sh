@@ -3,7 +3,9 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Dump the code generated for the console ECS project.
+# Dump the code generated for the console ECS project, including every
+# subpackage with GONE declarations (player, enemy, ...). The output mirrors
+# the module layout: <DIR>/main, <DIR>/player, <DIR>/enemy.
 #
 # Usage: ecs-dump.sh [DIR] [--stdout]
 #
@@ -43,7 +45,7 @@ esac
 
 if [ ! -x "$gobin" ]; then
 	echo "ecs-dump.sh: toolchain is not built: $gobin" >&2
-	echo "ecs-dump.sh: run: (cd $root/src && ./make.bash)" >&2
+	echo "ecs-dump.sh: run: $root/gone/scripts/rebuild.sh" >&2
 	exit 1
 fi
 
@@ -62,11 +64,69 @@ export GOTOOLCHAIN=local
 export GOPROXY=off
 export GOSUMDB=off
 
-# The package path is the module path from ecs-demo/go.mod.
-(
-	cd "$mod"
-	"$gobin" build -gcflags="gone.test/ecsdemo=-gone-dump-gen=$out" -o "$work/ecsdemo" .
-)
+# A dump is written only when the compiler really runs. go build would reuse
+# the object cached by the previous dump and write nothing, so ask for a
+# unique -trimpath: it changes the build id of the dumped package (forcing a
+# compile) without changing the dumped text.
+bust="$work/trimpath"
+
+# Dump every package of the module that has GONE declarations, subpackages
+# included. go list gives the import path and the source directory; the
+# output tree mirrors the source tree.
+(cd "$mod" && "$gobin" list -e -f '{{.ImportPath}}|{{.Dir}}|{{.Name}}' ./...) >"$work/packages"
+
+count=0
+while IFS='|' read -r pkg dir name; do
+	[ -n "$pkg" ] || continue
+	case "$dir" in
+	"$out" | "$out"/*) continue ;;
+	esac
+
+	has_gone=0
+	for f in "$dir"/*.gone.go; do
+		if [ -e "$f" ]; then
+			has_gone=1
+			break
+		fi
+	done
+	[ "$has_gone" -eq 1 ] || continue
+
+	rel=${dir#"$mod"}
+	rel=${rel#/}
+	[ -n "$rel" ] || rel=.
+
+	# The root package goes to <out>/<package name>: the compiler names a
+	# command package "main", not by its import path.
+	if [ "$rel" = . ]; then
+		dest="$out/$name"
+	else
+		dest="$out/$rel"
+	fi
+
+	# A private dump directory per package: the compiler appends the
+	# sanitized import path to it, and the result is moved into place.
+	tmpdump="$work/dump/$count"
+	mkdir -p "$tmpdump"
+	count=$((count + 1))
+
+	(
+		cd "$mod"
+		if [ "$name" = main ]; then
+			"$gobin" build -gcflags="$pkg=-gone-dump-gen=$tmpdump -trimpath=$bust" -o "$work/ecsdemo.bin" "$pkg"
+		else
+			"$gobin" build -gcflags="$pkg=-gone-dump-gen=$tmpdump -trimpath=$bust" "$pkg"
+		fi
+	)
+
+	if [ "$name" = main ]; then
+		raw="$tmpdump/main"
+	else
+		raw="$tmpdump/$(printf '%s' "$pkg" | sed 's|[/\\: @]|_|g')"
+	fi
+	rm -rf "$dest"
+	mkdir -p "$(dirname "$dest")"
+	mv "$raw" "$dest"
+done <"$work/packages"
 
 files=$(find "$out" -type f -name '*.go' | sort)
 if [ -z "$files" ]; then

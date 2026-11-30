@@ -50,6 +50,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 Быстрый запуск ECS-примера:
 
 ```sh
+gone/scripts/rebuild.sh     # после pull: пересобрать bin/go и pkg/tool
 gone/scripts/ecs-demo.sh
 gone/scripts/ecs-dump.sh    # сгенерированный код примера
 gone/scripts/ecs-bench.sh   # 10k entities: update + query
@@ -64,7 +65,17 @@ Pure-Go поведение не изменилось: `goneProcess` работа
 ```sh
 cd /path/to/gone/src
 ./make.bash          # соберёт bin/go и pkg/tool
+```
 
+То же самое из любого каталога, с проверкой результата:
+
+```sh
+gone/scripts/rebuild.sh          # --quiet прячет вывод make.bash при успехе
+```
+
+Дальше — окружение для запуска:
+
+```sh
 export GOROOT=/path/to/gone
 export PATH="$GOROOT/bin:$PATH"
 
@@ -88,7 +99,7 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | Путь | Назначение |
 |---|---|
 | `gone/doc/` | архитектура, язык, генераторы, runbook синка |
-| `gone/scripts/` | `test.sh`, `golden.sh`, `check-hooks.sh`, `sync-upstream.sh`, `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh` |
+| `gone/scripts/` | `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `sync-upstream.sh`, `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh` |
 | `gone/hooks.manifest` | список всех правок upstream-файлов |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |
 | `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы |

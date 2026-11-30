@@ -315,23 +315,47 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 		fmt.Fprintf(b, "\treturn %s\n}\n\n", zero)
 	}
 
+	// Get and Release keep the common case (a ref taken from a value, store
+	// cached) on a straight line: the registry lookup and the interface
+	// fallback live in separate methods. This keeps one call out of the hot
+	// path for every typed-ref Get/Release in a system.
 	fmt.Fprintf(b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
+	b.WriteString("\tif s := r.store; s != nil {\n")
+	if iface {
+		fmt.Fprintf(b, "\t\treturn s.As%s(r.Id)\n", name)
+	} else {
+		b.WriteString("\t\treturn s.load(r.Id)\n")
+	}
+	b.WriteString("\t}\n\treturn r.getRegistered()\n}\n\n")
+
+	fmt.Fprintf(b, "func (r %sRef) getRegistered() (%s, bool) {\n", name, name)
 	if iface {
 		b.WriteString("\ts := r.ecsStore()\n")
 		b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
 		fmt.Fprintf(b, "\treturn s.As%s(r.Id)\n}\n\n", name)
 	} else {
-		b.WriteString("\tif s := r.ecsStore(); s != nil {\n\t\treturn s.load(r.Id)\n\t}\n")
+		b.WriteString("\ts := r.ecsStore()\n")
+		b.WriteString("\tif s != nil {\n\t\treturn s.load(r.Id)\n\t}\n")
 		fallback("As"+name+"(r.Id)", name+"{}, false")
 	}
 
 	fmt.Fprintf(b, "func (r %sRef) Release() bool {\n", name)
+	b.WriteString("\tif s := r.store; s != nil {\n")
+	if iface {
+		b.WriteString("\t\treturn s.ReleaseId(r.Id)\n")
+	} else {
+		b.WriteString("\t\treturn s.release(r.Id)\n")
+	}
+	b.WriteString("\t}\n\treturn r.releaseRegistered()\n}\n\n")
+
+	fmt.Fprintf(b, "func (r %sRef) releaseRegistered() bool {\n", name)
 	if iface {
 		b.WriteString("\ts := r.ecsStore()\n")
 		b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
 		b.WriteString("\treturn s.ReleaseId(r.Id)\n}\n\n")
 	} else {
-		b.WriteString("\tif s := r.ecsStore(); s != nil {\n\t\treturn s.release(r.Id)\n\t}\n")
+		b.WriteString("\ts := r.ecsStore()\n")
+		b.WriteString("\tif s != nil {\n\t\treturn s.release(r.Id)\n\t}\n")
 		fallback("ReleaseId(r.Id)", "false")
 	}
 

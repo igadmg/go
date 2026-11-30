@@ -415,10 +415,21 @@ func (s *BaseStorage) FreeAll() {
 // stored in its slot. A freed or reused slot makes a stale id non-current.
 //
 // Ids from a block have no state slot; they stay current while allocated.
+// Storages without blocks (the usual case) take a straight slot check; the
+// block and generation mapping is kept out of the hot path because every
+// typed-ref Get calls this.
 func (s *BaseStorage) IsCurrent(id Id) bool {
 	if id.IsNull() || !id.IsAllocated() {
 		return false
 	}
+	if len(s.blocks) == 0 {
+		i := int(id.GetId()) - 1
+		return uint(i) < uint(len(s.States)) && s.States[i] == id
+	}
+	return s.isCurrentBlock(id)
+}
+
+func (s *BaseStorage) isCurrentBlock(id Id) bool {
 	if s.IsBlock(int(id.GetId())) {
 		return true
 	}

@@ -563,10 +563,14 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
 	}
 
-	if schema != nil {
-		schema.write()
+	// A dump build must not touch the source tree: the schema manifest and
+	// the package meta are normal-build artifacts.
+	if !ctx.DumpOnly {
+		if schema != nil {
+			schema.write()
+		}
+		writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
 	}
-	writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
 
 	return outputs, nil
 }
@@ -735,14 +739,19 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\t\tRegisterWorld()\n\t}\n")
 	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
 	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorageWorld(_%sType.Id, s.world)\n", alias, name)
-	b.WriteString("\t\ts.BaseStorage = &b\n\t}\n")
-	fmt.Fprintf(&b, "\t%s.RegisterStorage(s.world, s)\n", alias)
-	b.WriteString("}\n\n")
+	b.WriteString("\t\ts.BaseStorage = &b\n")
+	// Register once, on creation: RegisterStorage goes through sync.Map and
+	// allocates, so calling it from every Make made entity spawn several
+	// times more expensive.
+	fmt.Fprintf(&b, "\t\t%s.RegisterStorage(s.world, s)\n", alias)
+	b.WriteString("\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) SetWorld(world %s.WorldT) {\n", storage, alias)
 	b.WriteString("\ts.world = world\n")
-	b.WriteString("\tif s.BaseStorage != nil {\n\t\ts.BaseStorage.SetWorld(world)\n\t}\n}\n\n")
+	b.WriteString("\tif s.BaseStorage != nil {\n\t\ts.BaseStorage.SetWorld(world)\n")
+	fmt.Fprintf(&b, "\t\t%s.RegisterStorage(world, s)\n", alias)
+	b.WriteString("\t}\n}\n\n")
 	fmt.Fprintf(&b, "func (s *%s) Version() int {\n\treturn _%sDesc.Version\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) ClearAll() {\n\ts.Reset()\n}\n\n", storage)
 
