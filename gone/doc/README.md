@@ -13,6 +13,7 @@
 | [`08.extensions.md`](08.extensions.md) | кодоген как внешняя библиотека: словарь, ABI, драйвер |
 | [`09.id-layout.md`](09.id-layout.md) | раскладка `ecs.Id`: флаги, тип, индекс, диапазоны |
 | [`10.operators.md`](10.operators.md) | перегрузка операторов `//gone:operator` (D33) |
+| [`11.inheritance.md`](11.inheritance.md) | наследование сущностей и компонентов, `virtual`/`abstract` (D35) |
 
 Смежное:
 

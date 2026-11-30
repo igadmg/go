@@ -43,7 +43,9 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [ ] M4: полный ECS-порт;
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
       [`doc/10.operators.md`](doc/10.operators.md)) — компилятор и `go/types`
-      (`gopls`/`vet` тулчейна GONE), `vector2` размечен.
+      (`gopls`/`vet` тулчейна GONE), `vector2` размечен;
+- [ ] I1: наследование сущностей и компонентов, `virtual`/`abstract` (D35,
+      [`doc/11.inheritance.md`](doc/11.inheritance.md)).
 
 Быстрый запуск ECS-примера:
 
