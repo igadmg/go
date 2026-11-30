@@ -25,6 +25,10 @@ type EntityInfo struct {
 	// Abstract reports an entity with an abstract field that no level of
 	// the chain overrides. It cannot be created: it has no storage.
 	Abstract bool
+	// ImportedBase reports an embedded entity of another package: an
+	// embedded qualified type other than a runtime marker. Lowering needs
+	// it before types are known; the ECS generator checks it is an entity.
+	ImportedBase bool
 }
 
 // HasStorageInterface reports whether the entity is reached through the
@@ -64,6 +68,9 @@ func EntityHierarchy(specs []*Spec) map[*Spec]*EntityInfo {
 			}
 			if n, ok := f.Type.(*syntax.Name); ok && byName[n.Value] != nil {
 				bases = append(bases, byName[n.Value])
+			}
+			if sel, ok := f.Type.(*syntax.SelectorExpr); ok && sel.Sel != nil && !IsRuntimeMarkerName(sel.Sel.Value) {
+				infos[s].ImportedBase = true
 			}
 		}
 		if len(bases) == 1 {
@@ -112,6 +119,13 @@ func abstractFields(s *Spec, infos map[*Spec]*EntityInfo) map[string]bool {
 		}
 	}
 	return names
+}
+
+// IsRuntimeMarkerName reports the embedded runtime markers that lowering
+// adds (or a migrating package wrote itself): ecs.MetaTag, ecs.Archetype,
+// ecs.Query.
+func IsRuntimeMarkerName(name string) bool {
+	return name == "MetaTag" || name == "Archetype" || name == "Query"
 }
 
 // HasECSFlag reports whether a field tag has flag in its ecs:"..." list.

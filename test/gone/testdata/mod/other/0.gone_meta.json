@@ -3,6 +3,34 @@
   "package_name": "other",
   "entities": [
     {
+      "name": "gone.test/demo/other.Gadget",
+      "local": "Gadget",
+      "storage": "GadgetStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/other.Pos",
+          "type": "*Pos"
+        },
+        {
+          "field": "Label",
+          "key": "gone.test/demo/other.BigLabel",
+          "type": "*BigLabel",
+          "supers": [
+            {
+              "key": "gone.test/demo/other.Label",
+              "path": ".Label"
+            }
+          ]
+        },
+        {
+          "field": "Power",
+          "key": "gone.test/demo/other.Data",
+          "type": "*Data"
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo/other.Thing",
       "local": "Thing",
       "storage": "ThingStorage",
@@ -11,6 +39,24 @@
           "field": "Data",
           "key": "gone.test/demo/other.Data",
           "type": "*Data"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/other.Widget",
+      "local": "Widget",
+      "storage": "WidgetStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/other.Pos",
+          "type": "*Pos"
+        },
+        {
+          "field": "Label",
+          "key": "gone.test/demo/other.Label",
+          "type": "*Label",
+          "flags": 8
         }
       ]
     }
@@ -37,6 +83,23 @@
           "name": "Thing",
           "storage_pkg": "",
           "storage_name": "ThingStorage"
+        }
+      ]
+    },
+    {
+      "name": "WidgetWorld",
+      "entities": [
+        {
+          "field": "Widget",
+          "name": "Widget",
+          "storage_pkg": "",
+          "storage_name": "WidgetStorage"
+        },
+        {
+          "field": "Gadget",
+          "name": "Gadget",
+          "storage_pkg": "",
+          "storage_name": "GadgetStorage"
         }
       ]
     }

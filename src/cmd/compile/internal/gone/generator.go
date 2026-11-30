@@ -84,6 +84,10 @@ type Context struct {
 
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
+
+	// Imports reads the export data of imported packages. It may be nil
+	// (unit tests); a generator that needs it reports an error then.
+	Imports Imports
 }
 
 // Embed adds an embedded field of type fieldName to the named package-level

@@ -8,6 +8,14 @@
       "version": 3,
       "hash": "7e7e26a7e40778463591c3c8c9cfdc9f"
     },
+    "gone.test/demo.Button": {
+      "version": 1,
+      "hash": "2b0cdbec57eadf7940097b6c15ae72d7"
+    },
+    "gone.test/demo.Clicks": {
+      "version": 1,
+      "hash": "f0a95050edc21c19bee700acbdc85bdd"
+    },
     "gone.test/demo.DeepScreen": {
       "version": 1,
       "hash": "90b4d977023c1f6bdf30336e3c82cfe8"
@@ -31,6 +39,18 @@
     "gone.test/demo.DemoQuery": {
       "version": 2,
       "hash": "37c2736e3d3ca8f0ffa81088397870c7"
+    },
+    "gone.test/demo.FancyLabel": {
+      "version": 1,
+      "hash": "00e7715be16900bccf34bdf7dd257558"
+    },
+    "gone.test/demo.Knob": {
+      "version": 1,
+      "hash": "b2b77b333d4e9c2ba825be820183dcad"
+    },
+    "gone.test/demo.LabelQuery": {
+      "version": 1,
+      "hash": "13e5f6e63926853f1dd85458e2368577"
     },
     "gone.test/demo.Linker": {
       "version": 1,

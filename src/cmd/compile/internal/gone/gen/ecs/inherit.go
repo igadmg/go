@@ -48,9 +48,9 @@ type superRef struct {
 }
 
 // componentSupers returns, for every local struct, the components it embeds
-// by value, transitively. Imported structs are known only as direct
-// embeddings: their own embeddings are not visible from the syntax tree.
-func componentSupers(decls map[string]*syntax.TypeDecl, files map[string]*syntax.File) map[string][]superRef {
+// by value, transitively. The embeddings of an imported struct come from
+// imported (export data); it may return nil when that is not available.
+func componentSupers(decls map[string]*syntax.TypeDecl, files map[string]*syntax.File, imported func(key string) []superRef) map[string][]superRef {
 	out := make(map[string][]superRef)
 	var visit func(name string, visiting map[string]bool) []superRef
 	visit = func(name string, visiting map[string]bool) []superRef {
@@ -78,7 +78,11 @@ func componentSupers(decls map[string]*syntax.TypeDecl, files map[string]*syntax
 					}
 				case *syntax.SelectorExpr:
 					if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
-						refs = append(refs, superRef{key: importKey(files[name], pkg.Value, t.Sel.Value), path: "." + t.Sel.Value})
+						key := importKey(files[name], pkg.Value, t.Sel.Value)
+						refs = append(refs, superRef{key: key, path: "." + t.Sel.Value})
+						for _, r := range imported(key) {
+							refs = append(refs, superRef{key: r.key, path: "." + t.Sel.Value + r.path})
+						}
 					}
 				}
 			}
@@ -111,6 +115,7 @@ func superPath(supers map[string][]superRef, sub, sup string) (string, bool) {
 type ownEntity struct {
 	fields []entityField
 	base   string
+	ext    *entityMeta // a base entity of another package
 }
 
 // isRuntimeMarker reports an embedded ecs.MetaTag/ecs.Archetype/ecs.Query:
@@ -130,9 +135,11 @@ func isRuntimeMarker(t syntax.Expr) bool {
 }
 
 // checkEmbedded validates the embedded fields of an entity: runtime markers
-// and one local base entity are allowed (D35). It returns the base name.
-func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, sink gone.Sink) string {
+// and one base entity are allowed (D35). It returns the local base name or
+// the base entity of another package, resolved through ext.
+func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, ext *importedTypes, sink gone.Sink) (string, *entityMeta) {
 	var bases []string
+	local, imported := "", (*entityMeta)(nil)
 	for _, f := range spec.Struct.FieldList {
 		if f == nil || f.Name != nil || isRuntimeMarker(f.Type) {
 			continue
@@ -141,22 +148,31 @@ func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, sink gone.Sink)
 		case *syntax.Name:
 			if entityNames[t.Value] {
 				bases = append(bases, t.Value)
+				local = t.Value
 				continue
 			}
 		case *syntax.SelectorExpr:
-			sink.Errorf(f.Pos(), "ecs: entity %s: embedded %s: a base entity must be declared in the same package (D35)", spec.Name(), syntax.String(f.Type))
-			continue
+			pkg, ok := t.X.(*syntax.Name)
+			if !ok || t.Sel == nil {
+				break
+			}
+			if ext.imports == nil {
+				sink.Errorf(f.Pos(), "ecs: entity %s: embedded %s: the export data of its package is not available (D35)", spec.Name(), syntax.String(f.Type))
+				continue
+			}
+			if em := ext.entity(importKey(spec.File, pkg.Value, t.Sel.Value), spec.File, f.Pos()); em != nil {
+				bases = append(bases, syntax.String(f.Type))
+				imported = em
+				continue
+			}
 		}
-		sink.Errorf(f.Pos(), "ecs: entity %s: embedded field %s is not an entity of this package; only a base entity can be embedded (D35)", spec.Name(), syntax.String(f.Type))
+		sink.Errorf(f.Pos(), "ecs: entity %s: embedded field %s is not an entity; only a base entity can be embedded (D35)", spec.Name(), syntax.String(f.Type))
 	}
 	if len(bases) > 1 {
 		sink.Errorf(spec.Pos(), "ecs: entity %s embeds entities %s; an entity has one base (D35)", spec.Name(), strings.Join(bases, ", "))
-		return ""
+		return "", nil
 	}
-	if len(bases) == 1 {
-		return bases[0]
-	}
-	return ""
+	return local, imported
 }
 
 // flattenEntity sets em.fields to the fields of em's base followed by its
@@ -180,11 +196,11 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 		if i, ok := index[o.name]; ok {
 			bf := fields[i]
 			if !bf.overridable {
-				sink.Errorf(em.spec.Pos(), "ecs: entity %s field %s overrides non-virtual %s.%s (mark it ecs:\"virtual\" or ecs:\"abstract\") (D35)", em.name, o.name, base.name, o.name)
+				sink.Errorf(em.pos(), "ecs: entity %s field %s overrides non-virtual %s.%s (mark it ecs:\"virtual\" or ecs:\"abstract\") (D35)", em.name, o.name, base.name, o.name)
 				continue
 			}
 			if _, ok := superPath(supers, o.key, bf.key); !ok || !o.pointer || !bf.pointer {
-				sink.Errorf(em.spec.Pos(), "ecs: entity %s field %s: %s does not embed %s, cannot override %s.%s (D35)", em.name, o.name, fieldTypeString(o.expr, o.pointer), fieldTypeString(bf.expr, bf.pointer), base.name, o.name)
+				sink.Errorf(em.pos(), "ecs: entity %s field %s: %s does not embed %s, cannot override %s.%s (D35)", em.name, o.name, fieldTypeString(o.expr, o.pointer), fieldTypeString(bf.expr, bf.pointer), base.name, o.name)
 				continue
 			}
 			o.overridable = true
@@ -224,6 +240,9 @@ func storeType(em *entityMeta) string {
 // into the embedded part of the overriding component.
 func renderBaseAssignments(b *strings.Builder, em *entityMeta, supers map[string][]superRef) {
 	for _, a := range em.chain {
+		if a.meta.imported {
+			break // the rest of the chain is imported too: _store is unexported
+		}
 		fmt.Fprintf(b, "\te%s._store = s\n", a.prefix)
 	}
 	for _, f := range em.fields {
@@ -237,16 +256,14 @@ func renderBaseAssignments(b *strings.Builder, em *entityMeta, supers map[string
 	}
 }
 
-// renderStorageInterface declares <Entity>StorageI for a base or abstract
-// entity: the storage of the entity itself and of every subclass
-// implements it.
+// renderStorageInterface declares <Entity>StorageI: the storage of the
+// entity itself and of every subclass implements it. Every entity has one,
+// since a subclass may live in a package the base does not know (D35).
 func renderStorageInterface(b *strings.Builder, em *entityMeta, alias string) {
-	if !em.info.HasStorageInterface() {
-		return
-	}
 	fmt.Fprintf(b, "type %s interface {\n", gone.StorageInterfaceName(em.name))
 	if len(em.chain) > 0 {
-		fmt.Fprintf(b, "\t%s\n", gone.StorageInterfaceName(em.chain[0].meta.name))
+		base := em.chain[0].meta
+		fmt.Fprintf(b, "\t%s%s\n", base.qual, gone.StorageInterfaceName(base.name))
 	}
 	fmt.Fprintf(b, "\tAs%s(id %s.Id) (%s, bool)\n", em.name, alias, em.name)
 	fmt.Fprintf(b, "\tReleaseId(id %s.Id) bool\n", alias)
@@ -258,16 +275,11 @@ func renderStorageInterface(b *strings.Builder, em *entityMeta, alias string) {
 // its bases.
 func renderStorageAs(b *strings.Builder, em *entityMeta, alias string) {
 	storage := gone.StorageTypeName(em.name)
-	if len(em.chain) == 0 && !em.info.HasStorageInterface() {
-		return
-	}
-	if em.info.HasStorageInterface() {
-		fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n\treturn s.load(id)\n}\n\n", storage, em.name, alias, em.name)
-	}
+	fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n\treturn s.load(id)\n}\n\n", storage, em.name, alias, em.name)
 	for _, a := range em.chain {
-		fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n", storage, a.meta.name, alias, a.meta.name)
+		fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n", storage, a.meta.name, alias, a.meta.typeName())
 		b.WriteString("\te, ok := s.load(id)\n")
-		fmt.Fprintf(b, "\tif !ok {\n\t\treturn %s{}, false\n\t}\n", a.meta.name)
+		fmt.Fprintf(b, "\tif !ok {\n\t\treturn %s{}, false\n\t}\n", a.meta.typeName())
 		fmt.Fprintf(b, "\treturn e%s, true\n}\n\n", a.prefix)
 	}
 	fmt.Fprintf(b, "func (s *%s) ReleaseId(id %s.Id) bool {\n\treturn s.release(id)\n}\n\n", storage, alias)
@@ -294,29 +306,45 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 	fmt.Fprintf(b, "\ts, _ := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(%s)\n", alias, store)
 	b.WriteString("\treturn s\n}\n\n")
 
+	// An entity without local subclasses keeps the direct storage; an Id of
+	// a subclass of another package finds its storage through
+	// <Entity>StorageI in the registry.
+	ifaceName := gone.StorageInterfaceName(name)
+	fallback := func(call, zero string) {
+		fmt.Fprintf(b, "\tif s, ok := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(%s); ok {\n\t\treturn s.%s\n\t}\n", alias, ifaceName, call)
+		fmt.Fprintf(b, "\treturn %s\n}\n\n", zero)
+	}
+
 	fmt.Fprintf(b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
-	b.WriteString("\ts := r.ecsStore()\n")
-	b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
 	if iface {
+		b.WriteString("\ts := r.ecsStore()\n")
+		b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
 		fmt.Fprintf(b, "\treturn s.As%s(r.Id)\n}\n\n", name)
 	} else {
-		b.WriteString("\treturn s.load(r.Id)\n}\n\n")
+		b.WriteString("\tif s := r.ecsStore(); s != nil {\n\t\treturn s.load(r.Id)\n\t}\n")
+		fallback("As"+name+"(r.Id)", name+"{}, false")
 	}
 
 	fmt.Fprintf(b, "func (r %sRef) Release() bool {\n", name)
-	b.WriteString("\ts := r.ecsStore()\n")
-	b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
 	if iface {
+		b.WriteString("\ts := r.ecsStore()\n")
+		b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
 		b.WriteString("\treturn s.ReleaseId(r.Id)\n}\n\n")
 	} else {
-		b.WriteString("\treturn s.release(r.Id)\n}\n\n")
+		b.WriteString("\tif s := r.ecsStore(); s != nil {\n\t\treturn s.release(r.Id)\n\t}\n")
+		fallback("ReleaseId(r.Id)", "false")
 	}
 
 	// Upcasts keep the Id; a cached store converts, a nil one stays nil
 	// (a nil *Storage in an interface would not compare equal to nil).
+	// The ref of an imported base has an unexported store: only the Id.
 	for _, a := range em.chain {
 		base := a.meta.name
-		fmt.Fprintf(b, "func (r %sRef) %sRef() %sRef {\n", name, base, base)
+		fmt.Fprintf(b, "func (r %sRef) %sRef() %sRef {\n", name, base, a.meta.typeName())
+		if a.meta.imported {
+			fmt.Fprintf(b, "\treturn %sRef{Id: r.Id}\n}\n\n", a.meta.typeName())
+			continue
+		}
 		fmt.Fprintf(b, "\tout := %sRef{Id: r.Id}\n", base)
 		b.WriteString("\tif r.store != nil {\n\t\tout.store = r.store\n\t}\n")
 		b.WriteString("\treturn out\n}\n\n")

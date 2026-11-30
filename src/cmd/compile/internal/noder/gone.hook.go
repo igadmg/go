@@ -96,6 +96,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	}
 
 	plan.Lower(sink)
+	plan.Imports = &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}}
 
 	var oracle gone.Oracle
 	if plan.NeedsTypes() {
@@ -257,4 +258,49 @@ var _ gone.Sink = goneSink{}
 
 func (s goneSink) Errorf(pos syntax.Pos, format string, args ...any) {
 	base.ErrorfAt(s.m.makeXPos(pos), 0, format, args...)
+}
+
+// goneImports describes imported struct types for generators (gone.Imports)
+// from export data, without a type check of the package being compiled.
+type goneImports struct {
+	imp *goneImporter
+}
+
+var _ gone.Imports = (*goneImports)(nil)
+
+func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
+	pkg, err := g.imp.Import(path)
+	if err != nil || pkg == nil {
+		return nil, false
+	}
+	tn, ok := pkg.Scope().Lookup(name).(*types2.TypeName)
+	if !ok {
+		return nil, false
+	}
+	st, ok := tn.Type().Underlying().(*types2.Struct)
+	if !ok {
+		return nil, false
+	}
+	out := &gone.ImportedStruct{PkgName: pkg.Name(), Fields: make([]gone.ImportedField, 0, st.NumFields())}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		field := gone.ImportedField{
+			Name:     f.Name(),
+			Embedded: f.Embedded(),
+			Exported: f.Exported(),
+			Tag:      st.Tag(i),
+		}
+		t := types2.Unalias(f.Type())
+		if p, ok := t.(*types2.Pointer); ok {
+			field.Pointer = true
+			t = types2.Unalias(p.Elem())
+		}
+		if n, ok := t.(*types2.Named); ok && n.TypeArgs().Len() == 0 && n.Obj().Pkg() != nil {
+			field.TypePath = n.Obj().Pkg().Path()
+			field.TypePkgName = n.Obj().Pkg().Name()
+			field.TypeName = n.Obj().Name()
+		}
+		out.Fields = append(out.Fields, field)
+	}
+	return out, true
 }

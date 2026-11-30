@@ -27,6 +27,38 @@
       ]
     },
     {
+      "name": "gone.test/demo.Button",
+      "local": "Button",
+      "storage": "ButtonStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/other.Pos",
+          "type": "*other.Pos"
+        },
+        {
+          "field": "Label",
+          "key": "gone.test/demo.FancyLabel",
+          "type": "*FancyLabel",
+          "supers": [
+            {
+              "key": "gone.test/demo/other.BigLabel",
+              "path": ".BigLabel"
+            },
+            {
+              "key": "gone.test/demo/other.Label",
+              "path": ".BigLabel.Label"
+            }
+          ]
+        },
+        {
+          "field": "Clicks",
+          "key": "gone.test/demo.Clicks",
+          "type": "*Clicks"
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.DeepScreen",
       "local": "DeepScreen",
       "storage": "DeepScreenStorage",
@@ -80,6 +112,38 @@
           "key": "time.Time",
           "type": "*time.Time",
           "flags": 128
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo.Knob",
+      "local": "Knob",
+      "storage": "KnobStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/other.Pos",
+          "type": "*other.Pos"
+        },
+        {
+          "field": "Label",
+          "key": "gone.test/demo.FancyLabel",
+          "type": "*FancyLabel",
+          "supers": [
+            {
+              "key": "gone.test/demo/other.BigLabel",
+              "path": ".BigLabel"
+            },
+            {
+              "key": "gone.test/demo/other.Label",
+              "path": ".BigLabel.Label"
+            }
+          ]
+        },
+        {
+          "field": "Power",
+          "key": "gone.test/demo/other.Data",
+          "type": "*other.Data"
         }
       ]
     },
@@ -174,6 +238,17 @@
       ]
     },
     {
+      "name": "LabelQuery",
+      "package": "gone.test/demo",
+      "fields": [
+        {
+          "name": "Label",
+          "key": "gone.test/demo/other.Label",
+          "type": "*other.Label"
+        }
+      ]
+    },
+    {
       "name": "ScreenQuery",
       "package": "gone.test/demo",
       "fields": [
@@ -261,6 +336,23 @@
           "name": "DeepScreen",
           "storage_pkg": "",
           "storage_name": "DeepScreenStorage"
+        }
+      ]
+    },
+    {
+      "name": "WidgetsWorld",
+      "entities": [
+        {
+          "field": "Button",
+          "name": "Button",
+          "storage_pkg": "",
+          "storage_name": "ButtonStorage"
+        },
+        {
+          "field": "Knob",
+          "name": "Knob",
+          "storage_pkg": "",
+          "storage_name": "KnobStorage"
         }
       ]
     }

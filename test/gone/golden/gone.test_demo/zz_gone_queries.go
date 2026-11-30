@@ -2,6 +2,7 @@ package demo
 
 import (
 	"ecs"
+	q0 "gone.test/demo/other"
 )
 
 func (w *DemoWorld) DemoQuery() ecs.Seq[DemoQuery] {
@@ -87,6 +88,52 @@ func (w *ScreenWorld) ScreenQuery() ecs.Seq[ScreenQuery] {
 					},
 					View:  &e.View.SubScreenView.ScreenView,
 					Model: &e.Model.ScreenModel,
+				}) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (w *WidgetsWorld) LabelQuery() ecs.Seq[LabelQuery] {
+	return func(yield func(LabelQuery) bool) {
+		for e := range w.Button.Enum() {
+			if !(e.Label == nil) {
+				if !yield(LabelQuery{
+					Query: ecs.Query{
+						Id: e.Id,
+					},
+					Label: &e.Label.BigLabel.Label,
+				}) {
+					return
+				}
+			}
+		}
+		for e := range w.Knob.Enum() {
+			if !(e.Label == nil) {
+				if !yield(LabelQuery{
+					Query: ecs.Query{
+						Id: e.Id,
+					},
+					Label: &e.Label.BigLabel.Label,
+				}) {
+					return
+				}
+			}
+		}
+	}
+}
+
+func (w *WidgetsWorld) ThingQuery() ecs.Seq[q0.ThingQuery] {
+	return func(yield func(q0.ThingQuery) bool) {
+		for e := range w.Knob.Enum() {
+			if !(e.Power == nil) {
+				if !yield(q0.ThingQuery{
+					Query: ecs.Query{
+						Id: e.Id,
+					},
+					Data: e.Power,
 				}) {
 					return
 				}

@@ -7,6 +7,8 @@ import (
 
 	"ecs"
 	"lazy"
+
+	"gone.test/demo/other"
 )
 
 // DemoComponent is an ordinary Go struct used as a component.
@@ -168,4 +170,39 @@ type ScreenWorld world {
 	PlainScreen
 	SubScreen
 	DeepScreen
+}
+
+// Inheritance across packages (D35): the bases are in package other.
+
+// FancyLabel embeds other.BigLabel, which embeds other.Label.
+type FancyLabel struct {
+	other.BigLabel
+	Color int
+}
+
+type Clicks struct {
+	N int
+}
+
+// Button extends other.Widget and overrides its virtual Label.
+type Button entity {
+	other.Widget
+	Label  *FancyLabel
+	Clicks *Clicks
+}
+
+// Knob extends the chain other.Gadget -> other.Widget.
+type Knob entity {
+	other.Gadget
+	Label *FancyLabel
+}
+
+// LabelQuery takes a component of package other; it finds the overrides.
+type LabelQuery query {
+	Label *other.Label
+}
+
+type WidgetsWorld world {
+	Button
+	Knob
 }

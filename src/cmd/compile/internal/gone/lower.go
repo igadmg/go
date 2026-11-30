@@ -69,7 +69,7 @@ func (p *Plan) lower(sink Sink) {
 
 		info := hierarchy[spec]
 		// A subclass gets its Id from the embedded base (D35).
-		derived := info != nil && info.Base != nil
+		derived := info != nil && (info.Base != nil || info.ImportedBase)
 		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos(), derived)
 		if spec.Kind == syntax.GoneEntity {
 			addEntityStore(spec, info.HasStorageInterface())

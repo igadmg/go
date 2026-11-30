@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"go/format"
+	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
@@ -122,6 +123,12 @@ func main() {
 		byDir[f.Dir] = f
 		pkgNames[f.Package] = f.PackageName
 	}
+	// A world's package cannot use a query of a package that imports it.
+	pkgImports := map[string]map[string]bool{}
+	for _, f := range files {
+		pkgImports[f.Package] = packageImports(f.Dir)
+	}
+
 	dirs := make([]string, 0, len(byDir))
 	for dir := range byDir {
 		dirs = append(dirs, dir)
@@ -146,6 +153,9 @@ func main() {
 					// Code in another package can only use exported
 					// queries, and a main package cannot be imported.
 					if !token.IsExported(q.Name) || pkgNames[q.Package] == "main" {
+						continue
+					}
+					if dependsOn(q.Package, f.Package, pkgImports) {
 						continue
 					}
 				}
@@ -314,4 +324,52 @@ func allQueries(files []*meta) []metaQuery {
 		qs = append(qs, f.Queries...)
 	}
 	return qs
+}
+
+// packageImports returns the import paths of the package in dir, from the
+// import clauses of its Go files. Tests and the file this tool writes are
+// left out: the latter may hold an import a previous run got wrong.
+func packageImports(dir string) map[string]bool {
+	out := map[string]bool{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	fset := token.NewFileSet()
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "zz_gone_queries.go" {
+			continue
+		}
+		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)
+		if err != nil {
+			continue
+		}
+		for _, imp := range f.Imports {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil {
+				out[path] = true
+			}
+		}
+	}
+	return out
+}
+
+// dependsOn reports whether package from imports to, directly or through
+// other scanned packages.
+func dependsOn(from, to string, imports map[string]map[string]bool) bool {
+	seen := map[string]bool{}
+	var visit func(p string) bool
+	visit = func(p string) bool {
+		if seen[p] {
+			return false
+		}
+		seen[p] = true
+		for dep := range imports[p] {
+			if dep == to || visit(dep) {
+				return true
+			}
+		}
+		return false
+	}
+	return visit(from)
 }
