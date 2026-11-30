@@ -130,11 +130,6 @@ func (r Ref[T]) Get() T {
 	return t
 }
 
-func GetT[T IsLoadable[T]](id Id) (ae T) {
-	var t T
-	return t.Load(id)
-}
-
 func (r *Ref[T]) With(fn func(t T)) bool {
 	if r.IsValid() {
 		fn(r.Get())

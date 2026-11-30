@@ -75,10 +75,6 @@ func GetFromPool[T interface {
 		id := a[0]
 		r = t.RefFromId(id)
 
-		if c, ok := StorageOf[StorageI](id); ok {
-			c.Clear(id)
-		}
-
 		if len(a) > 1 {
 			p.pool[t.TypeId()] = a[1:]
 		} else {
@@ -107,10 +103,6 @@ func TakeFromPool[T interface {
 		id := a[i]
 		r = t.RefFromId(id)
 
-		if c, ok := StorageOf[StorageI](id); ok {
-			c.Clear(id)
-		}
-
 		if len(a) > 1 {
 			p.pool[t.TypeId()] = slices.Delete(a, i, i+1)
 		} else {
@@ -122,28 +114,4 @@ func TakeFromPool[T interface {
 
 	ok = false
 	return
-}
-
-func (p RefPool) Defer() {
-	for _, a := range p.pool {
-		for _, id := range a {
-			if rel, ok := StorageOf[StorageI](id); ok {
-				rel.Release(id)
-			}
-		}
-	}
-}
-
-func Defer(id Id) {
-	if rel, ok := StorageOf[StorageI](id); ok {
-		rel.Release(id)
-	}
-}
-
-func DeferRefSeq(m iter.Seq[Id]) {
-	for id := range m {
-		if rel, ok := StorageOf[StorageI](id); ok {
-			rel.Release(id)
-		}
-	}
 }
