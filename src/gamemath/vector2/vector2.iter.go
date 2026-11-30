@@ -52,3 +52,26 @@ func (v Of[T]) EnumRegionAround(wr, hr T, step ...T) iter.Seq[Of[T]] {
 		}
 	}
 }
+
+// EnumRegionOrigin returns the points of the region from the origin to v,
+// stepping by step (1 by default).
+func (v Of[T]) EnumRegionOrigin(step ...T) iter.Seq[Of[T]] {
+	return func(yield func(Of[T]) bool) {
+		sx := T(1)
+		sy := T(1)
+		if len(step) > 0 {
+			sx = step[0]
+		}
+		if len(step) > 1 {
+			sy = step[1]
+		}
+
+		for y := T(0); y < v.Y; y += sy {
+			for x := T(0); x < v.X; x += sx {
+				if !yield(Of[T]{X: x, Y: y}) {
+					return
+				}
+			}
+		}
+	}
+}

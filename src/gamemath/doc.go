@@ -2,10 +2,12 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Package gamemath contains the subset of game math used by the GONE runtime.
+// Package gamemath contains the game math library used by GONE and mengine:
+// generic vectors, rectangles, lines, circles, AABBs, a BVH, matrices,
+// transforms and projections.
 //
-// The vector subpackages are imported as gamemath/vector2, and the goex/mathex
-// helpers are part of this standard library fork.
+// The tree is ported from mengine/pkg/gamemath (MIT, see LICENSE in this
+// directory). The goex/mathex helpers are part of this standard library fork.
 //
 // gamemath/vector2 is derived from github.com/EliCDavis/vector
 // (MIT license, see gamemath/vector2/LICENSE).
