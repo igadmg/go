@@ -85,3 +85,19 @@ type MultiWorld world {
 	Alpha
 	Beta
 }
+
+// DemoLink is a component with a reference into DemoWorld.
+type DemoLink struct {
+	To DemoEntityRef
+}
+
+// Linker lives in LinkWorld and points at DemoEntity values of DemoWorld.
+type Linker entity {
+	Link *DemoLink
+}
+
+// LinkWorld references DemoWorld; whether those references survive a save
+// depends on whether DemoWorld is saved together with it.
+type LinkWorld world {
+	Linker
+}

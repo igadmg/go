@@ -686,6 +686,12 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	b.WriteString("\treturn s.release(e.Id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Save(w %s.Encoder) error {\n", storage, alias)
+	b.WriteString("\treturn s.SaveFiltered(w, nil)\n}\n\n")
+
+	// SaveFiltered writes the storage; ids inside components (refs to other
+	// entities) go through filter, which drops refs to worlds that are not
+	// saved. The filter copies what it changes, live components stay intact.
+	fmt.Fprintf(&b, "func (s *%s) SaveFiltered(w %s.Encoder, filter *%s.SaveFilter) error {\n", storage, alias, alias)
 	b.WriteString("\ts.initBase()\n")
 	b.WriteString("\tids := make([]" + alias + ".Id, 0, s.Len())\n")
 	b.WriteString("\tfor id := range s.EntityIds() {\n\t\tids = append(ids, id)\n\t}\n")
@@ -693,6 +699,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	for i, c := range em.components {
 		fmt.Fprintf(&b, "\tvals%d := make([]%s, len(ids))\n", i, c.expr)
 		fmt.Fprintf(&b, "\tfor j, id := range ids {\n\t\tvals%d[j] = *s.%s.Item(id.GetIndex())\n\t}\n", i, c.field)
+		fmt.Fprintf(&b, "\tfilter.Apply(&vals%d)\n", i)
 		fmt.Fprintf(&b, "\tif err := w.Encode(vals%d); err != nil {\n\t\treturn err\n\t}\n", i)
 	}
 	b.WriteString("\treturn nil\n}\n\n")
@@ -976,39 +983,32 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	}
 	b.WriteString("\treturn w\n}\n\n")
 
-	fmt.Fprintf(&b, "func (w *%s) Save(enc %s.Encoder) error {\n", spec.Name(), alias)
-	fmt.Fprintf(&b, "\theader := %s.SaveHeader{\n", alias)
-	fmt.Fprintf(&b, "\t\tFormat: %s.SaveFormat,\n", alias)
-	fmt.Fprintf(&b, "\t\tSchema: %s.CurrentSchema().Header(),\n", alias)
-	fmt.Fprintf(&b, "\t\tTypes:  %s.SavedTypeIds(),\n", alias)
-	fmt.Fprintf(&b, "\t\tWorlds: %s.SavedWorldIds(),\n", alias)
-	b.WriteString("\t\tStorages: []" + alias + ".SaveStorage{\n")
+	name := spec.Name()
+	fmt.Fprintf(&b, "func (w *%s) EcsWorldId() %s.WorldT {\n\treturn _%sId\n}\n\n", name, alias, name)
+
+	fmt.Fprintf(&b, "func (w *%s) EcsStorages() []%s.SaveStorage {\n", name, alias)
+	b.WriteString("\treturn []" + alias + ".SaveStorage{\n")
 	for _, f := range fields {
-		fmt.Fprintf(&b, "\t\t\t{Name: w.%s.TypeName(), Version: w.%s.Version(), Hash: w.%s.EcsDesc().Fingerprint()},\n", f.field, f.field, f.field)
+		fmt.Fprintf(&b, "\t\t{Name: w.%s.TypeName(), Version: w.%s.Version(), Hash: w.%s.EcsDesc().Fingerprint()},\n", f.field, f.field, f.field)
 	}
-	b.WriteString("\t\t},\n\t}\n")
-	b.WriteString("\tif err := enc.Encode(header); err != nil {\n\t\treturn err\n\t}\n")
+	b.WriteString("\t}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (w *%s) EcsSave(enc %s.Encoder, filter *%s.SaveFilter) error {\n", name, alias, alias)
 	for _, f := range fields {
-		fmt.Fprintf(&b, "\tif err := w.%s.Save(enc); err != nil {\n\t\treturn err\n\t}\n", f.field)
+		fmt.Fprintf(&b, "\tif err := w.%s.SaveFiltered(enc, filter); err != nil {\n\t\treturn err\n\t}\n", f.field)
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 
-	fmt.Fprintf(&b, "func (w *%s) Load(dec %s.Decoder) error {\n", spec.Name(), alias)
-	fmt.Fprintf(&b, "\tvar header %s.SaveHeader\n", alias)
-	b.WriteString("\tif err := dec.Decode(&header); err != nil {\n\t\treturn err\n\t}\n")
-	fmt.Fprintf(&b, "\tif header.Format != %s.SaveFormat {\n\t\treturn %s.ErrInvalidSave\n\t}\n", alias, alias)
-	fmt.Fprintf(&b, "\tif err := %s.CurrentSchema().Check(header.SavedSchema()); err != nil {\n\t\treturn err\n\t}\n", alias)
-	fmt.Fprintf(&b, "\tif len(header.Storages) != %d {\n\t\treturn %s.ErrInvalidSave\n\t}\n", len(fields), alias)
-	for i, f := range fields {
-		fmt.Fprintf(&b, "\tif header.Storages[%d].Name != w.%s.TypeName() {\n\t\treturn %s.ErrInvalidSave\n\t}\n", i, f.field, alias)
-	}
-	if len(fields) > 0 {
-		b.WriteString("\tremap := header.IdRemap()\n")
-	}
+	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) error {\n", name, alias, alias)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tif err := w.%s.LoadRemap(dec, remap); err != nil {\n\t\treturn err\n\t}\n", f.field)
 	}
 	b.WriteString("\treturn nil\n}\n\n")
+
+	// Save and Load of one world are ecs.Save/ecs.Load with just this world:
+	// every other world is temporary for that save.
+	fmt.Fprintf(&b, "func (w *%s) Save(enc %s.Encoder) error {\n\treturn %s.Save(enc, w)\n}\n\n", name, alias, alias)
+	fmt.Fprintf(&b, "func (w *%s) Load(dec %s.Decoder) error {\n\treturn %s.Load(dec, w)\n}\n\n", name, alias, alias)
 	return b.String()
 }
 

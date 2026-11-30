@@ -44,6 +44,18 @@
           "flags": 128
         }
       ]
+    },
+    {
+      "name": "gone.test/demo.Linker",
+      "local": "Linker",
+      "storage": "LinkerStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo.DemoLink",
+          "type": "*DemoLink"
+        }
+      ]
     }
   ],
   "queries": [
@@ -86,6 +98,17 @@
           "name": "DemoEntity",
           "storage_pkg": "",
           "storage_name": "DemoEntityStorage"
+        }
+      ]
+    },
+    {
+      "name": "LinkWorld",
+      "entities": [
+        {
+          "field": "Linker",
+          "name": "Linker",
+          "storage_pkg": "",
+          "storage_name": "LinkerStorage"
         }
       ]
     },

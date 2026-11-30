@@ -16,6 +16,10 @@ query DemoQuery
   field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity
+world LinkWorld
+  embedded Linker
+entity Linker
+  field Link *DemoLink
 world MultiWorld
   embedded Alpha
   embedded Beta

@@ -10,9 +10,10 @@ import (
 	"sync"
 )
 
-// SaveFormat is the version of the save stream written by generated world
-// Save methods. Format 2 added the name->id tables used by IdRemap.
-const SaveFormat = 2
+// SaveFormat is the version of the save stream written by Save. Format 2
+// added the name->id tables used by IdRemap; format 3 saves only the worlds
+// passed to Save and lists them, with their storages, in SaveHeader.Worlds.
+const SaveFormat = 3
 
 // SaveTypeId records the numeric id a type had in the process that wrote a
 // save.
@@ -29,7 +30,7 @@ type SaveWorldId struct {
 }
 
 // SavedTypeIds returns the name->id table of every registered type, sorted
-// by id. Generated world Save methods put it into SaveHeader.Types.
+// by id. Save puts it into SaveHeader.Types.
 func SavedTypeIds() []SaveTypeId {
 	registerMu.Lock()
 	defer registerMu.Unlock()
@@ -44,7 +45,7 @@ func SavedTypeIds() []SaveTypeId {
 }
 
 // SavedWorldIds returns the name->id table of every registered world, sorted
-// by id. Generated world Save methods put it into SaveHeader.Worlds.
+// by id. Save does not use it: the header lists only the saved worlds.
 func SavedWorldIds() []SaveWorldId {
 	worldMu.Lock()
 	defer worldMu.Unlock()
