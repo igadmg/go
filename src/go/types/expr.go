@@ -132,6 +132,11 @@ func (check *Checker) unary(x *operand, e *ast.UnaryExpr) {
 		return
 	}
 
+	// GONE-HOOK: operator overloading (unary)
+	if check.goneUnary(x, e) {
+		return
+	}
+
 	op := e.Op
 	switch op {
 	case token.AND:
@@ -789,6 +794,11 @@ func (check *Checker) binary(x *operand, e ast.Expr, lhs, rhs ast.Expr, op token
 	if !y.isValid() {
 		x.invalidate()
 		x.expr = y.expr
+		return
+	}
+
+	// GONE-HOOK: operator overloading (binary)
+	if check.goneBinary(x, &y, e, lhs, rhs, op) {
 		return
 	}
 

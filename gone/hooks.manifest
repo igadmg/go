@@ -28,3 +28,6 @@ applied|src/cmd/compile/internal/types2/expr.go|GONE-HOOK: operator overloading 
 applied|src/cmd/compile/internal/types2/expr.go|GONE-HOOK: operator overloading (unary)|resolve //gone:operator methods for op x (D33)
 applied|src/cmd/compile/internal/noder/writer.go|GONE-HOOK: operator overloading (expr)|write the method call recorded for an overloaded operation (D33)
 applied|src/cmd/compile/internal/noder/writer.go|GONE-HOOK: operator overloading (assign op)|write x op= y with an overloaded operator as x = call (D33)
+applied|src/go/types/resolver.go|GONE-HOOK: operator helpers|declare //gone:operator helper methods for packages checked from source, for gopls and vet (D33)
+applied|src/go/types/expr.go|GONE-HOOK: operator overloading (binary)|type x op y and x op= y through //gone:operator methods, for gopls and vet (D33)
+applied|src/go/types/expr.go|GONE-HOOK: operator overloading (unary)|type op x through //gone:operator methods, for gopls and vet (D33)

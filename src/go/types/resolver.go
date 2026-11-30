@@ -455,6 +455,11 @@ func (check *Checker) collectObjects() {
 				// them with their receiver base type, below.
 				check.objMap[obj] = info
 				obj.setOrder(uint32(len(check.objMap)))
+
+				// GONE-HOOK: operator helpers
+				for _, h := range check.goneOperatorHelpers(d.decl, fileScope) {
+					methods = append(methods, methodInfo{h.obj, true, h.recv})
+				}
 			}
 		})
 	}
