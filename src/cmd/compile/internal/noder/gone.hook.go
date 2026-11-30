@@ -18,12 +18,16 @@ import (
 	bitsgen "cmd/compile/internal/gone/gen/bits"
 	ecsgen "cmd/compile/internal/gone/gen/ecs"
 	lazygen "cmd/compile/internal/gone/gen/lazy"
+	operatorgen "cmd/compile/internal/gone/gen/operator"
 	"cmd/compile/internal/importer"
 	"cmd/compile/internal/syntax"
 	"cmd/compile/internal/types2"
 )
 
 func init() {
+	// operator runs first: it attaches //gone: directives to the declaration
+	// that follows them and must see only declarations from the source.
+	gone.Register(operatorgen.New())
 	gone.Register(bitsgen.New())
 	gone.Register(ecsgen.New())
 	gone.Register(lazygen.New())

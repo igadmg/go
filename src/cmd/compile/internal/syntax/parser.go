@@ -27,7 +27,7 @@ type parser struct {
 	first     error           // first error encountered
 	errcnt    int             // number of errors encountered
 	pragma    Pragma          // pragmas
-	comments  []SourceComment // GONE-HOOK: parser.comments - retained only with SaveComments
+	comments  []SourceComment // GONE-HOOK: parser.comments - all comments with SaveComments, //gone: directives always
 	goVersion string          // Go version from //go:build line
 
 	top    bool   // in top of file (before package clause)
@@ -83,7 +83,9 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 			}
 
 			// GONE-HOOK: save comments
-			if p.mode&SaveComments != 0 {
+			// //gone: directives are kept in every file, all comments only
+			// with SaveComments.
+			if p.mode&SaveComments != 0 || IsGoneDirective(text) {
 				p.comments = append(p.comments, SourceComment{Pos: p.posAt(line, col), Text: text, Blank: p.scanner.blank})
 			}
 
@@ -425,7 +427,7 @@ func (p *parser) fileOrNil() *File {
 	f.pos = p.pos()
 	defer func() {
 		// GONE-HOOK: save comments
-		if p.mode&SaveComments != 0 {
+		if p.mode&SaveComments != 0 || len(p.comments) != 0 {
 			f.Comments = p.comments
 		}
 	}()
