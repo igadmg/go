@@ -1398,6 +1398,10 @@ func (w *writer) stmt1(stmt syntax.Stmt) {
 			w.expr(stmt.Lhs)
 			w.pos(stmt)
 
+		// GONE-HOOK: operator overloading (assign op)
+		case stmt.Op != 0 && stmt.Op != syntax.Def && types2.GoneOperatorAssign(stmt.Lhs) != nil:
+			w.assignStmt(stmt, stmt.Lhs, types2.GoneOperatorAssign(stmt.Lhs))
+
 		case stmt.Op != 0 && stmt.Op != syntax.Def:
 			w.Code(stmtAssignOp)
 			w.op(binOps[stmt.Op])
@@ -1898,6 +1902,11 @@ func (w *writer) expr(expr syntax.Expr) {
 	base.Assertf(expr != nil, "missing expression")
 
 	expr = syntax.Unparen(expr) // skip parens; unneeded after typecheck
+
+	// GONE-HOOK: operator overloading (expr)
+	if call := types2.GoneOperatorCall(expr); call != nil {
+		expr = call
+	}
 
 	obj, inst := lookupObj(w.p, expr)
 	targs := asTypeSlice(inst.TypeArgs)

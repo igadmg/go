@@ -40,7 +40,10 @@ MD5-схема, generation-манифест версий и save/load storage, q
       починка или удаление `StorageOf`/`GetT`, сохраняемые vs временные миры
       (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть);
 - [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
-- [ ] M4: полный ECS-порт.
+- [ ] M4: полный ECS-порт;
+- [~] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
+      [`doc/10.operators.md`](doc/10.operators.md)) — работает в
+      компиляторе, `vector2` размечен; осталось `go/types` для `gopls`/`vet`.
 
 Быстрый запуск ECS-примера:
 

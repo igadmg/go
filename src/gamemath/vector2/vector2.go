@@ -636,6 +636,8 @@ func (v Of[T]) Perpendicular() Of[T] {
 }
 
 // Add returns a vector that is the result of two vectors added together
+//
+//gone:operator +
 func (v Of[T]) Add(other Of[T]) Of[T] {
 	return Of[T]{
 		X: v.X + other.X,
@@ -650,6 +652,7 @@ func (v Of[T]) AddXY(x, y T) Of[T] {
 	}
 }
 
+//gone:operator -
 func (v Of[T]) Sub(other Of[T]) Of[T] {
 	return Of[T]{
 		X: v.X - other.X,
@@ -712,6 +715,7 @@ func (v Of[T]) Normalize(a Of[T]) Float64 {
 	}
 }
 
+//gone:operator -
 func (v Of[T]) Negated() Of[T] {
 	return Of[T]{
 		X: -v.X,
@@ -719,6 +723,8 @@ func (v Of[T]) Negated() Of[T] {
 	}
 }
 
+//gone:operator *
+//gone:operator * right
 func (v Of[T]) Scale(t float64) Of[T] {
 	return Of[T]{
 		X: T(float64(v.X) * t),
@@ -726,6 +732,8 @@ func (v Of[T]) Scale(t float64) Of[T] {
 	}
 }
 
+//gone:operator *
+//gone:operator * right
 func (v Of[T]) ScaleF(t float32) Of[T] {
 	return Of[T]{
 		X: T(float32(v.X) * t),
@@ -733,6 +741,8 @@ func (v Of[T]) ScaleF(t float32) Of[T] {
 	}
 }
 
+//gone:operator *
+//gone:operator * right
 func (v Of[T]) ScaleI(t int) Of[T] {
 	return Of[T]{
 		X: v.X * T(t),
@@ -782,6 +792,7 @@ func (v Of[T]) ScaleByXYI(x, y int) Of[T] {
 	}
 }
 
+//gone:operator *
 func (v Of[T]) MulByVector(o Of[T]) Of[T] {
 	return Of[T]{
 		X: v.X * o.X,
@@ -789,6 +800,7 @@ func (v Of[T]) MulByVector(o Of[T]) Of[T] {
 	}
 }
 
+//gone:operator /
 func (v Of[T]) DivByVector(o Of[T]) Of[T] {
 	return Of[T]{
 		X: v.X / o.X,
@@ -796,6 +808,7 @@ func (v Of[T]) DivByVector(o Of[T]) Of[T] {
 	}
 }
 
+//gone:operator /
 func (v Of[T]) DivByConstant(t float64) Of[T] {
 	return v.Scale(1.0 / t)
 }

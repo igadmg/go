@@ -133,6 +133,11 @@ func (check *Checker) unary(x *operand, e *syntax.Operation) {
 		return
 	}
 
+	// GONE-HOOK: operator overloading (unary)
+	if check.goneUnary(x, e) {
+		return
+	}
+
 	op := e.Op
 	switch op {
 	case syntax.And:
@@ -800,6 +805,11 @@ func (check *Checker) binary(x *operand, e syntax.Expr, lhs, rhs syntax.Expr, op
 	if !y.isValid() {
 		x.invalidate()
 		x.expr = y.expr
+		return
+	}
+
+	// GONE-HOOK: operator overloading (binary)
+	if check.goneBinary(x, &y, e, lhs, rhs, op) {
 		return
 	}
 

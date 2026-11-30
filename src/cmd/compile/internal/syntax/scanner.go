@@ -760,6 +760,10 @@ func (s *scanner) lineComment() {
 	}
 	for _, m := range prefix {
 		if s.ch != m {
+			// GONE-HOOK: gone directives
+			if m == ':' && prefix == "go:" && s.goneDirective() {
+				return
+			}
 			s.stop()
 			s.skipLine()
 			return
