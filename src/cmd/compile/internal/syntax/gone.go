@@ -4,7 +4,10 @@
 
 package syntax
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // GoneKind identifies the contextual declaration form parsed after
 // `type X ...`:
@@ -92,6 +95,16 @@ func (p *parser) goneTypeDecl(d *TypeDecl) {
 	kind, ok := goneKindByKeyword(name.Value)
 	if !ok {
 		return
+	}
+
+	// The body is parsed in every case so that error recovery stays in sync;
+	// the forms below are reported but still produce a GONE declaration.
+	if p.fnest > 0 {
+		// Lowering and generators see only package-level declarations; a
+		// local declaration would silently compile as a plain struct.
+		p.syntaxErrorAt(name.Pos(), fmt.Sprintf("GONE %s declarations are only allowed at package level", kind))
+	} else if len(d.TParamList) > 0 {
+		p.syntaxErrorAt(d.TParamList[0].Pos(), fmt.Sprintf("type parameters are not supported on GONE %s declarations", kind))
 	}
 
 	st := new(StructType)
@@ -188,12 +201,12 @@ func NewField(pos Pos, name *Name, typ Expr) *Field {
 // without re-reading or re-parsing the source.
 const SaveComments Mode = 1 << 1
 
-// Comment is a source comment retained in File.Comments when SaveComments is
-// set. Text does not include the // or /* */ delimiters.
+// SourceComment is a source comment retained in File.Comments when
+// SaveComments is set. Text does not include the // or /* */ delimiters.
 type SourceComment struct {
 	Pos   Pos
 	Text  string
-	Blank bool // a blank line precedes this comment
+	Blank bool // the comment is the first token on its line (only whitespace precedes it)
 }
 
 // EndLine returns the last source line occupied by the comment.

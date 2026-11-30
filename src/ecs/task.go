@@ -26,12 +26,23 @@ func nextTaskId() TaskId {
 	return TaskId(taskIdCounter.Add(1))
 }
 
-// PackageOf returns the package id a TypeT belongs to, i.e. the upper bits
-// set by Package.Register (p_id := p.Id << PkgIdMaskShift). It's how a whole
-// package can be treated as a dependency unit via Task.WallRead/WallBlock
-// without enumerating every type in it.
+// PackageOf returns the Id of the package a TypeT belongs to (Package.Id, as
+// assigned by RegisterPackage). It's how a whole package can be treated as a
+// dependency unit via Task.WallRead/WallBlock without enumerating every type
+// in it. It returns 0 for unknown types.
+//
+// Types built with the legacy encoding, which keeps the package id in the
+// bits above PkgIdMaskShift, report those bits instead.
 func PackageOf(id TypeT) int {
-	return int(id >> PkgIdMaskShift)
+	if p := int(id >> PkgIdMaskShift); p != 0 {
+		return p
+	}
+	registerMu.Lock()
+	defer registerMu.Unlock()
+	if int(id) < len(typePackage) {
+		return typePackage[id]
+	}
+	return 0
 }
 
 // barriers describes what a task (or, in batchTasks, a whole batch so far)

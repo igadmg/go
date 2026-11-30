@@ -23,26 +23,29 @@ func (s *Server) Listen(ctx context.Context) {
 
 	fmt.Println("Сервер запущен на порту 1234")
 
+	// Closing the listener on cancellation unblocks Accept.
+	stop := context.AfterFunc(ctx, func() { listener.Close() })
+	defer stop()
+
 	// Принимаем соединения и обслуживаем RPC-запросы
 	for {
-		select {
-		case <-ctx.Done():
-			fmt.Println("Закрываем сервер. Ожидаем задачи")
-			s.wg.Wait()
-			fmt.Println("сервер закрыт")
-		default:
-			conn, err := listener.Accept()
-			if err != nil {
-				fmt.Println("Ошибка при принятии соединения:", err)
-				continue
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				fmt.Println("Закрываем сервер. Ожидаем задачи")
+				s.wg.Wait()
+				fmt.Println("сервер закрыт")
+				return
 			}
-
-			s.wg.Add(1)
-			go func() {
-				defer s.wg.Done()
-				rpc.ServeConn(conn)
-			}()
+			fmt.Println("Ошибка при принятии соединения:", err)
+			continue
 		}
+
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			rpc.ServeConn(conn)
+		}()
 	}
 }
 

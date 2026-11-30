@@ -32,8 +32,11 @@ var EcsEntitiesByName = map[string]HasTypeIdM{}
 var EcsPacakagesByName = map[string]PackageI{}
 
 var (
-	registerMu sync.Mutex
-	nextTypeID TypeT = 1
+	registerMu    sync.Mutex
+	nextTypeID    TypeT = 1
+	nextPackageID       = 1
+	// typePackage maps a registered TypeT to the Id of its Package.
+	typePackage []int
 )
 
 func RequestRegisterTypes(num int) []any {
@@ -48,8 +51,10 @@ func RequestRegisterTypes(num int) []any {
 // process gets a distinct id. Registration is idempotent per package path:
 // generated init and an explicit RegisterWorld call may both run.
 //
-// Package paths must be stable across builds; numeric ids are not stable and
-// must not be persisted. Use EcsEntitiesByName or TypeId.Name for save data.
+// Package paths must be stable across builds. Numeric type ids are not: they
+// depend on package init order. Save data stores them together with the
+// name->id table of the writing process (SaveHeader.Types), and the loader
+// re-maps them to the current ids by name (see IdRemap).
 func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 	registerMu.Lock()
 	defer registerMu.Unlock()
@@ -62,9 +67,11 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 	}
 
 	p := &Package{
+		Id:    nextPackageID,
 		Path:  path,
 		Types: make(map[string]*TypeId, len(types)),
 	}
+	nextPackageID++
 	p.Entities = make([]HasTypeIdM, 0, len(types))
 
 	for _, t := range types {
@@ -81,6 +88,8 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 			registeredTypes = slicesex.Reserve(registeredTypes, int(t.Id)+1)
 		}
 		registeredTypes[t.Id] = t
+		typePackage = slicesex.Reserve(typePackage, int(t.Id)+1)
+		typePackage[t.Id] = p.Id
 		EcsEntitiesByName[t.Name] = t
 		p.Types[t.Name] = t
 		p.Entities = append(p.Entities, t)
@@ -107,10 +116,13 @@ func RegisteredTypeName(tid TypeT) string {
 }
 
 func FindTypeIdByName(name string) TypeT {
-	pkg, _, ok := strings.Cut(name, ".")
-	if !ok {
+	// Names are qualified by import path ("example.com/game.Mover"); the
+	// path itself may contain dots, so split at the last one.
+	i := strings.LastIndexByte(name, '.')
+	if i < 0 {
 		return InvalidType
 	}
+	pkg := name[:i]
 
 	if pkg, ok := EcsPacakagesByName[pkg]; ok {
 		return pkg.GetTypeIdByName(name)

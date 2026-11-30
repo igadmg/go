@@ -50,6 +50,13 @@ func (d *TypeDesc) Fingerprint() [16]byte {
 	return ecsschema.Hash(d.Name, uint8(d.Kind), fields)
 }
 
+// persisted reports whether values of this kind are written to save files.
+// Only those take part in the save schema: queries, systems and events never
+// reach a save, so changing them must not invalidate existing saves.
+func (k TypeKind) persisted() bool {
+	return k == KindArchetype || k == KindComponent
+}
+
 func schemaOf(pkgs []PackageI) Schema {
 	s := Schema{Format: SchemaFormat, Types: map[string]TypeSchema{}}
 	for _, p := range pkgs {
@@ -57,7 +64,7 @@ func schemaOf(pkgs []PackageI) Schema {
 			continue
 		}
 		for _, d := range p.TypeDescs() {
-			if d == nil || d.Name == "" {
+			if d == nil || d.Name == "" || !d.Kind.persisted() {
 				continue
 			}
 			s.Types[d.Name] = TypeSchema{
@@ -179,7 +186,7 @@ func (e *MigrationNeeded) Error() string {
 // allowed only if the caller provides forward migrators for the listed types.
 // Version-only mismatches and same-version/hash mismatches are errors.
 func (s Schema) Check(saved Schema) error {
-	if saved.Format != 0 && saved.Format != s.Format {
+	if saved.Format != s.Format {
 		return fmt.Errorf("ecs: unsupported save schema format %d (current %d)", saved.Format, s.Format)
 	}
 

@@ -17,12 +17,12 @@ func LCMn[T constraints.Integer](rest ...T) T {
 	if len(rest) == 0 {
 		return 0
 	}
-	if len(rest) == 1 {
-		return rest[0]
+	// Do not modify rest: callers such as WeightedLCM use it afterwards.
+	l := rest[len(rest)-1]
+	for i := len(rest) - 2; i >= 0; i-- {
+		l = LCM(l, rest[i])
 	}
-
-	rest[len(rest)-2] = LCM(rest[len(rest)-1], rest[len(rest)-2])
-	return LCMn(rest[:len(rest)-1]...)
+	return l
 }
 
 func LCM[T constraints.Integer](a, b T) T {

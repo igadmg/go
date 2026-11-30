@@ -40,6 +40,16 @@ echo "== go test cmd/compile/internal/gone/..."
 echo "== go test cmd/compile/internal/syntax"
 "$gobin" test cmd/compile/internal/syntax -count=1
 
+echo "== go test noder (GONE hook) and gonefmt"
+"$gobin" test -count=1 -run Gone cmd/compile/internal/noder
+"$gobin" test -count=1 cmd/compile/gonefmt
+
+echo "== go test std packages added by GONE"
+"$gobin" test -count=1 ecs/... lazy xiter/... goex/... gamemath/... constraints
+
+echo "== go/build dependency rules for the new std packages"
+"$gobin" test -count=1 -run TestDependencies go/build
+
 echo "== go build cmd/compile/gonefmt"
 "$gobin" build -o "$root/bin/gonefmt" cmd/compile/gonefmt
 

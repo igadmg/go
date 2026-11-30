@@ -1,5 +1,13 @@
+// Copyright (c) 2023 DeedleFake (deedles.dev/xiter).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 // Package xiter provides iterator-related functionality compatible
 // with, but not requiring, Go 1.23.
+//
+// It is derived from deedles.dev/xiter (MIT license, see LICENSE in
+// this directory).
 package xiter
 
 import "iter"

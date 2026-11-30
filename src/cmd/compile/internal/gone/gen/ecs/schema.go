@@ -147,5 +147,5 @@ func (s *schemaState) write() {
 		return
 	}
 	data = append(data, '\n')
-	_ = os.WriteFile(filepath.Join(s.dir, schemaManifestName), data, 0o644)
+	writeFileAtomic(filepath.Join(s.dir, schemaManifestName), data)
 }

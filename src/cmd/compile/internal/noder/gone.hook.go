@@ -57,10 +57,22 @@ func goneParseMode(filename string) syntax.Mode {
 	return 0
 }
 
+// goneErrorCount reports the number of errors reported so far. It is a
+// variable so tests can simulate earlier parse errors without touching the
+// compiler's global error state.
+var goneErrorCount = base.Errors
+
 // The call site is marked with the hook comment in noder.go, next to
 // LoadPackage's call to unified.
 func goneProcess(m *posMap, noders []*noder) {
 	if !gone.Enabled() {
+		return
+	}
+	if goneErrorCount() != 0 {
+		// Parse errors were already reported, and the trees may contain
+		// BadExpr/BadStmt nodes. LoadPackage only stops on a nil file; the
+		// type check stops later. Lowering and generators must never see a
+		// broken tree, so leave the package to the type checker as is.
 		return
 	}
 

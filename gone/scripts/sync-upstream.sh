@@ -18,7 +18,7 @@
 #   2. saves a `gone-backup-<timestamp>` branch;
 #   3. rebases `gone` onto the new upstream;
 #   4. runs check-hooks.sh --enforce;
-#   5. runs test.sh;
+#   5. rebuilds the toolchain and runs test.sh;
 #   6. prints the range-diff against the pre-rebase state.
 
 set -eu
@@ -43,7 +43,13 @@ if [ -z "$old_branch" ]; then
 	echo "sync-upstream: branch= is missing in $lock" >&2
 	exit 1
 fi
-old_ref="upstream/$old_branch"
+# The exact base is the locked commit: upstream/$old_branch moves on with new
+# point releases, and after a sync to a newer branch it would no longer be
+# the base at all.
+old_ref=$(sed -n 's/^commit=//p' "$lock")
+if [ -z "$old_ref" ]; then
+	old_ref="upstream/$old_branch"
+fi
 
 action=dry-run
 snapshot=0
@@ -107,6 +113,7 @@ dry run; would execute:
   git -C $root switch gone
   git -C $root rebase --onto $new_ref $old_ref gone
   $root/gone/scripts/check-hooks.sh --enforce
+  (rebuild the toolchain: src/make.bash, or src/make.bat on Windows)
   $root/gone/scripts/test.sh
 
 Run again with --apply to do it.
@@ -154,10 +161,23 @@ EOF
 fi
 
 "$root/gone/scripts/check-hooks.sh" --enforce
+
+# test.sh uses bin/go and the installed compiler: rebuild them from the
+# rebased sources first, or the tests exercise the old toolchain.
+echo "== rebuilding the toolchain"
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*)
+	# make.bash refuses to run under MinGW/MSYS.
+	(cd "$root/src" && cmd //c make.bat)
+	;;
+*)
+	(cd "$root/src" && ./make.bash)
+	;;
+esac
 "$root/gone/scripts/test.sh"
 
 echo "== range-diff (pre-rebase commits vs post-rebase commits)"
-git -C "$root" range-diff "$old_ref...$backup" "$new_ref...gone" || true
+git -C "$root" range-diff "$old_ref..$backup" "$new_ref..gone" || true
 
 cat <<EOF
 == done

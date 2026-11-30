@@ -44,9 +44,13 @@ func BinarySearchInsert[S ~[]E, E any](x S, item E, cmp func(E, E) int) S {
 	return slices.Insert(x, i, item)
 }
 
+// BinarySearchTake removes item from the sorted slice x, if present.
 func BinarySearchTake[S ~[]E, E any](x S, item E, cmp func(E, E) int) S {
-	i, _ := slices.BinarySearchFunc(x, item, cmp)
-	return slices.Delete(x, i, 1)
+	i, found := slices.BinarySearchFunc(x, item, cmp)
+	if !found {
+		return x
+	}
+	return slices.Delete(x, i, i+1)
 }
 
 // finds first element for which cmp(e) reurns true, removes it from slice and returns.
@@ -59,7 +63,7 @@ func TakeFunc[S ~[]E, E any](x S, cmp func(E) bool) (s S, e E, ok bool) {
 		return
 	}
 	e = x[i]
-	s = slices.Delete(x, i, 1)
+	s = slices.Delete(x, i, i+1)
 	ok = true
 
 	return

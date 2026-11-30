@@ -50,6 +50,7 @@ func (p *Plan) lower(sink Sink) {
 			// Every listed entity becomes an exported field named after the
 			// entity, so w.Mover.New() and w.Mover.Enum() work. The generator
 			// emits the MoverStorage type.
+			checkWorldBody(spec, sink)
 			spec.Decl.Type = lowerWorld(spec)
 			spec.Decl.Gone = syntax.GoneNone
 			continue
@@ -121,6 +122,38 @@ func lowerWorld(spec *Spec) *syntax.StructType {
 		st.TagList = append(st.TagList, nil)
 	}
 	return st
+}
+
+// checkWorldBody reports world entries that lowerWorld cannot turn into
+// storage fields: anything but `E`, `pkg.E` or `Name E` / `Name pkg.E`, struct
+// tags, and repeated field names. Such entries are not part of
+// Spec.WorldEntities (or are dropped by lowerWorld), so without a diagnostic
+// they would silently disappear from the world.
+func checkWorldBody(spec *Spec, sink Sink) {
+	st := spec.Struct
+	seen := make(map[string]syntax.Pos)
+	for i, f := range st.FieldList {
+		if f == nil {
+			continue
+		}
+		we, ok := makeWorldEntity(f)
+		if !ok {
+			what := "<missing type>"
+			if f.Type != nil {
+				what = syntax.String(f.Type)
+			}
+			goneErrorf(sink, f.Pos(), "GONE world %s: invalid entry %s: want an entity type name (E or pkg.E), optionally preceded by a field name", spec.Name(), what)
+			continue
+		}
+		if i < len(st.TagList) && st.TagList[i] != nil {
+			goneErrorf(sink, f.Pos(), "GONE world %s: entry %s: struct tags are not allowed in a world", spec.Name(), we.Field)
+		}
+		if prev, dup := seen[we.Field]; dup {
+			goneErrorf(sink, f.Pos(), "GONE world %s: duplicate entry %s (previous entry at line %d)", spec.Name(), we.Field, prev.Line())
+			continue
+		}
+		seen[we.Field] = f.Pos()
+	}
 }
 
 // ensureRuntimeImport returns the alias generated declarations should use for

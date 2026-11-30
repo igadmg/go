@@ -194,17 +194,16 @@ func (s *BaseStorage) IsEmpty() bool {
 		len(s.blocks) == 0
 }
 
+// PackedId returns id with its index shifted down by the number of free ids
+// below it, i.e. the index it gets once the storage is packed. It expects
+// PrePack to have sorted the pool. Same computation as Repack, without the
+// warning for pooled ids.
 func (s *BaseStorage) PackedId(id Id) Id {
-	// Here we expect that is called after PrePack and id_pool is sorted
-	si, found := slices.BinarySearchFunc(s.id_pool, id, func(a, b Id) int {
+	si, _ := slices.BinarySearchFunc(s.id_pool, id, func(a, b Id) int {
 		return cmp.Compare(a.GetIndex(), b.GetIndex())
 	})
 
-	if !found {
-		return id
-	}
-
-	return id.setIndex(id.GetIndex() - (si + 1))
+	return id.setIndex(id.GetIndex() - si)
 }
 
 func (s *BaseStorage) BlockIndex(id int) int {
@@ -237,6 +236,21 @@ func (s *BaseStorage) StateIndex(id int) (i int) {
 	return i
 }
 
+// slot returns the index of id in States, or -1 if id has no state slot:
+// a null id or an id that belongs to a block. StateIndex works on 1-based id
+// numbers (Id.GetId), States is 0-based.
+func (s *BaseStorage) slot(id Id) int {
+	n := int(id.GetId())
+	if n <= 0 {
+		return -1
+	}
+	i := s.StateIndex(n)
+	if i <= 0 {
+		return -1
+	}
+	return i - 1
+}
+
 func (s *BaseStorage) IsBlock(id int) bool {
 	if len(s.blocks) == 0 {
 		return false
@@ -265,7 +279,10 @@ func (s *BaseStorage) ForgeId() (id Id) {
 		Restore()
 
 	s.age++
-	index := s.StateIndex(id.GetIndex())
+	index := s.slot(id)
+	if index < 0 {
+		panic("ecs: internal error: forged id has no state slot")
+	}
 	s.States = slicesex.Reserve(s.States, index+1)
 	s.States[index] = id
 
@@ -277,17 +294,20 @@ func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
 	s.id_last += num
 
 	// init
-	first_i := first_id.GetIndex()
 	first_id_id := first_id.GetId()
 	first_id = first_id.
 		Allocate().
 		Restore()
 
 	s.age++
-	index := s.StateIndex(first_id.GetIndex())
+	// New ids come after every block, so their slots are contiguous.
+	index := s.slot(first_id)
+	if index < 0 {
+		panic("ecs: internal error: forged id has no state slot")
+	}
 	s.States = slicesex.Reserve(s.States, index+num)
 	for i := range num {
-		s.States[first_i+i] = first_id.
+		s.States[index+i] = first_id.
 			MakeId(first_id_id + uint64(i)).
 			Allocate().
 			Restore()
@@ -400,16 +420,47 @@ func (s *BaseStorage) PopId() (id Id) {
 	return id
 }
 
-// RestoreID puts a saved id back into States without touching the free pool.
-func (s *BaseStorage) RestoreID(id Id) {
-	if id.IsNull() {
-		return
+// RestoreID puts a saved id back into States and returns it bound to this
+// storage: type and world bits are replaced with the storage's own, since
+// both are process-local and may differ from the process that wrote the save.
+// The generation is kept.
+//
+// It returns ErrInvalidSave for an id that cannot come from Save: null, not
+// allocated, or restored twice. Call FinishRestore after the last RestoreID.
+func (s *BaseStorage) RestoreID(id Id) (Id, error) {
+	if id.IsNull() || !id.IsAllocated() || id.IsRemote() {
+		return id, ErrInvalidSave
 	}
-	index := id.GetIndex()
+	id = id.SetType(s.typeId).SetWorld(s.world).Restore()
+	index := s.slot(id)
+	if index < 0 {
+		return id, ErrInvalidSave
+	}
+	if index < len(s.States) && s.States[index].IsAllocated() {
+		return id, ErrInvalidSave
+	}
 	s.States = slicesex.Reserve(s.States, index+1)
 	s.States[index] = id
 	if n := int(id.GetId()); n > s.id_last {
 		s.id_last = n
+	}
+	return id, nil
+}
+
+// FinishRestore rebuilds the free pool after a series of RestoreID calls:
+// every slot that was not restored becomes free, so it is reused by ForgeId
+// and not counted by EntitiesCount.
+func (s *BaseStorage) FinishRestore() {
+	s.id_pool = s.id_pool[:0]
+	s.delayed = nil
+	for i := len(s.States) - 1; i >= 0; i-- {
+		st := s.States[i]
+		if st.IsAllocated() {
+			continue
+		}
+		// PopId takes from the end: push high indexes first so that the
+		// lowest free index is reused first.
+		s.id_pool = append(s.id_pool, MakeIdGenWorld(i+1, s.typeId, s.world, st.GetGeneration(), 0))
 	}
 }
 
@@ -423,28 +474,36 @@ func (s *BaseStorage) FreeAll() {
 
 // IsCurrent reports whether id, including its generation, is still the id
 // stored in its slot. A freed or reused slot makes a stale id non-current.
+//
+// Ids from a block have no state slot; they stay current while allocated.
 func (s *BaseStorage) IsCurrent(id Id) bool {
 	if id.IsNull() || !id.IsAllocated() {
 		return false
 	}
-	i := id.GetIndex()
+	if s.IsBlock(int(id.GetId())) {
+		return true
+	}
+	i := s.slot(id)
 	if i < 0 || i >= len(s.States) {
 		return false
 	}
-	return s.States[i] == id && s.States[i].IsAllocated()
+	return s.States[i] == id
 }
 
+// Free releases id and returns it with the allocate bit cleared. A stale id
+// (older generation, already freed, or out of range) is left alone and
+// returned unchanged: it must not free the entity that now owns the slot.
 func (s *BaseStorage) Free(id Id) Id {
 	if !id.IsAllocated() {
 		return id
 	}
 
-	index := int(id.GetId() - 1)
-	if len(s.States) <= index {
+	index := s.slot(id)
+	if index < 0 || index >= len(s.States) {
 		return id
 	}
 
-	if !s.States[index].IsAllocated() {
+	if s.States[index] != id || !s.States[index].IsAllocated() {
 		return id
 	}
 

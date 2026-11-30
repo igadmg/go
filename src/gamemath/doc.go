@@ -6,4 +6,7 @@
 //
 // The vector subpackages are imported as gamemath/vector2, and the goex/mathex
 // helpers are part of this standard library fork.
+//
+// gamemath/vector2 is derived from github.com/EliCDavis/vector
+// (MIT license, see gamemath/vector2/LICENSE).
 package gamemath

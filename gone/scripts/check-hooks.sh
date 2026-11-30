@@ -94,6 +94,23 @@ if [ -n "$found" ]; then
 	done
 fi
 
+# Compare with the upstream base from upstream.lock: every upstream file the
+# fork modifies (or deletes) must be listed in the manifest. New files are
+# allowed anywhere. Needs the base commit locally; skipped otherwise.
+lock="$root/gone/upstream.lock"
+base=$(sed -n 's/^commit=//p' "$lock" 2>/dev/null || true)
+if [ -n "$base" ] && git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+	changed=$(git -C "$root" diff --name-only --diff-filter=MDRT "$base" -- . ':!gone' || true)
+	for rel in $changed; do
+		if ! grep -q "^[^#]*|$rel|" "$manifest"; then
+			echo "FAIL  upstream file changed outside hooks.manifest: $rel" >&2
+			missing=1
+		fi
+	done
+else
+	echo "WARN  upstream base ${base:-<none>} not available; skipped the diff check" >&2
+fi
+
 echo "check-hooks: applied=$applied planned=$planned"
 
 if [ "$missing" -ne 0 ] && [ "$enforce" -ne 0 ]; then

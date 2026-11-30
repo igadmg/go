@@ -164,5 +164,30 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 		return
 	}
 	data = append(data, '\n')
-	_ = os.WriteFile(filepath.Join(dir, "0.gone_meta.json"), data, 0o644)
+	writeFileAtomic(filepath.Join(dir, "0.gone_meta.json"), data)
+}
+
+// writeFileAtomic replaces name with data unless it already holds exactly
+// data. Concurrent compiles of one package (p and p [p.test]) may write the
+// same file at once: a rename keeps readers from ever seeing a torn file.
+// Errors are ignored, as before: the file is a build artifact, and a
+// read-only source tree must not fail the build.
+func writeFileAtomic(name string, data []byte) {
+	if old, err := os.ReadFile(name); err == nil && string(old) == string(data) {
+		return
+	}
+	f, err := os.CreateTemp(filepath.Dir(name), filepath.Base(name)+".*.tmp")
+	if err != nil {
+		return
+	}
+	tmp := f.Name()
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		os.Remove(tmp)
+		return
+	}
+	if err := os.Rename(tmp, name); err != nil {
+		os.Remove(tmp)
+	}
 }

@@ -883,6 +883,39 @@ var depsRules = `
 
 	FMT
 	< math/big/internal/asmgen;
+
+	# GONE-HOOK: gone std packages
+	# The GONE runtime (ecs) and the libraries moved into GOROOT with it.
+	cmp < constraints;
+	cmp < xiter/internal/xheap;
+	context, io, iter, slices, strings, unicode, unicode/utf8, unsafe,
+	xiter/internal/xheap
+	< xiter;
+	sync, sync/atomic < lazy;
+	reflect < goex;
+	unsafe < goex/unsafeex;
+	math/bits < goex/bitsex;
+	constraints, math < goex/mathex;
+	goex/mathex, goex/unsafeex < goex/cache;
+	goex/cache, iter, slices < goex/deque;
+	FMT < goex/gx;
+	iter, slices, xiter < goex/slicesex;
+	cmp, iter, maps, slices, xiter < goex/mapsex;
+	context, time < goex/contextex;
+	goex/contextex, iter, sync < goex/syncex;
+	FMT, bufio, encoding, encoding/binary, goex/gx, goex/slicesex,
+	goex/unsafeex, maps
+	< goex/gobex;
+	NONE < gamemath;
+	FMT, constraints, encoding/binary, encoding/json, gamemath, goex/mathex,
+	math/rand/v2
+	< gamemath/vector2;
+	crypto/md5, encoding/binary, hash < internal/ecsschema;
+	FMT, crypto/md5, gamemath/vector2, goex/bitsex, goex/cache, goex/deque,
+	goex/gobex, goex/mapsex, goex/syncex, internal/ecsschema, log, log/slog,
+	xiter
+	< ecs;
+	net/rpc < ecs/net;
 `
 
 // listStdPkgs returns the same list of packages as "go list std".
