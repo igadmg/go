@@ -2,6 +2,7 @@ package demo
 
 import (
 	"ecs"
+	"gone.test/demo/other"
 	"lazy"
 	"time"
 )
@@ -153,6 +154,35 @@ type ScreenWorld struct {
 	SubScreen   SubScreenStorage
 	DeepScreen  DeepScreenStorage
 }
+type FancyLabel struct {
+	other.BigLabel
+	Color int
+}
+type Clicks struct {
+	N int
+}
+type Button struct {
+	ecs.MetaTag `ecs:"archetype"`
+	other.Widget
+	Label  *FancyLabel
+	Clicks *Clicks
+	_store *ButtonStorage
+}
+type Knob struct {
+	ecs.MetaTag `ecs:"archetype"`
+	other.Gadget
+	Label  *FancyLabel
+	_store *KnobStorage
+}
+type LabelQuery struct {
+	ecs.MetaTag `ecs:"query"`
+	ecs.Query
+	Label *other.Label
+}
+type WidgetsWorld struct {
+	Button ButtonStorage
+	Knob   KnobStorage
+}
 
 const (
 	DemoFlagsVisibleBits  = 1
@@ -203,6 +233,16 @@ func (x DemoFlags) SetCount(v uint64) DemoFlags {
 	return x
 }
 
+var _ClicksDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Clicks",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "N",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
 var _DeepViewDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DeepView",
 	Kind:    ecs.KindComponent,
@@ -234,6 +274,20 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "DemoEntityRef",
+		Flags: 0,
+	}},
+}
+var _FancyLabelDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.FancyLabel",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "",
+		Type:  "other.BigLabel",
+		Flags: 0,
+	}, {
+		Name:  "Color",
+		Type:  "int",
 		Flags: 0,
 	}},
 }
@@ -409,6 +463,10 @@ func (s *AlphaStorage) Each(fn func(Alpha)) {
 	}
 }
 
+type AlphaStorageI interface {
+	AsAlpha(id ecs.Id) (Alpha, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type AlphaRef struct {
 	Id    ecs.Id
 	store *AlphaStorage
@@ -430,19 +488,31 @@ func (r AlphaRef) ecsStore() *AlphaStorage {
 }
 
 func (r AlphaRef) Get() (Alpha, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return Alpha{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
+		return s.AsAlpha(r.Id)
+	}
+	return Alpha{}, false
 }
 
 func (r AlphaRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (s *AlphaStorage) AsAlpha(id ecs.Id) (Alpha, bool) {
+	return s.load(id)
+}
+
+func (s *AlphaStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
 }
 
 func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
@@ -631,6 +701,10 @@ func (s *BetaStorage) Each(fn func(Beta)) {
 	}
 }
 
+type BetaStorageI interface {
+	AsBeta(id ecs.Id) (Beta, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type BetaRef struct {
 	Id    ecs.Id
 	store *BetaStorage
@@ -652,19 +726,31 @@ func (r BetaRef) ecsStore() *BetaStorage {
 }
 
 func (r BetaRef) Get() (Beta, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return Beta{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
+		return s.AsBeta(r.Id)
+	}
+	return Beta{}, false
 }
 
 func (r BetaRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (s *BetaStorage) AsBeta(id ecs.Id) (Beta, bool) {
+	return s.load(id)
+}
+
+func (s *BetaStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
 }
 
 func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
@@ -747,6 +833,326 @@ func (s *BetaStorage) Reset() {
 	s.initBase()
 	s.FreeAll()
 	s.compSharedPos.Clear()
+}
+
+var _ButtonType = ecs.TypeId{
+	Name:    "gone.test/demo.Button",
+	Version: 1,
+}
+var _ButtonDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Button",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Pos",
+		Type:  "*other.Pos",
+		Flags: 0,
+	}, {
+		Name:  "Label",
+		Type:  "*FancyLabel",
+		Flags: 0,
+	}, {
+		Name:  "Clicks",
+		Type:  "*Clicks",
+		Flags: 0,
+	}},
+	Base: "gone.test/demo/other.Widget",
+}
+
+func (s *ButtonStorage) EcsDesc() *ecs.TypeDesc {
+	return _ButtonDesc
+}
+
+func (e Button) EcsFields() []any {
+	return []any{e.Pos, e.Label, e.Clicks}
+}
+
+type ButtonStorage struct {
+	*ecs.BaseStorage
+	world          ecs.WorldT
+	compPos        ecs.ComponentStorage[other.Pos]
+	compFancyLabel ecs.ComponentStorage[FancyLabel]
+	compClicks     ecs.ComponentStorage[Clicks]
+}
+
+func NewButtonStorage() *ButtonStorage {
+	return &ButtonStorage{}
+}
+
+func (s *ButtonStorage) initBase() {
+	if _ButtonType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_ButtonType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *ButtonStorage) TypeName() string {
+	return _ButtonType.Name
+}
+
+func (s *ButtonStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *ButtonStorage) Version() int {
+	return _ButtonDesc.Version
+}
+
+func (s *ButtonStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *ButtonStorage) Make() Button {
+	s.initBase()
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compPos.Reserve(index + 1)
+	*s.compPos.Item(index) = *new(other.Pos)
+	s.compFancyLabel.Reserve(index + 1)
+	*s.compFancyLabel.Item(index) = *new(FancyLabel)
+	s.compClicks.Reserve(index + 1)
+	*s.compClicks.Item(index) = *new(Clicks)
+	return s.entityAt(id)
+}
+
+func (s *ButtonStorage) entityAt(id ecs.Id) Button {
+	e := Button{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Pos = s.compPos.Item(index)
+	e.Label = s.compFancyLabel.Item(index)
+	e.Clicks = s.compClicks.Item(index)
+	e.Widget.Label = &e.Label.BigLabel.Label
+	return e
+}
+
+func (s *ButtonStorage) Enum() func(yield func(Button) bool) {
+	return func(yield func(Button) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *ButtonStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *ButtonStorage) Each(fn func(Button)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type ButtonStorageI interface {
+	other.WidgetStorageI
+	AsButton(id ecs.Id) (Button, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type ButtonRef struct {
+	Id    ecs.Id
+	store *ButtonStorage
+}
+
+func (e Button) Ref() ButtonRef {
+	return ButtonRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r ButtonRef) ecsStore() *ButtonStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*ButtonStorage)
+	return s
+}
+
+func (r ButtonRef) Get() (Button, bool) {
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
+		return s.AsButton(r.Id)
+	}
+	return Button{}, false
+}
+
+func (r ButtonRef) Release() bool {
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (r ButtonRef) WidgetRef() other.WidgetRef {
+	return other.WidgetRef{
+		Id: r.Id,
+	}
+}
+
+func ButtonRefOf(id ecs.Id) (ButtonRef, bool) {
+	if id.IsNull() || id.GetType() != _ButtonType.Id {
+		return ButtonRef{}, false
+	}
+	return ButtonRef{
+		Id: id,
+	}, true
+}
+
+func (s *ButtonStorage) AsButton(id ecs.Id) (Button, bool) {
+	return s.load(id)
+}
+
+func (s *ButtonStorage) AsWidget(id ecs.Id) (other.Widget, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return other.Widget{}, false
+	}
+	return e.Widget, true
+}
+
+func (s *ButtonStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *ButtonStorage) load(id ecs.Id) (Button, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return Button{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *ButtonStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compPos.Item(index) = *new(other.Pos)
+	*s.compFancyLabel.Item(index) = *new(FancyLabel)
+	*s.compClicks.Item(index) = *new(Clicks)
+	return true
+}
+
+func (s *ButtonStorage) Free(e Button) bool {
+	return s.release(e.Id)
+}
+
+func (s *ButtonStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]other.Pos, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compPos.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]FancyLabel, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compFancyLabel.Item(id.GetIndex())
+	}
+	filter.Apply(&vals1)
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	vals2 := make([]Clicks, len(ids))
+	for j, id := range ids {
+		vals2[j] = *s.compClicks.Item(id.GetIndex())
+	}
+	filter.Apply(&vals2)
+	if err := w.Encode(vals2); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *ButtonStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *ButtonStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []other.Pos
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	var vals1 []FancyLabel
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals1)
+	var vals2 []Clicks
+	if err := w.Decode(&vals2); err != nil {
+		return err
+	}
+	if len(vals2) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals2)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compPos.Reserve(index + 1)
+		*s.compPos.Item(index) = vals0[i]
+		s.compFancyLabel.Reserve(index + 1)
+		*s.compFancyLabel.Item(index) = vals1[i]
+		s.compClicks.Reserve(index + 1)
+		*s.compClicks.Item(index) = vals2[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *ButtonStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compPos.Clear()
+	s.compFancyLabel.Clear()
+	s.compClicks.Clear()
 }
 
 var _DeepScreenType = ecs.TypeId{
@@ -875,6 +1281,11 @@ func (s *DeepScreenStorage) Each(fn func(DeepScreen)) {
 	}
 }
 
+type DeepScreenStorageI interface {
+	SubScreenStorageI
+	AsDeepScreen(id ecs.Id) (DeepScreen, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type DeepScreenRef struct {
 	Id    ecs.Id
 	store *DeepScreenStorage
@@ -896,19 +1307,23 @@ func (r DeepScreenRef) ecsStore() *DeepScreenStorage {
 }
 
 func (r DeepScreenRef) Get() (DeepScreen, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return DeepScreen{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
+		return s.AsDeepScreen(r.Id)
+	}
+	return DeepScreen{}, false
 }
 
 func (r DeepScreenRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
 }
 
 func (r DeepScreenRef) SubScreenRef() SubScreenRef {
@@ -938,6 +1353,10 @@ func DeepScreenRefOf(id ecs.Id) (DeepScreenRef, bool) {
 	return DeepScreenRef{
 		Id: id,
 	}, true
+}
+
+func (s *DeepScreenStorage) AsDeepScreen(id ecs.Id) (DeepScreen, bool) {
+	return s.load(id)
 }
 
 func (s *DeepScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
@@ -1194,6 +1613,10 @@ func (s *DemoEntityStorage) Each(fn func(DemoEntity)) {
 	}
 }
 
+type DemoEntityStorageI interface {
+	AsDemoEntity(id ecs.Id) (DemoEntity, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type DemoEntityRef struct {
 	Id    ecs.Id
 	store *DemoEntityStorage
@@ -1215,19 +1638,31 @@ func (r DemoEntityRef) ecsStore() *DemoEntityStorage {
 }
 
 func (r DemoEntityRef) Get() (DemoEntity, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return DemoEntity{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
+		return s.AsDemoEntity(r.Id)
+	}
+	return DemoEntity{}, false
 }
 
 func (r DemoEntityRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (s *DemoEntityStorage) AsDemoEntity(id ecs.Id) (DemoEntity, bool) {
+	return s.load(id)
+}
+
+func (s *DemoEntityStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
 }
 
 func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {
@@ -1330,6 +1765,341 @@ func (s *DemoEntityStorage) Reset() {
 	s.FreeAll()
 	s.compDemoComponent.Clear()
 	s.compTime.Clear()
+}
+
+var _KnobType = ecs.TypeId{
+	Name:    "gone.test/demo.Knob",
+	Version: 1,
+}
+var _KnobDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Knob",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Pos",
+		Type:  "*other.Pos",
+		Flags: 0,
+	}, {
+		Name:  "Label",
+		Type:  "*FancyLabel",
+		Flags: 0,
+	}, {
+		Name:  "Power",
+		Type:  "*other.Data",
+		Flags: 0,
+	}},
+	Base: "gone.test/demo/other.Gadget",
+}
+
+func (s *KnobStorage) EcsDesc() *ecs.TypeDesc {
+	return _KnobDesc
+}
+
+func (e Knob) EcsFields() []any {
+	return []any{e.Pos, e.Label, e.Power}
+}
+
+type KnobStorage struct {
+	*ecs.BaseStorage
+	world          ecs.WorldT
+	compPos        ecs.ComponentStorage[other.Pos]
+	compFancyLabel ecs.ComponentStorage[FancyLabel]
+	compData       ecs.ComponentStorage[other.Data]
+}
+
+func NewKnobStorage() *KnobStorage {
+	return &KnobStorage{}
+}
+
+func (s *KnobStorage) initBase() {
+	if _KnobType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_KnobType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *KnobStorage) TypeName() string {
+	return _KnobType.Name
+}
+
+func (s *KnobStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *KnobStorage) Version() int {
+	return _KnobDesc.Version
+}
+
+func (s *KnobStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *KnobStorage) Make() Knob {
+	s.initBase()
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compPos.Reserve(index + 1)
+	*s.compPos.Item(index) = *new(other.Pos)
+	s.compFancyLabel.Reserve(index + 1)
+	*s.compFancyLabel.Item(index) = *new(FancyLabel)
+	s.compData.Reserve(index + 1)
+	*s.compData.Item(index) = *new(other.Data)
+	return s.entityAt(id)
+}
+
+func (s *KnobStorage) entityAt(id ecs.Id) Knob {
+	e := Knob{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Pos = s.compPos.Item(index)
+	e.Label = s.compFancyLabel.Item(index)
+	e.Power = s.compData.Item(index)
+	e.Gadget.Label = &e.Label.BigLabel
+	e.Gadget.Widget.Label = &e.Label.BigLabel.Label
+	return e
+}
+
+func (s *KnobStorage) Enum() func(yield func(Knob) bool) {
+	return func(yield func(Knob) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *KnobStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *KnobStorage) Each(fn func(Knob)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type KnobStorageI interface {
+	other.GadgetStorageI
+	AsKnob(id ecs.Id) (Knob, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type KnobRef struct {
+	Id    ecs.Id
+	store *KnobStorage
+}
+
+func (e Knob) Ref() KnobRef {
+	return KnobRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r KnobRef) ecsStore() *KnobStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*KnobStorage)
+	return s
+}
+
+func (r KnobRef) Get() (Knob, bool) {
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
+		return s.AsKnob(r.Id)
+	}
+	return Knob{}, false
+}
+
+func (r KnobRef) Release() bool {
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (r KnobRef) GadgetRef() other.GadgetRef {
+	return other.GadgetRef{
+		Id: r.Id,
+	}
+}
+
+func (r KnobRef) WidgetRef() other.WidgetRef {
+	return other.WidgetRef{
+		Id: r.Id,
+	}
+}
+
+func KnobRefOf(id ecs.Id) (KnobRef, bool) {
+	if id.IsNull() || id.GetType() != _KnobType.Id {
+		return KnobRef{}, false
+	}
+	return KnobRef{
+		Id: id,
+	}, true
+}
+
+func (s *KnobStorage) AsKnob(id ecs.Id) (Knob, bool) {
+	return s.load(id)
+}
+
+func (s *KnobStorage) AsGadget(id ecs.Id) (other.Gadget, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return other.Gadget{}, false
+	}
+	return e.Gadget, true
+}
+
+func (s *KnobStorage) AsWidget(id ecs.Id) (other.Widget, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return other.Widget{}, false
+	}
+	return e.Gadget.Widget, true
+}
+
+func (s *KnobStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *KnobStorage) load(id ecs.Id) (Knob, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return Knob{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *KnobStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compPos.Item(index) = *new(other.Pos)
+	*s.compFancyLabel.Item(index) = *new(FancyLabel)
+	*s.compData.Item(index) = *new(other.Data)
+	return true
+}
+
+func (s *KnobStorage) Free(e Knob) bool {
+	return s.release(e.Id)
+}
+
+func (s *KnobStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]other.Pos, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compPos.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]FancyLabel, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compFancyLabel.Item(id.GetIndex())
+	}
+	filter.Apply(&vals1)
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	vals2 := make([]other.Data, len(ids))
+	for j, id := range ids {
+		vals2[j] = *s.compData.Item(id.GetIndex())
+	}
+	filter.Apply(&vals2)
+	if err := w.Encode(vals2); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *KnobStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *KnobStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []other.Pos
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	var vals1 []FancyLabel
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals1)
+	var vals2 []other.Data
+	if err := w.Decode(&vals2); err != nil {
+		return err
+	}
+	if len(vals2) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals2)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compPos.Reserve(index + 1)
+		*s.compPos.Item(index) = vals0[i]
+		s.compFancyLabel.Reserve(index + 1)
+		*s.compFancyLabel.Item(index) = vals1[i]
+		s.compData.Reserve(index + 1)
+		*s.compData.Item(index) = vals2[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *KnobStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compPos.Clear()
+	s.compFancyLabel.Clear()
+	s.compData.Clear()
 }
 
 var _LinkerType = ecs.TypeId{
@@ -1436,6 +2206,10 @@ func (s *LinkerStorage) Each(fn func(Linker)) {
 	}
 }
 
+type LinkerStorageI interface {
+	AsLinker(id ecs.Id) (Linker, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type LinkerRef struct {
 	Id    ecs.Id
 	store *LinkerStorage
@@ -1457,19 +2231,31 @@ func (r LinkerRef) ecsStore() *LinkerStorage {
 }
 
 func (r LinkerRef) Get() (Linker, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return Linker{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
+		return s.AsLinker(r.Id)
+	}
+	return Linker{}, false
 }
 
 func (r LinkerRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (s *LinkerStorage) AsLinker(id ecs.Id) (Linker, bool) {
+	return s.load(id)
+}
+
+func (s *LinkerStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
 }
 
 func (s *LinkerStorage) load(id ecs.Id) (Linker, bool) {
@@ -1677,6 +2463,11 @@ func (s *PlainScreenStorage) Each(fn func(PlainScreen)) {
 	}
 }
 
+type PlainScreenStorageI interface {
+	ScreenStorageI
+	AsPlainScreen(id ecs.Id) (PlainScreen, bool)
+	ReleaseId(id ecs.Id) bool
+}
 type PlainScreenRef struct {
 	Id    ecs.Id
 	store *PlainScreenStorage
@@ -1698,19 +2489,23 @@ func (r PlainScreenRef) ecsStore() *PlainScreenStorage {
 }
 
 func (r PlainScreenRef) Get() (PlainScreen, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return PlainScreen{}, false
+	if s := r.ecsStore(); s != nil {
+		return s.load(r.Id)
 	}
-	return s.load(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
+		return s.AsPlainScreen(r.Id)
+	}
+	return PlainScreen{}, false
 }
 
 func (r PlainScreenRef) Release() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
+	if s := r.ecsStore(); s != nil {
+		return s.release(r.Id)
 	}
-	return s.release(r.Id)
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
 }
 
 func (r PlainScreenRef) ScreenRef() ScreenRef {
@@ -1730,6 +2525,10 @@ func PlainScreenRefOf(id ecs.Id) (PlainScreenRef, bool) {
 	return PlainScreenRef{
 		Id: id,
 	}, true
+}
+
+func (s *PlainScreenStorage) AsPlainScreen(id ecs.Id) (PlainScreen, bool) {
+	return s.load(id)
 }
 
 func (s *PlainScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
@@ -2271,6 +3070,58 @@ func EachDemoQuery(s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
 	}
 }
 
+var _LabelQueryDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.LabelQuery",
+	Kind:    ecs.KindQuery,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Label",
+		Type:  "*other.Label",
+		Flags: 0,
+	}},
+}
+
+func (q LabelQuery) EcsDesc() *ecs.TypeDesc {
+	return _LabelQueryDesc
+}
+
+func (q LabelQuery) EcsFields() []any {
+	return []any{q.Label}
+}
+
+func EachLabelQuery(s0 *ButtonStorage, s1 *KnobStorage) ecs.Seq[LabelQuery] {
+	return func(yield func(LabelQuery) bool) {
+		if s0 != nil {
+			for e := range s0.Enum() {
+				if !(e.Label == nil) {
+					if !yield(LabelQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						Label: &e.Label.BigLabel.Label,
+					}) {
+						return
+					}
+				}
+			}
+		}
+		if s1 != nil {
+			for e := range s1.Enum() {
+				if !(e.Label == nil) {
+					if !yield(LabelQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						Label: &e.Label.BigLabel.Label,
+					}) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
 var _ScreenQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.ScreenQuery",
 	Kind:    ecs.KindQuery,
@@ -2399,11 +3250,12 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DeepScreenType, &_DemoEntityType, &_LinkerType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _DeepScreenDesc, _DemoEntityDesc, _LinkerDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_KnobType, &_LinkerType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _KnobDesc, _LinkerDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
 	_ScreenWorldId = ecs.RegisterWorld("gone.test/demo.ScreenWorld")
+	_WidgetsWorldId = ecs.RegisterWorld("gone.test/demo.WidgetsWorld")
 }
 
 func init() {
@@ -2608,6 +3460,59 @@ func (w *ScreenWorld) Save(enc ecs.Encoder) error {
 }
 
 func (w *ScreenWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
+}
+
+var _WidgetsWorldId ecs.WorldT
+
+func NewWidgetsWorld() *WidgetsWorld {
+	w := &WidgetsWorld{}
+	w.Button.SetWorld(_WidgetsWorldId)
+	w.Knob.SetWorld(_WidgetsWorldId)
+	return w
+}
+
+func (w *WidgetsWorld) EcsWorldId() ecs.WorldT {
+	return _WidgetsWorldId
+}
+
+func (w *WidgetsWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.Button.TypeName(),
+		Version: w.Button.Version(),
+		Hash:    w.Button.EcsDesc().Fingerprint(),
+	}, {
+		Name:    w.Knob.TypeName(),
+		Version: w.Knob.Version(),
+		Hash:    w.Knob.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.Button.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	if err := w.Knob.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *WidgetsWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
+	if err := w.Button.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	if err := w.Knob.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *WidgetsWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *WidgetsWorld) Load(dec ecs.Decoder) error {
 	return ecs.Load(dec, w)
 }
 

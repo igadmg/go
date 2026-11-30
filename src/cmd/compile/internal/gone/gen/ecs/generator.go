@@ -98,6 +98,24 @@ type entityMeta struct {
 	info     *gone.EntityInfo
 	abstract bool       // cannot be created: no storage (D35)
 	chain    []ancestor // base entities, nearest first
+
+	// A base entity of another package (D35): read from export data,
+	// referred to as qual+name ("gfx.DrawCallEntity"), no spec.
+	imported bool
+	qual     string
+	pkgPath  string
+	at       syntax.Pos
+}
+
+// typeName is the entity type as generated code of this package names it.
+func (em *entityMeta) typeName() string { return em.qual + em.name }
+
+// pos is where errors about the entity are reported.
+func (em *entityMeta) pos() syntax.Pos {
+	if em.spec != nil {
+		return em.spec.Pos()
+	}
+	return em.at
 }
 
 type queryField struct {
@@ -151,7 +169,9 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 	}
 
-	supers := componentSupers(structDecl, structFile)
+	ext := newImportedTypes(ctx.Imports, sink)
+	supers := componentSupers(structDecl, structFile, ext.supersOf)
+	ext.supers = supers
 	hierarchy := gone.EntityHierarchy(ctx.Specs)
 	entityNames := make(map[string]bool)
 	for _, spec := range ctx.Specs {
@@ -173,7 +193,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		em.abstract = em.info != nil && em.info.Abstract
 		var own ownEntity
 		if spec.Struct != nil {
-			own.base = checkEmbedded(spec, entityNames, sink)
+			own.base, own.ext = checkEmbedded(spec, entityNames, ext, sink)
 			for i, f := range spec.Struct.FieldList {
 				if f == nil || f.Name == nil || f.Name.Value == "_store" {
 					continue
@@ -200,6 +220,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				if !strings.Contains(key, ".") {
 					componentNames[key] = true
 				}
+				ext.fill(key)
 				own.fields = append(own.fields, entityField{
 					name:      f.Name.Value,
 					expr:      expr,
@@ -224,17 +245,29 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 		own := owns[em]
 		base := byName[own.base]
+		if own.ext != nil {
+			base = own.ext // flattened when resolved
+		}
 		if base != nil && visiting[base] {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %s: inheritance cycle through %s (D35)", em.name, base.name)
 			base = nil
 		}
-		if base != nil {
+		if base != nil && !base.imported {
 			visiting[em] = true
 			flatten(base, visiting)
 			delete(visiting, em)
 		}
 		flattenEntity(em, own, base, supers, sink)
 		flattened[em] = true
+		// The lowering decided _store and the storage from local syntax:
+		// an abstract field left by an imported base is not seen there.
+		if !em.abstract && hasAbstractField(em) {
+			for _, f := range em.fields {
+				if f.abstract {
+					sink.Errorf(em.spec.Pos(), "ecs: entity %s must override abstract field %s of its base of another package (D35)", em.name, f.name)
+				}
+			}
+		}
 	}
 	for _, em := range entities {
 		flatten(em, map[*entityMeta]bool{})
@@ -654,6 +687,9 @@ func renderDesc(alias, varName, fullName, kind string, version int, fields []des
 func baseFullName(em *entityMeta, fullName string) string {
 	if len(em.chain) == 0 {
 		return ""
+	}
+	if base := em.chain[0].meta; base.imported {
+		return base.pkgPath + "." + base.name
 	}
 	return strings.TrimSuffix(fullName, em.name) + em.chain[0].meta.name
 }

@@ -40,3 +40,36 @@ func ImportAlias(f *syntax.File, path, defaultName string) (string, bool) {
 	}
 	return "", false
 }
+
+// Imports resolves declarations of imported packages from their export data.
+// The ECS generator uses it for a base entity declared in another package
+// and for the components embedded in imported components (D35).
+//
+// It is available without a shallow type check of the package being
+// compiled: only dependencies are read.
+type Imports interface {
+	// Struct describes the named struct type name of package path, as
+	// the compiled package (after GONE lowering and generation) declares
+	// it. The second result is false if it is not a struct type.
+	Struct(path, name string) (*ImportedStruct, bool)
+}
+
+// ImportedStruct is the field list of an imported named struct type.
+type ImportedStruct struct {
+	PkgName string // name of the declaring package
+	Fields  []ImportedField
+}
+
+// ImportedField is one field of an ImportedStruct.
+type ImportedField struct {
+	Name     string
+	Embedded bool
+	Exported bool
+	Tag      string // unquoted struct tag
+	// Pointer reports a *T field; TypePath and TypeName name T when it is
+	// a non-generic named type, and are empty otherwise.
+	Pointer     bool
+	TypePath    string
+	TypePkgName string
+	TypeName    string
+}

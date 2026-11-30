@@ -157,7 +157,7 @@ func TestPackageDescriptors(t *testing.T) {
 	if got, want := EcsPackage.Name(), "gone.test/demo"; got != want {
 		t.Fatalf("package Name() = %q, want %q", got, want)
 	}
-	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.Alpha", "gone.test/demo.Beta", "gone.test/demo.DeepScreen", "gone.test/demo.DemoEntity", "gone.test/demo.Linker", "gone.test/demo.PlainScreen", "gone.test/demo.SubScreen"}; !slices.Equal(got, want) {
+	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.Alpha", "gone.test/demo.Beta", "gone.test/demo.Button", "gone.test/demo.DeepScreen", "gone.test/demo.DemoEntity", "gone.test/demo.Knob", "gone.test/demo.Linker", "gone.test/demo.PlainScreen", "gone.test/demo.SubScreen"}; !slices.Equal(got, want) {
 		t.Fatalf("EntityTypeNames() = %v, want %v", got, want)
 	}
 

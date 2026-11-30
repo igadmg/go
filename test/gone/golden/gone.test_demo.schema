@@ -3,6 +3,10 @@ entity Alpha
   field Pos *SharedPos
 entity Beta
   field Pos *SharedPos
+entity Button
+  embedded other.Widget
+  field Label *FancyLabel
+  field Clicks *Clicks
 entity DeepScreen
   embedded SubScreen
   field View *DeepView
@@ -19,6 +23,11 @@ query DemoQuery
   field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity
+entity Knob
+  embedded other.Gadget
+  field Label *FancyLabel
+query LabelQuery
+  field Label *other.Label
 world LinkWorld
   embedded Linker
 entity Linker
@@ -46,3 +55,6 @@ entity SubScreen
   embedded Screen
   field View *SubScreenView `ecs:"virtual"`
   field Model *SubScreenModel
+world WidgetsWorld
+  embedded Button
+  embedded Knob

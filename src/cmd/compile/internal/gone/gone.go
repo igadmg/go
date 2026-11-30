@@ -43,6 +43,10 @@ type Plan struct {
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
 
+	// Imports reads imported packages for generators; nil in tests that
+	// do not set it.
+	Imports Imports
+
 	generators []Generator
 	generated  []syntax.Decl
 }
@@ -126,6 +130,7 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 		Specs:   p.Specs,
 		Oracle:  oracle,
 		PkgPath: p.PkgPath,
+		Imports: p.Imports,
 	}
 
 	declared := p.topLevelNames()

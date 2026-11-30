@@ -44,7 +44,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
       [`doc/10.operators.md`](doc/10.operators.md)) — компилятор и `go/types`
       (`gopls`/`vet` тулчейна GONE), `vector2` размечен;
-- [x] I1: наследование сущностей и компонентов, `virtual`/`abstract` (D35,
+- [x] I1: наследование сущностей и компонентов, `virtual`/`abstract`, в том числе межпакетное (D35,
       [`doc/11.inheritance.md`](doc/11.inheritance.md)).
 
 Быстрый запуск ECS-примера:
