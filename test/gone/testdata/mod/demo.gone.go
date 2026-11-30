@@ -31,6 +31,19 @@ type DemoWorld world {
 	DemoEntity
 }
 
+// DemoLevel is a named field type of DemoFlags.
+type DemoLevel uint8
+
+// DemoFlags packs C-like bit fields into one uint64, first field in the most
+// significant bits. It lowers to struct{ Value uint64 } plus generated
+// DemoFlagsXBits/Shift/Mask constants and GetX/SetX accessors.
+type DemoFlags bits {
+	Visible bool      : 1
+	_       uint8     : 3
+	Level   DemoLevel : 4
+	Count   uint64
+}
+
 // DemoLazy has annotation-driven lazy values.
 type DemoLazy struct {
 	Seed int

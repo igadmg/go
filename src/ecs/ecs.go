@@ -78,8 +78,8 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 		if t == nil || t.Name == "" {
 			continue
 		}
-		if nextTypeID >= TypeT(1)<<TypeBits {
-			panic("ecs: type id space exhausted (increase TypeBits or reduce types)")
+		if nextTypeID >= TypeT(1)<<IdTypeBits {
+			panic("ecs: type id space exhausted (increase the Id.Type width or reduce types)")
 		}
 		t.Id = nextTypeID
 		nextTypeID++

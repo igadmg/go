@@ -127,7 +127,7 @@ func TestId_IsNull(t *testing.T) {
 
 func TestId_Local_ClearsOnlyRemoteBit(t *testing.T) {
 	id := MakeId(1, TypeT(1), 0).Allocate().Store()
-	remoteOnly := Id{id.Value | RemoteBit}
+	remoteOnly := Id{id.Value | IdRemoteMask}
 
 	assert.True(t, remoteOnly.IsRemote())
 
@@ -152,7 +152,7 @@ func TestId_Remote_RoundtripsLinkIndex(t *testing.T) {
 }
 
 // Remote ids intentionally repurpose the Allocate/Store bit positions to
-// store the link index (RemoteIndexMask overlaps them), so marking an id
+// store the link index (idRemoteLinkMask overlaps them), so marking an id
 // Remote necessarily drops any local Allocate/Store state. This test
 // documents that trade-off so a future bit-layout change doesn't silently
 // alter it.
@@ -170,28 +170,67 @@ func TestId_String_DoesNotPanic(t *testing.T) {
 	assert.NotPanics(t, func() { _ = id.String() })
 }
 
-// Regression guard: the individual flag bits must be pairwise disjoint and
-// fully contained in FlagMask. This previously failed to hold for a
-// (now-removed) LifeCycleBit constant that silently overlapped StoreBit.
-func TestFlagBits_ArePairwiseDisjoint(t *testing.T) {
-	bits := map[string]uint64{
-		"RemoteBit":   RemoteBit,
-		"AllocateBit": AllocateBit,
-		"StoreBit":    StoreBit,
+// TestIdLayout pins the bit layout of Id. It must stay identical to the
+// handwritten masks Id had before it became a bits declaration: saved Id
+// values and the wire format depend on it.
+func TestIdLayout(t *testing.T) {
+	masks := []struct {
+		name string
+		got  uint64
+		want uint64
+	}{
+		{"Remote", IdRemoteMask, 1 << 63},
+		{"Allocated", IdAllocatedMask, 1 << 62},
+		{"Stored", IdStoredMask, 1 << 61},
+		{"flags", idFlagMask, 0xF << 60},
+		{"remote link", idRemoteLinkMask, 0x7 << 60},
+		{"Type", IdTypeMask, 0x7FFF << 45},
+		{"Generation", IdGenerationMask, 0xF << 41},
+		{"World", IdWorldMask, 0xF << 37},
+		{"Id", IdIdMask, 1<<37 - 1},
 	}
-
-	for name, bit := range bits {
-		assert.Equal(t, bit, bit&FlagMask, "%s must lie within FlagMask", name)
+	for _, m := range masks {
+		assert.Equal(t, m.want, m.got, "%s mask", m.name)
 	}
+	assert.Equal(t, 45, IdTypeShift)
+	assert.Equal(t, 15, IdTypeBits)
+	assert.Equal(t, 37, IdIdBits)
+	assert.Equal(t, 60, idFlagShift)
 
-	for aName, a := range bits {
-		for bName, b := range bits {
-			if aName == bName {
-				continue
-			}
-			assert.Zero(t, a&b, "%s and %s must not overlap", aName, bName)
+	// The fields (with the reserved bit 60) tile the word exactly.
+	var all uint64
+	fields := []uint64{IdRemoteMask, IdAllocatedMask, IdStoredMask, 1 << 60, IdTypeMask, IdGenerationMask, IdWorldMask, IdIdMask}
+	for i, a := range fields {
+		for _, b := range fields[i+1:] {
+			assert.Zero(t, a&b, "masks %#x and %#x overlap", a, b)
 		}
+		all |= a
 	}
+	assert.Equal(t, ^uint64(0), all)
+
+	// A fully populated id encodes to the same word as before.
+	id := MakeIdGenWorld(123, 456, 7, 9, 0b0110)
+	assert.Equal(t, uint64(123|456<<45|7<<37|9<<41|6<<60), id.Value)
+	assert.True(t, id.IsAllocated())
+	assert.True(t, id.IsStored())
+	assert.False(t, id.IsRemote())
+	assert.Equal(t, 0b0110, id.flags())
+}
+
+// Out-of-range parts are truncated to their field and never leak into the
+// neighbouring fields.
+func TestMakeIdTruncatesParts(t *testing.T) {
+	id := MakeIdGenWorld(1<<37|5, 1<<15|3, 0x1F, 0x1F, 0x1F)
+	assert.Equal(t, uint64(5), id.GetId())
+	assert.Equal(t, TypeT(3), id.GetType())
+	assert.Equal(t, WorldT(0xF), id.GetWorld())
+	assert.Equal(t, uint8(0xF), id.GetGeneration())
+	assert.Equal(t, 0xF, id.flags())
+
+	id = id.SetType(1<<15 | 1)
+	assert.Equal(t, TypeT(1), id.GetType())
+	assert.Equal(t, uint8(0xF), id.GetGeneration(), "SetType must not touch Generation")
+	assert.True(t, id.IsRemote(), "SetType must not touch the flags")
 }
 
 func TestIdGeneration(t *testing.T) {

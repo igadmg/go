@@ -46,6 +46,11 @@ func (p *Plan) lower(sink Sink) {
 			continue
 		}
 
+		if spec.Kind == syntax.GoneBits {
+			lowerBits(spec, sink)
+			continue
+		}
+
 		if spec.Kind == syntax.GoneWorld {
 			// Every listed entity becomes an exported field named after the
 			// entity, so w.Mover.New() and w.Mover.Enum() work. The generator

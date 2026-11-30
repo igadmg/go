@@ -75,6 +75,9 @@ func DumpSchema(w io.Writer, p *Plan) error {
 			tag := ""
 			if i < len(s.Struct.TagList) && s.Struct.TagList[i] != nil {
 				tag = " " + s.Struct.TagList[i].Value
+				if s.Kind == syntax.GoneBits {
+					tag = " :" + tag // bit width
+				}
 			}
 			var err error
 			if f.Name == nil {

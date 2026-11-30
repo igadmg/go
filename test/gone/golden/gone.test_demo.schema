@@ -6,6 +6,11 @@ entity Beta
 entity DemoEntity
   field Data *DemoComponent `ecs:"ref"`
   field When *time.Time `ecs:"optional"`
+bits DemoFlags
+  field Visible bool : 1
+  field _ uint8 : 3
+  field Level DemoLevel : 4
+  field Count uint64
 query DemoQuery
   field Data *DemoComponent `ecs:"ref"`
   field When *time.Time `ecs:"optional"`

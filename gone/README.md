@@ -29,6 +29,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M1: lowering в форму, которую понимает текущий ECS-тулинг;
 - [x] M1: `-gone-dump-gen` / `-gone-dump-schema` и golden-тесты;
 - [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
+- [x] `bits`: C-подобные битовые поля (`gen/bits`), `ecs.Id` на них (D31);
 - [x] M2: сохранение комментариев и `-gone-write-gen`;
 - [x] M3/A: `gen/ecs` entity storage, world и консольный ECS-пример;
 - [x] M3/B: stateless query (`Each<Query>` + глобальные `world.XQuery()`);

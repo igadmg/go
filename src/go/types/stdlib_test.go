@@ -367,6 +367,11 @@ var excluded = map[string]bool{
 	"simd/archsimd/_gen/tmplgen":                    true,
 	"simd/archsimd/_gen/unify":                      true,
 	"simd/archsimd/_gen/wasmgen":                    true,
+
+	// GONE-HOOK: skip GONE syntax packages
+	// These packages use GONE declarations (ecs.Id is a bits type) that only
+	// the compiler's GONE front-end lowers; see gone/doc/09.id-layout.md.
+	"ecs": true,
 }
 
 // printPackageMu synchronizes the printing of type-checked package files in

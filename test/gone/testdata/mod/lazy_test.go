@@ -255,3 +255,24 @@ func TestLocalCrossEntityQuery(t *testing.T) {
 		t.Fatalf("SharedQuery rows = %d, want 2", n)
 	}
 }
+
+func TestDemoFlags(t *testing.T) {
+	var f DemoFlags
+	f = f.SetVisible(true).SetLevel(9).SetCount(1<<56 + 5) // Count is 56 bits wide: truncated
+	if !f.GetVisible() || f.GetLevel() != 9 || f.GetCount() != 5 {
+		t.Fatalf("got visible=%v level=%d count=%d", f.GetVisible(), f.GetLevel(), f.GetCount())
+	}
+	if want := uint64(1)<<63 | 9<<56 | 5; f.Value != want {
+		t.Fatalf("Value = %#x, want %#x", f.Value, want)
+	}
+	if DemoFlagsLevelBits != 4 || DemoFlagsLevelShift != 56 || DemoFlagsLevelMask != 0xF<<56 {
+		t.Fatal("unexpected Level constants")
+	}
+	f = f.SetLevel(0x1F) // truncated to 4 bits, neighbours untouched
+	if f.GetLevel() != 0xF || !f.GetVisible() || f.GetCount() != 5 {
+		t.Fatalf("SetLevel leaked: %#x", f.Value)
+	}
+	if f.SetVisible(false).Value != f.Value&^DemoFlagsVisibleMask {
+		t.Fatal("SetVisible(false) changed other bits")
+	}
+}

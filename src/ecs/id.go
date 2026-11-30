@@ -5,8 +5,26 @@ import (
 	"math"
 )
 
-type Id struct {
-	Value uint64
+// Id identifies an entity. It is one 64-bit word; the fields below are
+// packed from the most significant bit down:
+//
+//	63 Remote | 62 Allocated | 61 Stored | 60 reserved |
+//	59..45 Type | 44..41 Generation | 40..37 World | 36..0 Id
+//
+// The bits declaration lowers Id to struct{ Value uint64 } (Value stays
+// exported for gob) and generates, for every named field X, the constants
+// IdXBits, IdXShift and IdXMask (mask in place) and the accessors
+// GetX() and SetX(v) Id. Setters return the updated copy and truncate v to
+// the field width. The layout is documented in gone/doc/09.id-layout.md.
+type Id bits {
+	Remote     bool   : 1
+	Allocated  bool   : 1
+	Stored     bool   : 1
+	_          uint8  : 1 // reserved (formerly the staged lifecycle bit)
+	Type       TypeT  : 15
+	Generation uint8  : 4 // changes when a freed slot is reused
+	World      WorldT : 4
+	Id         uint64     // the rest (37 bits): index + 1; 0 is the null id
 }
 
 type IdType_ struct {
@@ -20,49 +38,20 @@ var IdType IdType_ = IdType_{
 	GetTypeName: RegisteredTypeName,
 }
 
-/**
-* Id is divided into
-* Flag Bits | Type Bits | Generation Bits | World Bits | Index Bits
-* Index is in the low bits; generation and world sit above it.
-* Id is in index + 1
- */
+// The flag group is the four bits above Type: Remote, Allocated, Stored and
+// the reserved bit. MakeId* take and flags() returns it as one number.
+//
+// A remote id is a union: Remote(link) reuses the three bits below Remote
+// (Allocated, Stored, reserved) as the link index, so a remote id has no
+// local allocation state. These two views of the same bits cannot be
+// expressed as bit fields and stay handwritten on top of the generated
+// constants.
 const (
-	FlagBits       = 4
-	RemoteBits     = FlagBits - 1
-	WorldBits      = 4
-	TypeBits       = 15
-	GenerationBits = 4
-	IndexBits      = 64 - FlagBits - TypeBits - GenerationBits - WorldBits
-	IdBits         = WorldBits + IndexBits
-)
+	idFlagShift = IdTypeShift + IdTypeBits
+	idFlagMask  = (1<<(64-idFlagShift) - 1) << idFlagShift
 
-//const (
-//	LifeCycleNone  = iota
-//	LifeCycleBorn  // need Init()
-//	LifeCycleSetup // need Construct()
-//	LifeCycleReady // all bits set all done
-//)
-
-const (
-	FlagMaskShift = 64 - FlagBits
-	FlagMask      = ((uint64(1) << FlagBits) - 1) << FlagMaskShift
-	RemoteBit     = uint64(1) << (63 - 0)
-	AllocateBit   = uint64(1) << (63 - 1)
-	StoreBit      = uint64(1) << (63 - 2)
-	//LifeCycleBit  = uint64(3) << (63 - 3) // questionable bit - for staged lifecycle.
-
-	RemoteIndexMaskShift = 64 - FlagBits
-	RemoteIndexMask      = ((uint64(1) << RemoteBits) - 1) << RemoteIndexMaskShift
-
-	IndexShift      = 0
-	IndexMask       = (uint64(1) << IndexBits) - 1
-	WorldShift      = IndexBits
-	WorldMask       = ((uint64(1) << WorldBits) - 1) << WorldShift
-	GenerationShift = WorldShift + WorldBits
-	GenerationMask  = ((uint64(1) << GenerationBits) - 1) << GenerationShift
-	TypeMaskShift   = GenerationShift + GenerationBits
-	TypeMask        = ((uint64(1) << TypeBits) - 1) << TypeMaskShift
-	IdMask          = IndexMask
+	idRemoteLinkShift = idFlagShift
+	idRemoteLinkMask  = idFlagMask &^ IdRemoteMask
 )
 
 var (
@@ -90,13 +79,10 @@ func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
 }
 
 // MakeIdGenWorld builds an Id with an explicit world and generation.
+//
+// Every part is truncated to its field width.
 func MakeIdGenWorld(id int, typ TypeT, world WorldT, generation uint8, fs int) Id {
-	return Id{uint64(id) |
-		(uint64(typ) << TypeMaskShift) |
-		((uint64(world) & 0xF) << WorldShift) |
-		((uint64(generation) & 0xF) << GenerationShift) |
-		(uint64(fs) << FlagMaskShift),
-	}
+	return Id{}.SetId(uint64(id)).SetType(typ).SetWorld(world).SetGeneration(generation).setFlags(fs)
 }
 
 func (id Id) String() string {
@@ -105,10 +91,6 @@ func (id Id) String() string {
 
 func (id Id) IsNull() bool {
 	return id.Value == 0
-}
-
-func (id Id) GetId() uint64 {
-	return id.Value & IndexMask
 }
 
 // idomatic way to do SetIndex --
@@ -134,33 +116,11 @@ func (id Id) setIndex(i int) Id {
 }
 
 func (id Id) flags() int {
-	return (int)((id.Value & FlagMask) >> FlagMaskShift)
+	return int((id.Value & idFlagMask) >> idFlagShift)
 }
 
-func (id Id) GetType() TypeT {
-	return (TypeT)((id.Value & TypeMask) >> TypeMaskShift)
-}
-
-// GetGeneration returns the 4-bit id generation. It changes when a freed id
-// is reused, which is what makes stale handles detectable.
-// GetWorld returns the 4-bit world/storage instance id.
-func (id Id) GetWorld() WorldT {
-	return WorldT((id.Value & WorldMask) >> WorldShift)
-}
-
-// SetWorld replaces the world bits.
-func (id Id) SetWorld(world WorldT) Id {
-	id.Value = (id.Value &^ WorldMask) | ((uint64(world) & 0xF) << WorldShift)
-	return id
-}
-
-func (id Id) GetGeneration() uint8 {
-	return uint8((id.Value & GenerationMask) >> GenerationShift)
-}
-
-// SetGeneration replaces the generation bits.
-func (id Id) SetGeneration(generation uint8) Id {
-	id.Value = (id.Value &^ GenerationMask) | ((uint64(generation) & 0xF) << GenerationShift)
+func (id Id) setFlags(fs int) Id {
+	id.Value = id.Value&^idFlagMask | (uint64(fs)<<idFlagShift)&idFlagMask
 	return id
 }
 
@@ -169,54 +129,31 @@ func (id Id) IncGeneration() Id {
 	return id.SetGeneration(id.GetGeneration() + 1)
 }
 
-func (id Id) SetType(t TypeT) Id {
-	id.Value = (id.Value & ^TypeMask) | ((uint64(t) << TypeMaskShift) & TypeMask)
-	return id
-}
+func (id Id) IsAllocated() bool { return id.GetAllocated() }
 
-func (id Id) IsAllocated() bool {
-	return (id.Value & AllocateBit) != 0
-}
+func (id Id) IsStored() bool { return id.GetStored() }
 
-func (id Id) IsStored() bool {
-	return (id.Value & StoreBit) != 0
-}
+func (id Id) Allocate() Id { return id.SetAllocated(true) }
 
-func (id Id) Allocate() Id {
-	id.Value = id.Value | AllocateBit
-	return id
-}
+func (id Id) Free() Id { return id.SetAllocated(false) }
 
-func (id Id) Free() Id {
-	id.Value = id.Value & ^AllocateBit
-	return id
-}
+func (id Id) Store() Id { return id.SetStored(true) }
 
-func (id Id) Store() Id {
-	id.Value = id.Value | StoreBit
-	return id
-}
+func (id Id) Restore() Id { return id.SetStored(false) }
 
-func (id Id) Restore() Id {
-	id.Value = id.Value & ^StoreBit
-	return id
-}
+func (id Id) Local() Id { return id.SetRemote(false) }
 
-func (id Id) Local() Id {
-	id.Value = id.Value & ^RemoteBit
-	return id
-}
+func (id Id) IsRemote() bool { return id.GetRemote() }
 
+// Remote marks id as remote and stores link (3 bits) in place of the local
+// flags; see idRemoteLinkMask.
 func (id Id) Remote(link int) Id {
-	id.Value = (id.Value &^ FlagMask) | RemoteBit |
-		((uint64(link) << RemoteIndexMaskShift) & RemoteIndexMask)
+	id.Value = id.Value&^idFlagMask | IdRemoteMask |
+		(uint64(link)<<idRemoteLinkShift)&idRemoteLinkMask
 	return id
 }
 
-func (id Id) IsRemote() bool {
-	return (id.Value & RemoteBit) != 0
-}
-
+// RemoteIndex returns the link stored by Remote.
 func (id Id) RemoteIndex() int {
-	return int(id.Value&RemoteIndexMask) >> RemoteIndexMaskShift
+	return int((id.Value & idRemoteLinkMask) >> idRemoteLinkShift)
 }
