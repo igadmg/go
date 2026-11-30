@@ -36,9 +36,16 @@ type metaEnt struct {
 }
 
 type metaComponent struct {
-	Field string `json:"field"`
-	Key   string `json:"key"`
-	Type  string `json:"type"`
+	Field  string      `json:"field"`
+	Key    string      `json:"key"`
+	Type   string      `json:"type"`
+	Supers []metaSuper `json:"supers"`
+}
+
+// metaSuper is a component embedded in a column's component (D35).
+type metaSuper struct {
+	Key  string `json:"key"`
+	Path string `json:"path"`
 }
 
 type metaQuery struct {
@@ -144,7 +151,8 @@ func main() {
 				}
 				type use struct {
 					field string
-					names []string
+					names []string // entity field per query field
+					exprs []string // row value: e.F, or &e.F.Path for an embedded component
 				}
 				var uses []use
 				for _, we := range w.Entities {
@@ -160,13 +168,16 @@ func main() {
 					}
 					imported := we.Package != "" && we.Package != f.Package
 					names := make([]string, len(q.Fields))
+					exprs := make([]string, len(q.Fields))
 					ok = true
 					for i, qf := range q.Fields {
-						found := ""
+						// The same component, or else the only column
+						// whose component embeds it (D35).
+						found, expr, subs := "", "", 0
 						for _, ec := range ent.Components {
-							// Same component and same kind: a value query
-							// field cannot take a *T component.
-							if ec.Key != qf.Key || isPointer(ec.Type) != isPointer(qf.Type) {
+							// Same kind: a value query field cannot take a
+							// *T component.
+							if isPointer(ec.Type) != isPointer(qf.Type) {
 								continue
 							}
 							// Unexported fields of an imported entity are
@@ -174,17 +185,36 @@ func main() {
 							if imported && !token.IsExported(ec.Field) {
 								continue
 							}
-							found = ec.Field
-							break
+							if ec.Key == qf.Key {
+								found, expr = ec.Field, "e."+ec.Field
+								subs = 0
+								break
+							}
+							if !isPointer(qf.Type) {
+								continue
+							}
+							for _, sup := range ec.Supers {
+								if sup.Key == qf.Key {
+									subs++
+									if found == "" {
+										found, expr = ec.Field, "&e."+ec.Field+sup.Path
+									}
+									break
+								}
+							}
+						}
+						if subs > 1 {
+							fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s for %s: several fields embed the component of %s\n", dir, q.Package, q.Name, full, qf.Name)
+							found = ""
 						}
 						if found == "" {
 							ok = false
 							break
 						}
-						names[i] = found
+						names[i], exprs[i] = found, expr
 					}
 					if ok {
-						uses = append(uses, use{field: we.Field, names: names})
+						uses = append(uses, use{field: we.Field, names: names, exprs: exprs})
 					}
 				}
 				if len(uses) == 0 {
@@ -224,7 +254,7 @@ func main() {
 					fmt.Fprintf(&body, "\t\t\t\tif !yield(%s{\n", qname)
 					fmt.Fprintf(&body, "\t\t\t\t\tQuery: ecs.Query{Id: e.Id},\n")
 					for i, qf := range q.Fields {
-						fmt.Fprintf(&body, "\t\t\t\t\t%s: e.%s,\n", qf.Name, u.names[i])
+						fmt.Fprintf(&body, "\t\t\t\t\t%s: %s,\n", qf.Name, u.exprs[i])
 					}
 					body.WriteString("\t\t\t\t}) {\n\t\t\t\t\treturn\n\t\t\t\t}\n")
 					if len(conds) > 0 {

@@ -3,6 +3,9 @@ entity Alpha
   field Pos *SharedPos
 entity Beta
   field Pos *SharedPos
+entity DeepScreen
+  embedded SubScreen
+  field View *DeepView
 entity DemoEntity
   field Data *DemoComponent `ecs:"ref"`
   field When *time.Time `ecs:"optional"`
@@ -23,5 +26,23 @@ entity Linker
 world MultiWorld
   embedded Alpha
   embedded Beta
+entity PlainScreen
+  embedded Screen
+  field Model *ScreenModel
+entity Screen
+  field Layout *ScreenLayout
+  field View *ScreenView `ecs:"virtual"`
+  field Model *ScreenModel `ecs:"abstract"`
+query ScreenQuery
+  field View *ScreenView
+  field Model *ScreenModel
+world ScreenWorld
+  embedded PlainScreen
+  embedded SubScreen
+  embedded DeepScreen
 query SharedQuery
   field Pos *SharedPos
+entity SubScreen
+  embedded Screen
+  field View *SubScreenView `ecs:"virtual"`
+  field Model *SubScreenModel

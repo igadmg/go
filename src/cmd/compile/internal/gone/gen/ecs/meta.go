@@ -32,10 +32,18 @@ type metaEntity struct {
 }
 
 type metaComponent struct {
-	Field string `json:"field"`
-	Key   string `json:"key"`
-	Type  string `json:"type"`
-	Flags uint32 `json:"flags,omitempty"`
+	Field  string      `json:"field"`
+	Key    string      `json:"key"`
+	Type   string      `json:"type"`
+	Flags  uint32      `json:"flags,omitempty"`
+	Supers []metaSuper `json:"supers,omitempty"`
+}
+
+// metaSuper is a component embedded in a column's component (D35): a query
+// for it takes &e.Field + Path.
+type metaSuper struct {
+	Key  string `json:"key"`
+	Path string `json:"path"`
 }
 
 type metaQuery struct {
@@ -92,7 +100,7 @@ func metaDir(file *syntax.File) string {
 	return filepath.Dir(name)
 }
 
-func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMeta, queries []*queryMeta, worlds []*gone.Spec) {
+func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMeta, queries []*queryMeta, worlds []*gone.Spec, supers map[string][]superRef) {
 	if first == nil || first.File == nil {
 		return
 	}
@@ -106,21 +114,28 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 	}
 	m := packageMeta{Package: pkg, PackageName: packageName(first)}
 	for _, em := range entities {
+		if em.abstract {
+			continue // no storage, nothing to query (D35)
+		}
 		me := metaEntity{
 			Name:      typeFullName(ctx, em.spec),
 			LocalName: em.name,
 			Storage:   gone.StorageTypeName(em.name),
 		}
 		for _, f := range em.fields {
-			if !f.component {
+			if !f.component || f.abstract {
 				continue
 			}
-			me.Components = append(me.Components, metaComponent{
+			mc := metaComponent{
 				Field: f.name,
 				Key:   canonicalMetaKey(pkg, f.key),
 				Type:  fieldTypeString(f.expr, f.pointer),
 				Flags: f.flags,
-			})
+			}
+			for _, r := range supers[f.key] {
+				mc.Supers = append(mc.Supers, metaSuper{Key: canonicalMetaKey(pkg, r.key), Path: r.path})
+			}
+			me.Components = append(me.Components, mc)
 		}
 		m.Entities = append(m.Entities, me)
 	}

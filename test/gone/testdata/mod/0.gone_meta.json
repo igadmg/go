@@ -27,6 +27,44 @@
       ]
     },
     {
+      "name": "gone.test/demo.DeepScreen",
+      "local": "DeepScreen",
+      "storage": "DeepScreenStorage",
+      "components": [
+        {
+          "field": "Layout",
+          "key": "gone.test/demo.ScreenLayout",
+          "type": "*ScreenLayout"
+        },
+        {
+          "field": "View",
+          "key": "gone.test/demo.DeepView",
+          "type": "*DeepView",
+          "supers": [
+            {
+              "key": "gone.test/demo.SubScreenView",
+              "path": ".SubScreenView"
+            },
+            {
+              "key": "gone.test/demo.ScreenView",
+              "path": ".SubScreenView.ScreenView"
+            }
+          ]
+        },
+        {
+          "field": "Model",
+          "key": "gone.test/demo.SubScreenModel",
+          "type": "*SubScreenModel",
+          "supers": [
+            {
+              "key": "gone.test/demo.ScreenModel",
+              "path": ".ScreenModel"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.DemoEntity",
       "local": "DemoEntity",
       "storage": "DemoEntityStorage",
@@ -56,6 +94,64 @@
           "type": "*DemoLink"
         }
       ]
+    },
+    {
+      "name": "gone.test/demo.PlainScreen",
+      "local": "PlainScreen",
+      "storage": "PlainScreenStorage",
+      "components": [
+        {
+          "field": "Layout",
+          "key": "gone.test/demo.ScreenLayout",
+          "type": "*ScreenLayout"
+        },
+        {
+          "field": "View",
+          "key": "gone.test/demo.ScreenView",
+          "type": "*ScreenView",
+          "flags": 8
+        },
+        {
+          "field": "Model",
+          "key": "gone.test/demo.ScreenModel",
+          "type": "*ScreenModel"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo.SubScreen",
+      "local": "SubScreen",
+      "storage": "SubScreenStorage",
+      "components": [
+        {
+          "field": "Layout",
+          "key": "gone.test/demo.ScreenLayout",
+          "type": "*ScreenLayout"
+        },
+        {
+          "field": "View",
+          "key": "gone.test/demo.SubScreenView",
+          "type": "*SubScreenView",
+          "flags": 8,
+          "supers": [
+            {
+              "key": "gone.test/demo.ScreenView",
+              "path": ".ScreenView"
+            }
+          ]
+        },
+        {
+          "field": "Model",
+          "key": "gone.test/demo.SubScreenModel",
+          "type": "*SubScreenModel",
+          "supers": [
+            {
+              "key": "gone.test/demo.ScreenModel",
+              "path": ".ScreenModel"
+            }
+          ]
+        }
+      ]
     }
   ],
   "queries": [
@@ -74,6 +170,22 @@
           "key": "time.Time",
           "type": "*time.Time",
           "flags": 128
+        }
+      ]
+    },
+    {
+      "name": "ScreenQuery",
+      "package": "gone.test/demo",
+      "fields": [
+        {
+          "name": "View",
+          "key": "gone.test/demo.ScreenView",
+          "type": "*ScreenView"
+        },
+        {
+          "name": "Model",
+          "key": "gone.test/demo.ScreenModel",
+          "type": "*ScreenModel"
         }
       ]
     },
@@ -126,6 +238,29 @@
           "name": "Beta",
           "storage_pkg": "",
           "storage_name": "BetaStorage"
+        }
+      ]
+    },
+    {
+      "name": "ScreenWorld",
+      "entities": [
+        {
+          "field": "PlainScreen",
+          "name": "PlainScreen",
+          "storage_pkg": "",
+          "storage_name": "PlainScreenStorage"
+        },
+        {
+          "field": "SubScreen",
+          "name": "SubScreen",
+          "storage_pkg": "",
+          "storage_name": "SubScreenStorage"
+        },
+        {
+          "field": "DeepScreen",
+          "name": "DeepScreen",
+          "storage_pkg": "",
+          "storage_name": "DeepScreenStorage"
         }
       ]
     }

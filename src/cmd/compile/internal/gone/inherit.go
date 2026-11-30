@@ -1,0 +1,136 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gone
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"cmd/compile/internal/syntax"
+)
+
+// EntityInfo is the place of one entity in the inheritance graph of its
+// package (D35, doc/11.inheritance.md).
+type EntityInfo struct {
+	// Base is the local entity embedded in this one, nil for a root. An
+	// entity with an invalid base (imported, two bases, a cycle) has none;
+	// the ECS generator reports those.
+	Base *Spec
+	// Subclasses are the local entities whose Base is this one.
+	Subclasses []*Spec
+	// Abstract reports an entity with an abstract field that no level of
+	// the chain overrides. It cannot be created: it has no storage.
+	Abstract bool
+}
+
+// HasStorageInterface reports whether the entity is reached through the
+// generated <Entity>StorageI interface instead of *<Entity>Storage: an
+// abstract entity has no storage, and a base entity's values and refs may
+// belong to the storage of a subclass.
+func (i *EntityInfo) HasStorageInterface() bool {
+	return i != nil && (i.Abstract || len(i.Subclasses) > 0)
+}
+
+// StorageInterfaceName returns the generated storage interface of a base or
+// abstract entity.
+func StorageInterfaceName(entity string) string {
+	return entity + "StorageI"
+}
+
+// EntityHierarchy computes the inheritance graph of the entities in specs.
+// It works on syntax only and before or after lowering alike: a base is an
+// embedded field whose type is the bare name of another entity of the
+// package.
+func EntityHierarchy(specs []*Spec) map[*Spec]*EntityInfo {
+	byName := map[string]*Spec{}
+	for _, s := range specs {
+		if s != nil && s.Kind == syntax.GoneEntity && s.Struct != nil {
+			byName[s.Name()] = s
+		}
+	}
+	infos := make(map[*Spec]*EntityInfo, len(byName))
+	for _, s := range byName {
+		infos[s] = &EntityInfo{}
+	}
+	for _, s := range byName {
+		var bases []*Spec
+		for _, f := range s.Struct.FieldList {
+			if f == nil || f.Name != nil {
+				continue
+			}
+			if n, ok := f.Type.(*syntax.Name); ok && byName[n.Value] != nil {
+				bases = append(bases, byName[n.Value])
+			}
+		}
+		if len(bases) == 1 {
+			infos[s].Base = bases[0]
+		}
+	}
+	// Drop bases that form a cycle.
+	for s, info := range infos {
+		seen := map[*Spec]bool{s: true}
+		for b := info.Base; b != nil; b = infos[b].Base {
+			if seen[b] {
+				info.Base = nil
+				break
+			}
+			seen[b] = true
+		}
+	}
+	for s, info := range infos {
+		if info.Base != nil {
+			infos[info.Base].Subclasses = append(infos[info.Base].Subclasses, s)
+		}
+	}
+	for s, info := range infos {
+		info.Abstract = len(abstractFields(s, infos)) > 0
+		slices.SortFunc(info.Subclasses, func(a, b *Spec) int { return strings.Compare(a.Name(), b.Name()) })
+	}
+	return infos
+}
+
+// abstractFields returns the names of the abstract fields of s that no
+// level of its chain overrides.
+func abstractFields(s *Spec, infos map[*Spec]*EntityInfo) map[string]bool {
+	names := map[string]bool{}
+	if b := infos[s].Base; b != nil {
+		for n := range abstractFields(b, infos) {
+			names[n] = true
+		}
+	}
+	for i, f := range s.Struct.FieldList {
+		if f == nil || f.Name == nil {
+			continue
+		}
+		delete(names, f.Name.Value)
+		if i < len(s.Struct.TagList) && HasECSFlag(s.Struct.TagList[i], "abstract") {
+			names[f.Name.Value] = true
+		}
+	}
+	return names
+}
+
+// HasECSFlag reports whether a field tag has flag in its ecs:"..." list.
+func HasECSFlag(tag *syntax.BasicLit, flag string) bool {
+	if tag == nil {
+		return false
+	}
+	value, err := strconv.Unquote(tag.Value)
+	if err != nil {
+		return false
+	}
+	for _, part := range strings.Split(reflect.StructTag(value).Get("ecs"), ",") {
+		name := strings.TrimSpace(part)
+		if i := strings.IndexByte(name, ':'); i >= 0 {
+			name = strings.TrimSpace(name[:i])
+		}
+		if name == flag {
+			return true
+		}
+	}
+	return false
+}

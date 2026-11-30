@@ -46,3 +46,41 @@ func (w *MultiWorld) SharedQuery() ecs.Seq[SharedQuery] {
 		}
 	}
 }
+
+func (w *ScreenWorld) ScreenQuery() ecs.Seq[ScreenQuery] {
+	return func(yield func(ScreenQuery) bool) {
+		for e := range w.PlainScreen.Enum() {
+			if !(e.View == nil || e.Model == nil) {
+				if !yield(ScreenQuery{
+					Query: ecs.Query{Id: e.Id},
+					View:  e.View,
+					Model: e.Model,
+				}) {
+					return
+				}
+			}
+		}
+		for e := range w.SubScreen.Enum() {
+			if !(e.View == nil || e.Model == nil) {
+				if !yield(ScreenQuery{
+					Query: ecs.Query{Id: e.Id},
+					View:  &e.View.ScreenView,
+					Model: &e.Model.ScreenModel,
+				}) {
+					return
+				}
+			}
+		}
+		for e := range w.DeepScreen.Enum() {
+			if !(e.View == nil || e.Model == nil) {
+				if !yield(ScreenQuery{
+					Query: ecs.Query{Id: e.Id},
+					View:  &e.View.SubScreenView.ScreenView,
+					Model: &e.Model.ScreenModel,
+				}) {
+					return
+				}
+			}
+		}
+	}
+}

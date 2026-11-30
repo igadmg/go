@@ -37,6 +37,7 @@ const runtimePkgName = "ecs"
 // import cannot be established, the declaration is left untouched and a
 // diagnostic is reported; the following type check will point at the source.
 func (p *Plan) lower(sink Sink) {
+	hierarchy := EntityHierarchy(p.Specs)
 	for _, spec := range p.Specs {
 		if spec == nil {
 			continue
@@ -66,9 +67,12 @@ func (p *Plan) lower(sink Sink) {
 			continue
 		}
 
-		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos())
+		info := hierarchy[spec]
+		// A subclass gets its Id from the embedded base (D35).
+		derived := info != nil && info.Base != nil
+		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos(), derived)
 		if spec.Kind == syntax.GoneEntity {
-			addEntityStore(spec)
+			addEntityStore(spec, info.HasStorageInterface())
 		}
 
 		// Keep the kind in Spec; the compiler must see plain Go.
@@ -80,10 +84,15 @@ func (p *Plan) lower(sink Sink) {
 // e.Ref() can return a self-contained typed reference.
 const entityStoreField = "_store"
 
-func addEntityStore(spec *Spec) {
-	field := syntax.NewField(spec.Pos(),
-		syntax.NewName(spec.Pos(), entityStoreField),
-		syntax.NewPointerType(spec.Pos(), syntax.NewName(spec.Pos(), StorageTypeName(spec.Name()))))
+// addEntityStore adds the back-pointer: *<Entity>Storage, or the
+// <Entity>StorageI interface for a base or abstract entity (D35), whose
+// value may come from the storage of a subclass.
+func addEntityStore(spec *Spec, iface bool) {
+	var typ syntax.Expr = syntax.NewPointerType(spec.Pos(), syntax.NewName(spec.Pos(), StorageTypeName(spec.Name())))
+	if iface {
+		typ = syntax.NewName(spec.Pos(), StorageInterfaceName(spec.Name()))
+	}
+	field := syntax.NewField(spec.Pos(), syntax.NewName(spec.Pos(), entityStoreField), typ)
 	spec.Struct.FieldList = append(spec.Struct.FieldList, field)
 	spec.Struct.TagList = append(spec.Struct.TagList, nil)
 }
@@ -202,7 +211,9 @@ func ensureRuntimeImport(file *syntax.File, pos syntax.Pos, sink Sink) (string, 
 //
 // Existing embedded marker fields are left alone, so a package can migrate
 // from the annotated form to GONE syntax incrementally.
-func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string, pos syntax.Pos) {
+//
+// A derived entity gets no Archetype: its Id is promoted from the base.
+func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string, pos syntax.Pos, derived bool) {
 	var fields []*syntax.Field
 	var tags []*syntax.BasicLit
 
@@ -213,7 +224,7 @@ func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string
 
 	switch kind {
 	case syntax.GoneEntity:
-		if !hasEmbedded(st, "Archetype") {
+		if !derived && !hasEmbedded(st, "Archetype") {
 			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "Archetype", pos)))
 			tags = append(tags, nil)
 		}

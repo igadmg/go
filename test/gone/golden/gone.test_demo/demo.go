@@ -94,6 +94,65 @@ type Linker struct {
 type LinkWorld struct {
 	Linker LinkerStorage
 }
+type ScreenLayout struct {
+	W int
+}
+type ScreenView struct {
+	Title string
+}
+type SubScreenView struct {
+	ScreenView
+	Foreground int
+}
+type DeepView struct {
+	SubScreenView
+	Depth int
+}
+type ScreenModel struct {
+	Value int
+}
+type SubScreenModel struct {
+	ScreenModel
+	Extra int
+}
+type Screen struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Layout *ScreenLayout
+	View   *ScreenView  `ecs:"virtual"`
+	Model  *ScreenModel `ecs:"abstract"`
+	_store ScreenStorageI
+}
+type PlainScreen struct {
+	ecs.MetaTag `ecs:"archetype"`
+	Screen
+	Model  *ScreenModel
+	_store *PlainScreenStorage
+}
+type SubScreen struct {
+	ecs.MetaTag `ecs:"archetype"`
+	Screen
+	View   *SubScreenView `ecs:"virtual"`
+	Model  *SubScreenModel
+	_store SubScreenStorageI
+}
+type DeepScreen struct {
+	ecs.MetaTag `ecs:"archetype"`
+	SubScreen
+	View   *DeepView
+	_store *DeepScreenStorage
+}
+type ScreenQuery struct {
+	ecs.MetaTag `ecs:"query"`
+	ecs.Query
+	View  *ScreenView
+	Model *ScreenModel
+}
+type ScreenWorld struct {
+	PlainScreen PlainScreenStorage
+	SubScreen   SubScreenStorage
+	DeepScreen  DeepScreenStorage
+}
 
 const (
 	DemoFlagsVisibleBits  = 1
@@ -144,6 +203,20 @@ func (x DemoFlags) SetCount(v uint64) DemoFlags {
 	return x
 }
 
+var _DeepViewDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DeepView",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "",
+		Type:  "SubScreenView",
+		Flags: 0,
+	}, {
+		Name:  "Depth",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
 var _DemoComponentDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoComponent",
 	Kind:    ecs.KindComponent,
@@ -164,12 +237,70 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 		Flags: 0,
 	}},
 }
+var _ScreenLayoutDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.ScreenLayout",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "W",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var _ScreenModelDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.ScreenModel",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Value",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var _ScreenViewDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.ScreenView",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Title",
+		Type:  "string",
+		Flags: 0,
+	}},
+}
 var _SharedPosDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SharedPos",
 	Kind:    ecs.KindComponent,
 	Version: 1,
 	Fields: []ecs.FieldDesc{{
 		Name:  "X",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var _SubScreenModelDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.SubScreenModel",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "",
+		Type:  "ScreenModel",
+		Flags: 0,
+	}, {
+		Name:  "Extra",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var _SubScreenViewDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.SubScreenView",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "",
+		Type:  "ScreenView",
+		Flags: 0,
+	}, {
+		Name:  "Foreground",
 		Type:  "int",
 		Flags: 0,
 	}},
@@ -239,14 +370,11 @@ func (s *AlphaStorage) ClearAll() {
 
 func (s *AlphaStorage) Make() Alpha {
 	s.initBase()
-	e := Alpha{}
-	e.Id = s.ForgeId()
-	e._store = s
-	index := e.Id.GetIndex()
+	id := s.ForgeId()
+	index := id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
 	*s.compSharedPos.Item(index) = *new(SharedPos)
-	e.Pos = s.compSharedPos.Item(index)
-	return e
+	return s.entityAt(id)
 }
 
 func (s *AlphaStorage) entityAt(id ecs.Id) Alpha {
@@ -464,14 +592,11 @@ func (s *BetaStorage) ClearAll() {
 
 func (s *BetaStorage) Make() Beta {
 	s.initBase()
-	e := Beta{}
-	e.Id = s.ForgeId()
-	e._store = s
-	index := e.Id.GetIndex()
+	id := s.ForgeId()
+	index := id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
 	*s.compSharedPos.Item(index) = *new(SharedPos)
-	e.Pos = s.compSharedPos.Item(index)
-	return e
+	return s.entityAt(id)
 }
 
 func (s *BetaStorage) entityAt(id ecs.Id) Beta {
@@ -624,6 +749,339 @@ func (s *BetaStorage) Reset() {
 	s.compSharedPos.Clear()
 }
 
+var _DeepScreenType = ecs.TypeId{
+	Name:    "gone.test/demo.DeepScreen",
+	Version: 1,
+}
+var _DeepScreenDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DeepScreen",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Layout",
+		Type:  "*ScreenLayout",
+		Flags: 0,
+	}, {
+		Name:  "View",
+		Type:  "*DeepView",
+		Flags: 0,
+	}, {
+		Name:  "Model",
+		Type:  "*SubScreenModel",
+		Flags: 0,
+	}},
+	Base: "gone.test/demo.SubScreen",
+}
+
+func (s *DeepScreenStorage) EcsDesc() *ecs.TypeDesc {
+	return _DeepScreenDesc
+}
+
+func (e DeepScreen) EcsFields() []any {
+	return []any{e.Layout, e.View, e.Model}
+}
+
+type DeepScreenStorage struct {
+	*ecs.BaseStorage
+	world              ecs.WorldT
+	compScreenLayout   ecs.ComponentStorage[ScreenLayout]
+	compDeepView       ecs.ComponentStorage[DeepView]
+	compSubScreenModel ecs.ComponentStorage[SubScreenModel]
+}
+
+func NewDeepScreenStorage() *DeepScreenStorage {
+	return &DeepScreenStorage{}
+}
+
+func (s *DeepScreenStorage) initBase() {
+	if _DeepScreenType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *DeepScreenStorage) TypeName() string {
+	return _DeepScreenType.Name
+}
+
+func (s *DeepScreenStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *DeepScreenStorage) Version() int {
+	return _DeepScreenDesc.Version
+}
+
+func (s *DeepScreenStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *DeepScreenStorage) Make() DeepScreen {
+	s.initBase()
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compScreenLayout.Reserve(index + 1)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	s.compDeepView.Reserve(index + 1)
+	*s.compDeepView.Item(index) = *new(DeepView)
+	s.compSubScreenModel.Reserve(index + 1)
+	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	return s.entityAt(id)
+}
+
+func (s *DeepScreenStorage) entityAt(id ecs.Id) DeepScreen {
+	e := DeepScreen{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Layout = s.compScreenLayout.Item(index)
+	e.View = s.compDeepView.Item(index)
+	e.Model = s.compSubScreenModel.Item(index)
+	e.SubScreen._store = s
+	e.SubScreen.Screen._store = s
+	e.SubScreen.View = &e.View.SubScreenView
+	e.SubScreen.Screen.View = &e.View.SubScreenView.ScreenView
+	e.SubScreen.Screen.Model = &e.Model.ScreenModel
+	return e
+}
+
+func (s *DeepScreenStorage) Enum() func(yield func(DeepScreen) bool) {
+	return func(yield func(DeepScreen) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *DeepScreenStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *DeepScreenStorage) Each(fn func(DeepScreen)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type DeepScreenRef struct {
+	Id    ecs.Id
+	store *DeepScreenStorage
+}
+
+func (e DeepScreen) Ref() DeepScreenRef {
+	return DeepScreenRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r DeepScreenRef) ecsStore() *DeepScreenStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DeepScreenStorage)
+	return s
+}
+
+func (r DeepScreenRef) Get() (DeepScreen, bool) {
+	s := r.ecsStore()
+	if s == nil {
+		return DeepScreen{}, false
+	}
+	return s.load(r.Id)
+}
+
+func (r DeepScreenRef) Release() bool {
+	s := r.ecsStore()
+	if s == nil {
+		return false
+	}
+	return s.release(r.Id)
+}
+
+func (r DeepScreenRef) SubScreenRef() SubScreenRef {
+	out := SubScreenRef{
+		Id: r.Id,
+	}
+	if r.store != nil {
+		out.store = r.store
+	}
+	return out
+}
+
+func (r DeepScreenRef) ScreenRef() ScreenRef {
+	out := ScreenRef{
+		Id: r.Id,
+	}
+	if r.store != nil {
+		out.store = r.store
+	}
+	return out
+}
+
+func DeepScreenRefOf(id ecs.Id) (DeepScreenRef, bool) {
+	if id.IsNull() || id.GetType() != _DeepScreenType.Id {
+		return DeepScreenRef{}, false
+	}
+	return DeepScreenRef{
+		Id: id,
+	}, true
+}
+
+func (s *DeepScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return SubScreen{}, false
+	}
+	return e.SubScreen, true
+}
+
+func (s *DeepScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return Screen{}, false
+	}
+	return e.SubScreen.Screen, true
+}
+
+func (s *DeepScreenStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *DeepScreenStorage) load(id ecs.Id) (DeepScreen, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return DeepScreen{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *DeepScreenStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	*s.compDeepView.Item(index) = *new(DeepView)
+	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	return true
+}
+
+func (s *DeepScreenStorage) Free(e DeepScreen) bool {
+	return s.release(e.Id)
+}
+
+func (s *DeepScreenStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]ScreenLayout, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compScreenLayout.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]DeepView, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compDeepView.Item(id.GetIndex())
+	}
+	filter.Apply(&vals1)
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	vals2 := make([]SubScreenModel, len(ids))
+	for j, id := range ids {
+		vals2[j] = *s.compSubScreenModel.Item(id.GetIndex())
+	}
+	filter.Apply(&vals2)
+	if err := w.Encode(vals2); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *DeepScreenStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *DeepScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []ScreenLayout
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	var vals1 []DeepView
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals1)
+	var vals2 []SubScreenModel
+	if err := w.Decode(&vals2); err != nil {
+		return err
+	}
+	if len(vals2) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals2)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compScreenLayout.Reserve(index + 1)
+		*s.compScreenLayout.Item(index) = vals0[i]
+		s.compDeepView.Reserve(index + 1)
+		*s.compDeepView.Item(index) = vals1[i]
+		s.compSubScreenModel.Reserve(index + 1)
+		*s.compSubScreenModel.Item(index) = vals2[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *DeepScreenStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compScreenLayout.Clear()
+	s.compDeepView.Clear()
+	s.compSubScreenModel.Clear()
+}
+
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
 	Version: 2,
@@ -694,17 +1152,13 @@ func (s *DemoEntityStorage) ClearAll() {
 
 func (s *DemoEntityStorage) Make() DemoEntity {
 	s.initBase()
-	e := DemoEntity{}
-	e.Id = s.ForgeId()
-	e._store = s
-	index := e.Id.GetIndex()
+	id := s.ForgeId()
+	index := id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
 	*s.compDemoComponent.Item(index) = *new(DemoComponent)
 	s.compTime.Reserve(index + 1)
 	*s.compTime.Item(index) = *new(time.Time)
-	e.Data = s.compDemoComponent.Item(index)
-	e.When = s.compTime.Item(index)
-	return e
+	return s.entityAt(id)
 }
 
 func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
@@ -943,14 +1397,11 @@ func (s *LinkerStorage) ClearAll() {
 
 func (s *LinkerStorage) Make() Linker {
 	s.initBase()
-	e := Linker{}
-	e.Id = s.ForgeId()
-	e._store = s
-	index := e.Id.GetIndex()
+	id := s.ForgeId()
+	index := id.GetIndex()
 	s.compDemoLink.Reserve(index + 1)
 	*s.compDemoLink.Item(index) = *new(DemoLink)
-	e.Link = s.compDemoLink.Item(index)
-	return e
+	return s.entityAt(id)
 }
 
 func (s *LinkerStorage) entityAt(id ecs.Id) Linker {
@@ -1103,6 +1554,680 @@ func (s *LinkerStorage) Reset() {
 	s.compDemoLink.Clear()
 }
 
+var _PlainScreenType = ecs.TypeId{
+	Name:    "gone.test/demo.PlainScreen",
+	Version: 1,
+}
+var _PlainScreenDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.PlainScreen",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Layout",
+		Type:  "*ScreenLayout",
+		Flags: 0,
+	}, {
+		Name:  "View",
+		Type:  "*ScreenView",
+		Flags: 8,
+	}, {
+		Name:  "Model",
+		Type:  "*ScreenModel",
+		Flags: 0,
+	}},
+	Base: "gone.test/demo.Screen",
+}
+
+func (s *PlainScreenStorage) EcsDesc() *ecs.TypeDesc {
+	return _PlainScreenDesc
+}
+
+func (e PlainScreen) EcsFields() []any {
+	return []any{e.Layout, e.View, e.Model}
+}
+
+type PlainScreenStorage struct {
+	*ecs.BaseStorage
+	world            ecs.WorldT
+	compScreenLayout ecs.ComponentStorage[ScreenLayout]
+	compScreenView   ecs.ComponentStorage[ScreenView]
+	compScreenModel  ecs.ComponentStorage[ScreenModel]
+}
+
+func NewPlainScreenStorage() *PlainScreenStorage {
+	return &PlainScreenStorage{}
+}
+
+func (s *PlainScreenStorage) initBase() {
+	if _PlainScreenType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *PlainScreenStorage) TypeName() string {
+	return _PlainScreenType.Name
+}
+
+func (s *PlainScreenStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *PlainScreenStorage) Version() int {
+	return _PlainScreenDesc.Version
+}
+
+func (s *PlainScreenStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *PlainScreenStorage) Make() PlainScreen {
+	s.initBase()
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compScreenLayout.Reserve(index + 1)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	s.compScreenView.Reserve(index + 1)
+	*s.compScreenView.Item(index) = *new(ScreenView)
+	s.compScreenModel.Reserve(index + 1)
+	*s.compScreenModel.Item(index) = *new(ScreenModel)
+	return s.entityAt(id)
+}
+
+func (s *PlainScreenStorage) entityAt(id ecs.Id) PlainScreen {
+	e := PlainScreen{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Layout = s.compScreenLayout.Item(index)
+	e.View = s.compScreenView.Item(index)
+	e.Model = s.compScreenModel.Item(index)
+	e.Screen._store = s
+	e.Screen.Model = e.Model
+	return e
+}
+
+func (s *PlainScreenStorage) Enum() func(yield func(PlainScreen) bool) {
+	return func(yield func(PlainScreen) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *PlainScreenStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *PlainScreenStorage) Each(fn func(PlainScreen)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type PlainScreenRef struct {
+	Id    ecs.Id
+	store *PlainScreenStorage
+}
+
+func (e PlainScreen) Ref() PlainScreenRef {
+	return PlainScreenRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r PlainScreenRef) ecsStore() *PlainScreenStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*PlainScreenStorage)
+	return s
+}
+
+func (r PlainScreenRef) Get() (PlainScreen, bool) {
+	s := r.ecsStore()
+	if s == nil {
+		return PlainScreen{}, false
+	}
+	return s.load(r.Id)
+}
+
+func (r PlainScreenRef) Release() bool {
+	s := r.ecsStore()
+	if s == nil {
+		return false
+	}
+	return s.release(r.Id)
+}
+
+func (r PlainScreenRef) ScreenRef() ScreenRef {
+	out := ScreenRef{
+		Id: r.Id,
+	}
+	if r.store != nil {
+		out.store = r.store
+	}
+	return out
+}
+
+func PlainScreenRefOf(id ecs.Id) (PlainScreenRef, bool) {
+	if id.IsNull() || id.GetType() != _PlainScreenType.Id {
+		return PlainScreenRef{}, false
+	}
+	return PlainScreenRef{
+		Id: id,
+	}, true
+}
+
+func (s *PlainScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return Screen{}, false
+	}
+	return e.Screen, true
+}
+
+func (s *PlainScreenStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *PlainScreenStorage) load(id ecs.Id) (PlainScreen, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return PlainScreen{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *PlainScreenStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	*s.compScreenView.Item(index) = *new(ScreenView)
+	*s.compScreenModel.Item(index) = *new(ScreenModel)
+	return true
+}
+
+func (s *PlainScreenStorage) Free(e PlainScreen) bool {
+	return s.release(e.Id)
+}
+
+func (s *PlainScreenStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]ScreenLayout, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compScreenLayout.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]ScreenView, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compScreenView.Item(id.GetIndex())
+	}
+	filter.Apply(&vals1)
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	vals2 := make([]ScreenModel, len(ids))
+	for j, id := range ids {
+		vals2[j] = *s.compScreenModel.Item(id.GetIndex())
+	}
+	filter.Apply(&vals2)
+	if err := w.Encode(vals2); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *PlainScreenStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *PlainScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []ScreenLayout
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	var vals1 []ScreenView
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals1)
+	var vals2 []ScreenModel
+	if err := w.Decode(&vals2); err != nil {
+		return err
+	}
+	if len(vals2) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals2)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compScreenLayout.Reserve(index + 1)
+		*s.compScreenLayout.Item(index) = vals0[i]
+		s.compScreenView.Reserve(index + 1)
+		*s.compScreenView.Item(index) = vals1[i]
+		s.compScreenModel.Reserve(index + 1)
+		*s.compScreenModel.Item(index) = vals2[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *PlainScreenStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compScreenLayout.Clear()
+	s.compScreenView.Clear()
+	s.compScreenModel.Clear()
+}
+
+type ScreenStorageI interface {
+	AsScreen(id ecs.Id) (Screen, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type ScreenRef struct {
+	Id    ecs.Id
+	store ScreenStorageI
+}
+
+func (e Screen) Ref() ScreenRef {
+	return ScreenRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r ScreenRef) ecsStore() ScreenStorageI {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ScreenStorageI)
+	return s
+}
+
+func (r ScreenRef) Get() (Screen, bool) {
+	s := r.ecsStore()
+	if s == nil {
+		return Screen{}, false
+	}
+	return s.AsScreen(r.Id)
+}
+
+func (r ScreenRef) Release() bool {
+	s := r.ecsStore()
+	if s == nil {
+		return false
+	}
+	return s.ReleaseId(r.Id)
+}
+
+var _SubScreenType = ecs.TypeId{
+	Name:    "gone.test/demo.SubScreen",
+	Version: 1,
+}
+var _SubScreenDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.SubScreen",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Layout",
+		Type:  "*ScreenLayout",
+		Flags: 0,
+	}, {
+		Name:  "View",
+		Type:  "*SubScreenView",
+		Flags: 8,
+	}, {
+		Name:  "Model",
+		Type:  "*SubScreenModel",
+		Flags: 0,
+	}},
+	Base: "gone.test/demo.Screen",
+}
+
+func (s *SubScreenStorage) EcsDesc() *ecs.TypeDesc {
+	return _SubScreenDesc
+}
+
+func (e SubScreen) EcsFields() []any {
+	return []any{e.Layout, e.View, e.Model}
+}
+
+type SubScreenStorage struct {
+	*ecs.BaseStorage
+	world              ecs.WorldT
+	compScreenLayout   ecs.ComponentStorage[ScreenLayout]
+	compSubScreenView  ecs.ComponentStorage[SubScreenView]
+	compSubScreenModel ecs.ComponentStorage[SubScreenModel]
+}
+
+func NewSubScreenStorage() *SubScreenStorage {
+	return &SubScreenStorage{}
+}
+
+func (s *SubScreenStorage) initBase() {
+	if _SubScreenType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_SubScreenType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *SubScreenStorage) TypeName() string {
+	return _SubScreenType.Name
+}
+
+func (s *SubScreenStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *SubScreenStorage) Version() int {
+	return _SubScreenDesc.Version
+}
+
+func (s *SubScreenStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *SubScreenStorage) Make() SubScreen {
+	s.initBase()
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compScreenLayout.Reserve(index + 1)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	s.compSubScreenView.Reserve(index + 1)
+	*s.compSubScreenView.Item(index) = *new(SubScreenView)
+	s.compSubScreenModel.Reserve(index + 1)
+	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	return s.entityAt(id)
+}
+
+func (s *SubScreenStorage) entityAt(id ecs.Id) SubScreen {
+	e := SubScreen{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Layout = s.compScreenLayout.Item(index)
+	e.View = s.compSubScreenView.Item(index)
+	e.Model = s.compSubScreenModel.Item(index)
+	e.Screen._store = s
+	e.Screen.View = &e.View.ScreenView
+	e.Screen.Model = &e.Model.ScreenModel
+	return e
+}
+
+func (s *SubScreenStorage) Enum() func(yield func(SubScreen) bool) {
+	return func(yield func(SubScreen) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *SubScreenStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *SubScreenStorage) Each(fn func(SubScreen)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type SubScreenStorageI interface {
+	ScreenStorageI
+	AsSubScreen(id ecs.Id) (SubScreen, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type SubScreenRef struct {
+	Id    ecs.Id
+	store SubScreenStorageI
+}
+
+func (e SubScreen) Ref() SubScreenRef {
+	return SubScreenRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r SubScreenRef) ecsStore() SubScreenStorageI {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(SubScreenStorageI)
+	return s
+}
+
+func (r SubScreenRef) Get() (SubScreen, bool) {
+	s := r.ecsStore()
+	if s == nil {
+		return SubScreen{}, false
+	}
+	return s.AsSubScreen(r.Id)
+}
+
+func (r SubScreenRef) Release() bool {
+	s := r.ecsStore()
+	if s == nil {
+		return false
+	}
+	return s.ReleaseId(r.Id)
+}
+
+func (r SubScreenRef) ScreenRef() ScreenRef {
+	out := ScreenRef{
+		Id: r.Id,
+	}
+	if r.store != nil {
+		out.store = r.store
+	}
+	return out
+}
+
+func SubScreenRefOf(id ecs.Id) (SubScreenRef, bool) {
+	if id.IsNull() || id.GetType() != _SubScreenType.Id {
+		return SubScreenRef{}, false
+	}
+	return SubScreenRef{
+		Id: id,
+	}, true
+}
+
+func (s *SubScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
+	return s.load(id)
+}
+
+func (s *SubScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
+	e, ok := s.load(id)
+	if !ok {
+		return Screen{}, false
+	}
+	return e.Screen, true
+}
+
+func (s *SubScreenStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *SubScreenStorage) load(id ecs.Id) (SubScreen, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return SubScreen{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *SubScreenStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
+	*s.compSubScreenView.Item(index) = *new(SubScreenView)
+	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	return true
+}
+
+func (s *SubScreenStorage) Free(e SubScreen) bool {
+	return s.release(e.Id)
+}
+
+func (s *SubScreenStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]ScreenLayout, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compScreenLayout.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	vals1 := make([]SubScreenView, len(ids))
+	for j, id := range ids {
+		vals1[j] = *s.compSubScreenView.Item(id.GetIndex())
+	}
+	filter.Apply(&vals1)
+	if err := w.Encode(vals1); err != nil {
+		return err
+	}
+	vals2 := make([]SubScreenModel, len(ids))
+	for j, id := range ids {
+		vals2[j] = *s.compSubScreenModel.Item(id.GetIndex())
+	}
+	filter.Apply(&vals2)
+	if err := w.Encode(vals2); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *SubScreenStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *SubScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []ScreenLayout
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	var vals1 []SubScreenView
+	if err := w.Decode(&vals1); err != nil {
+		return err
+	}
+	if len(vals1) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals1)
+	var vals2 []SubScreenModel
+	if err := w.Decode(&vals2); err != nil {
+		return err
+	}
+	if len(vals2) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals2)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compScreenLayout.Reserve(index + 1)
+		*s.compScreenLayout.Item(index) = vals0[i]
+		s.compSubScreenView.Reserve(index + 1)
+		*s.compSubScreenView.Item(index) = vals1[i]
+		s.compSubScreenModel.Reserve(index + 1)
+		*s.compSubScreenModel.Item(index) = vals2[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *SubScreenStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compScreenLayout.Clear()
+	s.compSubScreenView.Clear()
+	s.compSubScreenModel.Clear()
+}
+
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
@@ -1137,6 +2262,79 @@ func EachDemoQuery(s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
 						},
 						Data: e.Data,
 						When: e.When,
+					}) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+var _ScreenQueryDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.ScreenQuery",
+	Kind:    ecs.KindQuery,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "View",
+		Type:  "*ScreenView",
+		Flags: 0,
+	}, {
+		Name:  "Model",
+		Type:  "*ScreenModel",
+		Flags: 0,
+	}},
+}
+
+func (q ScreenQuery) EcsDesc() *ecs.TypeDesc {
+	return _ScreenQueryDesc
+}
+
+func (q ScreenQuery) EcsFields() []any {
+	return []any{q.View, q.Model}
+}
+
+func EachScreenQuery(s0 *DeepScreenStorage, s1 *PlainScreenStorage, s2 *SubScreenStorage) ecs.Seq[ScreenQuery] {
+	return func(yield func(ScreenQuery) bool) {
+		if s0 != nil {
+			for e := range s0.Enum() {
+				if !(e.View == nil || e.Model == nil) {
+					if !yield(ScreenQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						View:  &e.View.SubScreenView.ScreenView,
+						Model: &e.Model.ScreenModel,
+					}) {
+						return
+					}
+				}
+			}
+		}
+		if s1 != nil {
+			for e := range s1.Enum() {
+				if !(e.View == nil || e.Model == nil) {
+					if !yield(ScreenQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						View:  e.View,
+						Model: e.Model,
+					}) {
+						return
+					}
+				}
+			}
+		}
+		if s2 != nil {
+			for e := range s2.Enum() {
+				if !(e.View == nil || e.Model == nil) {
+					if !yield(ScreenQuery{
+						Query: ecs.Query{
+							Id: e.Id,
+						},
+						View:  &e.View.ScreenView,
+						Model: &e.Model.ScreenModel,
 					}) {
 						return
 					}
@@ -1201,10 +2399,11 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DemoEntityType, &_LinkerType}, []*ecs.TypeDesc{_DemoComponentDesc, _DemoLinkDesc, _SharedPosDesc, _AlphaDesc, _BetaDesc, _DemoEntityDesc, _LinkerDesc, _DemoQueryDesc, _SharedQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DeepScreenType, &_DemoEntityType, &_LinkerType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _DeepScreenDesc, _DemoEntityDesc, _LinkerDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
+	_ScreenWorldId = ecs.RegisterWorld("gone.test/demo.ScreenWorld")
 }
 
 func init() {
@@ -1345,6 +2544,70 @@ func (w *MultiWorld) Save(enc ecs.Encoder) error {
 }
 
 func (w *MultiWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
+}
+
+var _ScreenWorldId ecs.WorldT
+
+func NewScreenWorld() *ScreenWorld {
+	w := &ScreenWorld{}
+	w.PlainScreen.SetWorld(_ScreenWorldId)
+	w.SubScreen.SetWorld(_ScreenWorldId)
+	w.DeepScreen.SetWorld(_ScreenWorldId)
+	return w
+}
+
+func (w *ScreenWorld) EcsWorldId() ecs.WorldT {
+	return _ScreenWorldId
+}
+
+func (w *ScreenWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.PlainScreen.TypeName(),
+		Version: w.PlainScreen.Version(),
+		Hash:    w.PlainScreen.EcsDesc().Fingerprint(),
+	}, {
+		Name:    w.SubScreen.TypeName(),
+		Version: w.SubScreen.Version(),
+		Hash:    w.SubScreen.EcsDesc().Fingerprint(),
+	}, {
+		Name:    w.DeepScreen.TypeName(),
+		Version: w.DeepScreen.Version(),
+		Hash:    w.DeepScreen.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.PlainScreen.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	if err := w.SubScreen.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	if err := w.DeepScreen.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *ScreenWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
+	if err := w.PlainScreen.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	if err := w.SubScreen.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	if err := w.DeepScreen.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *ScreenWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *ScreenWorld) Load(dec ecs.Decoder) error {
 	return ecs.Load(dec, w)
 }
 
