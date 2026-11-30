@@ -36,8 +36,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M3/D: `world` с полями-хранилищами и свободные системы;
 - [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
-- [ ] M3/E: generated world поверх `ecs.World` с планировщиком, миграторы схемы,
-      DTO/события, differential-тесты с `gogen-ecs`,
+- [ ] M3/E: миграторы схемы, DTO/события, differential-тесты с `gogen-ecs`,
       починка или удаление `StorageOf`/`GetT`, сохраняемые vs временные миры
       (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть);
 - [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
