@@ -119,7 +119,12 @@ type TypeDesc struct {
 	Name    string // qualified: "colonization.UnitEntity"
 	Kind    TypeKind
 	Version int
-	Fields  []FieldDesc
+	// Fields of an archetype include the inherited ones; an overridden
+	// field has the type of the override (D35).
+	Fields []FieldDesc
+	// Base is the qualified name of the base entity of an archetype, ""
+	// for an entity without one (D35).
+	Base string
 }
 
 // Field looks a field description up by name.

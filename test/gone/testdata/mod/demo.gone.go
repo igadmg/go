@@ -101,3 +101,71 @@ type Linker entity {
 type LinkWorld world {
 	Linker
 }
+
+// Inheritance (D35): components embed components, entities embed one base
+// entity, virtual fields may and abstract fields must be overridden.
+
+type ScreenLayout struct {
+	W int
+}
+
+type ScreenView struct {
+	Title string
+}
+
+type SubScreenView struct {
+	ScreenView
+	Foreground int
+}
+
+type DeepView struct {
+	SubScreenView
+	Depth int
+}
+
+type ScreenModel struct {
+	Value int
+}
+
+type SubScreenModel struct {
+	ScreenModel
+	Extra int
+}
+
+// Screen is abstract: Model has no storage in it, it cannot be created.
+type Screen entity {
+	Layout *ScreenLayout
+	View   *ScreenView  `ecs:"virtual"`
+	Model  *ScreenModel `ecs:"abstract"`
+}
+
+// PlainScreen provides the abstract Model with the same component.
+type PlainScreen entity {
+	Screen
+	Model *ScreenModel
+}
+
+// SubScreen overrides both fields with subclasses of their components.
+type SubScreen entity {
+	Screen
+	View  *SubScreenView `ecs:"virtual"`
+	Model *SubScreenModel
+}
+
+// DeepScreen overrides View once more.
+type DeepScreen entity {
+	SubScreen
+	View *DeepView
+}
+
+// ScreenQuery takes the base components; it finds every screen.
+type ScreenQuery query {
+	View  *ScreenView
+	Model *ScreenModel
+}
+
+type ScreenWorld world {
+	PlainScreen
+	SubScreen
+	DeepScreen
+}

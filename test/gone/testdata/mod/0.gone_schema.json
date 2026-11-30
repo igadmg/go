@@ -8,6 +8,14 @@
       "version": 3,
       "hash": "7e7e26a7e40778463591c3c8c9cfdc9f"
     },
+    "gone.test/demo.DeepScreen": {
+      "version": 1,
+      "hash": "90b4d977023c1f6bdf30336e3c82cfe8"
+    },
+    "gone.test/demo.DeepView": {
+      "version": 1,
+      "hash": "1e0d8fb15a460ac736ff7f8eb44169c6"
+    },
     "gone.test/demo.DemoComponent": {
       "version": 2,
       "hash": "5c9862d2f2e3c9c8b03ed7d780810507"
@@ -28,6 +36,26 @@
       "version": 1,
       "hash": "2d0acfbcd67058eabc456f29f1c94ee6"
     },
+    "gone.test/demo.PlainScreen": {
+      "version": 1,
+      "hash": "db2a10db0f7d619d53641cc5aea7c2da"
+    },
+    "gone.test/demo.ScreenLayout": {
+      "version": 1,
+      "hash": "a25120040acc90ab10bb19004c8717c7"
+    },
+    "gone.test/demo.ScreenModel": {
+      "version": 1,
+      "hash": "e7eca4f5d8894fe3d322e415d83a43e2"
+    },
+    "gone.test/demo.ScreenQuery": {
+      "version": 1,
+      "hash": "b408d272905251a0763e257fed11cc84"
+    },
+    "gone.test/demo.ScreenView": {
+      "version": 1,
+      "hash": "c7084cbe7b857f3061794be5ae8fa514"
+    },
     "gone.test/demo.SharedPos": {
       "version": 1,
       "hash": "b2ee5299dc67d041efa6687edae433e9"
@@ -35,6 +63,18 @@
     "gone.test/demo.SharedQuery": {
       "version": 1,
       "hash": "d4a892c7f9730c56ab8e4f947f29881e"
+    },
+    "gone.test/demo.SubScreen": {
+      "version": 1,
+      "hash": "0d601d0f7151113eb28becf9655b89d3"
+    },
+    "gone.test/demo.SubScreenModel": {
+      "version": 1,
+      "hash": "835a34389c796fd914f1132e35595564"
+    },
+    "gone.test/demo.SubScreenView": {
+      "version": 1,
+      "hash": "c8bfb2e51643557cdecda6ccb3559b19"
     }
   }
 }

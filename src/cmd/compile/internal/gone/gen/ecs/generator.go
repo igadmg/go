@@ -75,6 +75,12 @@ type entityField struct {
 	component bool
 	storage   string // generated ComponentStorage field
 	flags     uint32
+
+	// Inheritance (D35). decls lists the levels of the chain that declare
+	// the field, the entity itself or its nearest overriding base first.
+	abstract    bool
+	overridable bool
+	decls       []fieldDecl
 }
 
 type componentMeta struct {
@@ -86,8 +92,12 @@ type componentMeta struct {
 type entityMeta struct {
 	name       string
 	spec       *gone.Spec
-	fields     []entityField
+	fields     []entityField // with inherited fields, see flattenEntity
 	components []componentMeta
+
+	info     *gone.EntityInfo
+	abstract bool       // cannot be created: no storage (D35)
+	chain    []ancestor // base entities, nearest first
 }
 
 type queryField struct {
@@ -141,16 +151,29 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 	}
 
+	supers := componentSupers(structDecl, structFile)
+	hierarchy := gone.EntityHierarchy(ctx.Specs)
+	entityNames := make(map[string]bool)
+	for _, spec := range ctx.Specs {
+		if spec != nil && spec.Kind == syntax.GoneEntity {
+			entityNames[spec.Name()] = true
+		}
+	}
+
 	componentNames := make(map[string]bool)
 	var entities []*entityMeta
 	descVars := make([]string, 0)
 	byName := make(map[string]*entityMeta)
+	owns := make(map[*entityMeta]ownEntity)
 	for _, spec := range ctx.Specs {
 		if spec == nil || spec.Kind != syntax.GoneEntity {
 			continue
 		}
-		em := &entityMeta{name: spec.Name(), spec: spec}
+		em := &entityMeta{name: spec.Name(), spec: spec, info: hierarchy[spec]}
+		em.abstract = em.info != nil && em.info.Abstract
+		var own ownEntity
 		if spec.Struct != nil {
+			own.base = checkEmbedded(spec, entityNames, sink)
 			for i, f := range spec.Struct.FieldList {
 				if f == nil || f.Name == nil || f.Name.Value == "_store" {
 					continue
@@ -177,7 +200,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				if !strings.Contains(key, ".") {
 					componentNames[key] = true
 				}
-				em.fields = append(em.fields, entityField{
+				own.fields = append(own.fields, entityField{
 					name:      f.Name.Value,
 					expr:      expr,
 					key:       key,
@@ -187,9 +210,37 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				})
 			}
 		}
-		buildComponentStorage(em)
+		owns[em] = own
 		entities = append(entities, em)
 		byName[em.name] = em
+	}
+	// Flatten bases before subclasses; a cycle leaves the entity without a
+	// base (Go reports the recursive type).
+	flattened := make(map[*entityMeta]bool)
+	var flatten func(em *entityMeta, visiting map[*entityMeta]bool)
+	flatten = func(em *entityMeta, visiting map[*entityMeta]bool) {
+		if flattened[em] {
+			return
+		}
+		own := owns[em]
+		base := byName[own.base]
+		if base != nil && visiting[base] {
+			sink.Errorf(em.spec.Pos(), "ecs: entity %s: inheritance cycle through %s (D35)", em.name, base.name)
+			base = nil
+		}
+		if base != nil {
+			visiting[em] = true
+			flatten(base, visiting)
+			delete(visiting, em)
+		}
+		flattenEntity(em, own, base, supers, sink)
+		flattened[em] = true
+	}
+	for _, em := range entities {
+		flatten(em, map[*entityMeta]bool{})
+		if !em.abstract {
+			buildComponentStorage(em)
+		}
 	}
 
 	// A world only validates and names its entities; lowering has already
@@ -217,6 +268,8 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			}
 			if byName[we.Name] == nil {
 				sink.Errorf(spec.Pos(), "ecs: world %s lists unknown entity %s", spec.Name(), we.Type)
+			} else if byName[we.Name].abstract {
+				sink.Errorf(spec.Pos(), "ecs: world %s lists abstract entity %s; an abstract entity cannot be created (D35)", spec.Name(), we.Type)
 			}
 		}
 	}
@@ -251,6 +304,39 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		schema = newSchemaState(firstSpec.File)
 	}
 
+	// A component that embeds local components includes their structural
+	// hashes, so a change in a base component bumps its subclasses (D35).
+	hashMemo := make(map[string][16]byte)
+	var componentHash func(name string, visiting map[string]bool) [16]byte
+	var superHashes func(name string) map[string][16]byte
+	superHashesV := func(name string, visiting map[string]bool) map[string][16]byte {
+		var refs map[string][16]byte
+		for _, r := range supers[name] {
+			if structDecl[r.key] == nil || strings.Count(r.path, ".") != 1 {
+				continue // imported, or not a direct embedding
+			}
+			if refs == nil {
+				refs = make(map[string][16]byte)
+			}
+			refs[r.key] = componentHash(r.key, visiting)
+		}
+		return refs
+	}
+	componentHash = func(name string, visiting map[string]bool) [16]byte {
+		if h, ok := hashMemo[name]; ok || visiting[name] {
+			return h
+		}
+		visiting[name] = true
+		defer delete(visiting, name)
+		full := packageFullName(ctx, firstSpec) + "." + name
+		h := combineHash(descriptorHash(full, kindComponent, componentDescFields(structDecl[name], structFile[name])), superHashesV(name, visiting))
+		hashMemo[name] = h
+		return h
+	}
+	superHashes = func(name string) map[string][16]byte {
+		return superHashesV(name, map[string]bool{})
+	}
+
 	var outputs []gone.Output
 	componentByName := make(map[string]*componentDesc)
 	if len(componentNames) > 0 {
@@ -275,10 +361,10 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				}
 				full := packageFullName(ctx, outSpec) + "." + name
 				fields := componentDescFields(td, structFile[name])
-				version, hash := schema.add(full, kindComponent, fields, nil)
+				version, hash := schema.add(full, kindComponent, fields, superHashes(name))
 				cd := &componentDesc{name: name, fullName: full, fields: fields, version: version, hash: hash}
 				componentByName[name] = cd
-				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", version, fields))
+				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", version, fields, ""))
 				descVars = append(descVars, "_"+name+"Desc")
 			}
 			decls, err := gone.ParseGenerated(b.String())
@@ -299,6 +385,14 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			sink.Errorf(em.spec.Pos(), "ecs: entity %s: add import %q", em.name, runtimePath)
 			continue
 		}
+		if em.abstract {
+			decls, err := gone.ParseGenerated(renderAbstract(em, alias))
+			if err != nil {
+				return nil, fmt.Errorf("ecs: generated abstract entity %s: %w", em.name, err)
+			}
+			outputs = append(outputs, gone.Output{File: em.spec.File, Decls: decls})
+			continue
+		}
 		refs := make(map[string][16]byte)
 		for _, f := range em.fields {
 			if f.component && !strings.Contains(f.key, ".") {
@@ -310,7 +404,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		full := fullTypeName(ctx, em)
 		version, _ := schema.add(full, kindArchetype, entityDescFields(em), refs)
 		descVars = append(descVars, "_"+em.name+"Desc")
-		decls, err := gone.ParseGenerated(renderStorage(em, alias, full, version))
+		decls, err := gone.ParseGenerated(renderStorage(em, alias, full, version, supers))
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated storage for %s: %w", em.name, err)
 		}
@@ -338,7 +432,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		}
 		full := typeFullName(ctx, spec)
 		version, _ := schema.add(full, kindQuery, queryDescFields(fields), refs)
-		src, ok := renderQuery(spec, fields, entities, alias, full, version, sink)
+		src, ok := renderQuery(spec, fields, entities, alias, full, version, supers, sink)
 		if !ok {
 			continue
 		}
@@ -381,7 +475,9 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		b.WriteString("func RegisterWorld() {\n")
 		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
 		for _, em := range entities {
-			fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
+			if !em.abstract {
+				fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
+			}
 		}
 		fmt.Fprintf(&b, "\t}, []*%s.TypeDesc{\n", alias)
 		for _, d := range descVars {
@@ -437,7 +533,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 	if schema != nil {
 		schema.write()
 	}
-	writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs)
+	writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
 
 	return outputs, nil
 }
@@ -535,7 +631,7 @@ func queryDescFields(fields []queryField) []descField {
 	return out
 }
 
-func renderDesc(alias, varName, fullName, kind string, version int, fields []descField) string {
+func renderDesc(alias, varName, fullName, kind string, version int, fields []descField, base string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "var %s = &%s.TypeDesc{\n", varName, alias)
 	fmt.Fprintf(&b, "\tName: %q,\n", fullName)
@@ -544,11 +640,25 @@ func renderDesc(alias, varName, fullName, kind string, version int, fields []des
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q, Flags: %d},\n", f.name, f.typ, f.flags)
 	}
-	b.WriteString("\t},\n}\n\n")
+	b.WriteString("\t},\n")
+	if base != "" {
+		fmt.Fprintf(&b, "\tBase: %q,\n", base)
+	}
+	b.WriteString("}\n\n")
 	return b.String()
 }
 
-func renderStorage(em *entityMeta, alias, fullName string, version int) string {
+// baseFullName is the qualified name of em's base entity, "" without one.
+// The base is in the same package (D35), so it shares the package prefix of
+// fullName.
+func baseFullName(em *entityMeta, fullName string) string {
+	if len(em.chain) == 0 {
+		return ""
+	}
+	return strings.TrimSuffix(fullName, em.name) + em.chain[0].meta.name
+}
+
+func renderStorage(em *entityMeta, alias, fullName string, version int, supers map[string][]superRef) string {
 	name := em.name
 	storage := gone.StorageTypeName(name)
 
@@ -558,7 +668,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 
 	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, version)
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", version, entityDescFields(em)))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", version, entityDescFields(em), baseFullName(em, fullName)))
 
 	fmt.Fprintf(&b, "func (s *%s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", storage, alias, name)
 
@@ -602,22 +712,15 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 
 	fmt.Fprintf(&b, "func (s *%s) Make() %s {\n", storage, name)
 	b.WriteString("\ts.initBase()\n")
-	b.WriteString("\te := " + name + "{}\n")
-	b.WriteString("\te.Id = s.ForgeId()\n")
-	b.WriteString("\te._store = s\n")
+	b.WriteString("\tid := s.ForgeId()\n")
 	if len(em.components) > 0 {
-		b.WriteString("\tindex := e.Id.GetIndex()\n")
+		b.WriteString("\tindex := id.GetIndex()\n")
 		for _, c := range em.components {
 			fmt.Fprintf(&b, "\ts.%s.Reserve(index + 1)\n", c.field)
 			fmt.Fprintf(&b, "\t*s.%s.Item(index) = *new(%s)\n", c.field, c.expr)
 		}
-		for _, f := range em.fields {
-			if f.component && f.pointer {
-				fmt.Fprintf(&b, "\te.%s = s.%s.Item(index)\n", f.name, f.storage)
-			}
-		}
 	}
-	b.WriteString("\treturn e\n}\n\n")
+	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
@@ -630,6 +733,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 			}
 		}
 	}
+	renderBaseAssignments(&b, em, supers)
 	b.WriteString("\treturn e\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
@@ -644,28 +748,9 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(%s)) {\n", storage, name)
 	b.WriteString("\tfor e := range s.Enum() {\n\t\tfn(e)\n\t}\n}\n\n")
 
-	fmt.Fprintf(&b, "type %sRef struct {\n\tId %s.Id\n\tstore *%s\n}\n\n", name, alias, storage)
-
-	fmt.Fprintf(&b, "func (e %s) Ref() %sRef {\n", name, name)
-	b.WriteString("\treturn " + name + "Ref{Id: e.Id, store: e._store}\n}\n\n")
-
-	// The Id (world + type) is the source of truth; store is only a cache.
-	// It is nil for a ref decoded from a save or built as XRef{Id: id}, so
-	// both Get and Release resolve the storage through the registry.
-	fmt.Fprintf(&b, "func (r %sRef) ecsStore() *%s {\n", name, storage)
-	b.WriteString("\tif r.store != nil {\n\t\treturn r.store\n\t}\n")
-	fmt.Fprintf(&b, "\ts, _ := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*%s)\n", alias, storage)
-	b.WriteString("\treturn s\n}\n\n")
-
-	fmt.Fprintf(&b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
-	b.WriteString("\ts := r.ecsStore()\n")
-	b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
-	b.WriteString("\treturn s.load(r.Id)\n}\n\n")
-
-	fmt.Fprintf(&b, "func (r %sRef) Release() bool {\n", name)
-	b.WriteString("\ts := r.ecsStore()\n")
-	b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
-	b.WriteString("\treturn s.release(r.Id)\n}\n\n")
+	renderStorageInterface(&b, em, alias)
+	renderRef(&b, em, alias)
+	renderStorageAs(&b, em, alias)
 
 	fmt.Fprintf(&b, "func (s *%s) load(id %s.Id) (%s, bool) {\n", storage, alias, name)
 	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {\n")
@@ -750,45 +835,67 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 
 type queryMatch struct {
 	entity *entityMeta
-	fields []string
+	fields []string // entity field per query field
+	exprs  []string // row value per query field: e.F or &e.F.Path
 }
 
-func matchQuery(fields []queryField, entities []*entityMeta) []queryMatch {
+// matchQuery finds the entities a query applies to. A query field takes the
+// entity column of the same component, or else the only column whose
+// component embeds it (D35): the row then points into the embedded part.
+// Two embedding columns and no exact one are ambiguous.
+func matchQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, supers map[string][]superRef, sink gone.Sink) []queryMatch {
 	var matches []queryMatch
 	for _, em := range entities {
-		names := make([]string, len(fields))
+		if em.abstract {
+			continue
+		}
+		m := queryMatch{entity: em, fields: make([]string, len(fields)), exprs: make([]string, len(fields))}
 		ok := true
 		for i, qf := range fields {
-			found := ""
+			found, expr := "", ""
+			var sub []string
 			for _, ef := range em.fields {
-				if !ef.component || ef.key != qf.key || ef.pointer != qf.pointer {
+				if !ef.component || ef.abstract || ef.pointer != qf.pointer {
 					continue
 				}
-				found = ef.name
+				if ef.key == qf.key {
+					found, expr = ef.name, "e."+ef.name
+					break
+				}
+				if path, isSub := superPath(supers, ef.key, qf.key); isSub && qf.pointer {
+					sub = append(sub, ef.name)
+					if found == "" {
+						found, expr = ef.name, "&e."+ef.name+path
+					}
+				}
+			}
+			if expr != "" && expr[0] == '&' && len(sub) > 1 {
+				sink.Errorf(spec.Pos(), "ecs: query %s field %s: entity %s has several fields embedding %s (%s) (D35)", spec.Name(), qf.name, em.name, fieldTypeString(qf.expr, qf.pointer), strings.Join(sub, ", "))
+				ok = false
 				break
 			}
 			if found == "" {
 				ok = false
 				break
 			}
-			names[i] = found
+			m.fields[i], m.exprs[i] = found, expr
 		}
 		if ok {
-			matches = append(matches, queryMatch{entity: em, fields: names})
+			matches = append(matches, m)
 		}
 	}
 	return matches
 }
 
-func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, version int, sink gone.Sink) (string, bool) {
+func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, version int, supers map[string][]superRef, sink gone.Sink) (string, bool) {
 	name := spec.Name()
-	matches := matchQuery(fields, entities)
+	matches := matchQuery(spec, fields, entities, supers, sink)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	line(spec.Pos(), &b)
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", version, queryDescFields(fields)))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", version, queryDescFields(fields), ""))
 
 	fmt.Fprintf(&b, "func (q %s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", name, alias, name)
 
@@ -832,7 +939,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 		fmt.Fprintf(&b, "\t\t\t\t\tif !yield(%s{\n", name)
 		fmt.Fprintf(&b, "\t\t\t\t\t\tQuery: %s.Query{Id: e.Id},\n", alias)
 		for j, qf := range fields {
-			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: e.%s,\n", qf.name, m.fields[j])
+			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: %s,\n", qf.name, m.exprs[j])
 		}
 		b.WriteString("\t\t\t\t\t}) {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n")
 		if len(conds) > 0 {
@@ -861,6 +968,10 @@ func queryFields(spec *gone.Spec, structs map[string]bool, sink gone.Sink) []que
 		}
 		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
 			sink.Errorf(f.Pos(), "ecs: query %s field %s is not a component", spec.Name(), f.Name.Value)
+			continue
+		}
+		if fieldFlagsAt(spec.Struct, i)&(flagVirtual|flagAbstract) != 0 {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s: virtual and abstract apply to entity fields, not to queries (D35)", spec.Name(), f.Name.Value)
 			continue
 		}
 		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: fieldFlagsAt(spec.Struct, i)})
