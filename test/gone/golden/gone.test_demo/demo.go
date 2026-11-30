@@ -82,6 +82,18 @@ type MultiWorld struct {
 	Alpha AlphaStorage
 	Beta  BetaStorage
 }
+type DemoLink struct {
+	To DemoEntityRef
+}
+type Linker struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Link   *DemoLink
+	_store *LinkerStorage
+}
+type LinkWorld struct {
+	Linker LinkerStorage
+}
 
 const (
 	DemoFlagsVisibleBits  = 1
@@ -140,6 +152,16 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 		Name:  "Gold",
 		Type:  "int",
 		Flags: 3,
+	}},
+}
+var _DemoLinkDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.DemoLink",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "To",
+		Type:  "DemoEntityRef",
+		Flags: 0,
 	}},
 }
 var _SharedPosDesc = &ecs.TypeDesc{
@@ -317,6 +339,10 @@ func (s *AlphaStorage) Free(e Alpha) bool {
 }
 
 func (s *AlphaStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
@@ -329,6 +355,7 @@ func (s *AlphaStorage) Save(w ecs.Encoder) error {
 	for j, id := range ids {
 		vals0[j] = *s.compSharedPos.Item(id.GetIndex())
 	}
+	filter.Apply(&vals0)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -537,6 +564,10 @@ func (s *BetaStorage) Free(e Beta) bool {
 }
 
 func (s *BetaStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *BetaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
@@ -549,6 +580,7 @@ func (s *BetaStorage) Save(w ecs.Encoder) error {
 	for j, id := range ids {
 		vals0[j] = *s.compSharedPos.Item(id.GetIndex())
 	}
+	filter.Apply(&vals0)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -767,6 +799,10 @@ func (s *DemoEntityStorage) Free(e DemoEntity) bool {
 }
 
 func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
@@ -779,6 +815,7 @@ func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
 	for j, id := range ids {
 		vals0[j] = *s.compDemoComponent.Item(id.GetIndex())
 	}
+	filter.Apply(&vals0)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -786,6 +823,7 @@ func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
 	for j, id := range ids {
 		vals1[j] = *s.compTime.Item(id.GetIndex())
 	}
+	filter.Apply(&vals1)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -838,6 +876,231 @@ func (s *DemoEntityStorage) Reset() {
 	s.FreeAll()
 	s.compDemoComponent.Clear()
 	s.compTime.Clear()
+}
+
+var _LinkerType = ecs.TypeId{
+	Name:    "gone.test/demo.Linker",
+	Version: 1,
+}
+var _LinkerDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Linker",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Link",
+		Type:  "*DemoLink",
+		Flags: 0,
+	}},
+}
+
+func (s *LinkerStorage) EcsDesc() *ecs.TypeDesc {
+	return _LinkerDesc
+}
+
+func (e Linker) EcsFields() []any {
+	return []any{e.Link}
+}
+
+type LinkerStorage struct {
+	*ecs.BaseStorage
+	world        ecs.WorldT
+	compDemoLink ecs.ComponentStorage[DemoLink]
+}
+
+func NewLinkerStorage() *LinkerStorage {
+	return &LinkerStorage{}
+}
+
+func (s *LinkerStorage) initBase() {
+	if _LinkerType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_LinkerType.Id, s.world)
+		s.BaseStorage = &b
+	}
+	ecs.RegisterStorage(s.world, s)
+}
+
+func (s *LinkerStorage) TypeName() string {
+	return _LinkerType.Name
+}
+
+func (s *LinkerStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage != nil {
+		s.BaseStorage.SetWorld(world)
+	}
+}
+
+func (s *LinkerStorage) Version() int {
+	return _LinkerDesc.Version
+}
+
+func (s *LinkerStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *LinkerStorage) Make() Linker {
+	s.initBase()
+	e := Linker{}
+	e.Id = s.ForgeId()
+	e._store = s
+	index := e.Id.GetIndex()
+	s.compDemoLink.Reserve(index + 1)
+	*s.compDemoLink.Item(index) = *new(DemoLink)
+	e.Link = s.compDemoLink.Item(index)
+	return e
+}
+
+func (s *LinkerStorage) entityAt(id ecs.Id) Linker {
+	e := Linker{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Link = s.compDemoLink.Item(index)
+	return e
+}
+
+func (s *LinkerStorage) Enum() func(yield func(Linker) bool) {
+	return func(yield func(Linker) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *LinkerStorage) Len() int {
+	if s.BaseStorage == nil {
+		return 0
+	}
+	return int(s.EntitiesCount())
+}
+
+func (s *LinkerStorage) Each(fn func(Linker)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type LinkerRef struct {
+	Id    ecs.Id
+	store *LinkerStorage
+}
+
+func (e Linker) Ref() LinkerRef {
+	return LinkerRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r LinkerRef) ecsStore() *LinkerStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*LinkerStorage)
+	return s
+}
+
+func (r LinkerRef) Get() (Linker, bool) {
+	s := r.ecsStore()
+	if s == nil {
+		return Linker{}, false
+	}
+	return s.load(r.Id)
+}
+
+func (r LinkerRef) Release() bool {
+	s := r.ecsStore()
+	if s == nil {
+		return false
+	}
+	return s.release(r.Id)
+}
+
+func (s *LinkerStorage) load(id ecs.Id) (Linker, bool) {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return Linker{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *LinkerStorage) release(id ecs.Id) bool {
+	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+		return false
+	}
+	index := id.GetIndex()
+	s.BaseStorage.Free(id)
+	*s.compDemoLink.Item(index) = *new(DemoLink)
+	return true
+}
+
+func (s *LinkerStorage) Free(e Linker) bool {
+	return s.release(e.Id)
+}
+
+func (s *LinkerStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	s.initBase()
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	if err := w.Encode(ids); err != nil {
+		return err
+	}
+	vals0 := make([]DemoLink, len(ids))
+	for j, id := range ids {
+		vals0[j] = *s.compDemoLink.Item(id.GetIndex())
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *LinkerStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *LinkerStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var vals0 []DemoLink
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
+		index := id.GetIndex()
+		s.compDemoLink.Reserve(index + 1)
+		*s.compDemoLink.Item(index) = vals0[i]
+	}
+	s.BaseStorage.FinishRestore()
+	return nil
+}
+
+func (s *LinkerStorage) Reset() {
+	s.initBase()
+	s.FreeAll()
+	s.compDemoLink.Clear()
 }
 
 var _DemoQueryDesc = &ecs.TypeDesc{
@@ -938,8 +1201,9 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DemoEntityType}, []*ecs.TypeDesc{_DemoComponentDesc, _SharedPosDesc, _AlphaDesc, _BetaDesc, _DemoEntityDesc, _DemoQueryDesc, _SharedQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_DemoEntityType, &_LinkerType}, []*ecs.TypeDesc{_DemoComponentDesc, _DemoLinkDesc, _SharedPosDesc, _AlphaDesc, _BetaDesc, _DemoEntityDesc, _LinkerDesc, _DemoQueryDesc, _SharedQueryDesc})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
+	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
 }
 
@@ -955,49 +1219,80 @@ func NewDemoWorld() *DemoWorld {
 	return w
 }
 
-func (w *DemoWorld) Save(enc ecs.Encoder) error {
-	header := ecs.SaveHeader{
-		Format: ecs.SaveFormat,
-		Schema: ecs.CurrentSchema().Header(),
-		Types:  ecs.SavedTypeIds(),
-		Worlds: ecs.SavedWorldIds(),
-		Storages: []ecs.SaveStorage{{
-			Name:    w.DemoEntity.TypeName(),
-			Version: w.DemoEntity.Version(),
-			Hash:    w.DemoEntity.EcsDesc().Fingerprint(),
-		}},
-	}
-	if err := enc.Encode(header); err != nil {
-		return err
-	}
-	if err := w.DemoEntity.Save(enc); err != nil {
+func (w *DemoWorld) EcsWorldId() ecs.WorldT {
+	return _DemoWorldId
+}
+
+func (w *DemoWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.DemoEntity.TypeName(),
+		Version: w.DemoEntity.Version(),
+		Hash:    w.DemoEntity.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.DemoEntity.SaveFiltered(enc, filter); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (w *DemoWorld) Load(dec ecs.Decoder) error {
-	var header ecs.SaveHeader
-	if err := dec.Decode(&header); err != nil {
-		return err
-	}
-	if header.Format != ecs.SaveFormat {
-		return ecs.ErrInvalidSave
-	}
-	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
-		return err
-	}
-	if len(header.Storages) != 1 {
-		return ecs.ErrInvalidSave
-	}
-	if header.Storages[0].Name != w.DemoEntity.TypeName() {
-		return ecs.ErrInvalidSave
-	}
-	remap := header.IdRemap()
+func (w *DemoWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
 	if err := w.DemoEntity.LoadRemap(dec, remap); err != nil {
 		return err
 	}
 	return nil
+}
+
+func (w *DemoWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *DemoWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
+}
+
+var _LinkWorldId ecs.WorldT
+
+func NewLinkWorld() *LinkWorld {
+	w := &LinkWorld{}
+	w.Linker.SetWorld(_LinkWorldId)
+	return w
+}
+
+func (w *LinkWorld) EcsWorldId() ecs.WorldT {
+	return _LinkWorldId
+}
+
+func (w *LinkWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.Linker.TypeName(),
+		Version: w.Linker.Version(),
+		Hash:    w.Linker.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.Linker.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *LinkWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
+	if err := w.Linker.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *LinkWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *LinkWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
 }
 
 var _MultiWorldId ecs.WorldT
@@ -1009,55 +1304,33 @@ func NewMultiWorld() *MultiWorld {
 	return w
 }
 
-func (w *MultiWorld) Save(enc ecs.Encoder) error {
-	header := ecs.SaveHeader{
-		Format: ecs.SaveFormat,
-		Schema: ecs.CurrentSchema().Header(),
-		Types:  ecs.SavedTypeIds(),
-		Worlds: ecs.SavedWorldIds(),
-		Storages: []ecs.SaveStorage{{
-			Name:    w.Alpha.TypeName(),
-			Version: w.Alpha.Version(),
-			Hash:    w.Alpha.EcsDesc().Fingerprint(),
-		}, {
-			Name:    w.Beta.TypeName(),
-			Version: w.Beta.Version(),
-			Hash:    w.Beta.EcsDesc().Fingerprint(),
-		}},
-	}
-	if err := enc.Encode(header); err != nil {
+func (w *MultiWorld) EcsWorldId() ecs.WorldT {
+	return _MultiWorldId
+}
+
+func (w *MultiWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.Alpha.TypeName(),
+		Version: w.Alpha.Version(),
+		Hash:    w.Alpha.EcsDesc().Fingerprint(),
+	}, {
+		Name:    w.Beta.TypeName(),
+		Version: w.Beta.Version(),
+		Hash:    w.Beta.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.Alpha.SaveFiltered(enc, filter); err != nil {
 		return err
 	}
-	if err := w.Alpha.Save(enc); err != nil {
-		return err
-	}
-	if err := w.Beta.Save(enc); err != nil {
+	if err := w.Beta.SaveFiltered(enc, filter); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (w *MultiWorld) Load(dec ecs.Decoder) error {
-	var header ecs.SaveHeader
-	if err := dec.Decode(&header); err != nil {
-		return err
-	}
-	if header.Format != ecs.SaveFormat {
-		return ecs.ErrInvalidSave
-	}
-	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
-		return err
-	}
-	if len(header.Storages) != 2 {
-		return ecs.ErrInvalidSave
-	}
-	if header.Storages[0].Name != w.Alpha.TypeName() {
-		return ecs.ErrInvalidSave
-	}
-	if header.Storages[1].Name != w.Beta.TypeName() {
-		return ecs.ErrInvalidSave
-	}
-	remap := header.IdRemap()
+func (w *MultiWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
 	if err := w.Alpha.LoadRemap(dec, remap); err != nil {
 		return err
 	}
@@ -1065,6 +1338,14 @@ func (w *MultiWorld) Load(dec ecs.Decoder) error {
 		return err
 	}
 	return nil
+}
+
+func (w *MultiWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *MultiWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
 }
 
 type lazy_data_DemoLazy struct {

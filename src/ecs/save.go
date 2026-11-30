@@ -28,23 +28,28 @@ type SaveStorage struct {
 	Hash    [16]byte
 }
 
-// SaveHeader precedes storage data in a save file.
+// SaveHeader precedes storage data in a save file written by Save.
 //
-// Types and Worlds are the name->id tables of the process that wrote the
-// save. Ids in the storage data keep their numeric type and world bits; the
-// loader re-maps them by name with NewIdRemap.
+// Types is the name->id table of every type of the process that wrote the
+// save; Worlds lists only the saved worlds, in data order, with their ids in
+// that process. Ids in the storage data keep their numeric type and world
+// bits; the loader re-maps them by name with NewIdRemap. Ids of worlds that
+// were not saved are written as InvalidId.
 type SaveHeader struct {
-	Format   int
-	Schema   SchemaHeader
-	Storages []SaveStorage
-	Types    []SaveTypeId
-	Worlds   []SaveWorldId
+	Format int
+	Schema SchemaHeader
+	Types  []SaveTypeId
+	Worlds []SaveWorld
 }
 
 // IdRemap returns the mapping from the ids stored in the save to the ids of
 // the running process.
 func (h SaveHeader) IdRemap() *IdRemap {
-	return NewIdRemap(h.Types, h.Worlds)
+	worlds := make([]SaveWorldId, len(h.Worlds))
+	for i, w := range h.Worlds {
+		worlds[i] = SaveWorldId{Name: w.Name, Id: w.Id}
+	}
+	return NewIdRemap(h.Types, worlds)
 }
 
 // SavedSchema reconstructs the schema carried by the header.

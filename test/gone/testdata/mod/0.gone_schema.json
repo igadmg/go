@@ -16,9 +16,17 @@
       "version": 2,
       "hash": "6e644c80b00d52359ace8cb537ea27f9"
     },
+    "gone.test/demo.DemoLink": {
+      "version": 1,
+      "hash": "5a92c0ddd582c6b65a55ea6f9ddcad2a"
+    },
     "gone.test/demo.DemoQuery": {
       "version": 2,
       "hash": "37c2736e3d3ca8f0ffa81088397870c7"
+    },
+    "gone.test/demo.Linker": {
+      "version": 1,
+      "hash": "2d0acfbcd67058eabc456f29f1c94ee6"
     },
     "gone.test/demo.SharedPos": {
       "version": 1,

@@ -1,0 +1,107 @@
+package demo
+
+import (
+	"bytes"
+	"errors"
+	"testing"
+
+	"ecs"
+	"goex/gobex"
+)
+
+func newLinked(t *testing.T) (*DemoWorld, *LinkWorld, DemoEntity, Linker) {
+	t.Helper()
+	d := NewDemoWorld()
+	target := d.DemoEntity.Make()
+	target.Data.Gold = 7
+	l := NewLinkWorld()
+	link := l.Linker.Make()
+	link.Link.To = target.Ref()
+	return d, l, target, link
+}
+
+// Only the worlds passed to ecs.Save are saved. A reference into a world
+// that is not saved is written as InvalidId; the live world keeps it.
+func TestSaveTemporaryWorld(t *testing.T) {
+	d, l, target, link := newLinked(t)
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if link.Link.To.Id != target.Id {
+		t.Fatal("Save changed the reference in the live world")
+	}
+
+	loaded := NewLinkWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	n := 0
+	for e := range loaded.Linker.Enum() {
+		n++
+		if e.Link.To.Id != ecs.InvalidId {
+			t.Fatalf("ref into the unsaved DemoWorld loaded as %v, want InvalidId", e.Link.To.Id)
+		}
+		if _, ok := e.Link.To.Get(); ok {
+			t.Fatal("ref into the unsaved DemoWorld resolved after load")
+		}
+	}
+	if n != 1 {
+		t.Fatalf("loaded %d linkers, want 1", n)
+	}
+	_ = d
+}
+
+// Worlds saved together keep the references between them, and Load takes
+// the worlds in any order.
+func TestSaveWorldsTogether(t *testing.T) {
+	d, l, _, _ := newLinked(t)
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	ld, ll := NewDemoWorld(), NewLinkWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), ll, ld); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for e := range ll.Linker.Enum() {
+		got, ok := e.Link.To.Get()
+		if !ok || got.Data.Gold != 7 {
+			t.Fatalf("ref between saved worlds = %+v, %v; want Gold 7", got, ok)
+		}
+	}
+	if ld.DemoEntity.Len() != 1 {
+		t.Fatalf("DemoEntity.Len = %d, want 1", ld.DemoEntity.Len())
+	}
+}
+
+func TestSaveLoadWorldMismatch(t *testing.T) {
+	d, l, _, _ := newLinked(t)
+
+	if err := ecs.Save(gobex.NewEncoder(new(bytes.Buffer)), l, l); err == nil {
+		t.Error("Save with the same world twice succeeded")
+	}
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved := buf.Bytes()
+
+	// Fewer worlds than saved, or a world that was not saved: rejected
+	// before any world is touched.
+	ll := NewLinkWorld()
+	keep := ll.Linker.Make()
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), ll); !errors.Is(err, ecs.ErrInvalidSave) {
+		t.Fatalf("Load into a subset of the saved worlds: error %v, want ErrInvalidSave", err)
+	}
+	if ll.Linker.Len() != 1 || !keep.Ref().Release() {
+		t.Fatal("rejected Load modified the world")
+	}
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), NewLinkWorld(), NewMultiWorld()); !errors.Is(err, ecs.ErrInvalidSave) {
+		t.Fatalf("Load into a world that was not saved: error %v, want ErrInvalidSave", err)
+	}
+}
