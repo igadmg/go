@@ -169,7 +169,7 @@ func (p *parser) goneBitsField(st *StructType) {
 }
 
 // printGoneType prints the body of a GONE declaration as
-// `entity { ... }`, `component { ... }` or `query { ... }`.
+// `entity { ... }`, `query { ... }`, `world { ... }` or `bits { ... }`.
 //
 // It mirrors the *StructType case in printer.go; keeping it here avoids
 // touching more of the printer than the single call in printNode.

@@ -29,25 +29,6 @@ func init() {
 	gone.Register(lazygen.New())
 }
 
-// goneProcess is the single integration point between the compiler and the
-// GONE front-end.
-//
-// It runs on the already parsed syntax tree, before types2. For a package that
-// uses neither GONE declarations nor annotations, NewPlan returns an empty
-// plan and this function returns without doing anything.
-//
-// M0: the plan is built and Lower/Generate are called, but both are no-ops.
-// This gives us a compiled, tested integration point without changing
-// compiler output. M2 will add the shallow type check and the type oracle
-// here:
-//
-//	if plan.NeedsTypes() {
-//		oracle := goneShallowCheck(m, files)
-//		plan.Generate(oracle, sink)
-//	} else {
-//		plan.Generate(nil, sink)
-//	}
-//
 // goneParseMode enables comment retention for GONE files. Annotation
 // generators read doc tags (for example // lazy:"set") from File.Comments, so
 // the parser must save them. Plain .go files keep upstream behavior and pay
@@ -64,6 +45,15 @@ func goneParseMode(filename string) syntax.Mode {
 // compiler's global error state.
 var goneErrorCount = base.Errors
 
+// goneProcess is the single integration point between the compiler and the
+// GONE front-end.
+//
+// It runs on the already parsed syntax tree, before types2: it builds the
+// plan, lowers GONE declarations, runs a shallow type check only if some
+// active generator needs types, runs the generators and writes the dumps
+// requested by flags. For a package that uses neither GONE declarations nor
+// annotations, NewPlan returns an empty plan and nothing happens.
+//
 // The call site is marked with the hook comment in noder.go, next to
 // LoadPackage's call to unified.
 func goneProcess(m *posMap, noders []*noder) {

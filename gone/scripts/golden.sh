@@ -11,7 +11,11 @@
 #   - the package after lowering (plain Go).
 #
 # Both are then compared with test/gone/golden. The dump is a by-product of a
-# normal build: no network, no root, no files in the source tree.
+# normal build: no network, no root. The only files written into the source
+# tree are the committed gen/ecs manifests 0.gone_schema.json and
+# 0.gone_meta.json (D28).
+#
+# A second compile is dumped as well and must be byte-identical (determinism).
 #
 # Usage:
 #   gone/scripts/golden.sh          # check
@@ -77,6 +81,19 @@ schema="$work/schema"
 	fi
 	"$gobin" build -gcflags="gone.test/demo=-gone-dump-schema=$schema" ./...
 )
+
+# Determinism: a second compile must dump byte-identical output. The dump
+# directory is part of -gcflags, so the package is really recompiled.
+gen2="$work/gen2"
+(
+	cd "$mod"
+	"$gobin" build -gcflags="gone.test/demo=-gone-dump-gen=$gen2" ./...
+)
+if ! diff -r "$gen/$pkgdir" "$gen2/$pkgdir" >/dev/null; then
+	echo "golden.sh: two compiles produced different output (non-deterministic generation):" >&2
+	diff -ru "$gen/$pkgdir" "$gen2/$pkgdir" >&2 || true
+	exit 1
+fi
 
 # The dump is ordinary Go; format it with the standard gofmt front-end. This
 # both makes golden files readable and proves the printer output parses.

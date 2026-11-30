@@ -12,6 +12,7 @@ the BSD license.
 
 | Path in tree | Origin | License | Copyright holder | Version / notes |
 |---|---|---|---|---|
+| `src/ecs/**` | github.com/Mishka-Squat/goecs, written by the GONE author | BSD (repository `LICENSE`) | The GONE Authors / Igor Karatayev | Moved into GOROOT in commit 40e3be3c97; every file carries the GONE header. |
 | `src/lazy/of.go`, `src/lazy/of2.go` | github.com/hymkor/go-lazy | MIT (`src/lazy/LICENSE`) | (c) 2020 zetamatta (hymkor) | Heavily modified. Upstream only has `Of`/`New`/`Pair`. `OfFn`, `OfFnCached`, `Of2Fn` and the `ref ...any` API were added later; the in-tree history does not say who wrote them (imported in commit a86fb145af). Upstream commit unknown. |
 | `src/lazy/doc.go`, `src/lazy/*_test.go` | written for GONE | BSD (repository `LICENSE`) | The GONE Authors | |
 | `src/xiter/**` | deedles.dev/xiter (github.com/DeedleFake/xiter) | MIT (`src/xiter/LICENSE`) | (c) 2023 DeedleFake | Taken from an older upstream version: the package doc still says "compatible with, but not requiring, Go 1.23", and current upstream has dropped that line. Upstream commit unknown. Local additions include `Glue`, `LeftJoin`, `Link`, `Cast*`, `Step`, `Even`, `Odd`, `Seq2A/B` and `Comparable`. `LICENSE` is the standard MIT text with the upstream copyright line; it is not a byte-for-byte copy of the upstream file. |

@@ -127,8 +127,9 @@ var generators []Generator
 
 // Register adds a generator to the compiler-wide set.
 //
-// Registration is explicit, from noder/gone.hook.go, so that the active set is
-// visible in one place. It must happen before the first NewPlan call.
+// All registrations are in the init function of noder/gone.hook.go, so the
+// active set and its order are visible in one place. It must happen before the
+// first NewPlan call.
 func Register(g Generator) {
 	if g == nil {
 		panic("gone: Register(nil)")

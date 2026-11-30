@@ -36,8 +36,11 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M3/D: `world` с полями-хранилищами и свободные системы;
 - [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
-- [ ] M3/E: использовать настоящие `ecs`-хранилища (archetypes/pages/registration/world);
-- [ ] M3/F: бенчмарки;
+- [ ] M3/E: generated world поверх `ecs.World` с планировщиком, миграторы схемы,
+      стабильные type ID, DTO/события, differential-тесты с `gogen-ecs`,
+      починка или удаление `StorageOf`/`GetT`, сохраняемые vs временные миры
+      (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть);
+- [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
 - [ ] M4: полный ECS-порт.
 
 Быстрый запуск ECS-примера:
@@ -70,8 +73,9 @@ go version           # go1.27.4
 Проверка:
 
 ```sh
-gone/scripts/test.sh          # unit + syntax + golden
-gone/scripts/golden.sh        # только golden
+gone/scripts/test.sh          # unit, syntax, noder/gonefmt, std-пакеты GONE,
+                              # golden, тесты test/gone/testdata/mod, ECS-демо
+gone/scripts/golden.sh        # только golden (дамп, детерминизм, сравнение)
 gone/scripts/golden.sh update # перезаписать golden (с ревью diff)
 ```
 
@@ -80,14 +84,14 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | Путь | Назначение |
 |---|---|
 | `gone/doc/` | архитектура, язык, генераторы, runbook синка |
-| `gone/scripts/` | `test.sh`, `check-hooks.sh`, `sync-upstream.sh` |
+| `gone/scripts/` | `test.sh`, `golden.sh`, `check-hooks.sh`, `sync-upstream.sh`, `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh` |
 | `gone/hooks.manifest` | список всех правок upstream-файлов |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |
 | `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы |
-| `src/cmd/compile/internal/gone/gen/` | генераторы: `ecs`, `gog`, `lazy`, `net` |
-| `src/cmd/compile/internal/syntax/gone.go` | `GoneKind` и хелперы парсера |
-| `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора |
-| `src/cmd/compile/gonefmt/` | CLI: формат/понижение GONE-файлов (M1) |
+| `src/cmd/compile/internal/gone/gen/` | генераторы: `bits`, `ecs`, `lazy`; заготовки `gog`, `net` |
+| `src/cmd/compile/internal/syntax/gone.go` | `GoneKind`, разбор/печать GONE-деклараций, AST-конструкторы |
+| `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
+| `src/cmd/compile/gonefmt/` | CLI: форматирует обычный Go; GONE-файлы пока отклоняет, lowering нет |
 | `test/gone/` | e2e-тесты языка (M1) |
 
 ## Два режима генераторов
@@ -100,9 +104,10 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
    (`type X entity { ... }`) и получает спеки из фронтенда. Сюда переезжает
    `gogen-ecs`.
 
-Один генератор может поддерживать оба режима (`Modes()` — битовая маска),
-это нужно для миграции ECS: старые аннотированные структуры и новый синтаксис
-должны работать одновременно.
+`Modes()` — битовая маска, но сейчас каждый генератор работает в одном
+режиме: `bits` и `ecs` — syntax, `lazy` — annotation. Старые аннотированные
+ECS-структуры (`ecs:"archetype"`) `gen/ecs` не принимает: от hybrid-режима
+отказались.
 
 Подробности — [`doc/02.generator.md`](doc/02.generator.md).
 
@@ -138,7 +143,8 @@ type MainWorld world {
 type Player struct {
     ecs.MetaTag `ecs:"archetype"`
     ecs.Archetype
-    Gold *Gold
+    Gold   *Gold
+    _store *PlayerStorage
 }
 
 type MainWorld struct {

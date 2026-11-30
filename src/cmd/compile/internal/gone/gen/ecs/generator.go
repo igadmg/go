@@ -49,11 +49,11 @@ const (
 //
 // so the storage is accessed through the entity name:
 //
-//	w := new(MainWorld)
-//	e := w.Mover.New()
+//	w := NewMainWorld()
+//	e := w.Mover.Make()
 //	for e := range w.Mover.Enum() { ... }
 //
-// Queries take a storage: q.CollectMover(w.Mover).
+// Queries take storages: EachMoverQuery(&w.Mover) returns ecs.Seq[MoverQuery].
 type Generator struct{}
 
 // New returns the ECS generator.
@@ -649,16 +649,23 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	fmt.Fprintf(&b, "func (e %s) Ref() %sRef {\n", name, name)
 	b.WriteString("\treturn " + name + "Ref{Id: e.Id, store: e._store}\n}\n\n")
 
+	// The Id (world + type) is the source of truth; store is only a cache.
+	// It is nil for a ref decoded from a save or built as XRef{Id: id}, so
+	// both Get and Release resolve the storage through the registry.
+	fmt.Fprintf(&b, "func (r %sRef) ecsStore() *%s {\n", name, storage)
+	b.WriteString("\tif r.store != nil {\n\t\treturn r.store\n\t}\n")
+	fmt.Fprintf(&b, "\ts, _ := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*%s)\n", alias, storage)
+	b.WriteString("\treturn s\n}\n\n")
+
 	fmt.Fprintf(&b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
-	b.WriteString("\tif r.store == nil {\n")
-	fmt.Fprintf(&b, "\t\tif s, ok := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*%s); ok {\n", alias, storage)
-	b.WriteString("\t\t\tr.store = s\n\t\t}\n\t}\n")
-	b.WriteString("\tif r.store == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
-	b.WriteString("\treturn r.store.load(r.Id)\n}\n\n")
+	b.WriteString("\ts := r.ecsStore()\n")
+	b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
+	b.WriteString("\treturn s.load(r.Id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (r %sRef) Release() bool {\n", name)
-	b.WriteString("\tif r.store == nil {\n\t\treturn false\n\t}\n")
-	b.WriteString("\treturn r.store.release(r.Id)\n}\n\n")
+	b.WriteString("\ts := r.ecsStore()\n")
+	b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
+	b.WriteString("\treturn s.release(r.Id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) load(id %s.Id) (%s, bool) {\n", storage, alias, name)
 	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {\n")

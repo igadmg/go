@@ -8,12 +8,12 @@
 // It is a port of pkg/gogen-ecs from mengine, adapted to run inside the
 // compiler on the already parsed syntax tree.
 //
-// Modes:
-//   - ModeSyntax: `type X entity { ... }` declarations are lowered into
-//     Specs by the front-end.
-//   - ModeAnnotation: legacy `struct` declarations with `ecs:"..."` tags are
-//     accepted during migration. Both forms must produce the same specs.
+// The generator works in ModeSyntax only: it reads the Specs that the
+// front-end collected from `type X entity|query|world { ... }`. Plain structs
+// with `ecs:"..."` tags are not ECS declarations.
 //
-// Nothing is implemented yet; see gone/doc/02.generator.md for the porting
-// plan and the golden-test strategy.
+// Besides Go code it reads and writes two files in the package source
+// directory: the version manifest 0.gone_schema.json and the package metadata
+// 0.gone_meta.json used by the global query phase (gone/doc/04.decisions.md,
+// D28). See gone/doc/07.ecs-plan.md for what is generated.
 package ecs

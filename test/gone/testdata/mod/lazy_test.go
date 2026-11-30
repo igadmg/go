@@ -229,6 +229,19 @@ func TestSaveLoad(t *testing.T) {
 			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)
 		}
 	}
+
+	// A ref decoded from a save has only its Id (store is not serialized).
+	// Get and Release both resolve the storage from the Id's world and type.
+	ref := DemoEntityRef{Id: e.Id}
+	if got, ok := ref.Get(); !ok || got.Data.Gold != 42 {
+		t.Fatalf("Get on a store-less ref = %+v, %v", got, ok)
+	}
+	if !ref.Release() {
+		t.Fatal("Release on a store-less ref returned false")
+	}
+	if n := loaded.DemoEntity.Len(); n != 0 {
+		t.Fatalf("Len after Release = %d, want 0", n)
+	}
 }
 
 func TestWorldRegistry(t *testing.T) {

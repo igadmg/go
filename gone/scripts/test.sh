@@ -75,6 +75,15 @@ EOF
 echo "== golden tests"
 "$root/gone/scripts/golden.sh" check
 
+echo "== go test test/gone/testdata/mod (GONE + lazy behaviour)"
+(
+	cd "$root/test/gone/testdata/mod"
+	# A module outside GOROOT/src: module mode, GONE build tag, no vet
+	# (vet cannot parse GONE declarations).
+	GO111MODULE=on GOFLAGS=-tags=gone GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off \
+		"$gobin" test -count=1 -vet=off ./...
+)
+
 echo "== console ECS demo"
 "$root/gone/scripts/ecs-demo.sh" --quiet
 

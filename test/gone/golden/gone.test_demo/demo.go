@@ -271,23 +271,28 @@ func (e Alpha) Ref() AlphaRef {
 	}
 }
 
-func (r AlphaRef) Get() (Alpha, bool) {
-	if r.store == nil {
-		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*AlphaStorage); ok {
-			r.store = s
-		}
+func (r AlphaRef) ecsStore() *AlphaStorage {
+	if r.store != nil {
+		return r.store
 	}
-	if r.store == nil {
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*AlphaStorage)
+	return s
+}
+
+func (r AlphaRef) Get() (Alpha, bool) {
+	s := r.ecsStore()
+	if s == nil {
 		return Alpha{}, false
 	}
-	return r.store.load(r.Id)
+	return s.load(r.Id)
 }
 
 func (r AlphaRef) Release() bool {
-	if r.store == nil {
+	s := r.ecsStore()
+	if s == nil {
 		return false
 	}
-	return r.store.release(r.Id)
+	return s.release(r.Id)
 }
 
 func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
@@ -486,23 +491,28 @@ func (e Beta) Ref() BetaRef {
 	}
 }
 
-func (r BetaRef) Get() (Beta, bool) {
-	if r.store == nil {
-		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*BetaStorage); ok {
-			r.store = s
-		}
+func (r BetaRef) ecsStore() *BetaStorage {
+	if r.store != nil {
+		return r.store
 	}
-	if r.store == nil {
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*BetaStorage)
+	return s
+}
+
+func (r BetaRef) Get() (Beta, bool) {
+	s := r.ecsStore()
+	if s == nil {
 		return Beta{}, false
 	}
-	return r.store.load(r.Id)
+	return s.load(r.Id)
 }
 
 func (r BetaRef) Release() bool {
-	if r.store == nil {
+	s := r.ecsStore()
+	if s == nil {
 		return false
 	}
-	return r.store.release(r.Id)
+	return s.release(r.Id)
 }
 
 func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
@@ -710,23 +720,28 @@ func (e DemoEntity) Ref() DemoEntityRef {
 	}
 }
 
-func (r DemoEntityRef) Get() (DemoEntity, bool) {
-	if r.store == nil {
-		if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DemoEntityStorage); ok {
-			r.store = s
-		}
+func (r DemoEntityRef) ecsStore() *DemoEntityStorage {
+	if r.store != nil {
+		return r.store
 	}
-	if r.store == nil {
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DemoEntityStorage)
+	return s
+}
+
+func (r DemoEntityRef) Get() (DemoEntity, bool) {
+	s := r.ecsStore()
+	if s == nil {
 		return DemoEntity{}, false
 	}
-	return r.store.load(r.Id)
+	return s.load(r.Id)
 }
 
 func (r DemoEntityRef) Release() bool {
-	if r.store == nil {
+	s := r.ecsStore()
+	if s == nil {
 		return false
 	}
-	return r.store.release(r.Id)
+	return s.release(r.Id)
 }
 
 func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {

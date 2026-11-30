@@ -129,6 +129,11 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 	}
 
 	declared := p.topLevelNames()
+	// Methods the user wrote win over generated ones with the same receiver
+	// type and name (as in gogen): the generated method is skipped. Two
+	// generators producing the same method is still an error.
+	userMethods := p.methodKeys()
+	generatedMethods := make(map[string]bool)
 
 	for _, g := range p.generators {
 		if g.NeedsTypes() && oracle == nil {
@@ -149,6 +154,19 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 			}
 			for _, d := range out.Decls {
 				if d == nil {
+					continue
+				}
+				if key, ok := methodKey(d); ok {
+					if userMethods[key] {
+						continue
+					}
+					if generatedMethods[key] {
+						goneErrorf(sink, d.Pos(), "%s: method %s is already generated", g.Name(), key)
+						continue
+					}
+					generatedMethods[key] = true
+					out.File.DeclList = append(out.File.DeclList, d)
+					p.generated = append(p.generated, d)
 					continue
 				}
 				names := topLevelNames(d)
@@ -187,6 +205,54 @@ func (p *Plan) topLevelNames() map[string]bool {
 		}
 	}
 	return names
+}
+
+// methodKeys returns "Type.Method" for every method declared in the package
+// files before generation.
+func (p *Plan) methodKeys() map[string]bool {
+	keys := make(map[string]bool)
+	for _, f := range p.Files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			if key, ok := methodKey(d); ok {
+				keys[key] = true
+			}
+		}
+	}
+	return keys
+}
+
+// methodKey returns "Type.Method" for a method declaration. The receiver
+// type is taken syntactically: T, *T, T[P], *T[P] and parenthesized forms.
+func methodKey(d syntax.Decl) (string, bool) {
+	fd, ok := d.(*syntax.FuncDecl)
+	if !ok || fd.Recv == nil || fd.Name == nil {
+		return "", false
+	}
+	t := fd.Recv.Type
+	for {
+		switch x := t.(type) {
+		case *syntax.ParenExpr:
+			t = x.X
+			continue
+		case *syntax.Operation:
+			if x.Op == syntax.Mul && x.Y == nil {
+				t = x.X
+				continue
+			}
+		case *syntax.IndexExpr:
+			t = x.X
+			continue
+		}
+		break
+	}
+	name, ok := t.(*syntax.Name)
+	if !ok {
+		return "", false
+	}
+	return name.Value + "." + fd.Name.Value, true
 }
 
 // topLevelNames returns the package-level names introduced by d. Methods and
