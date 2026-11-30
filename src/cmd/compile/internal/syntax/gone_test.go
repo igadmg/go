@@ -131,6 +131,7 @@ func TestGoneKindKeyword(t *testing.T) {
 		{GoneEntity, "entity", true},
 		{GoneQuery, "query", true},
 		{GoneWorld, "world", true},
+		{GoneBits, "bits", true},
 	} {
 		if got := tc.kind.Keyword(); got != tc.keyword {
 			t.Errorf("%v.Keyword() = %q, want %q", tc.kind, got, tc.keyword)
@@ -187,5 +188,75 @@ func TestGoneTypeDeclRejectsTypeParams(t *testing.T) {
 	}
 	if errs[0].Pos.Line() != 3 || errs[1].Pos.Line() != 7 {
 		t.Errorf("error lines = %d, %d, want 3, 7", errs[0].Pos.Line(), errs[1].Pos.Line())
+	}
+}
+
+func TestGoneBitsParse(t *testing.T) {
+	f := parseGone(t, `package p
+
+type Id bits {
+	Remote bool : 1
+	_      uint8 : 0x3
+	Type   pkg.T : 15
+	Index  uint64
+}
+`)
+	d := f.DeclList[0].(*TypeDecl)
+	if d.Gone != GoneBits {
+		t.Fatalf("Gone = %v, want bits", d.Gone)
+	}
+	st := d.Type.(*StructType)
+	if len(st.FieldList) != 4 {
+		t.Fatalf("got %d fields, want 4", len(st.FieldList))
+	}
+	wantNames := []string{"Remote", "_", "Type", "Index"}
+	wantWidths := []string{"1", "0x3", "15", ""}
+	for i, fld := range st.FieldList {
+		if fld.Name == nil || fld.Name.Value != wantNames[i] {
+			t.Errorf("field %d name = %v, want %s", i, fld.Name, wantNames[i])
+		}
+		var w string
+		if i < len(st.TagList) && st.TagList[i] != nil {
+			if st.TagList[i].Kind != IntLit {
+				t.Errorf("field %d width kind = %v, want IntLit", i, st.TagList[i].Kind)
+			}
+			w = st.TagList[i].Value
+		}
+		if w != wantWidths[i] {
+			t.Errorf("field %d width = %q, want %q", i, w, wantWidths[i])
+		}
+	}
+	if _, ok := st.FieldList[2].Type.(*SelectorExpr); !ok {
+		t.Errorf("field Type type = %T, want *SelectorExpr", st.FieldList[2].Type)
+	}
+
+	got := String(f)
+	for _, want := range []string{"type Id bits", "Remote bool : 1", "Type pkg.T : 15", "Index uint64"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("printed file %q does not contain %q", got, want)
+		}
+	}
+}
+
+func TestGoneBitsParseErrors(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want string
+	}{
+		{"A uint8 : x", "expected integer bit width"},
+		{"A uint8 : 1.5", "expected integer bit width"},
+		{"A uint8 `tag`", "struct tags are not allowed"},
+		{"A, B uint8 : 1", "unexpected comma"},
+		{"*A", "expected bit field name"},
+	} {
+		errs := goneParseErrors(t, "package p\n\ntype X bits {\n\t"+tc.body+"\n}\n")
+		if len(errs) == 0 || !strings.Contains(errs[0].Msg, tc.want) {
+			t.Errorf("%s: errors = %v, want %q", tc.body, errs, tc.want)
+		}
+	}
+
+	// `type X bits` without a body is a plain defined type.
+	if errs := goneParseErrors(t, "package p\n\ntype X bits\n"); len(errs) != 0 {
+		t.Errorf("unexpected errors: %v", errs)
 	}
 }

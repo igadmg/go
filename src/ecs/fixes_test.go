@@ -124,7 +124,7 @@ func TestRestoreIDRejectsBadIds(t *testing.T) {
 	}{
 		{"null", InvalidId},
 		{"not allocated", MakeIdGen(1, 1, 1, 0)},
-		{"index zero", Id{Value: AllocateBit | uint64(1)<<TypeMaskShift}},
+		{"index zero", Id{}.Allocate().SetType(1)},
 		{"remote", ok.Remote(1)},
 	}
 	for _, tt := range tests {

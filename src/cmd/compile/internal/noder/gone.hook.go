@@ -15,6 +15,7 @@ import (
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/gone"
+	bitsgen "cmd/compile/internal/gone/gen/bits"
 	ecsgen "cmd/compile/internal/gone/gen/ecs"
 	lazygen "cmd/compile/internal/gone/gen/lazy"
 	"cmd/compile/internal/importer"
@@ -23,6 +24,7 @@ import (
 )
 
 func init() {
+	gone.Register(bitsgen.New())
 	gone.Register(ecsgen.New())
 	gone.Register(lazygen.New())
 }

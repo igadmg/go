@@ -20,6 +20,10 @@ type Spec struct {
 
 	// WorldEntities are the entity storage fields listed in a world body.
 	WorldEntities []WorldEntity
+
+	// Bits is the layout of a bits declaration, set by lowering. It is nil
+	// for other kinds and for a bits declaration with layout errors.
+	Bits []BitField
 }
 
 // WorldEntity is one entry of a world body. Field is the storage field name;

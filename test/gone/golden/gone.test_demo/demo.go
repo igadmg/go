@@ -25,6 +25,10 @@ type DemoQuery struct {
 type DemoWorld struct {
 	DemoEntity DemoEntityStorage
 }
+type DemoLevel uint8
+type DemoFlags struct {
+	Value uint64
+}
 type DemoLazy struct {
 	Seed int
 	lazy_data_DemoLazy
@@ -77,6 +81,55 @@ type SharedQuery struct {
 type MultiWorld struct {
 	Alpha AlphaStorage
 	Beta  BetaStorage
+}
+
+const (
+	DemoFlagsVisibleBits  = 1
+	DemoFlagsVisibleShift = 63
+	DemoFlagsVisibleMask  = 0x8000000000000000
+)
+
+const (
+	DemoFlagsLevelBits  = 4
+	DemoFlagsLevelShift = 56
+	DemoFlagsLevelMask  = 0xf00000000000000
+)
+
+const (
+	DemoFlagsCountBits  = 56
+	DemoFlagsCountShift = 0
+	DemoFlagsCountMask  = 0xffffffffffffff
+)
+
+func (x DemoFlags) GetVisible() bool {
+	return x.Value&DemoFlagsVisibleMask != 0
+}
+
+func (x DemoFlags) SetVisible(v bool) DemoFlags {
+	if v {
+		x.Value |= DemoFlagsVisibleMask
+	} else {
+		x.Value &^= DemoFlagsVisibleMask
+	}
+	return x
+}
+
+func (x DemoFlags) GetLevel() DemoLevel {
+	return DemoLevel((x.Value & DemoFlagsLevelMask) >> DemoFlagsLevelShift)
+}
+
+func (x DemoFlags) SetLevel(v DemoLevel) DemoFlags {
+	x.Value = x.Value&^DemoFlagsLevelMask | (uint64(v)<<DemoFlagsLevelShift)&DemoFlagsLevelMask
+	return x
+}
+
+func (x DemoFlags) GetCount() uint64 {
+	return uint64((x.Value & DemoFlagsCountMask) >> DemoFlagsCountShift)
+}
+
+func (x DemoFlags) SetCount(v uint64) DemoFlags {
+	x.Value = x.Value&^DemoFlagsCountMask | (uint64(v)<<DemoFlagsCountShift)&DemoFlagsCountMask
+	return x
 }
 
 var _DemoComponentDesc = &ecs.TypeDesc{

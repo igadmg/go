@@ -70,6 +70,11 @@ schema="$work/schema"
 (
 	cd "$mod"
 	"$gobin" build -gcflags="gone.test/demo=-gone-dump-gen=$gen" ./...
+	# The ecs runtime itself uses GONE syntax (ecs.Id is a bits type); keep
+	# its lowered form for the optional stock-toolchain check below.
+	if [ -n "${STOCK_GO_BIN:-}" ]; then
+		"$gobin" build -gcflags="ecs=-gone-dump-gen=$work/ecs-gen" ecs
+	fi
 	"$gobin" build -gcflags="gone.test/demo=-gone-dump-schema=$schema" ./...
 )
 
@@ -90,9 +95,9 @@ if [ ! -f "$schema/$pkgdir.schema" ]; then
 fi
 
 # The lowered package must be ordinary Go: no GONE declaration keywords.
-if grep -REn '^type [A-Za-z_][A-Za-z0-9_]* (entity|component|query)\b' "$gen" >/dev/null; then
+if grep -REn '^type [A-Za-z_][A-Za-z0-9_]* (entity|query|world|bits)\b' "$gen" >/dev/null; then
 	echo "golden.sh: lowered output still contains GONE declarations:" >&2
-	grep -REn '^type [A-Za-z_][A-Za-z0-9_]* (entity|component|query)\b' "$gen" >&2
+	grep -REn '^type [A-Za-z_][A-Za-z0-9_]* (entity|query|world|bits)\b' "$gen" >&2
 	exit 1
 fi
 
@@ -121,10 +126,13 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 		ln -s "$d" "$stock_goroot/src/internal/$(basename "$d")"
 	done
 	cp -R "$root/src/internal/ecsschema" "$stock_goroot/src/internal/ecsschema"
-	for pkg in ecs goex gamemath xiter constraints lazy; do
+	for pkg in goex gamemath xiter constraints lazy; do
 		rm -rf "$stock_goroot/src/$pkg"
 		cp -R "$root/src/$pkg" "$stock_goroot/src/$pkg"
 	done
+	# ecs is copied in lowered form: its source uses GONE syntax.
+	rm -rf "$stock_goroot/src/ecs"
+	cp -R "$work/ecs-gen/ecs" "$stock_goroot/src/ecs"
 	for d in bin pkg lib; do
 		if [ -e "$stock_root/$d" ]; then
 			ln -s "$stock_root/$d" "$stock_goroot/$d"

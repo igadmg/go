@@ -45,7 +45,12 @@ echo "== go test noder (GONE hook) and gonefmt"
 "$gobin" test -count=1 cmd/compile/gonefmt
 
 echo "== go test std packages added by GONE"
-"$gobin" test -count=1 ecs/... lazy xiter/... goex/... gamemath/... constraints
+# ecs uses GONE syntax (ecs.Id is a bits type), which go vet cannot parse.
+"$gobin" test -count=1 -vet=off ecs/...
+"$gobin" test -count=1 lazy xiter/... goex/... gamemath/... constraints
+
+echo "== go/types and types2 std checks (GONE syntax packages are skipped)"
+"$gobin" test -count=1 -run 'TestStdlib' go/types cmd/compile/internal/types2
 
 echo "== go/build dependency rules for the new std packages"
 "$gobin" test -count=1 -run TestDependencies go/build

@@ -15,6 +15,7 @@ import (
 //	type X entity { ... }
 //	type X query  { ... }
 //	type X world  { ... }
+//	type X bits   { ... }
 //
 // The words are not keywords. They are recognized only in that position, when
 // followed by '{'. A plain definition `type X entity` (a defined type whose
@@ -36,6 +37,11 @@ const (
 
 	// GoneWorld is a GONE world declaration.
 	GoneWorld
+
+	// GoneBits is a GONE bit-field declaration: a struct of C-like bit
+	// fields packed into one uint64 word. The field widths are stored in
+	// StructType.TagList as integer literals (see goneBitsField).
+	GoneBits
 )
 
 // IsGone reports whether k denotes a GONE declaration.
@@ -50,6 +56,8 @@ func (k GoneKind) Keyword() string {
 		return "query"
 	case GoneWorld:
 		return "world"
+	case GoneBits:
+		return "bits"
 	default:
 		return ""
 	}
@@ -72,6 +80,8 @@ func goneKindByKeyword(s string) (GoneKind, bool) {
 		return GoneQuery, true
 	case "world":
 		return GoneWorld, true
+	case "bits":
+		return GoneBits, true
 	}
 	return GoneNone, false
 }
@@ -111,12 +121,51 @@ func (p *parser) goneTypeDecl(d *TypeDecl) {
 	st.pos = name.Pos()
 	p.next() // consume '{'
 	p.list("GONE type", _Semi, _Rbrace, func() bool {
-		p.fieldDecl(st)
+		if kind == GoneBits {
+			p.goneBitsField(st)
+		} else {
+			p.fieldDecl(st)
+		}
 		return false
 	})
 
 	d.Gone = kind
 	d.Type = st
+}
+
+// goneBitsField parses one field of a bits declaration:
+//
+//	BitField = identifier Type [ ":" int_lit ] .
+//
+// The width, if any, is recorded as the field's tag (an IntLit BasicLit), so
+// StructType keeps its usual FieldList/TagList shape and no new node fields
+// are needed. Semantic checks (width range, total size, field types) belong
+// to the GONE front-end.
+func (p *parser) goneBitsField(st *StructType) {
+	pos := p.pos()
+	if p.tok != _Name {
+		p.syntaxError("expected bit field name")
+		p.advance(_Semi, _Rbrace)
+		return
+	}
+	name := p.name()
+	typ := p.type_()
+
+	var width *BasicLit
+	if p.tok == _Colon {
+		p.next()
+		width = p.oliteral()
+		if width == nil || width.Kind != IntLit {
+			p.syntaxError("expected integer bit width after ':'")
+			p.advance(_Semi, _Rbrace)
+			return
+		}
+	} else if p.tok == _Literal && p.kind == StringLit {
+		p.syntaxError("struct tags are not allowed on bit fields")
+		p.advance(_Semi, _Rbrace)
+		return
+	}
+	p.addField(st, pos, name, typ, width)
 }
 
 // printGoneType prints the body of a GONE declaration as
@@ -137,15 +186,35 @@ func (p *printer) printGoneType(d *TypeDecl) {
 	}
 	p.print(_Lbrace)
 	if len(st.FieldList) > 0 {
+		list := p.printFieldList
+		if d.Gone == GoneBits {
+			list = p.printBitFieldList
+		}
 		if p.linebreaks {
 			p.print(newline, indent)
-			p.printFieldList(st.FieldList, st.TagList, _Semi)
+			list(st.FieldList, st.TagList, _Semi)
 			p.print(outdent, newline)
 		} else {
-			p.printFieldList(st.FieldList, st.TagList, _Semi)
+			list(st.FieldList, st.TagList, _Semi)
 		}
 	}
 	p.print(_Rbrace)
+}
+
+// printBitFieldList prints bits fields one per line as `Name Type : width`.
+func (p *printer) printBitFieldList(fields []*Field, tags []*BasicLit, sep token) {
+	for i, f := range fields {
+		if i > 0 {
+			p.print(sep, newline)
+		}
+		p.printNode(f.Name)
+		p.print(blank)
+		p.printNode(f.Type)
+		if i < len(tags) && tags[i] != nil {
+			p.print(blank, _Colon, blank)
+			p.printNode(tags[i])
+		}
+	}
 }
 
 // Constructors used by the GONE front-end when it lowers declarations and
