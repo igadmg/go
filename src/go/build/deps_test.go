@@ -906,10 +906,52 @@ var depsRules = `
 	FMT, bufio, encoding, encoding/binary, goex/gx, goex/slicesex,
 	goex/unsafeex, maps
 	< goex/gobex;
+	errors < goex/errorsex;
+	os < goex/osex;
+	strconv < goex/strconvex;
+	time < goex/timeex;
+	sort < goex/sortex;
+	FMT, io/fs < goex/fsex;
+	bufio, io < goex/bufioex;
+	FMT, net < goex/netex;
+	FMT, runtime < goex/runtimeex;
+	log, os, runtime/pprof < goex/pprofex;
+	math, math/rand/v2, time < goex/randex;
+	iter, reflect < goex/reflectex;
+	errors, io, math, reflect, slices, sync < goex/binaryex;
+	FMT, bufio, bytes, io/fs, path, regexp < goex/cpp;
+	constraints, iter, unsafe < goex/mapvector;
+	goex, iter < goex/maptree;
+	context, fmt, goex/contextex, iter, slices, sync < goex/async;
+	FMT, iter, math, regexp, slices, unicode < goex/stringsex;
+	go/ast, goex/gx, goex/slicesex, goex/stringsex, iter, xiter
+	< goex/astex;
 	NONE < gamemath;
 	FMT, constraints, encoding/binary, encoding/json, gamemath, goex/mathex,
 	math/rand/v2
 	< gamemath/vector2;
+	FMT, math < internal/testassert;
+	FMT, gamemath/vector2, goex/mathex < gamemath/aabb2;
+	gamemath/vector2, goex/mathex, iter, math, xiter < gamemath/line2;
+	FMT, gamemath/vector2, goex/mathex, iter, math/rand/v2 < gamemath/rect2;
+	gamemath/vector2 < gamemath/projection2;
+	gamemath/vector2, goex/mathex < gamemath/transform2;
+	gamemath/line2, gamemath/rect2, gamemath/vector2, goex/mathex
+	< gamemath/contains2;
+	gamemath/line2, gamemath/vector2, goex/mathex, iter, math, xiter
+	< gamemath/circle2;
+	gamemath/contains2, gamemath/rect2, gamemath/vector2, goex/deque,
+	goex/mathex, iter
+	< gamemath/bvh2;
+	FMT, cmp, encoding/binary, encoding/json, gamemath/vector2, goex/mathex,
+	image/color, io, math, math/rand
+	< gamemath/vector3;
+	FMT, cmp, encoding/binary, encoding/json, gamemath/vector2,
+	gamemath/vector3, goex/mathex, image/color, io, math
+	< gamemath/vector4;
+	internal/testassert, gamemath/rect2, gamemath/vector2,
+	gamemath/vector3, goex/mathex
+	< gamemath/test;
 	crypto/md5, encoding/binary, hash < internal/ecsschema;
 	FMT, crypto/md5, gamemath/vector2, goex/bitsex, goex/cache, goex/deque,
 	goex/gobex, goex/mapsex, goex/syncex, internal/ecsschema, log, log/slog,
