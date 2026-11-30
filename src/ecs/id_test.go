@@ -182,8 +182,9 @@ func TestIdLayout(t *testing.T) {
 		{"Remote", IdRemoteMask, 1 << 63},
 		{"Allocated", IdAllocatedMask, 1 << 62},
 		{"Stored", IdStoredMask, 1 << 61},
-		{"flags", idFlagMask, 0xF << 60},
-		{"remote link", idRemoteLinkMask, 0x7 << 60},
+		{"flags view", idFlagsFlagsMask, 0xF << 60},
+		{"remote view Remote", idRemoteRemoteMask, IdRemoteMask},
+		{"remote view Link", idRemoteLinkMask, 0x7 << 60},
 		{"Type", IdTypeMask, 0x7FFF << 45},
 		{"Generation", IdGenerationMask, 0xF << 41},
 		{"World", IdWorldMask, 0xF << 37},
@@ -195,7 +196,8 @@ func TestIdLayout(t *testing.T) {
 	assert.Equal(t, 45, IdTypeShift)
 	assert.Equal(t, 15, IdTypeBits)
 	assert.Equal(t, 37, IdIdBits)
-	assert.Equal(t, 60, idFlagShift)
+	assert.Equal(t, 60, idFlagsFlagsShift)
+	assert.Equal(t, 60, idRemoteLinkShift)
 
 	// The fields (with the reserved bit 60) tile the word exactly.
 	var all uint64
@@ -231,6 +233,15 @@ func TestMakeIdTruncatesParts(t *testing.T) {
 	assert.Equal(t, TypeT(1), id.GetType())
 	assert.Equal(t, uint8(0xF), id.GetGeneration(), "SetType must not touch Generation")
 	assert.True(t, id.IsRemote(), "SetType must not touch the flags")
+
+	r := MakeIdGen(3, 2, 1, 0).Allocate().Remote(9) // link is 3 bits wide
+	assert.Equal(t, 1, r.RemoteIndex())
+	assert.Equal(t, 0b1001, r.flags(), "Remote replaces all four flag bits: Remote=1, Link=1")
+	assert.Equal(t, TypeT(2), r.GetType())
+	assert.Equal(t, uint8(1), r.GetGeneration())
+
+	m := MakeIdGenWorld(4, 5, 6, 7, 0b0110).MakeId(9)
+	assert.Equal(t, MakeIdGenWorld(9, 5, 6, 7, 0b0110), m, "MakeId keeps everything but the index")
 }
 
 func TestIdGeneration(t *testing.T) {

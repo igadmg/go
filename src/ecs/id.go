@@ -38,21 +38,25 @@ var IdType IdType_ = IdType_{
 	GetTypeName: RegisteredTypeName,
 }
 
-// The flag group is the four bits above Type: Remote, Allocated, Stored and
-// the reserved bit. MakeId* take and flags() returns it as one number.
-//
-// A remote id is a union: Remote(link) reuses the three bits below Remote
-// (Allocated, Stored, reserved) as the link index, so a remote id has no
-// local allocation state. These two views of the same bits cannot be
-// expressed as bit fields and stay handwritten on top of the generated
-// constants.
-const (
-	idFlagShift = IdTypeShift + IdTypeBits
-	idFlagMask  = (1<<(64-idFlagShift) - 1) << idFlagShift
+// Other views of the same word, like a C union of bit-field structs. Every
+// bits type lowers to struct{ Value uint64 }, so Id converts to and from
+// them for free.
 
-	idRemoteLinkShift = idFlagShift
-	idRemoteLinkMask  = idFlagMask &^ IdRemoteMask
-)
+// idRemote is the remote form of an Id: Remote(link) reuses the three bits
+// below Remote (Allocated, Stored, reserved) as the link index, so a remote
+// id has no local allocation state.
+type idRemote bits {
+	Remote bool  : 1
+	Link   uint8 : 3
+	_      uint64
+}
+
+// idFlags is the flag group (Remote, Allocated, Stored, reserved) as one
+// number: the fs argument of MakeId* and the result of flags().
+type idFlags bits {
+	Flags uint8 : 4
+	_     uint64
+}
 
 var (
 	InvalidId Id = Id{0}
@@ -93,11 +97,12 @@ func (id Id) IsNull() bool {
 	return id.Value == 0
 }
 
-// idomatic way to do SetIndex --
+// MakeId returns id with the index part replaced by nid (truncated to the
+// field); type, world, generation and flags are kept. Idiomatic offsetting:
 //
 //	first_id.MakeId(first_id.GetId() + uint64(i))
 func (id Id) MakeId(nid uint64) Id {
-	return MakeIdGenWorld(int(nid), id.GetType(), id.GetWorld(), id.GetGeneration(), id.flags())
+	return id.SetId(nid)
 }
 
 func (id Id) Next() Id {
@@ -116,12 +121,11 @@ func (id Id) setIndex(i int) Id {
 }
 
 func (id Id) flags() int {
-	return int((id.Value & idFlagMask) >> idFlagShift)
+	return int(idFlags(id).GetFlags())
 }
 
 func (id Id) setFlags(fs int) Id {
-	id.Value = id.Value&^idFlagMask | (uint64(fs)<<idFlagShift)&idFlagMask
-	return id
+	return Id(idFlags(id).SetFlags(uint8(fs)))
 }
 
 // IncGeneration advances the 4-bit generation, wrapping after 16 values.
@@ -145,15 +149,13 @@ func (id Id) Local() Id { return id.SetRemote(false) }
 
 func (id Id) IsRemote() bool { return id.GetRemote() }
 
-// Remote marks id as remote and stores link (3 bits) in place of the local
-// flags; see idRemoteLinkMask.
+// Remote marks id as remote and stores link (3 bits, truncated) in place of
+// the local flags; see idRemote.
 func (id Id) Remote(link int) Id {
-	id.Value = id.Value&^idFlagMask | IdRemoteMask |
-		(uint64(link)<<idRemoteLinkShift)&idRemoteLinkMask
-	return id
+	return Id(idRemote(id).SetRemote(true).SetLink(uint8(link)))
 }
 
 // RemoteIndex returns the link stored by Remote.
 func (id Id) RemoteIndex() int {
-	return int((id.Value & idRemoteLinkMask) >> idRemoteLinkShift)
+	return int(idRemote(id).GetLink())
 }
