@@ -20,75 +20,10 @@ import (
 	"goex/slicesex"
 )
 
-// That interface is a hack way to implement Free
-type StorageI interface {
-	HasTypeId
-
-	Version() int
-	TypeName() string
-	Age() AgeT
-	IsEmpty() bool
-	Items() iter.Seq[any]
-	Release(id Id)
-	Clear(id Id)
-	ClearAll()
-	Free(id Id) Id
-	FreeAll()
-
-	PackedId(id Id) Id
-}
-
 func Cast[U, T any](r Ref[T]) Ref[U] {
 	return Ref[U]{
 		Id: r.Id,
 	}
-}
-
-// Get reference to storage for a type of specific entity id.
-func StorageOf[T any](id Id) (T, bool) {
-	i := id.GetType()
-	_ = i
-
-	if int(i) < len(registeredTypes) {
-		t, ok := registeredTypes[i].(T)
-		return t, ok
-	}
-
-	var t T
-	return t, false
-}
-
-// Get sequence of storages implementing some specific type or interface
-func StorageSeq[T any]() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		for _, rt := range registeredTypes {
-			if t, ok := rt.(T); ok {
-				if !yield(t) {
-					return
-				}
-			}
-		}
-	}
-}
-
-// Implemented by Storage class
-type withAny interface {
-	// Function used to call 'do' callback with and instance of entity erased as any type
-	// that it can be casted to interface to do a check
-	WithAny(id Id, do func(any))
-}
-
-func Interface[T any](id Id) (r T, rok bool) {
-	if s, ok := StorageOf[withAny](id); ok {
-		s.WithAny(id, func(i any) {
-			if t, ok := i.(T); ok {
-				r = t
-				rok = true
-			}
-		})
-	}
-
-	return
 }
 
 type BaseStorage struct {

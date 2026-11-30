@@ -148,15 +148,3 @@ type HasFields interface {
 type HasDesc interface {
 	EcsDesc() *TypeDesc
 }
-
-// DebugStorageI is what a generated entity storage looks like to debug tools.
-//
-// It is an optional interface on purpose: StorageI stays untouched, and code
-// that wants descriptions type-asserts for this one instead.
-type DebugStorageI interface {
-	StorageI
-
-	EcsDesc() *TypeDesc
-	WithAny(id Id, do func(any))
-	EntitiesCount() int64
-}

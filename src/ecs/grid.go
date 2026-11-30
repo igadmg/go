@@ -5,19 +5,18 @@
 package ecs
 
 import (
-	"iter"
 	"slices"
 
 	"gamemath/vector2"
 	"goex/deque"
 )
 
-type Grid[T IsLoadable[T]] struct {
+type Grid[T any] struct {
 	Size  vector2.Int
 	Start Ref[T]
 }
 
-func MakeGrid[T IsLoadable[T]](size vector2.Int, start Ref[T]) Grid[T] {
+func MakeGrid[T any](size vector2.Int, start Ref[T]) Grid[T] {
 	return Grid[T]{
 		Size:  size,
 		Start: start,
@@ -32,7 +31,7 @@ func (g Grid[T]) Clamp(xy vector2.Int) vector2.Int {
 	return xy.Clamp0V(g.Size.AddXY(-1, -1))
 }
 
-func ReadGrid[T IsLoadable[T], C any](g Grid[T], storage deque.Of[C]) []C {
+func ReadGrid[T, C any](g Grid[T], storage deque.Of[C]) []C {
 	return slices.Collect(func(yield func(C) bool) {
 		for i := range g.Size.Product() {
 			id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
@@ -43,63 +42,6 @@ func ReadGrid[T IsLoadable[T], C any](g Grid[T], storage deque.Of[C]) []C {
 			}
 		}
 	})
-}
-
-func (g Grid[T]) CellsSeq() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		for i := range g.Size.Product() {
-			id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
-			t := GetT[T](id)
-
-			if !yield(t) {
-				return
-			}
-		}
-	}
-}
-
-func (g Grid[T]) Cell(xy vector2.Int) T {
-	id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(g.Size.X*xy.Y+xy.X)).Allocate()
-	t := GetT[T](id)
-	return t
-}
-
-func (g Grid[T]) CellIndex(i int) T {
-	id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
-	t := GetT[T](id)
-	return t
-}
-
-func (g Grid[T]) Region(xy vector2.Int) GridRegion[T] {
-	return GridRegion[T]{
-		XY:   xy,
-		grid: g,
-	}
-}
-
-type GridRegion[T IsLoadable[T]] struct {
-	XY   vector2.Int
-	grid Grid[T]
-}
-
-func (r GridRegion[T]) Center() T {
-	xy := r.XY
-	if !r.grid.IsValid(xy) {
-		xy = r.grid.Clamp(xy)
-	}
-	return r.grid.Cell(xy)
-}
-
-func (r GridRegion[T]) Cell(xy vector2.Int) T {
-	gxy := r.XY.Add(xy)
-	if !r.grid.IsValid(gxy) {
-		gxy = r.grid.Clamp(gxy)
-	}
-	return r.grid.Cell(gxy)
-}
-
-func (r GridRegion[T]) CellXY(x, y int) T {
-	return r.Cell(vector2.MakeInt(x, y))
 }
 
 // Deprecated

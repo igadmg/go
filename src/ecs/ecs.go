@@ -143,12 +143,6 @@ func EcsSignature() (hash [16]byte, err error) {
 }
 
 func RefId[T any](u Ref[T]) Id { return u.Id }
-func PackedRefId[T any](u Ref[T]) Id {
-	if c, ok := StorageOf[StorageI](u.Id); ok {
-		return c.PackedId(u.Id)
-	}
-	return u.Id
-}
 
 type Packer interface {
 	PrePack()
