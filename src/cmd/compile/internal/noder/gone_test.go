@@ -57,3 +57,44 @@ func (t T) lazy_X() int { return t.A }
 		t.Fatalf("FuncResultTypes = %v, want [int]", results)
 	}
 }
+
+// TestGoneProcessSkipsBrokenPackage checks that the GONE pass does not run on
+// a package whose parse reported errors: the trees may contain Bad* nodes, and
+// generators must never see them.
+func TestGoneProcessSkipsBrokenPackage(t *testing.T) {
+	old := goneErrorCount
+	t.Cleanup(func() { goneErrorCount = old })
+	goneErrorCount = func() int { return 1 }
+
+	src := `package p
+
+import "ecs"
+
+type E entity {
+	A *int
+}
+
+func f() { x := ; _ = x }
+`
+	f, _ := syntax.Parse(syntax.NewFileBase("p.gone.go"), strings.NewReader(src), func(error) {}, nil, syntax.CheckBranches)
+	if f == nil {
+		t.Fatal("parse: nil file")
+	}
+	var td *syntax.TypeDecl
+	for _, d := range f.DeclList {
+		if d, ok := d.(*syntax.TypeDecl); ok {
+			td = d
+		}
+	}
+	if td == nil || td.Gone != syntax.GoneEntity {
+		t.Fatal("entity declaration not found")
+	}
+
+	// base.Ctxt is not set up: reaching lowering or the shallow check would
+	// crash, so returning early is also what keeps this test alive.
+	goneProcess(new(posMap), []*noder{{file: f}})
+
+	if td.Gone != syntax.GoneEntity {
+		t.Errorf("Gone = %v after goneProcess, want the declaration left unlowered", td.Gone)
+	}
+}

@@ -115,26 +115,12 @@ func WritePackage(files []*syntax.File, dir, pkgPath string) error {
 		return err
 	}
 
+	names := dumpFileNames(files)
 	for i, f := range files {
 		if f == nil {
 			continue
 		}
-
-		name := ""
-		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
-			name = filepath.Base(pos.Base().Filename())
-		}
-		if name == "" || name == "." || name == string(filepath.Separator) {
-			name = fmt.Sprintf("file%d.go", i)
-		}
-		// The dump is plain Go; drop the .gone suffix so tools (and humans)
-		// do not mistake it for GONE source.
-		if strings.HasSuffix(name, ".gone.go") {
-			name = strings.TrimSuffix(name, ".gone.go") + ".go"
-		}
-		if !strings.HasSuffix(name, ".go") {
-			name += ".go"
-		}
+		name := names[i]
 
 		var buf strings.Builder
 		if _, err := syntax.Fprint(&buf, f, 0); err != nil {
@@ -148,6 +134,59 @@ func WritePackage(files []*syntax.File, dir, pkgPath string) error {
 		}
 	}
 	return nil
+}
+
+// dumpFileNames returns the dump file name for every non-nil file.
+//
+// The dump is plain Go, so the .gone suffix is dropped (a.gone.go -> a.go) so
+// tools (and humans) do not mistake it for GONE source. That can collide with
+// another file of the package (a.go), and so can the fallback names. Names
+// taken verbatim from the source are reserved first; a derived name that
+// collides gets a numeric suffix (a_1.go). Comparison ignores case, so the
+// result is also unique on case-insensitive file systems. The result depends
+// only on the file names and their order, never on map iteration.
+func dumpFileNames(files []*syntax.File) []string {
+	names := make([]string, len(files))
+	derived := make([]bool, len(files))
+	for i, f := range files {
+		if f == nil {
+			continue
+		}
+		name := ""
+		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
+			name = filepath.Base(pos.Base().Filename())
+		}
+		if name == "" || name == "." || name == string(filepath.Separator) {
+			name = fmt.Sprintf("file%d.go", i)
+			derived[i] = true
+		}
+		if strings.HasSuffix(name, ".gone.go") {
+			name = strings.TrimSuffix(name, ".gone.go") + ".go"
+			derived[i] = true
+		}
+		if !strings.HasSuffix(name, ".go") {
+			name += ".go"
+			derived[i] = true
+		}
+		names[i] = name
+	}
+
+	used := make(map[string]bool)
+	for _, pass := range []bool{false, true} {
+		for i, f := range files {
+			if f == nil || derived[i] != pass {
+				continue
+			}
+			name := names[i]
+			stem := strings.TrimSuffix(name, ".go")
+			for n := 1; used[strings.ToLower(name)]; n++ {
+				name = fmt.Sprintf("%s_%d.go", stem, n)
+			}
+			used[strings.ToLower(name)] = true
+			names[i] = name
+		}
+	}
+	return names
 }
 
 func sanitizePkgPath(p string) string {

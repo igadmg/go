@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"go/format"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -109,8 +110,10 @@ func main() {
 	}
 
 	byDir := map[string]*meta{}
+	pkgNames := map[string]string{}
 	for _, f := range files {
 		byDir[f.Dir] = f
+		pkgNames[f.Package] = f.PackageName
 	}
 	dirs := make([]string, 0, len(byDir))
 	for dir := range byDir {
@@ -125,7 +128,20 @@ func main() {
 		imports := map[string]string{}
 		var body strings.Builder
 		for _, w := range f.Worlds {
+			// Names a generated method must not take: the world's fields,
+			// its generated methods, and methods emitted earlier.
+			taken := map[string]string{"Save": "generated method", "Load": "generated method"}
+			for _, we := range w.Entities {
+				taken[we.Field] = "world field"
+			}
 			for _, q := range allQueries(files) {
+				if q.Package != f.Package {
+					// Code in another package can only use exported
+					// queries, and a main package cannot be imported.
+					if !token.IsExported(q.Name) || pkgNames[q.Package] == "main" {
+						continue
+					}
+				}
 				type use struct {
 					field string
 					names []string
@@ -142,15 +158,24 @@ func main() {
 					if !ok {
 						continue
 					}
+					imported := we.Package != "" && we.Package != f.Package
 					names := make([]string, len(q.Fields))
 					ok = true
 					for i, qf := range q.Fields {
 						found := ""
 						for _, ec := range ent.Components {
-							if ec.Key == qf.Key {
-								found = ec.Field
-								break
+							// Same component and same kind: a value query
+							// field cannot take a *T component.
+							if ec.Key != qf.Key || isPointer(ec.Type) != isPointer(qf.Type) {
+								continue
 							}
+							// Unexported fields of an imported entity are
+							// not accessible from this package.
+							if imported && !token.IsExported(ec.Field) {
+								continue
+							}
+							found = ec.Field
+							break
 						}
 						if found == "" {
 							ok = false
@@ -165,6 +190,11 @@ func main() {
 				if len(uses) == 0 {
 					continue
 				}
+				if what, ok := taken[q.Name]; ok {
+					fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s: world %s already has a %s named %s\n", dir, q.Package, q.Name, w.Name, what, q.Name)
+					continue
+				}
+				taken[q.Name] = "query method"
 				alias := ""
 				if q.Package != f.Package {
 					var ok bool
@@ -206,6 +236,12 @@ func main() {
 			}
 		}
 		if body.Len() == 0 {
+			// Nothing to generate any more: drop a file left by an earlier
+			// run, it refers to queries that are gone.
+			if err := os.Remove(filepath.Join(dir, "zz_gone_queries.go")); err != nil && !os.IsNotExist(err) {
+				fmt.Fprintln(os.Stderr, "querygen:", err)
+				os.Exit(1)
+			}
 			continue
 		}
 		// Imports are written before the body; use aliases in sorted order.
@@ -236,6 +272,10 @@ func main() {
 			os.Exit(1)
 		}
 	}
+}
+
+func isPointer(typ string) bool {
+	return strings.HasPrefix(typ, "*")
 }
 
 func allQueries(files []*meta) []metaQuery {

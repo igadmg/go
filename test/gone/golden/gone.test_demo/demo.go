@@ -82,7 +82,7 @@ type MultiWorld struct {
 var _DemoComponentDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoComponent",
 	Kind:    ecs.KindComponent,
-	Version: 1,
+	Version: 2,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Gold",
 		Type:  "int",
@@ -101,12 +101,12 @@ var _SharedPosDesc = &ecs.TypeDesc{
 }
 var _AlphaType = ecs.TypeId{
 	Name:    "gone.test/demo.Alpha",
-	Version: 1,
+	Version: 3,
 }
 var _AlphaDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Alpha",
 	Kind:    ecs.KindArchetype,
-	Version: 1,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Pos",
 		Type:  "*SharedPos",
@@ -169,7 +169,7 @@ func (s *AlphaStorage) Make() Alpha {
 	e._store = s
 	index := e.Id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
-	*s.compSharedPos.Item(index) = SharedPos{}
+	*s.compSharedPos.Item(index) = *new(SharedPos)
 	e.Pos = s.compSharedPos.Item(index)
 	return e
 }
@@ -250,7 +250,7 @@ func (s *AlphaStorage) release(id ecs.Id) bool {
 	}
 	index := id.GetIndex()
 	s.BaseStorage.Free(id)
-	*s.compSharedPos.Item(index) = SharedPos{}
+	*s.compSharedPos.Item(index) = *new(SharedPos)
 	return true
 }
 
@@ -278,6 +278,10 @@ func (s *AlphaStorage) Save(w ecs.Encoder) error {
 }
 
 func (s *AlphaStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *AlphaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
 	s.Reset()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
@@ -290,12 +294,17 @@ func (s *AlphaStorage) Load(w ecs.Decoder) error {
 	if len(vals0) != len(ids) {
 		return ecs.ErrInvalidSave
 	}
+	remap.Apply(&vals0)
 	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
 		index := id.GetIndex()
-		s.BaseStorage.RestoreID(id)
 		s.compSharedPos.Reserve(index + 1)
 		*s.compSharedPos.Item(index) = vals0[i]
 	}
+	s.BaseStorage.FinishRestore()
 	return nil
 }
 
@@ -307,12 +316,12 @@ func (s *AlphaStorage) Reset() {
 
 var _BetaType = ecs.TypeId{
 	Name:    "gone.test/demo.Beta",
-	Version: 1,
+	Version: 3,
 }
 var _BetaDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Beta",
 	Kind:    ecs.KindArchetype,
-	Version: 1,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Pos",
 		Type:  "*SharedPos",
@@ -375,7 +384,7 @@ func (s *BetaStorage) Make() Beta {
 	e._store = s
 	index := e.Id.GetIndex()
 	s.compSharedPos.Reserve(index + 1)
-	*s.compSharedPos.Item(index) = SharedPos{}
+	*s.compSharedPos.Item(index) = *new(SharedPos)
 	e.Pos = s.compSharedPos.Item(index)
 	return e
 }
@@ -456,7 +465,7 @@ func (s *BetaStorage) release(id ecs.Id) bool {
 	}
 	index := id.GetIndex()
 	s.BaseStorage.Free(id)
-	*s.compSharedPos.Item(index) = SharedPos{}
+	*s.compSharedPos.Item(index) = *new(SharedPos)
 	return true
 }
 
@@ -484,6 +493,10 @@ func (s *BetaStorage) Save(w ecs.Encoder) error {
 }
 
 func (s *BetaStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *BetaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
 	s.Reset()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
@@ -496,12 +509,17 @@ func (s *BetaStorage) Load(w ecs.Decoder) error {
 	if len(vals0) != len(ids) {
 		return ecs.ErrInvalidSave
 	}
+	remap.Apply(&vals0)
 	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
 		index := id.GetIndex()
-		s.BaseStorage.RestoreID(id)
 		s.compSharedPos.Reserve(index + 1)
 		*s.compSharedPos.Item(index) = vals0[i]
 	}
+	s.BaseStorage.FinishRestore()
 	return nil
 }
 
@@ -513,12 +531,12 @@ func (s *BetaStorage) Reset() {
 
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
-	Version: 1,
+	Version: 2,
 }
 var _DemoEntityDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoEntity",
 	Kind:    ecs.KindArchetype,
-	Version: 1,
+	Version: 2,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -586,9 +604,9 @@ func (s *DemoEntityStorage) Make() DemoEntity {
 	e._store = s
 	index := e.Id.GetIndex()
 	s.compDemoComponent.Reserve(index + 1)
-	*s.compDemoComponent.Item(index) = DemoComponent{}
+	*s.compDemoComponent.Item(index) = *new(DemoComponent)
 	s.compTime.Reserve(index + 1)
-	*s.compTime.Item(index) = time.Time{}
+	*s.compTime.Item(index) = *new(time.Time)
 	e.Data = s.compDemoComponent.Item(index)
 	e.When = s.compTime.Item(index)
 	return e
@@ -671,8 +689,8 @@ func (s *DemoEntityStorage) release(id ecs.Id) bool {
 	}
 	index := id.GetIndex()
 	s.BaseStorage.Free(id)
-	*s.compDemoComponent.Item(index) = DemoComponent{}
-	*s.compTime.Item(index) = time.Time{}
+	*s.compDemoComponent.Item(index) = *new(DemoComponent)
+	*s.compTime.Item(index) = *new(time.Time)
 	return true
 }
 
@@ -707,6 +725,10 @@ func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
 }
 
 func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *DemoEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
 	s.Reset()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
@@ -719,6 +741,7 @@ func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
 	if len(vals0) != len(ids) {
 		return ecs.ErrInvalidSave
 	}
+	remap.Apply(&vals0)
 	var vals1 []time.Time
 	if err := w.Decode(&vals1); err != nil {
 		return err
@@ -726,14 +749,19 @@ func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
 	if len(vals1) != len(ids) {
 		return ecs.ErrInvalidSave
 	}
+	remap.Apply(&vals1)
 	for i, id := range ids {
+		id, err := s.BaseStorage.RestoreID(id)
+		if err != nil {
+			return err
+		}
 		index := id.GetIndex()
-		s.BaseStorage.RestoreID(id)
 		s.compDemoComponent.Reserve(index + 1)
 		*s.compDemoComponent.Item(index) = vals0[i]
 		s.compTime.Reserve(index + 1)
 		*s.compTime.Item(index) = vals1[i]
 	}
+	s.BaseStorage.FinishRestore()
 	return nil
 }
 
@@ -747,7 +775,7 @@ func (s *DemoEntityStorage) Reset() {
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
-	Version: 1,
+	Version: 2,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -861,8 +889,10 @@ func NewDemoWorld() *DemoWorld {
 
 func (w *DemoWorld) Save(enc ecs.Encoder) error {
 	header := ecs.SaveHeader{
-		Format: 1,
+		Format: ecs.SaveFormat,
 		Schema: ecs.CurrentSchema().Header(),
+		Types:  ecs.SavedTypeIds(),
+		Worlds: ecs.SavedWorldIds(),
 		Storages: []ecs.SaveStorage{{
 			Name:    w.DemoEntity.TypeName(),
 			Version: w.DemoEntity.Version(),
@@ -883,6 +913,9 @@ func (w *DemoWorld) Load(dec ecs.Decoder) error {
 	if err := dec.Decode(&header); err != nil {
 		return err
 	}
+	if header.Format != ecs.SaveFormat {
+		return ecs.ErrInvalidSave
+	}
 	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
 		return err
 	}
@@ -892,7 +925,8 @@ func (w *DemoWorld) Load(dec ecs.Decoder) error {
 	if header.Storages[0].Name != w.DemoEntity.TypeName() {
 		return ecs.ErrInvalidSave
 	}
-	if err := w.DemoEntity.Load(dec); err != nil {
+	remap := header.IdRemap()
+	if err := w.DemoEntity.LoadRemap(dec, remap); err != nil {
 		return err
 	}
 	return nil
@@ -909,8 +943,10 @@ func NewMultiWorld() *MultiWorld {
 
 func (w *MultiWorld) Save(enc ecs.Encoder) error {
 	header := ecs.SaveHeader{
-		Format: 1,
+		Format: ecs.SaveFormat,
 		Schema: ecs.CurrentSchema().Header(),
+		Types:  ecs.SavedTypeIds(),
+		Worlds: ecs.SavedWorldIds(),
 		Storages: []ecs.SaveStorage{{
 			Name:    w.Alpha.TypeName(),
 			Version: w.Alpha.Version(),
@@ -938,6 +974,9 @@ func (w *MultiWorld) Load(dec ecs.Decoder) error {
 	if err := dec.Decode(&header); err != nil {
 		return err
 	}
+	if header.Format != ecs.SaveFormat {
+		return ecs.ErrInvalidSave
+	}
 	if err := ecs.CurrentSchema().Check(header.SavedSchema()); err != nil {
 		return err
 	}
@@ -950,10 +989,11 @@ func (w *MultiWorld) Load(dec ecs.Decoder) error {
 	if header.Storages[1].Name != w.Beta.TypeName() {
 		return ecs.ErrInvalidSave
 	}
-	if err := w.Alpha.Load(dec); err != nil {
+	remap := header.IdRemap()
+	if err := w.Alpha.LoadRemap(dec, remap); err != nil {
 		return err
 	}
-	if err := w.Beta.Load(dec); err != nil {
+	if err := w.Beta.LoadRemap(dec, remap); err != nil {
 		return err
 	}
 	return nil

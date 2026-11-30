@@ -19,3 +19,5 @@ applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|contex
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|retain comments in File.Comments for GONE files
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
 applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|compiler flags -gone-dump-gen, -gone-dump-schema, -gone-write-gen
+applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
+applied|src/cmd/api/main_test.go|GONE-HOOK: skip gone std packages|keep GONE std packages out of the Go 1 API check (see src/cmd/api/gone_test.go)

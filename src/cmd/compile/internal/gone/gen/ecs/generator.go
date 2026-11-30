@@ -157,6 +157,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				}
 				expr, key, pointer, ok := typeRef(f.Type, spec.File)
 				if !ok {
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", em.name, f.Name.Value, syntax.String(f.Type))
 					continue
 				}
 				component := structs[key]
@@ -225,7 +226,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		if spec == nil || spec.Kind != syntax.GoneQuery {
 			continue
 		}
-		fields := queryFields(spec, structs)
+		fields := queryFields(spec, structs, sink)
 		if len(fields) == 0 {
 			continue
 		}
@@ -242,6 +243,8 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		firstSpec = entities[0].spec
 	} else if len(queries) > 0 {
 		firstSpec = queries[0].spec
+	} else if len(worldSpecs) > 0 {
+		firstSpec = worldSpecs[0]
 	}
 	var schema *schemaState
 	if firstSpec != nil {
@@ -347,20 +350,33 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		descVars = append(descVars, "_"+spec.Name()+"Desc")
 	}
 
+	// RegisterWorld registers the package's types and assigns the ids of its
+	// worlds. A package whose worlds hold only imported entities has no types
+	// of its own but still needs the world ids.
+	var regSpec *gone.Spec
 	if len(entities) > 0 {
-		first := entities[0]
-		alias, ok := gone.ImportAlias(first.spec.File, runtimePath, runtimeName)
+		regSpec = entities[0].spec
+	} else {
+		for _, ws := range worldSpecs {
+			if ws.File != nil {
+				regSpec = ws
+				break
+			}
+		}
+	}
+	if regSpec != nil {
+		alias, ok := gone.ImportAlias(regSpec.File, runtimePath, runtimeName)
 		if !ok {
-			sink.Errorf(first.spec.Pos(), "ecs: entity %s: add import %q", first.name, runtimePath)
+			sink.Errorf(regSpec.Pos(), "ecs: %s: add import %q", regSpec.Name(), runtimePath)
 			return outputs, nil
 		}
 		pkgPath := ctx.PkgPath
 		if pkgPath == "" {
-			pkgPath = packageName(first.spec)
+			pkgPath = packageName(regSpec)
 		}
 		var b strings.Builder
-		fmt.Fprintf(&b, "package %s\n\n", packageName(first.spec))
-		line(first.spec.Pos(), &b)
+		fmt.Fprintf(&b, "package %s\n\n", packageName(regSpec))
+		line(regSpec.Pos(), &b)
 		fmt.Fprintf(&b, "var EcsPackage *%s.Package\n\n", alias)
 		b.WriteString("func RegisterWorld() {\n")
 		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
@@ -387,7 +403,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated RegisterWorld: %w", err)
 		}
-		outputs = append(outputs, gone.Output{File: first.spec.File, Decls: decls})
+		outputs = append(outputs, gone.Output{File: regSpec.File, Decls: decls})
 	}
 
 	for _, spec := range worldSpecs {
@@ -410,9 +426,6 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			}
 			seen[field] = true
 			fields = append(fields, worldSaveField{field: field})
-		}
-		if len(fields) == 0 {
-			continue
 		}
 		decls, err := gone.ParseGenerated(renderWorldSave(spec, fields, alias))
 		if err != nil {
@@ -527,7 +540,7 @@ func renderDesc(alias, varName, fullName, kind string, version int, fields []des
 	fmt.Fprintf(&b, "var %s = &%s.TypeDesc{\n", varName, alias)
 	fmt.Fprintf(&b, "\tName: %q,\n", fullName)
 	fmt.Fprintf(&b, "\tKind: %s.%s,\n", alias, kind)
-	b.WriteString("\tVersion: 1,\n\tFields: []" + alias + ".FieldDesc{\n")
+	fmt.Fprintf(&b, "\tVersion: %d,\n\tFields: []%s.FieldDesc{\n", version, alias)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q, Flags: %d},\n", f.name, f.typ, f.flags)
 	}
@@ -543,7 +556,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	line(em.spec.Pos(), &b)
 
-	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: 1}\n\n", name, alias, fullName)
+	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, version)
 
 	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", version, entityDescFields(em)))
 
@@ -596,7 +609,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 		b.WriteString("\tindex := e.Id.GetIndex()\n")
 		for _, c := range em.components {
 			fmt.Fprintf(&b, "\ts.%s.Reserve(index + 1)\n", c.field)
-			fmt.Fprintf(&b, "\t*s.%s.Item(index) = %s{}\n", c.field, c.expr)
+			fmt.Fprintf(&b, "\t*s.%s.Item(index) = *new(%s)\n", c.field, c.expr)
 		}
 		for _, f := range em.fields {
 			if f.component && f.pointer {
@@ -658,7 +671,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	b.WriteString("\tindex := id.GetIndex()\n")
 	b.WriteString("\ts.BaseStorage.Free(id)\n")
 	for _, c := range em.components {
-		fmt.Fprintf(&b, "\t*s.%s.Item(index) = %s{}\n", c.field, c.expr)
+		fmt.Fprintf(&b, "\t*s.%s.Item(index) = *new(%s)\n", c.field, c.expr)
 	}
 	b.WriteString("\treturn true\n}\n\n")
 
@@ -678,6 +691,12 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 	b.WriteString("\treturn nil\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Load(w %s.Decoder) error {\n", storage, alias)
+	b.WriteString("\treturn s.LoadRemap(w, nil)\n}\n\n")
+
+	// LoadRemap reads what Save wrote. Ids of the storage itself are rebound
+	// to it by RestoreID; ids inside components (refs to other entities) are
+	// translated with remap, built from the save header's name->id tables.
+	fmt.Fprintf(&b, "func (s *%s) LoadRemap(w %s.Decoder, remap *%s.IdRemap) error {\n", storage, alias, alias)
 	b.WriteString("\ts.Reset()\n")
 	b.WriteString("\tvar ids []" + alias + ".Id\n")
 	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn err\n\t}\n")
@@ -685,15 +704,25 @@ func renderStorage(em *entityMeta, alias, fullName string, version int) string {
 		fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.expr)
 		fmt.Fprintf(&b, "\tif err := w.Decode(&vals%d); err != nil {\n\t\treturn err\n\t}\n", i)
 		fmt.Fprintf(&b, "\tif len(vals%d) != len(ids) {\n\t\treturn %s.ErrInvalidSave\n\t}\n", i, alias)
+		fmt.Fprintf(&b, "\tremap.Apply(&vals%d)\n", i)
 	}
-	b.WriteString("\tfor i, id := range ids {\n")
-	b.WriteString("\t\tindex := id.GetIndex()\n")
-	b.WriteString("\t\ts.BaseStorage.RestoreID(id)\n")
+	if len(em.components) > 0 {
+		b.WriteString("\tfor i, id := range ids {\n")
+	} else {
+		b.WriteString("\tfor _, id := range ids {\n")
+	}
+	b.WriteString("\t\tid, err := s.BaseStorage.RestoreID(id)\n")
+	b.WriteString("\t\tif err != nil {\n\t\t\treturn err\n\t\t}\n")
+	if len(em.components) > 0 {
+		b.WriteString("\t\tindex := id.GetIndex()\n")
+	} else {
+		b.WriteString("\t\t_ = id\n")
+	}
 	for i, c := range em.components {
 		fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + 1)\n", c.field)
 		fmt.Fprintf(&b, "\t\t*s.%s.Item(index) = vals%d[i]\n", c.field, i)
 	}
-	b.WriteString("\t}\n\treturn nil\n}\n\n")
+	b.WriteString("\t}\n\ts.BaseStorage.FinishRestore()\n\treturn nil\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
 	b.WriteString("\ts.initBase()\n\ts.FreeAll()\n")
@@ -802,7 +831,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	return b.String(), true
 }
 
-func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
+func queryFields(spec *gone.Spec, structs map[string]bool, sink gone.Sink) []queryField {
 	if spec == nil || spec.Struct == nil {
 		return nil
 	}
@@ -813,9 +842,11 @@ func queryFields(spec *gone.Spec, structs map[string]bool) []queryField {
 		}
 		expr, key, pointer, ok := typeRef(f.Type, spec.File)
 		if !ok {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", spec.Name(), f.Name.Value, syntax.String(f.Type))
 			continue
 		}
 		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s is not a component", spec.Name(), f.Name.Value)
 			continue
 		}
 		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: fieldFlagsAt(spec.Struct, i)})
@@ -940,8 +971,10 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 
 	fmt.Fprintf(&b, "func (w *%s) Save(enc %s.Encoder) error {\n", spec.Name(), alias)
 	fmt.Fprintf(&b, "\theader := %s.SaveHeader{\n", alias)
-	b.WriteString("\t\tFormat: 1,\n")
+	fmt.Fprintf(&b, "\t\tFormat: %s.SaveFormat,\n", alias)
 	fmt.Fprintf(&b, "\t\tSchema: %s.CurrentSchema().Header(),\n", alias)
+	fmt.Fprintf(&b, "\t\tTypes:  %s.SavedTypeIds(),\n", alias)
+	fmt.Fprintf(&b, "\t\tWorlds: %s.SavedWorldIds(),\n", alias)
 	b.WriteString("\t\tStorages: []" + alias + ".SaveStorage{\n")
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\t\t{Name: w.%s.TypeName(), Version: w.%s.Version(), Hash: w.%s.EcsDesc().Fingerprint()},\n", f.field, f.field, f.field)
@@ -956,13 +989,17 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	fmt.Fprintf(&b, "func (w *%s) Load(dec %s.Decoder) error {\n", spec.Name(), alias)
 	fmt.Fprintf(&b, "\tvar header %s.SaveHeader\n", alias)
 	b.WriteString("\tif err := dec.Decode(&header); err != nil {\n\t\treturn err\n\t}\n")
+	fmt.Fprintf(&b, "\tif header.Format != %s.SaveFormat {\n\t\treturn %s.ErrInvalidSave\n\t}\n", alias, alias)
 	fmt.Fprintf(&b, "\tif err := %s.CurrentSchema().Check(header.SavedSchema()); err != nil {\n\t\treturn err\n\t}\n", alias)
 	fmt.Fprintf(&b, "\tif len(header.Storages) != %d {\n\t\treturn %s.ErrInvalidSave\n\t}\n", len(fields), alias)
 	for i, f := range fields {
 		fmt.Fprintf(&b, "\tif header.Storages[%d].Name != w.%s.TypeName() {\n\t\treturn %s.ErrInvalidSave\n\t}\n", i, f.field, alias)
 	}
+	if len(fields) > 0 {
+		b.WriteString("\tremap := header.IdRemap()\n")
+	}
 	for _, f := range fields {
-		fmt.Fprintf(&b, "\tif err := w.%s.Load(dec); err != nil {\n\t\treturn err\n\t}\n", f.field)
+		fmt.Fprintf(&b, "\tif err := w.%s.LoadRemap(dec, remap); err != nil {\n\t\treturn err\n\t}\n", f.field)
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 	return b.String()
@@ -997,14 +1034,21 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 	}
 	var fields []descField
 	for idx, f := range st.FieldList {
-		if f == nil || f.Name == nil {
+		if f == nil {
 			continue
 		}
-		expr, _, pointer, ok := typeRef(f.Type, file)
-		if !ok {
-			continue
+		// Every field takes part in the schema hash, including embedded
+		// fields (empty name) and types typeRef does not model (slices,
+		// maps, generic instances...): their structure is saved too.
+		name := ""
+		if f.Name != nil {
+			name = f.Name.Value
 		}
-		fields = append(fields, descField{name: f.Name.Value, typ: fieldTypeString(expr, pointer), flags: fieldFlagsAt(st, idx)})
+		typ := syntax.String(f.Type)
+		if expr, _, pointer, ok := typeRef(f.Type, file); ok {
+			typ = fieldTypeString(expr, pointer)
+		}
+		fields = append(fields, descField{name: name, typ: typ, flags: fieldFlagsAt(st, idx)})
 	}
 	return fields
 }

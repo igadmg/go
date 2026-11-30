@@ -1,3 +1,8 @@
+// Copyright (c) 2023 Eli Davis (github.com/EliCDavis/vector).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 package vector2
 
 import (

@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"iter"
+	"math"
 	"reflect"
 
 	"goex/gobex"
@@ -42,6 +43,11 @@ func (g *Grid[T]) GobDecodeEx(dec *gobex.Decoder) error {
 	err := dec.Decode(&g.Size)
 	if err != nil {
 		return err
+	}
+	// The size comes from the stream: reject values that would make
+	// AllocateBlock allocate a negative or overflowing number of cells.
+	if g.Size.X < 0 || g.Size.Y < 0 || (g.Size.X > 0 && g.Size.Y > math.MaxInt32/g.Size.X) {
+		return ErrInvalidSave
 	}
 
 	type decodable interface {

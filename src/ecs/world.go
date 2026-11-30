@@ -18,6 +18,13 @@ type WorldI interface {
 	Update(dt time.Duration)
 }
 
+// pendingTaskOp is a queued Schedule (remove == false) or Unschedule request.
+type pendingTaskOp struct {
+	task   Task
+	id     TaskId
+	remove bool
+}
+
 type World struct {
 	phase       int
 	FrameTime   time.Duration
@@ -25,8 +32,9 @@ type World struct {
 	Systems     []SystemI
 	systemTasks map[SystemI]TaskId
 
-	pendingSchedule   syncex.Slice[Task]
-	pendingUnschedule syncex.Slice[TaskId]
+	// pending holds Schedule/Unschedule requests in call order, so that a
+	// task scheduled and unscheduled within one frame ends up unscheduled.
+	pending syncex.Slice[pendingTaskOp]
 
 	main_thread chan func()
 }
@@ -89,8 +97,8 @@ func (w *World) RemoveSystem(system SystemI) {
 // running frame (including from within a currently executing task) never
 // mutate the queue a concurrently running Run() is iterating over.
 func (w *World) Schedule(task Task) TaskId {
-	w.pendingSchedule.Do(func(v []Task) []Task {
-		return append(v, task)
+	w.pending.Do(func(v []pendingTaskOp) []pendingTaskOp {
+		return append(v, pendingTaskOp{task: task})
 	})
 	return task.Id()
 }
@@ -98,29 +106,26 @@ func (w *World) Schedule(task Task) TaskId {
 // Unschedule queues removal of the task identified by id. Like Schedule, it
 // is applied at the start of the next Update call.
 func (w *World) Unschedule(id TaskId) {
-	w.pendingUnschedule.Do(func(v []TaskId) []TaskId {
-		return append(v, id)
+	w.pending.Do(func(v []pendingTaskOp) []pendingTaskOp {
+		return append(v, pendingTaskOp{id: id, remove: true})
 	})
 }
 
 func (w *World) applyPendingTasks() {
-	var adds []Task
-	w.pendingSchedule.Do(func(v []Task) []Task {
-		adds = v
+	var ops []pendingTaskOp
+	w.pending.Do(func(v []pendingTaskOp) []pendingTaskOp {
+		ops = v
 		return nil
 	})
 
-	var removes []TaskId
-	w.pendingUnschedule.Do(func(v []TaskId) []TaskId {
-		removes = v
-		return nil
-	})
-
-	for _, id := range removes {
-		w.tasks = w.tasks.Unschedule(id)
-	}
-	for _, t := range adds {
-		w.tasks = w.tasks.Schedule(t)
+	// Apply in call order: Schedule followed by Unschedule of the same task
+	// within one frame must leave the task unscheduled.
+	for _, op := range ops {
+		if op.remove {
+			w.tasks = w.tasks.Unschedule(op.id)
+		} else {
+			w.tasks = w.tasks.Schedule(op.task)
+		}
 	}
 }
 

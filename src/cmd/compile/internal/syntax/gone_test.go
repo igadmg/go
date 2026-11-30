@@ -140,3 +140,52 @@ func TestGoneKindKeyword(t *testing.T) {
 		}
 	}
 }
+
+// goneParseErrors parses src and returns all reported errors.
+func goneParseErrors(t *testing.T, src string) []Error {
+	t.Helper()
+	var errs []Error
+	errh := func(err error) { errs = append(errs, err.(Error)) }
+	if _, err := Parse(NewFileBase("gone_test.go"), strings.NewReader(src), errh, nil, CheckBranches); err != nil && len(errs) == 0 {
+		t.Fatalf("parse: %v", err)
+	}
+	return errs
+}
+
+func TestGoneTypeDeclRejectedInFunction(t *testing.T) {
+	for _, src := range []string{
+		"package p\n\nfunc f() {\n\ttype T entity { A int }\n\t_ = T{}\n}\n",
+		"package p\n\nvar f = func() {\n\ttype W world {\n\t\tE\n\t}\n}\n",
+	} {
+		errs := goneParseErrors(t, src)
+		if len(errs) != 1 {
+			t.Fatalf("got %d errors %v, want 1 for:\n%s", len(errs), errs, src)
+		}
+		if !strings.Contains(errs[0].Msg, "only allowed at package level") {
+			t.Errorf("error = %q, want a package-level hint", errs[0].Msg)
+		}
+		if errs[0].Pos.Line() != 4 {
+			t.Errorf("error at line %d, want 4", errs[0].Pos.Line())
+		}
+	}
+
+	// A plain local definition of a type named entity is still valid Go.
+	if errs := goneParseErrors(t, "package p\n\nfunc f() {\n\ttype T entity\n}\n"); len(errs) != 0 {
+		t.Errorf("unexpected errors: %v", errs)
+	}
+}
+
+func TestGoneTypeDeclRejectsTypeParams(t *testing.T) {
+	errs := goneParseErrors(t, "package p\n\ntype E[T any] entity {\n\tA T\n}\n\ntype Q[K comparable, V any] query { A *V }\n")
+	if len(errs) != 2 {
+		t.Fatalf("got %d errors %v, want 2", len(errs), errs)
+	}
+	for i, kw := range []string{"entity", "query"} {
+		if !strings.Contains(errs[i].Msg, "type parameters are not supported on GONE "+kw) {
+			t.Errorf("error %d = %q, want a type parameter error for %s", i, errs[i].Msg, kw)
+		}
+	}
+	if errs[0].Pos.Line() != 3 || errs[1].Pos.Line() != 7 {
+		t.Errorf("error lines = %d, %d, want 3, 7", errs[0].Pos.Line(), errs[1].Pos.Line())
+	}
+}

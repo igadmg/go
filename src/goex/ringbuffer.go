@@ -18,8 +18,11 @@ func (b RingBuffer[T]) Len() int {
 	return b.size
 }
 
+// Last returns the index and value of the most recently Put item.
 func (b RingBuffer[T]) Last() (int, T) {
-	i := (b.size + len(b.data) - 1) % len(b.data)
+	// The last write is just before the write index; size stops growing
+	// once the buffer wraps, so it cannot be used here.
+	i := (b.w_i + len(b.data) - 1) % len(b.data)
 	return i, b.Get(i)
 }
 

@@ -10,6 +10,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -619,5 +620,129 @@ type X entity {
 
 	if _, err := parser.ParseFile(token.NewFileSet(), name, src, 0); err != nil {
 		t.Fatalf("dumped file is not valid Go: %v\n%s", err, src)
+	}
+}
+
+// A trailing comment on the line above a declaration belongs to that line,
+// not to the declaration.
+func TestDocTextIgnoresTrailingComment(t *testing.T) {
+	f := mustParse(t, `package p
+
+var x = 1 // lazy:"set"
+func (x X) lazy_A() string { return "" }
+
+// own line
+var y = 2 // trailing
+func (x X) lazy_B() string { return "" }
+
+/* block */
+func (x X) lazy_C() string { return "" }
+`)
+
+	want := map[string]string{
+		"lazy_A": "",
+		"lazy_B": "",
+		"lazy_C": "block",
+	}
+	for _, d := range f.DeclList {
+		fd, ok := d.(*syntax.FuncDecl)
+		if !ok {
+			continue
+		}
+		if got := DocText(f, fd.Pos()); got != want[fd.Name.Value] {
+			t.Errorf("DocText(%s) = %q, want %q", fd.Name.Value, got, want[fd.Name.Value])
+		}
+	}
+}
+
+// allSink records every diagnostic as "line: message".
+type allSink struct {
+	errs []string
+}
+
+func (s *allSink) Errorf(pos syntax.Pos, format string, args ...any) {
+	s.errs = append(s.errs, fmt.Sprintf("%d: %s", pos.Line(), fmt.Sprintf(format, args...)))
+}
+
+// World entries that lowering cannot turn into storage fields, and repeated
+// entries, must be reported instead of silently dropped.
+func TestLowerWorldRejectsInvalidEntries(t *testing.T) {
+	f := mustParse(t, `package p
+
+import (
+	"ecs"
+	other "example.com/other"
+)
+
+type W world {
+	Mover
+	*Mover
+	List []Mover
+	Mover[int]
+	Mover
+	Alias Mover
+	Alias other.Mover
+	other.Mover
+	Tagged Mover `+"`tag`"+`
+}
+`)
+	p := NewPlan([]*syntax.File{f})
+	s := new(allSink)
+	p.Lower(s)
+
+	want := []string{
+		"10: GONE world W: invalid entry *Mover",
+		"11: GONE world W: invalid entry []Mover",
+		"12: GONE world W: invalid entry Mover[int]",
+		"13: GONE world W: duplicate entry Mover (previous entry at line 9)",
+		"15: GONE world W: duplicate entry Alias (previous entry at line 14)",
+		"16: GONE world W: duplicate entry Mover (previous entry at line 9)",
+		"17: GONE world W: entry Tagged: struct tags are not allowed",
+	}
+	if len(s.errs) != len(want) {
+		t.Fatalf("diagnostics:\n%s\nwant %d", strings.Join(s.errs, "\n"), len(want))
+	}
+	for i, w := range want {
+		if !strings.HasPrefix(s.errs[i], w) {
+			t.Errorf("diagnostic %d = %q, want prefix %q", i, s.errs[i], w)
+		}
+	}
+}
+
+// a.gone.go and a.go would both be dumped as a.go.
+func TestWritePackageUniqueNames(t *testing.T) {
+	parseAs := func(name, src string) *syntax.File {
+		f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		return f
+	}
+	files := []*syntax.File{
+		parseAs("a.gone.go", "package p\n\nvar FromGone = 1\n"),
+		parseAs("a.go", "package p\n\nvar FromPlain = 1\n"),
+		parseAs("A_1.go", "package p\n\nvar FromUpper = 1\n"),
+		parseAs("b.gone.go", "package p\n\nvar FromB = 1\n"),
+	}
+
+	got := dumpFileNames(files)
+	want := []string{"a_2.go", "a.go", "A_1.go", "b.go"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("dumpFileNames = %q, want %q", got, want)
+	}
+
+	dir := t.TempDir()
+	if err := WritePackage(files, dir, "p"); err != nil {
+		t.Fatalf("WritePackage: %v", err)
+	}
+	for i, name := range want {
+		src, err := os.ReadFile(filepath.Join(dir, "p", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		decl := files[i].DeclList[0].(*syntax.VarDecl).NameList[0].Value
+		if !strings.Contains(string(src), decl) {
+			t.Errorf("%s does not contain %s:\n%s", name, decl, src)
+		}
 	}
 }

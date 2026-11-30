@@ -21,7 +21,7 @@ func MakeMap[K comparable, V any]() Map[K, V] {
 func (m *Map[K, V]) Load(key K) (value V, ok bool) {
 	v, ok := m.m.Load(key)
 	if ok {
-		value = v.(V)
+		value, _ = v.(V)
 	}
 	return
 }
@@ -41,10 +41,11 @@ func (m *Map[K, V]) Clear() {
 // The loaded result is true if the value was loaded, false if stored.
 func (m *Map[K, V]) LoadOrStore(key K, value V) (actual V, loaded bool) {
 	v, loaded := m.m.LoadOrStore(key, value)
-	if loaded {
-		value = v.(V)
+	if !loaded {
+		return value, false
 	}
-	return
+	actual, _ = v.(V)
+	return actual, true
 }
 
 // LoadAndDelete deletes the value for a key, returning the previous value if any.
@@ -52,7 +53,7 @@ func (m *Map[K, V]) LoadOrStore(key K, value V) (actual V, loaded bool) {
 func (m *Map[K, V]) LoadAndDelete(key K) (value V, loaded bool) {
 	v, loaded := m.m.LoadAndDelete(key)
 	if loaded {
-		value = v.(V)
+		value, _ = v.(V)
 	}
 	return
 }
@@ -68,7 +69,7 @@ func (m *Map[K, V]) Delete(key K) {
 func (m *Map[K, V]) Swap(key K, value V) (previous V, loaded bool) {
 	v, loaded := m.m.Swap(key, value)
 	if loaded {
-		value = v.(V)
+		previous, _ = v.(V)
 	}
 	return
 }
@@ -102,14 +103,16 @@ func (m *Map[K, V]) CompareAndDelete(key K, old V) (deleted bool) {
 // false after a constant number of calls.
 func (m *Map[K, V]) Range(f func(key K, value V) bool) {
 	m.m.Range(func(key, value any) bool {
-		return f(key.(K), value.(V))
+		v, _ := value.(V)
+		return f(key.(K), v)
 	})
 }
 
 func (m *Map[K, V]) Values() iter.Seq[V] {
 	return func(yield func(item V) bool) {
 		m.m.Range(func(_, value any) bool {
-			return yield(value.(V))
+			v, _ := value.(V)
+			return yield(v)
 		})
 	}
 }

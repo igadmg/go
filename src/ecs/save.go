@@ -25,10 +25,22 @@ type SaveStorage struct {
 }
 
 // SaveHeader precedes storage data in a save file.
+//
+// Types and Worlds are the name->id tables of the process that wrote the
+// save. Ids in the storage data keep their numeric type and world bits; the
+// loader re-maps them by name with NewIdRemap.
 type SaveHeader struct {
 	Format   int
 	Schema   SchemaHeader
 	Storages []SaveStorage
+	Types    []SaveTypeId
+	Worlds   []SaveWorldId
+}
+
+// IdRemap returns the mapping from the ids stored in the save to the ids of
+// the running process.
+func (h SaveHeader) IdRemap() *IdRemap {
+	return NewIdRemap(h.Types, h.Worlds)
 }
 
 // SavedSchema reconstructs the schema carried by the header.

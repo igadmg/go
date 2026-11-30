@@ -1,3 +1,8 @@
+// Copyright (c) 2020 zetamatta (github.com/hymkor/go-lazy).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 package lazy
 
 import (
@@ -14,6 +19,8 @@ type Of2M[T1, T2 any] interface {
 	SetValue(v1 T1, v2 T2)
 }
 
+// Of2Fn is a lazily initialized pair of values with the same
+// initialization rules as OfFn.
 type Of2Fn[T1, T2 any] struct {
 	done atomic.Uint32
 	m    sync.Mutex
@@ -54,57 +61,93 @@ func New2AnyFn[T1, T2 any](newfunc func(ref ...any) (T1, T2)) Of2[T1, T2] {
 	return &of2
 }
 
-func (this *Of2Fn[T1, T2]) mutex_condition_fn(cond func() bool, fn func(), els ...func()) {
-	if cond() {
-		func() {
-			this.m.Lock()
-			defer this.m.Unlock()
-			if cond() {
-				fn()
-			}
-		}()
-	} else {
-		for _, fn := range els {
-			fn()
-		}
+// load is the Of2Fn counterpart of OfFn.load. It returns the zero values
+// if New is already running.
+func (this *Of2Fn[T1, T2]) load(ref []any, published func()) (T1, T2) {
+	if this.done.Load() == stateDone {
+		return this.v1, this.v2
 	}
+
+	this.m.Lock()
+	switch this.done.Load() {
+	case stateDone:
+		v1, v2 := this.v1, this.v2
+		this.m.Unlock()
+		return v1, v2
+	case stateRunning:
+		this.m.Unlock()
+		var v1 T1
+		var v2 T2
+		return v1, v2
+	}
+	this.done.Store(stateRunning)
+	this.m.Unlock()
+
+	finished := false
+	defer func() {
+		if !finished {
+			// New panicked: let a later call retry.
+			this.m.Lock()
+			if this.done.Load() == stateRunning {
+				this.done.Store(stateIdle)
+			}
+			this.m.Unlock()
+		}
+	}()
+	v1, v2 := this.New(ref...)
+	finished = true
+
+	this.m.Lock()
+	defer this.m.Unlock()
+	if this.done.Load() == stateIdle {
+		// Reset was called while New was running; do not publish.
+		return v1, v2
+	}
+	this.v1, this.v2 = v1, v2
+	if published != nil {
+		published()
+	}
+	this.done.Store(stateDone)
+	return v1, v2
 }
 
 func (this *Of2Fn[T1, T2]) Value(ref ...any) (T1, T2) {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.v1, this.v2 = this.New(ref...)
-		})
-	return this.v1, this.v2
+	return this.load(ref, nil)
 }
 
 func (this *Of2FnCached[T1, T2]) Value(ref ...any) (T1, T2) {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.v1, this.v2 = this.New(ref...)
-		}, func() {
-			if len(ref) > 0 {
-				this.mutex_condition_fn(func() bool { return this.key != ref[0] },
-					func() {
-
-						this.done.Store(0)
-					})
-			}
-		})
-	return this.v1, this.v2
+	if len(ref) > 0 && this.done.Load() == stateDone {
+		this.m.Lock()
+		if this.done.Load() == stateDone && this.key != ref[0] {
+			var v1 T1
+			var v2 T2
+			this.done.Store(stateIdle)
+			this.v1, this.v2 = v1, v2
+		}
+		this.m.Unlock()
+	}
+	return this.load(ref, func() {
+		if len(ref) > 0 {
+			this.key = ref[0]
+		} else {
+			this.key = nil
+		}
+	})
 }
 
 func (this *Of2Fn[T1, T2]) SetValue(v1 T1, v2 T2) {
-	this.done.Store(1)
+	this.m.Lock()
+	defer this.m.Unlock()
 	this.v1, this.v2 = v1, v2
+	this.done.Store(stateDone)
 }
 
 func (this *Of2Fn[T1, T2]) Reset() {
 	var v1 T1
 	var v2 T2
-	this.done.Store(0)
+	this.m.Lock()
+	defer this.m.Unlock()
+	this.done.Store(stateIdle)
 	this.v1 = v1
 	this.v2 = v2
 }

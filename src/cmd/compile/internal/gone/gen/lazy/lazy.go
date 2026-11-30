@@ -24,6 +24,7 @@ package lazy
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,6 +85,11 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				continue
 			}
 
+			if fd.Name.Value == methodPrefix {
+				errf(sink, fd.Pos(), "lazy: method %s needs a name after the %q prefix", fd.Name.Value, methodPrefix)
+				continue
+			}
+
 			base, recv, ok := receiver(fd.Recv.Type)
 			if !ok {
 				errf(sink, fd.Pos(), "lazy: unsupported receiver on %s", fd.Name.Value)
@@ -114,6 +120,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			}
 			lt.methods = append(lt.methods, &lazyMethod{
 				fn:      fd,
+				file:    f,
 				recv:    recv,
 				getter:  strings.TrimPrefix(fd.Name.Value, methodPrefix),
 				returns: returns,
@@ -131,6 +138,9 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		sort.Slice(lt.methods, func(i, j int) bool {
 			return lt.methods[i].getter < lt.methods[j].getter
 		})
+		if !validType(lt, sink) {
+			continue
+		}
 
 		// An already generated (or checked-in) lazy_data_T means the package
 		// is still using the external generator. Do not add duplicates.
@@ -174,11 +184,83 @@ type lazyType struct {
 
 type lazyMethod struct {
 	fn      *syntax.FuncDecl
+	file    *syntax.File // file declaring fn
 	recv    string
 	getter  string
 	returns []string
 	set     bool
 	ref     bool
+}
+
+// validType reports (and returns false for) lazy types the generator cannot
+// emit correctly.
+//
+// All declarations for a type go into lt.file, but result types are copied
+// as source text from each method's own file, so the qualifiers in them are
+// only meaningful if that file has the same imports as lt.file. Splitting the
+// output per file is not possible either: the lazy_data_T struct lists the
+// result types of all methods. So methods of one type may span files only if
+// those files have identical import declarations.
+//
+// Two methods whose getters differ only in the case of the first letter
+// (lazy_Name and lazy_name) would share the field _name.
+func validType(lt *lazyType, sink gone.Sink) bool {
+	ok := true
+	var want map[string]bool
+	for _, m := range lt.methods {
+		if m.file == lt.file {
+			continue
+		}
+		if want == nil {
+			want = importSet(lt.file)
+		}
+		if !maps.Equal(want, importSet(m.file)) {
+			errf(sink, m.fn.Pos(), "lazy: %s.%s is declared in %s, but the generated code for %s goes into %s, which has different imports; move the lazy_ methods of %s into one file or use identical imports",
+				lt.base, m.fn.Name.Value, fileName(m.file), lt.base, fileName(lt.file), lt.base)
+			ok = false
+		}
+	}
+
+	fields := make(map[string]*lazyMethod)
+	for _, m := range lt.methods {
+		if prev := fields[m.field()]; prev != nil {
+			errf(sink, m.fn.Pos(), "lazy: %s.%s and %s.%s both need the field %s; rename one of them",
+				lt.base, prev.fn.Name.Value, lt.base, m.fn.Name.Value, m.field())
+			ok = false
+			continue
+		}
+		fields[m.field()] = m
+	}
+	return ok
+}
+
+// importSet returns the import declarations of f as "name path" strings
+// (name is empty for an import without an explicit name).
+func importSet(f *syntax.File) map[string]bool {
+	set := make(map[string]bool)
+	for _, d := range f.DeclList {
+		imp, ok := d.(*syntax.ImportDecl)
+		if !ok || imp.Path == nil {
+			continue
+		}
+		name := ""
+		if imp.LocalPkgName != nil {
+			name = imp.LocalPkgName.Value
+		}
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			path = imp.Path.Value
+		}
+		set[name+" "+path] = true
+	}
+	return set
+}
+
+func fileName(f *syntax.File) string {
+	if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
+		return pos.RelFilename()
+	}
+	return "?"
 }
 
 func (m *lazyMethod) field() string { return "_" + lowerCamel(m.getter) }

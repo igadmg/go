@@ -94,10 +94,10 @@ func TakeFromPool[T interface {
 	IsReferable[T]
 }](p *RefPool, id Id) (r Ref[T], ok bool) {
 	var t T
-	if a, ok := p.pool[t.TypeId()]; ok {
+	if a, found := p.pool[t.TypeId()]; found {
 		i := slices.Index(a, id)
 		if i < 0 {
-			return r, ok
+			return r, false
 		}
 
 		id := a[i]
@@ -113,7 +113,7 @@ func TakeFromPool[T interface {
 			delete(p.pool, t.TypeId())
 		}
 
-		return r, ok
+		return r, true
 	}
 
 	ok = false

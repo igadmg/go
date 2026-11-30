@@ -22,14 +22,12 @@ func Make[T any](page_size int) Of[T] {
 	tsizeof := int(unsafeex.Sizeof[T]())
 
 	if tsizeof != 0 {
-		r.items_per_page = page_size / tsizeof
-		for r.items_per_page == 0 {
-			page_size *= 2
-			r.items_per_page = page_size / tsizeof
-		}
+		// At least one item per page, even if page_size is smaller than
+		// T (or zero).
+		r.items_per_page = max(1, page_size/tsizeof)
 	} else {
 		// TODO(iga): need some special optimization for empty types
-		r.items_per_page = r.page_size
+		r.items_per_page = max(1, r.page_size)
 	}
 
 	return r
@@ -39,9 +37,24 @@ func MakePerfect[T any]() Of[T] {
 	r := Of[T]{
 		page_size: cache.PerfectPageSize[T](),
 	}
-	r.items_per_page = r.page_size / int(unsafeex.Sizeof[T]())
+	if tsizeof := int(unsafeex.Sizeof[T]()); tsizeof != 0 {
+		r.items_per_page = r.page_size / tsizeof
+	} else {
+		r.items_per_page = r.page_size
+	}
 
 	return r
+}
+
+// The deque stores its items in pages of perPage items. Every page but
+// the last one is full, and the first first_page_offset items of the
+// first page have already been removed by PopFront. Slots beyond the
+// length of a page are always zero, so pages can be extended in place.
+
+// perPage returns the number of items per page, treating a zero Of as
+// having one item per page.
+func (d Of[T]) perPage() int {
+	return max(1, d.items_per_page)
 }
 
 func (d Of[T]) firstPage() []T {
@@ -61,12 +74,36 @@ func (d Of[T]) lastPage() []T {
 }
 
 func (d Of[T]) makePage() []T {
-	return make([]T, 0, d.items_per_page)
+	return make([]T, 0, d.perPage())
+}
+
+// addPage appends a page of length n, reusing a page left in the
+// backing array of d.pages by Clear or Pop if there is one.
+func (d *Of[T]) addPage(n int) {
+	if l := len(d.pages); l < cap(d.pages) {
+		if p := d.pages[:l+1][l]; cap(p) >= d.perPage() {
+			d.pages = append(d.pages, p[:n])
+			return
+		}
+	}
+	d.pages = append(d.pages, d.makePage()[:n])
+}
+
+// physLen returns the number of slots in use, including the ones
+// removed by PopFront from the first page.
+func (d Of[T]) physLen() int {
+	if len(d.pages) == 0 {
+		return 0
+	}
+	return (len(d.pages)-1)*d.perPage() + len(d.lastPage())
 }
 
 func (d Of[T]) Each() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		for _, page := range d.pages {
+		for pi, page := range d.pages {
+			if pi == 0 {
+				page = page[min(d.first_page_offset, len(page)):]
+			}
 			for _, i := range page {
 				if !yield(i) {
 					return
@@ -77,110 +114,69 @@ func (d Of[T]) Each() iter.Seq[T] {
 }
 
 func (d Of[T]) Empty() bool {
-	switch len(d.pages) {
-	case 0:
-		return true
-	case 1:
-		return len(d.pages[0]) == 0
-	default:
-		return false
-	}
+	return d.Len() == 0
 }
 
 func (d Of[T]) Len() int {
-	l := max(0, len(d.pages)-1) * d.items_per_page
-	if l > 1 {
-		fpl := len(d.firstPage())
-		l -= d.items_per_page - fpl // first page may not be full
-	}
-	l += len(d.lastPage())
-	return l
+	return max(0, d.physLen()-d.first_page_offset)
 }
 
 func (d *Of[T]) Clear(capacity ...int) {
-	page_index := 0
-	item_index := 0
+	keep := 0
 	if len(capacity) > 0 {
-		cap := capacity[0]
-		maxcap := len(d.pages) * d.items_per_page
-		if cap < 0 {
-			cap = 0
-		} else if cap > maxcap {
-			cap = maxcap
-		}
-		page_index = cap / d.items_per_page
-		item_index = cap % d.items_per_page
-		if item_index != 0 {
-			page_index++
-		}
+		// Keep enough pages for capacity items for reuse by later
+		// pushes; they stay in the backing array of d.pages.
+		pp := d.perPage()
+		keep = min(len(d.pages), (max(0, capacity[0])+pp-1)/pp)
 	}
 
 	for i := range d.pages {
-		if i < page_index {
+		if i < keep {
 			p := d.pages[i]
-			clear(p)
+			clear(p[:cap(p)])
 			d.pages[i] = p[0:0]
 		} else {
 			d.pages[i] = nil
 		}
 	}
-	d.pages = d.pages[0:max(0, page_index-1)]
+	d.pages = d.pages[0:0]
+	d.first_page_offset = 0
 }
 
+// Item returns a pointer to the item at index, counting from the front,
+// or nil if index is out of range.
 func (d Of[T]) Item(index int) *T {
-	if d.items_per_page == 0 {
+	if index < 0 || index >= d.Len() {
 		return nil
 	}
 
-	fpo := d.first_page_offset
-	page_index := index / (d.items_per_page + fpo)
-	item_index := index % (d.items_per_page + fpo)
-	if index < d.items_per_page-fpo {
-		item_index = index
-	}
-
-	if len(d.pages) <= page_index {
-		return nil
-	}
-
-	page := d.pages[page_index]
-	return &page[item_index]
+	pp := d.perPage()
+	i := index + d.first_page_offset
+	return &d.pages[i/pp][i%pp]
 }
 
 func (d Of[T]) Last() *T {
-	lp := d.lastPage()
-	if len(lp) == 0 {
+	if d.Len() == 0 {
 		return nil
 	}
 
+	lp := d.lastPage()
 	return &lp[len(lp)-1]
 }
 
+// Reserve makes sure the deque holds at least capacity items; new items
+// are zero.
 func (d Of[T]) Reserve(capacity int) Of[T] {
-	page_index := capacity / d.items_per_page
-	item_index := capacity % d.items_per_page
-	if item_index != 0 {
-		page_index++
-	}
-
-	if len(d.pages) < page_index {
-		d.pages = slices.Grow(d.pages, page_index)
-		for i := len(d.pages); i < page_index-1; i++ {
-			d.pages = append(d.pages, d.makePage()[0:d.items_per_page])
+	pp := d.perPage()
+	need := capacity + d.first_page_offset
+	for have := d.physLen(); have < need; have = d.physLen() {
+		if len(d.pages) == 0 || len(d.lastPage()) == pp {
+			d.addPage(0)
 		}
-		if item_index == 0 {
-			d.pages = append(d.pages, d.makePage()[0:d.items_per_page])
-		} else {
-			d.pages = append(d.pages, d.makePage()[0:min(d.items_per_page, item_index)])
-		}
+		li := len(d.pages) - 1
+		lp := d.pages[li]
+		d.pages[li] = lp[:min(pp, len(lp)+need-have)]
 	}
-
-	last_index := capacity - 1
-	page_index = last_index / d.items_per_page
-	item_index = last_index % d.items_per_page
-
-	page := d.pages[page_index]
-	d.pages[page_index] = page[0:max(len(page), item_index+1)]
 	return d
 }
 
@@ -215,9 +211,8 @@ func (d Of[T]) ReserveBlock(size int) Of[T] {
 */
 
 func (d Of[T]) Append(v T) Of[T] {
-	lastPage := d.lastPage()
-	if cap(lastPage) == 0 || len(lastPage) == cap(lastPage) {
-		d.pages = append(d.pages, make([]T, 0, d.items_per_page))
+	if len(d.pages) == 0 || len(d.lastPage()) >= d.perPage() {
+		d.addPage(0)
 	}
 	d.pages[len(d.pages)-1] = append(d.pages[len(d.pages)-1], v)
 	return d
@@ -248,36 +243,47 @@ func (d *Of[T]) Push(v T) {
 }
 
 func (d *Of[T]) Pop() (v T) {
-	lastPage := d.lastPage()
+	if d.Len() == 0 {
+		return
+	}
+
+	li := len(d.pages) - 1
+	lastPage := d.pages[li]
+	var zero T
+	v = lastPage[len(lastPage)-1]
+	lastPage[len(lastPage)-1] = zero
+	lastPage = lastPage[:len(lastPage)-1]
 	if len(lastPage) > 0 {
-		v = lastPage[len(lastPage)-1]
-		lastPage = lastPage[:len(lastPage)-1]
-		if len(lastPage) > 0 {
-			d.pages[len(d.pages)-1] = lastPage
-		} else {
-			d.pages = d.pages[:len(d.pages)-1]
-		}
+		d.pages[li] = lastPage
+	} else {
+		d.pages[li] = lastPage
+		d.pages = d.pages[:li]
+	}
+	if d.Len() == 0 {
+		// Only already popped-front slots are left.
+		d.Clear(d.perPage())
 	}
 	return
 }
 
 func (d *Of[T]) PopFront() (v T) {
-	firstPage := d.firstPage()
-	if len(firstPage) > 0 {
-		v = firstPage[d.first_page_offset]
+	if d.Len() == 0 {
+		return
+	}
 
-		var et T
-		firstPage[d.first_page_offset] = et
+	firstPage := d.pages[0]
+	v = firstPage[d.first_page_offset]
 
-		d.first_page_offset++
-		if d.first_page_offset == d.items_per_page {
-			d.pages = slices.Delete(d.pages, 0, 1)
-			d.first_page_offset = 0
-		} else if d.first_page_offset == len(firstPage) {
-			d.first_page_offset = 0
-			firstPage = firstPage[0:0]
-			d.pages[0] = firstPage
-		}
+	var et T
+	firstPage[d.first_page_offset] = et
+
+	d.first_page_offset++
+	if d.first_page_offset == d.perPage() {
+		d.pages = slices.Delete(d.pages, 0, 1)
+		d.first_page_offset = 0
+	} else if d.first_page_offset == len(firstPage) {
+		d.first_page_offset = 0
+		d.pages[0] = firstPage[0:0]
 	}
 	return
 }

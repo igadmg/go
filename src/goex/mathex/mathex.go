@@ -27,6 +27,10 @@ func Npot[T Number](v T) T {
 	return T(r)
 }
 
+// Lerp, NormalizeF, Normalize, Remap and Wrap follow the raymath helpers
+// of raylib (as in github.com/gen2brain/raylib-go, zlib license); see
+// gone/THIRD_PARTY.md.
+
 // Lerp - Calculate linear interpolation between two floats
 func Lerp[T Number](time float32, start, end T) T {
 	return T(float32(start) + time*float32(end-start))

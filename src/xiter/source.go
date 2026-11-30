@@ -1,3 +1,8 @@
+// Copyright (c) 2023 DeedleFake (deedles.dev/xiter).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 package xiter
 
 import (
@@ -17,11 +22,10 @@ import (
 // returned elements, use [Limit].
 func Generate[T Addable](start, step T) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		for {
-			if !yield(start) {
+		for v := start; ; v += step {
+			if !yield(v) {
 				return
 			}
-			start += step
 		}
 	}
 }
@@ -30,7 +34,7 @@ func Step[T any](seq iter.Seq[T], shift, period int) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		i := -shift
 		for v := range seq {
-			if i%period == 0 {
+			if i >= 0 && i%period == 0 {
 				if !yield(v) {
 					return
 				}
@@ -86,6 +90,7 @@ func StringSplit(s, sep string) iter.Seq[string] {
 	}
 
 	return func(yield func(string) bool) {
+		s := s // per iteration, so the Seq can be iterated again
 		for {
 			m := strings.Index(s, sep)
 			if m < 0 {
@@ -113,13 +118,14 @@ func StringFields(s string) iter.Seq[string] {
 func StringFieldsFunc(s string, sep func(rune) bool) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		start := 0
-		for i, r := range Enumerate(Runes(s)) {
+		for i, r := range s { // i is a byte offset, as needed for slicing s
 			if !sep(r) {
 				continue
 			}
 
 			field := s[start:i]
-			start = i + 1
+			_, size := utf8.DecodeRuneInString(s[i:])
+			start = i + size
 			if field == "" {
 				continue
 			}

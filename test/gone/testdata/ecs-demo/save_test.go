@@ -43,3 +43,31 @@ func TestWorldSaveLoad(t *testing.T) {
 		}
 	}
 }
+
+// Slots freed before Save are free again after Load: they do not count as
+// entities and are reused by Make.
+func TestWorldSaveLoadFreedSlots(t *testing.T) {
+	w := NewMainWorld()
+	var movers []Mover
+	for range 3 {
+		movers = append(movers, w.Mover.Make())
+	}
+	freed := movers[1].Id
+	w.Mover.Free(movers[1])
+
+	var buf bytes.Buffer
+	if err := w.Save(gobex.NewEncoder(&buf)); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded := NewMainWorld()
+	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if got, want := loaded.Mover.Len(), 2; got != want {
+		t.Fatalf("Mover.Len after load = %d, want %d", got, want)
+	}
+	if got := loaded.Mover.Make(); got.Id.GetId() != freed.GetId() {
+		t.Fatalf("Make after load got index %d, want the freed index %d", got.Id.GetId(), freed.GetId())
+	}
+}

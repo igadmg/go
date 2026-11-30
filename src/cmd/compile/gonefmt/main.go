@@ -2,15 +2,20 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Command gonefmt formats GONE source files and, in later milestones, lowers
-// them to plain Go for tooling.
+// Command gonefmt formats Go source with the compiler's syntax printer and, in
+// later milestones, will format GONE source and lower it to plain Go for
+// tooling.
 //
 // It is built from the compiler's own syntax package on purpose: it must
 // understand exactly the same grammar as the compiler. The command lives under
 // cmd/compile so that it may import cmd/compile/internal/syntax; it is not
 // part of the default toolchain install.
 //
-// M1: GONE declarations are not parsed yet, so this formats plain Go only.
+// Current limitations: the syntax printer does not preserve comments,
+// including //go:build lines and other directives. Files with GONE
+// declarations are therefore refused, and so is writing (-w, -o) any file
+// that contains comments, since that would destroy them. Printing to stdout
+// and -l work for any plain Go file.
 package main
 
 import (
@@ -77,7 +82,9 @@ func formatFile(name string) error {
 		}
 	}
 
-	f, err := syntax.ParseFile(name, errh, nil, syntax.CheckBranches)
+	// SaveComments only records comments in f.Comments, so we can tell
+	// whether printing would lose any of them.
+	f, err := syntax.ParseFile(name, errh, nil, syntax.CheckBranches|syntax.SaveComments)
 	if err != nil {
 		return err
 	}
@@ -109,9 +116,13 @@ func formatFile(name string) error {
 	case *list:
 		fmt.Println(name)
 		return nil
-	case *write:
-		return os.WriteFile(name, []byte(src), 0644)
-	case *out != "":
+	case *write || *out != "":
+		if len(f.Comments) > 0 {
+			return fmt.Errorf("%s: refusing to write: the file contains comments or directives (such as //go:build), which the syntax printer does not preserve", name)
+		}
+		if *write {
+			return os.WriteFile(name, []byte(src), 0644)
+		}
 		return os.WriteFile(*out, []byte(src), 0644)
 	default:
 		_, err := os.Stdout.WriteString(src)

@@ -1,3 +1,11 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file at the root of the
+// source tree.
+//
+// Generic adaptation of container/heap from deedles.dev/xiter,
+// Copyright (c) 2023 DeedleFake, MIT license (see ../../LICENSE).
+
 package xheap
 
 import "cmp"

@@ -1,3 +1,8 @@
+// Copyright (c) 2020 zetamatta (github.com/hymkor/go-lazy).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 package lazy
 
 import (
@@ -15,6 +20,21 @@ type OfM[T any] interface {
 	SetValue(value T)
 }
 
+// Initialization states stored in the done field of OfFn and Of2Fn.
+const (
+	stateIdle    uint32 = iota // no value; the next Value call runs New
+	stateRunning               // New is running and its result is not published yet
+	stateDone                  // value is published
+)
+
+// OfFn is a lazily initialized value. The first Value or ValueRef call
+// runs New and caches its result until Reset is called.
+//
+// New runs without holding the internal lock, so it may call SetValue,
+// Reset or Value on the same OfFn without deadlocking. A Value call made
+// while New is still running (from New itself or from another goroutine)
+// does not wait and returns the zero value, as it always has; the
+// published value is never observed half-written.
 type OfFn[T any] struct {
 	done  atomic.Uint32
 	m     sync.Mutex
@@ -54,81 +74,108 @@ func NewAnyFn[T any](newfunc func(ref ...any) T) Of[T] {
 	return &of
 }
 
-func (this *OfFn[T]) mutex_condition_fn(cond func() bool, fn func(), els ...func()) {
-	if cond() {
-		func() {
-			this.m.Lock()
-			defer this.m.Unlock()
-			if cond() {
-				fn()
-			}
-		}()
-	} else {
-		for _, fn := range els {
-			fn()
-		}
+// load makes sure the value is initialized and returns a pointer to it.
+// published is called with the lock held right before a freshly computed
+// value is published. If New is already running, load returns a pointer
+// to a new zero value instead of waiting.
+func (this *OfFn[T]) load(ref []any, published func()) *T {
+	if this.done.Load() == stateDone {
+		return &this.value
 	}
+
+	this.m.Lock()
+	switch this.done.Load() {
+	case stateDone:
+		this.m.Unlock()
+		return &this.value
+	case stateRunning:
+		this.m.Unlock()
+		return new(T)
+	}
+	this.done.Store(stateRunning)
+	this.m.Unlock()
+
+	finished := false
+	defer func() {
+		if !finished {
+			// New panicked: let a later call retry.
+			this.m.Lock()
+			if this.done.Load() == stateRunning {
+				this.done.Store(stateIdle)
+			}
+			this.m.Unlock()
+		}
+	}()
+	v := this.New(ref...)
+	finished = true
+
+	this.m.Lock()
+	defer this.m.Unlock()
+	if this.done.Load() == stateIdle {
+		// Reset was called while New was running; do not publish.
+		return &v
+	}
+	this.value = v
+	if published != nil {
+		published()
+	}
+	this.done.Store(stateDone)
+	return &this.value
 }
 
 func (this *OfFn[T]) Value(ref ...any) T {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.value = this.New(ref...)
-		})
-	return this.value
+	return *this.load(ref, nil)
 }
 
 func (this *OfFn[T]) ValueRef(ref ...any) *T {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.value = this.New(ref...)
-		})
-	return &this.value
+	return this.load(ref, nil)
+}
+
+// rekey drops the cached value if it was computed for a different key
+// than ref[0].
+func (this *OfFnCached[T]) rekey(ref []any) {
+	if len(ref) == 0 || this.done.Load() != stateDone {
+		return
+	}
+	this.m.Lock()
+	defer this.m.Unlock()
+	if this.done.Load() == stateDone && this.key != ref[0] {
+		var v T
+		this.done.Store(stateIdle)
+		this.value = v
+	}
+}
+
+func (this *OfFnCached[T]) cachedLoad(ref []any) *T {
+	this.rekey(ref)
+	return this.load(ref, func() {
+		if len(ref) > 0 {
+			this.key = ref[0]
+		} else {
+			this.key = nil
+		}
+	})
 }
 
 func (this *OfFnCached[T]) Value(ref ...any) T {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.value = this.New(ref...)
-		}, func() {
-			if len(ref) > 0 {
-				this.mutex_condition_fn(func() bool { return this.key != ref[0] },
-					func() {
-
-						this.done.Store(0)
-					})
-			}
-		})
-	return this.value
+	return *this.cachedLoad(ref)
 }
 
 func (this *OfFnCached[T]) ValueRef(ref ...any) *T {
-	this.mutex_condition_fn(func() bool { return this.done.Load() == 0 },
-		func() {
-			this.done.Store(1)
-			this.value = this.New(ref...)
-		}, func() {
-			if len(ref) > 0 {
-				this.mutex_condition_fn(func() bool { return this.key != ref[0] },
-					func() {
-
-						this.done.Store(0)
-					})
-			}
-		})
-	return &this.value
+	return this.cachedLoad(ref)
 }
 
 func (this *OfFn[T]) SetValue(value T) {
-	this.done.Store(1)
+	this.m.Lock()
+	defer this.m.Unlock()
 	this.value = value
+	this.done.Store(stateDone)
 }
 
 func (this *OfFn[T]) Reset() {
 	var v T
-	this.done.Store(0)
+	this.m.Lock()
+	defer this.m.Unlock()
+	this.done.Store(stateIdle)
 	this.value = v
 }

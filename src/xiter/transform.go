@@ -1,3 +1,8 @@
+// Copyright (c) 2023 DeedleFake (deedles.dev/xiter).
+// Modifications copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
 package xiter
 
 import (
@@ -72,6 +77,7 @@ func Filter2[T1, T2 any](seq iter.Seq2[T1, T2], f func(T1, T2) bool) iter.Seq2[T
 // then yields the rest normally.
 func Skip[T any](seq iter.Seq[T], n int) iter.Seq[T] {
 	return func(yield func(T) bool) {
+		n := n // per iteration, so the Seq can be iterated again
 		seq(func(v T) bool {
 			if n > 0 {
 				n--
@@ -104,6 +110,10 @@ func Handle[T any](seq iter.Seq2[T, error], f func(error) bool) iter.Seq[T] {
 // Limit returns a Seq that yields at most n values from seq.
 func Limit[T any](seq iter.Seq[T], n int) iter.Seq[T] {
 	return func(yield func(T) bool) {
+		n := n // per iteration, so the Seq can be iterated again
+		if n <= 0 {
+			return
+		}
 		seq(func(v T) bool {
 			if !yield(v) {
 				return false
@@ -422,22 +432,32 @@ func Split2[T1, T2 any](seq iter.Seq2[T1, T2]) SplitSeq[T1, T2] {
 }
 
 // Cache returns a Seq that can be iterated more than once. On the
-// first iteration, it yields the values from seq and caches them. On
-// subsequent iterations, it yields the cached values from the first
-// iteration.
+// first complete iteration, it yields the values from seq and caches
+// them. On subsequent iterations, it yields the cached values from
+// that iteration. An iteration that is stopped early is not cached,
+// so the next iteration reads seq again.
 func Cache[T any](seq iter.Seq[T]) iter.Seq[T] {
 	var cache []T
+	cached := false
 	return func(yield func(T) bool) {
-		if cache != nil {
+		if cached {
 			slices.Values(cache)(yield)
 			return
 		}
 
-		cache = []T{}
+		var vals []T
+		complete := true
 		seq(func(v T) bool {
-			cache = append(cache, v)
-			return yield(v)
+			vals = append(vals, v)
+			if !yield(v) {
+				complete = false
+				return false
+			}
+			return true
 		})
+		if complete {
+			cache, cached = vals, true
+		}
 	}
 }
 
