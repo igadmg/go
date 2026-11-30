@@ -53,7 +53,7 @@ func (p *Plan) lower(sink Sink) {
 
 		if spec.Kind == syntax.GoneWorld {
 			// Every listed entity becomes an exported field named after the
-			// entity, so w.Mover.New() and w.Mover.Enum() work. The generator
+			// entity, so w.Mover.Make() and w.Mover.Enum() work. The generator
 			// emits the MoverStorage type.
 			checkWorldBody(spec, sink)
 			spec.Decl.Type = lowerWorld(spec)
@@ -89,7 +89,7 @@ func addEntityStore(spec *Spec) {
 }
 
 // StorageTypeName returns the generated storage type for an entity. A world
-// field with the entity name has this type, so w.Mover.New() is valid.
+// field with the entity name has this type, so w.Mover.Make() is valid.
 func StorageTypeName(entity string) string {
 	return entity + "Storage"
 }

@@ -746,3 +746,53 @@ func TestWritePackageUniqueNames(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateUserMethodWins(t *testing.T) {
+	src := mustParse(t, `package p
+
+type X struct{ A int }
+
+func (x *X) Get() int { return x.A }
+
+type G[T any] struct{}
+
+func (g G[T]) Name() string { return "user" }
+`)
+	gen := mustParse(t, `package p
+
+func (x X) Get() int { return 0 }
+
+func (x X) Set(v int) X { return x }
+
+func (g *G[T]) Name() string { return "generated" }
+`)
+
+	old := generators
+	t.Cleanup(func() { generators = old })
+	generators = nil
+	Register(fakeGenerator{
+		name:    "methods",
+		modes:   ModeAnnotation,
+		applies: true,
+		decls:   []Output{{File: src, Decls: gen.DeclList}},
+	})
+	Register(fakeGenerator{
+		name:    "again",
+		modes:   ModeAnnotation,
+		applies: true,
+		decls:   []Output{{File: src, Decls: gen.DeclList[1:2]}},
+	})
+
+	p := NewPlan([]*syntax.File{src})
+	sink := &allErrorsSink{}
+	p.Generate(nil, sink)
+
+	// X.Get and G.Name are user methods: skipped silently. X.Set is new.
+	if len(p.Generated()) != 1 || p.Generated()[0] != gen.DeclList[1] {
+		t.Fatalf("Generated() = %d decls, want only X.Set", len(p.Generated()))
+	}
+	// The second generator emits X.Set again: that is an error.
+	if len(sink.errs) != 1 || !strings.Contains(sink.errs[0], "method X.Set is already generated") {
+		t.Fatalf("errors = %q, want one duplicate-method error", sink.errs)
+	}
+}

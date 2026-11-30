@@ -1,3 +1,7 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
 package ecs
 
 import (
@@ -5,8 +9,9 @@ import (
 	"sync"
 )
 
-// MaxWorlds is the planned limit. Four bits are reserved in Id, but GONE
-// currently supports up to eight worlds.
+// MaxWorlds is the number of worlds a process may register; RegisterWorld
+// panics beyond it. Id reserves four bits for the world (16 values), the
+// limit is deliberately lower.
 const MaxWorlds = 8
 
 var (
