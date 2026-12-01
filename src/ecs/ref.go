@@ -107,17 +107,53 @@ func MakeRef[T any](id Id) Ref[T] {
 	}
 }
 
+// currentChecker is implemented by every storage (through *BaseStorage):
+// it reports whether an id, including its generation, still owns its slot.
+type currentChecker interface {
+	IsCurrent(id Id) bool
+}
+
+// isCurrentId reports whether id still names a live entity. The storage is
+// found through the (world, type) registry. A remote id has no local state
+// and is accepted. When no storage is registered for the id (an id built by
+// hand, or a storage that was never created) only the Allocated bit can be
+// checked.
+func isCurrentId(id Id) bool {
+	if id.IsNull() {
+		return false
+	}
+	if id.IsRemote() {
+		return true
+	}
+	if !id.IsAllocated() {
+		return false
+	}
+	if s, ok := StorageFor(id.GetWorld(), id.GetType()).(currentChecker); ok {
+		// Stored is a flag of the ref (Ref.Store), not of the entity:
+		// storage states never carry it.
+		return s.IsCurrent(id.Restore())
+	}
+	return true
+}
+
+// IsValid reports whether r refers to a live entity: the id is allocated and,
+// when its storage is registered, its generation is still current. A ref to a
+// freed entity is invalid even after its slot is reused by another entity.
 func (r Ref[T]) IsValid() bool {
-	return !r.Id.IsNull() && r.Id.IsAllocated()
+	return isCurrentId(r.Id)
 }
 
 func (r Ref[T]) GetId() Id {
 	return r.Id
 }
 
+// Get loads the referenced value. A stale ref (freed entity, or a slot
+// reused by another entity) yields the zero T.
 func (r Ref[T]) Get() T {
-	if !r.Id.IsRemote() && !r.Id.IsAllocated() {
-		log.Printf("Trying to get from unallocated reference.")
+	if !isCurrentId(r.Id) {
+		if !r.Id.IsNull() {
+			log.Printf("Trying to get from a stale or unallocated reference %v.", r.Id)
+		}
 		var t T
 		return t
 	}
@@ -139,10 +175,11 @@ func (r *Ref[T]) With(fn func(t T)) bool {
 	return false
 }
 
-// Deallocates object. For some reason is called Defer
+// Defer deallocates the referenced object and returns the null ref, which
+// the caller stores back: r = r.Defer(). A stale ref does nothing.
 // TODO(iga): rename to Dispose?
 func (r Ref[T]) Defer() Ref[T] {
-	if r.Id.IsNull() || !r.Id.IsAllocated() || r.Id.IsRemote() {
+	if r.Id.IsRemote() || !isCurrentId(r.Id) {
 		return Ref[T]{}
 	}
 
@@ -155,7 +192,6 @@ func (r Ref[T]) Defer() Ref[T] {
 		if fi, ok := t.(IsFreeable); ok {
 			fi.Free()
 		}
-		r.Id = r.Id.Free()
 	}
 
 	return Ref[T]{}

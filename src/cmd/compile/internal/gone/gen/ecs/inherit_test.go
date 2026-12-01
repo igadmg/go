@@ -46,7 +46,7 @@ func generateInherit(t *testing.T, src string) (names []string, errs []string) {
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(allSink))
 	sink := new(allSink)
-	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs}, sink)
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -220,7 +220,7 @@ type Clicks struct{ N int }
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(allSink))
 	sink := new(allSink)
-	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, Imports: imports}, sink)
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, Imports: imports, DumpOnly: true}, sink)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

@@ -49,3 +49,54 @@ func TestMakeBlockSize(t *testing.T) {
 	}()
 	w.DemoEntity.Make(0)
 }
+
+// TestFreeBlock checks that a block is freed through its first entity: the
+// whole block leaves Enum/Len, its components are cleared, refs to any member
+// go stale, and other members or a second Free free nothing.
+func TestFreeBlock(t *testing.T) {
+	const n = 4
+	w := NewDemoWorld()
+	single := w.DemoEntity.Make()
+	start := w.DemoEntity.Make(n)
+	second := w.DemoEntity.entityAt(start.Id.MakeId(start.Id.GetId() + 1))
+	second.Data.Gold = 42
+	secondRef := second.Ref()
+
+	if w.DemoEntity.Free(second) {
+		t.Fatal("Free of a block member other than the first succeeded")
+	}
+	if _, ok := secondRef.Get(); !ok {
+		t.Fatal("block member ref went stale after a rejected Free")
+	}
+
+	if !w.DemoEntity.Free(start) {
+		t.Fatal("Free of the first block member failed")
+	}
+	if w.DemoEntity.Free(start) {
+		t.Fatal("double Free of a block succeeded")
+	}
+	if _, ok := secondRef.Get(); ok {
+		t.Fatal("ref to a member of a freed block still resolves")
+	}
+	if got := w.DemoEntity.Len(); got != 1 {
+		t.Fatalf("Len() = %d after freeing the block, want 1", got)
+	}
+	for e := range w.DemoEntity.Enum() {
+		if e.Id != single.Id {
+			t.Fatalf("Enum yields %v from a freed block", e.Id)
+		}
+	}
+	if got := second.Data.Gold; got != 0 {
+		t.Fatalf("component of a freed block member = %d, want cleared", got)
+	}
+
+	// The freed range is reused by the next block of the same size; old refs
+	// stay stale.
+	again := w.DemoEntity.Make(n)
+	if again.Id.GetId() != start.Id.GetId() {
+		t.Fatalf("block range not reused: %v, freed %v", again.Id, start.Id)
+	}
+	if _, ok := secondRef.Get(); ok {
+		t.Fatal("ref to the old block resolves into the reused block")
+	}
+}

@@ -44,6 +44,8 @@ type BaseStorage struct {
 	States []Id    // wastefull Id section is recomputed from that index - so it can be used for internal data storage
 	blocks []block // sorted list of block allocations, they dont have ids
 
+	freedBlockLen int // entities in freed blocks, not counted as live
+
 	freeDelay time.Duration
 	delayed   []delayedId
 }
@@ -255,13 +257,22 @@ func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
 	return
 }
 
+// ForgeBlock allocates length contiguous entities and returns the first id.
+// A freed block of the same length is reused first (with the next
+// generation, so ids of the old block stay stale); otherwise the block takes
+// fresh ids after id_last. The whole block is freed through its first id.
 func (s *BaseStorage) ForgeBlock(length int) (id Id) {
+	if b := s.reuseBlock(length); b != nil {
+		s.age++
+		return s.blockId(b, b.start)
+	}
 	s.id_last++
 	b := block{
 		start:  s.id_last,
 		length: length,
 		shift: xiter.Reduce(slices.Values(s.blocks),
 			0, func(prev int, b block) int { return prev + b.length }),
+		gen: 1,
 	}
 	s.blocks = append(s.blocks, b)
 	id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
@@ -299,8 +310,12 @@ func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 			}
 		}
 
-		for _, b := range s.blocks {
-			first_id := MakeIdGenWorld(b.start, s.typeId, s.world, 1, 0).Allocate().Restore()
+		for i := range s.blocks {
+			b := &s.blocks[i]
+			if b.free {
+				continue
+			}
+			first_id := s.blockId(b, b.start)
 			for range b.length {
 				if !yield(first_id) {
 					return
@@ -409,12 +424,14 @@ func (s *BaseStorage) FreeAll() {
 	s.delayed = nil
 	s.States = []Id{}
 	s.blocks = []block{}
+	s.freedBlockLen = 0
 }
 
 // IsCurrent reports whether id, including its generation, is still the id
 // stored in its slot. A freed or reused slot makes a stale id non-current.
 //
-// Ids from a block have no state slot; they stay current while allocated.
+// Ids from a block have no state slot; they are current while the block is
+// not freed and their generation matches the block's.
 // Storages without blocks (the usual case) take a straight slot check; the
 // block and generation mapping is kept out of the hot path because every
 // typed-ref Get calls this.
@@ -430,8 +447,8 @@ func (s *BaseStorage) IsCurrent(id Id) bool {
 }
 
 func (s *BaseStorage) isCurrentBlock(id Id) bool {
-	if s.IsBlock(int(id.GetId())) {
-		return true
+	if b := s.blockAt(int(id.GetId())); b != nil {
+		return !b.free && id == s.blockId(b, int(id.GetId()))
 	}
 	i := s.slot(id)
 	if i < 0 || i >= len(s.States) {
@@ -440,12 +457,40 @@ func (s *BaseStorage) isCurrentBlock(id Id) bool {
 	return s.States[i] == id
 }
 
+// FreeEntity releases id and returns how many consecutive entities, starting
+// at id.GetIndex(), were freed: 1 for an ordinary entity, the block length
+// when id is the first entity of a block (the whole block is freed), and 0
+// when nothing was freed: a stale id, or a block member other than the
+// first. Generated storages call it and clear the freed component slots.
+func (s *BaseStorage) FreeEntity(id Id) int {
+	if !id.IsAllocated() {
+		return 0
+	}
+	if len(s.blocks) != 0 && s.IsBlock(int(id.GetId())) {
+		return s.freeBlock(id)
+	}
+	if s.Free(id).IsAllocated() {
+		return 0
+	}
+	return 1
+}
+
 // Free releases id and returns it with the allocate bit cleared. A stale id
 // (older generation, already freed, or out of range) is left alone and
 // returned unchanged: it must not free the entity that now owns the slot.
+//
+// The first id of a block frees the whole block; other block members are
+// left alone and returned unchanged.
 func (s *BaseStorage) Free(id Id) Id {
 	if !id.IsAllocated() {
 		return id
+	}
+
+	if len(s.blocks) != 0 && s.IsBlock(int(id.GetId())) {
+		if s.freeBlock(id) == 0 {
+			return id
+		}
+		return id.Free()
 	}
 
 	index := s.slot(id)
@@ -472,7 +517,7 @@ func (s *BaseStorage) Free(id Id) Id {
 }
 
 func (s *BaseStorage) EntitiesCount() int64 {
-	return int64(s.id_last) - int64(len(s.id_pool)) - int64(len(s.delayed))
+	return int64(s.id_last) - int64(len(s.id_pool)) - int64(len(s.delayed)) - int64(s.freedBlockLen)
 }
 
 /*
