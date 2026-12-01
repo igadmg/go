@@ -1,30 +1,30 @@
 {
-  "package": "gone.test/ecsdemo",
+  "package": "main",
   "package_name": "main",
   "entities": [
     {
-      "name": "gone.test/ecsdemo.Mover",
+      "name": "main.Mover",
       "local": "Mover",
       "storage": "MoverStorage",
       "components": [
         {
           "field": "Name",
-          "key": "gone.test/ecsdemo.Name",
+          "key": "main.Name",
           "type": "*Name"
         },
         {
           "field": "Pos",
-          "key": "gone.test/ecsdemo.Position",
+          "key": "main.Position",
           "type": "*Position"
         },
         {
           "field": "Vel",
-          "key": "gone.test/ecsdemo.Velocity",
+          "key": "main.Velocity",
           "type": "*Velocity"
         },
         {
           "field": "Target",
-          "key": "gone.test/ecsdemo.Target",
+          "key": "main.Target",
           "type": "*Target"
         }
       ]
@@ -33,26 +33,26 @@
   "queries": [
     {
       "name": "MoverQuery",
-      "package": "gone.test/ecsdemo",
+      "package": "main",
       "fields": [
         {
           "name": "Name",
-          "key": "gone.test/ecsdemo.Name",
+          "key": "main.Name",
           "type": "*Name"
         },
         {
           "name": "Pos",
-          "key": "gone.test/ecsdemo.Position",
+          "key": "main.Position",
           "type": "*Position"
         },
         {
           "name": "Vel",
-          "key": "gone.test/ecsdemo.Velocity",
+          "key": "main.Velocity",
           "type": "*Velocity"
         },
         {
           "name": "Target",
-          "key": "gone.test/ecsdemo.Target",
+          "key": "main.Target",
           "type": "*Target"
         }
       ]

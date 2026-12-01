@@ -9,28 +9,48 @@
 # safety net for upstream rebases: if upstream moved or deleted the code we
 # patched, the marker disappears and the script fails.
 #
-# Usage: gone/scripts/check-hooks.sh [--enforce]
+# Usage: gone/scripts/check-hooks.sh [--enforce] [--base <upstream-ref>]
+#
+# --base overrides the upstream base (commit= in gone/upstream.lock) for the
+# diff check. sync-upstream.sh passes the new upstream ref right after a
+# rebase, before upstream.lock is committed: comparing the rebased tree with
+# the old base would report every file upstream changed between releases.
 
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 manifest="$root/gone/hooks.manifest"
 enforce=0
+base_override=""
 
-case "${1:-}" in
---enforce)
-	enforce=1
-	;;
--h | --help)
-	echo "usage: $0 [--enforce]"
-	exit 0
-	;;
-"") ;;
-*)
-	echo "usage: $0 [--enforce]" >&2
-	exit 2
-	;;
-esac
+usage() {
+	echo "usage: $0 [--enforce] [--base <upstream-ref>]"
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--enforce)
+		enforce=1
+		;;
+	--base)
+		if [ $# -lt 2 ] || [ -z "$2" ]; then
+			usage >&2
+			exit 2
+		fi
+		base_override=$2
+		shift
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+	esac
+	shift
+done
 
 if [ ! -f "$manifest" ]; then
 	echo "check-hooks: missing manifest: $manifest" >&2
@@ -82,9 +102,9 @@ while IFS='|' read -r status file marker desc; do
 	fi
 done <"$manifest"
 
-# Warn about GONE-HOOK markers in the compiler that are not in the manifest.
-# Limit the scan to the directories we are allowed to patch.
-found=$(grep -RFls "GONE-HOOK" "$root/src/cmd/compile" "$root/src/cmd/go" 2>/dev/null || true)
+# Warn about GONE-HOOK markers that are not in the manifest. Hooks live in
+# the compiler, cmd/go, go/types, go/build and cmd/api, so scan all of src.
+found=$(grep -RFls --include='*.go' "GONE-HOOK" "$root/src" 2>/dev/null || true)
 if [ -n "$found" ]; then
 	for f in $found; do
 		rel=${f#"$root/"}
@@ -94,11 +114,19 @@ if [ -n "$found" ]; then
 	done
 fi
 
-# Compare with the upstream base from upstream.lock: every upstream file the
-# fork modifies (or deletes) must be listed in the manifest. New files are
-# allowed anywhere. Needs the base commit locally; skipped otherwise.
+# Compare with the upstream base (--base, else upstream.lock): every upstream
+# file the fork modifies (or deletes) must be listed in the manifest. New
+# files are allowed anywhere. Needs the base commit locally; skipped otherwise.
 lock="$root/gone/upstream.lock"
-base=$(sed -n 's/^commit=//p' "$lock" 2>/dev/null || true)
+if [ -n "$base_override" ]; then
+	base=$base_override
+	if ! git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+		echo "check-hooks: base $base not found" >&2
+		exit 2
+	fi
+else
+	base=$(sed -n 's/^commit=//p' "$lock" 2>/dev/null || true)
+fi
 if [ -n "$base" ] && git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
 	changed=$(git -C "$root" diff --name-only --diff-filter=MDRT "$base" -- . ':!gone' || true)
 	for rel in $changed; do
