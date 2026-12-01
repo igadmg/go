@@ -6,6 +6,34 @@ package ecs
 
 import "testing"
 
+func TestAccessorFlagNotInSchemaHash(t *testing.T) {
+	f := parse(t, "package x\n")
+	plain := []descField{{name: "X", typ: "int"}}
+	withA := []descField{{name: "X", typ: "int", flags: flagA}}
+
+	s := newSchemaState(f)
+	plainV, plainH := s.add("x.Comp", kindComponent, plain, nil)
+	s.write()
+
+	// Adding ecs:"a" must neither change the hash nor bump the version: the
+	// flag generates accessors and says nothing about the stored data (D38).
+	s2 := newSchemaState(f)
+	withAV, withAH := s2.add("x.Comp", kindComponent, withA, nil)
+	if withAV != plainV {
+		t.Fatalf("ecs:\"a\" bumped the version: %d -> %d", plainV, withAV)
+	}
+	if withAH != plainH {
+		t.Fatalf("ecs:\"a\" changed the structural hash")
+	}
+
+	// Persistence flags still take part.
+	withSave := []descField{{name: "X", typ: "int", flags: flagSave}}
+	saveV, saveH := s2.add("x.Comp", kindComponent, withSave, nil)
+	if saveV != plainV+1 || saveH == plainH {
+		t.Fatalf("ecs:\"save\" did not change the hash/version: version %d, same hash %v", saveV, saveH == plainH)
+	}
+}
+
 func TestSchemaVersionBump(t *testing.T) {
 	f := parse(t, "package x\n")
 	s := newSchemaState(f)

@@ -140,7 +140,7 @@ type componentDesc struct {
 	hash     [16]byte
 }
 
-func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
+func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
 	special := make(map[string]bool)
 	for _, spec := range ctx.Specs {
 		if spec != nil {
@@ -564,6 +564,10 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
 	}
 
+	// Accessors for component fields tagged ecs:"a" (D38). They are emitted
+	// after the storages so the dump reads entities first.
+	outputs = append(outputs, g.generateAs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
+
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts.
 	if !ctx.DumpOnly {
@@ -597,30 +601,47 @@ const (
 )
 
 func fieldFlagsAt(st *syntax.StructType, i int) uint32 {
+	flags, _ := fieldTagAt(st, i)
+	return flags
+}
+
+// fieldTagAt returns the flags and the a:"Name" alias of field i.
+func fieldTagAt(st *syntax.StructType, i int) (flags uint32, alias string) {
 	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {
-		return 0
+		return 0, ""
 	}
-	return parseFieldFlags(st.TagList[i].Value)
+	return parseFieldTag(st.TagList[i].Value)
 }
 
 func parseFieldFlags(lit string) uint32 {
+	flags, _ := parseFieldTag(lit)
+	return flags
+}
+
+func parseFieldTag(lit string) (uint32, string) {
 	value, err := strconv.Unquote(lit)
 	if err != nil {
-		return 0
+		return 0, ""
 	}
 	tag := reflect.StructTag(value).Get("ecs")
 	if tag == "" {
-		return 0
+		return 0, ""
 	}
 	var flags uint32
+	var alias string
 	for _, part := range strings.Split(tag, ",") {
 		name := strings.TrimSpace(part)
+		val := ""
 		if i := strings.IndexByte(name, ':'); i >= 0 {
+			val = strings.TrimSpace(name[i+1:])
 			name = strings.TrimSpace(name[:i])
 		}
 		switch name {
 		case "a":
 			flags |= flagA
+			if val != "" {
+				alias = val
+			}
 		case "dto":
 			flags |= flagDto
 		case "save":
@@ -643,7 +664,7 @@ func parseFieldFlags(lit string) uint32 {
 			flags |= flagRef
 		}
 	}
-	return flags
+	return flags, alias
 }
 
 func fieldTypeString(expr string, pointer bool) string {

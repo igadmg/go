@@ -84,7 +84,7 @@ type MultiWorld struct {
 	Beta  BetaStorage
 }
 type DemoLink struct {
-	To DemoEntityRef
+	To DemoEntityRef `ecs:"a"`
 }
 type Linker struct {
 	ecs.MetaTag `ecs:"archetype"`
@@ -260,7 +260,7 @@ var _DeepViewDesc = &ecs.TypeDesc{
 var _DemoComponentDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoComponent",
 	Kind:    ecs.KindComponent,
-	Version: 2,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Gold",
 		Type:  "int",
@@ -274,7 +274,7 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "DemoEntityRef",
-		Flags: 0,
+		Flags: 1,
 	}},
 }
 var _FancyLabelDesc = &ecs.TypeDesc{
@@ -1699,12 +1699,12 @@ func (s *DeepScreenStorage) Reset() {
 
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
-	Version: 2,
+	Version: 3,
 }
 var _DemoEntityDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoEntity",
 	Kind:    ecs.KindArchetype,
-	Version: 2,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -3485,7 +3485,7 @@ func (s *SubScreenStorage) Reset() {
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
-	Version: 2,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -3993,6 +3993,51 @@ func (w *WidgetsWorld) Save(enc ecs.Encoder) error {
 
 func (w *WidgetsWorld) Load(dec ecs.Decoder) error {
 	return ecs.Load(dec, w)
+}
+
+func (e DemoEntity) Gold() int {
+	return e.Data.Gold
+}
+
+func (e DemoEntity) SetGold(v int) {
+	e.Data.Gold = v
+}
+
+func (e Linker) To() (DemoEntity, bool) {
+	return e.Link.To.Get()
+}
+
+func (e Linker) ToRef() DemoEntityRef {
+	return e.Link.To
+}
+
+func (e Linker) WithTo(fn func(DemoEntity)) bool {
+	if v, ok := e.Link.To.Get(); ok {
+		fn(v)
+		return true
+	}
+	return false
+}
+
+func (e Linker) SetTo(v DemoEntityRef) {
+	e.Link.To = v
+}
+
+func (e *Linker) DeferTo() {
+	e.Link.To.Release()
+	e.Link.To = DemoEntityRef{}
+}
+
+func (e Linker) ResetTo() {
+	e.Link.To = DemoEntityRef{}
+}
+
+func (q DemoQuery) Gold() int {
+	return q.Data.Gold
+}
+
+func (q DemoQuery) SetGold(v int) {
+	q.Data.Gold = v
 }
 
 type lazy_data_DemoLazy struct {

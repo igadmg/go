@@ -5,12 +5,12 @@ package enemy
 import "ecs"
 
 type Health struct {
-	HP int
+	HP int `ecs:"a"`
 }
 
 type Position struct {
-	X int
-	Y int
+	X int `ecs:"a"`
+	Y int `ecs:"a"`
 }
 
 type Enemy entity {

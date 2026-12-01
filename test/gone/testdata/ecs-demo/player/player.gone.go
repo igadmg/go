@@ -5,13 +5,13 @@ package player
 import "ecs"
 
 type Stats struct {
-	Name string
-	HP   int
+	Name string `ecs:"a"`
+	HP   int    `ecs:"a"`
 }
 
 type Position struct {
-	X int
-	Y int
+	X int `ecs:"a"`
+	Y int `ecs:"a"`
 }
 
 type Player entity {

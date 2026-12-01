@@ -25,20 +25,20 @@
       "hash": "1e0d8fb15a460ac736ff7f8eb44169c6"
     },
     "gone.test/demo.DemoComponent": {
-      "version": 2,
-      "hash": "5c9862d2f2e3c9c8b03ed7d780810507"
+      "version": 3,
+      "hash": "635233fba34d0df8339587e92939de85"
     },
     "gone.test/demo.DemoEntity": {
-      "version": 2,
-      "hash": "6e644c80b00d52359ace8cb537ea27f9"
+      "version": 3,
+      "hash": "c71b7fd2099950dc5af5cf8eda64fe88"
     },
     "gone.test/demo.DemoLink": {
       "version": 1,
       "hash": "5a92c0ddd582c6b65a55ea6f9ddcad2a"
     },
     "gone.test/demo.DemoQuery": {
-      "version": 2,
-      "hash": "37c2736e3d3ca8f0ffa81088397870c7"
+      "version": 3,
+      "hash": "d0618460f1bff29434bf4840f62a4be2"
     },
     "gone.test/demo.FancyLabel": {
       "version": 1,
