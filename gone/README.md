@@ -36,9 +36,9 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M3/D: `world` с полями-хранилищами и свободные системы;
 - [x] M3/runtime: `goecs` и его зависимости (`goex/...`, `gamemath/...`,
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
-- [ ] M3/E: миграторы схемы, DTO/события, differential-тесты с `gogen-ecs`
-      (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть; сохраняемые
-      и временные миры сделаны, D34);
+- [ ] M3/E: миграторы схемы, DTO-проекции, события, differential-тесты с
+      `gogen-ecs` (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть;
+      As-аксессоры — D38; сохраняемые и временные миры — D34);
 - [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
 - [ ] M4: полный ECS-порт;
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
@@ -136,7 +136,7 @@ package demo
 import "ecs"
 
 type Gold struct {
-    Amount int
+    Amount int `ecs:"a"`
 }
 
 type Player entity {
@@ -167,12 +167,20 @@ type MainWorld struct {
 }
 ```
 
+Поле с тегом `ecs:"a"` получает аксессоры на сущности (D38):
+`e.Amount()`, `e.SetAmount(v)`, для ссылок — `e.Ref()`-подобные
+`XRef`/`WithX`/`DeferX`. Тег добавляет только методы и не входит в хеш
+схемы, поэтому версию типа не меняет.
+
 Использование:
 
 ```go
 w := NewMainWorld()
 e := w.Player.Make()
-for e := range w.Player.Enum() { ... }
+e.SetAmount(10)
+for e := range w.Player.Enum() {
+    fmt.Println(e.Amount())
+}
 ```
 
 Имя файла — `*.gone.go`, импорт runtime — явный (D12 в

@@ -58,6 +58,31 @@ func TestSchemaFingerprintAndVersion(t *testing.T) {
 	}
 }
 
+func TestFingerprintIgnoresCodegenFlags(t *testing.T) {
+	plain := &TypeDesc{
+		Name:   "example.test/game.Player",
+		Kind:   KindArchetype,
+		Fields: []FieldDesc{{Name: "Name", Type: "string"}},
+	}
+	withA := &TypeDesc{
+		Name:   "example.test/game.Player",
+		Kind:   KindArchetype,
+		Fields: []FieldDesc{{Name: "Name", Type: "string", Flags: FlagA}},
+	}
+	if plain.Fingerprint() != withA.Fingerprint() {
+		t.Fatal(`ecs:"a" (codegen-only accessors) changed the fingerprint`)
+	}
+
+	withSave := &TypeDesc{
+		Name:   "example.test/game.Player",
+		Kind:   KindArchetype,
+		Fields: []FieldDesc{{Name: "Name", Type: "string", Flags: FlagSave}},
+	}
+	if plain.Fingerprint() == withSave.Fingerprint() {
+		t.Fatal(`ecs:"save" did not change the fingerprint`)
+	}
+}
+
 func TestSchemaGobexRoundTrip(t *testing.T) {
 	s := schemaOf([]PackageI{testPackage("string", 1)})
 	var buf bytes.Buffer

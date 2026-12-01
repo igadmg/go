@@ -90,7 +90,7 @@ type MultiWorld world {
 
 // DemoLink is a component with a reference into DemoWorld.
 type DemoLink struct {
-	To DemoEntityRef
+	To DemoEntityRef `ecs:"a"`
 }
 
 // Linker lives in LinkWorld and points at DemoEntity values of DemoWorld.

@@ -49,6 +49,22 @@ func BenchmarkMoverUpdate(b *testing.B) {
 	}
 }
 
+// BenchmarkMoverUpdateAccessors is BenchmarkMoverUpdate through the
+// ecs:"a" accessors (D38): they are thin wrappers and must inline into the
+// same field access, so the two benchmarks should match.
+func BenchmarkMoverUpdateAccessors(b *testing.B) {
+	store := newBenchStore()
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		store.Each(func(e Mover) {
+			e.SetX(e.X() + e.DX())
+			e.SetY(e.Y() + e.DY())
+		})
+	}
+}
+
 func BenchmarkMoverQuery(b *testing.B) {
 	store := newBenchStore()
 	b.ReportAllocs()
@@ -97,8 +113,10 @@ func BenchmarkMoverMake(b *testing.B) {
 	}
 }
 
-// BenchmarkMoverMakeFree is the steady-state spawn/despawn cycle: pages and
-// id slots are already allocated, freed ids are reused.
+// BenchmarkMoverMakeFree is the steady-state spawn/despawn cycle with the
+// default free delay (D37): pages are already allocated, but freed ids are
+// not reused within the 5s window, so the storage keeps growing.
+// BenchmarkMoverMakeFreeNoDelay (save_bench_test.go) measures the reuse.
 func BenchmarkMoverMakeFree(b *testing.B) {
 	store := NewMoverStorage()
 	refs := make([]MoverRef, benchEntities)

@@ -1,0 +1,183 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+import (
+	"strings"
+	"testing"
+
+	"cmd/compile/internal/gone"
+	"cmd/compile/internal/syntax"
+)
+
+// generatedSource generates the package and dumps all generated declarations
+// as Go source, so a test can look for the accessors.
+func generatedSource(t *testing.T, src string, sink gone.Sink) string {
+	t.Helper()
+	f := parse(t, src)
+	plan := gone.NewPlan([]*syntax.File{f})
+	plan.Lower(sink)
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	var b strings.Builder
+	for _, out := range outs {
+		if err := gone.DumpGenerated(&b, out.Decls); err != nil {
+			t.Fatalf("DumpGenerated: %v", err)
+		}
+	}
+	return b.String()
+}
+
+const asPackage = `package demo
+
+import "ecs"
+
+type Position struct {
+	X int ` + "`ecs:\"a\"`" + `
+	Y int ` + "`ecs:\"a: Vert\"`" + `
+	Z int ` + "`ecs:\"a_\"`" + `
+}
+
+type Tags struct {
+	Names []string ` + "`ecs:\"a\"`" + `
+}
+
+type Link struct {
+	To   ecs.Ref[Unit] ` + "`ecs:\"a\"`" + `
+	Next ecs.Ref[Unit] ` + "`ecs:\"a: Nxt\"`" + `
+}
+
+type Links struct {
+	Many []ecs.Ref[Unit] ` + "`ecs:\"a\"`" + `
+}
+
+type Partner struct {
+	Peer UnitRef ` + "`ecs:\"a\"`" + `
+}
+
+type Unit entity {
+	Pos  *Position
+	Tags *Tags
+	Link *Link
+	Ones *Links
+	Mate *Partner
+}
+
+type UnitQuery query {
+	Pos *Position
+}
+
+type MainWorld world {
+	Unit
+}
+`
+
+func TestGenerateAsAccessors(t *testing.T) {
+	src := generatedSource(t, asPackage, new(testSink))
+
+	for _, want := range []string{
+		// plain field and the a:"Name" alias
+		"func (e Unit) X() int",
+		"func (e Unit) SetX(v int)",
+		"func (e Unit) Vert() int",
+		"func (e Unit) SetVert(v int)",
+		// a_ disables the accessors
+		// slice of plain values
+		"func (e Unit) Names() []string",
+		"func (e Unit) GetNames(i int) string",
+		"func (e Unit) SetNames(i int, v string)",
+		"func (e Unit) AppendNames(v string)",
+		"func (e Unit) DeleteNames(v string) bool",
+		"func (e Unit) ResetNames(v []string)",
+		// ecs.Ref[T]
+		"func (e Unit) To() Unit",
+		"func (e Unit) ToRef() ecs.Ref[Unit]",
+		"func (e Unit) WithTo(fn func(Unit)) bool",
+		"func (e Unit) SetTo(v ecs.Ref[Unit])",
+		"func (e *Unit) DeferTo()",
+		"func (e Unit) ResetTo()",
+		"func (e Unit) Nxt() Unit",
+		// []ecs.Ref[T]
+		"func (e Unit) Many() []ecs.Ref[Unit]",
+		"func (e Unit) ManySeq() ecs.Seq[Unit]",
+		"func (e Unit) GetManyRef(i int) ecs.Ref[Unit]",
+		"func (e Unit) DeleteMany(v ecs.Ref[Unit]) bool",
+		// generated typed ref
+		"func (e Unit) Peer() (Unit, bool)",
+		"func (e Unit) PeerRef() UnitRef",
+		"func (e Unit) WithPeer(fn func(Unit)) bool",
+		"func (e Unit) SetPeer(v UnitRef)",
+		"func (e *Unit) DeferPeer()",
+		"func (e Unit) ResetPeer()",
+		// query rows get the same accessors
+		"func (q UnitQuery) X() int",
+		"func (q UnitQuery) SetX(v int)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("generated source does not contain %q:\n%s", want, src)
+		}
+	}
+	if strings.Contains(src, "Z()") || strings.Contains(src, "SetZ(") {
+		t.Errorf("a_ field got accessors:\n%s", src)
+	}
+}
+
+func TestGenerateAsUserMethodWins(t *testing.T) {
+	src := asPackage + `
+func (u Unit) X() int { return 42 }
+`
+	src = generatedSource(t, src, new(testSink))
+	if strings.Contains(src, "func (e Unit) X() int") {
+		t.Errorf("generated accessor shadows the user method:\n%s", src)
+	}
+	if !strings.Contains(src, "func (e Unit) SetX(v int)") {
+		t.Errorf("the setter of an overridden getter is missing:\n%s", src)
+	}
+}
+
+func TestGenerateAsConflicts(t *testing.T) {
+	const twoComponents = `package demo
+
+import "ecs"
+
+type A struct {
+	N int ` + "`ecs:\"a\"`" + `
+}
+
+type B struct {
+	N int ` + "`ecs:\"a\"`" + `
+}
+
+type Unit entity {
+	A *A
+	B *B
+}
+`
+	sink := new(testSink)
+	generatedSource(t, twoComponents, sink)
+	if sink.err == "" || !strings.Contains(sink.err, "already generated") {
+		t.Fatalf("sink error = %q, want a conflict between the two N accessors", sink.err)
+	}
+
+	const shadowsField = `package demo
+
+import "ecs"
+
+type Pos struct {
+	Pos int ` + "`ecs:\"a\"`" + `
+}
+
+type Unit entity {
+	Pos *Pos
+}
+`
+	sink = new(testSink)
+	generatedSource(t, shadowsField, sink)
+	if sink.err == "" || !strings.Contains(sink.err, "clashes") {
+		t.Fatalf("sink error = %q, want a clash with the entity field", sink.err)
+	}
+}

@@ -37,8 +37,15 @@ type Schema struct {
 	Types  map[string]TypeSchema
 }
 
-// Fingerprint returns an MD5 of the type structure. Version is excluded so
-// that it can be bumped independently when the structure changes.
+// codegenFlags are the field flags that only add code to the generated
+// package and say nothing about the stored data: ecs:"a" generates accessors
+// (D38). They are left out of the fingerprint, so tagging a field neither
+// bumps the type version nor invalidates a save. The generator applies the
+// same mask (gen/ecs schema.go, schemaCodegenFlags).
+const codegenFlags = FlagA
+
+// writeString hashes a length-prefixed string: a hash of name and type must
+// not depend on where one ends and the other begins.
 func writeString(h hash.Hash, s string) {
 	var b [8]byte
 	binary.LittleEndian.PutUint64(b[:], uint64(len(s)))
@@ -46,10 +53,13 @@ func writeString(h hash.Hash, s string) {
 	h.Write([]byte(s))
 }
 
+// Fingerprint returns an MD5 of the type structure. Version is excluded so
+// that it can be bumped independently when the structure changes; codegen-only
+// flags are excluded as well (codegenFlags).
 func (d *TypeDesc) Fingerprint() [16]byte {
 	fields := make([]ecsschema.Field, 0, len(d.Fields))
 	for _, f := range d.Fields {
-		fields = append(fields, ecsschema.Field{Name: f.Name, Type: f.Type, Flags: uint32(f.Flags)})
+		fields = append(fields, ecsschema.Field{Name: f.Name, Type: f.Type, Flags: uint32(f.Flags &^ codegenFlags)})
 	}
 	return ecsschema.Hash(d.Name, uint8(d.Kind), fields)
 }

@@ -78,6 +78,13 @@ func writeSchemaString(h hash.Hash, s string) {
 	h.Write([]byte(s))
 }
 
+// schemaCodegenFlags are the field flags that only add code to the generated
+// package and say nothing about the stored data. They are left out of the
+// structural hash, so tagging a field with ecs:"a" (accessors, D38) neither
+// bumps the type version nor invalidates saves. ecs.FieldFlags applies the
+// same mask to the runtime fingerprint.
+const schemaCodegenFlags uint32 = flagA
+
 func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
 	h := md5.New()
 	writeSchemaString(h, name)
@@ -89,7 +96,7 @@ func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
 	for _, f := range fields {
 		writeSchemaString(h, f.name)
 		writeSchemaString(h, f.typ)
-		binary.LittleEndian.PutUint32(b[:4], f.flags)
+		binary.LittleEndian.PutUint32(b[:4], f.flags&^schemaCodegenFlags)
 		h.Write(b[:4])
 	}
 	var out [16]byte

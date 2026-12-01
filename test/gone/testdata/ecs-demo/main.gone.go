@@ -12,23 +12,25 @@ import (
 	"gone.test/ecsdemo/player"
 )
 
+// The ecs:"a" fields give the entities accessors (D38): e.Value(),
+// e.SetX(v), e.Enemy() and so on, instead of e.Name.Value, e.Pos.X.
 type Name struct {
-	Value string
+	Value string `ecs:"a"`
 }
 
 type Position struct {
-	X int
-	Y int
+	X int `ecs:"a"`
+	Y int `ecs:"a"`
 }
 
 type Velocity struct {
-	DX int
-	DY int
+	DX int `ecs:"a"`
+	DY int `ecs:"a"`
 }
 
 // Target is a component that stores a persistent reference to another entity.
 type Target struct {
-	Enemy enemy.EnemyRef
+	Enemy enemy.EnemyRef `ecs:"a"`
 }
 
 type Mover entity {
@@ -53,8 +55,8 @@ type MainWorld world {
 
 func UpdateMovement(w *MainWorld) {
 	for e := range w.Mover.Enum() {
-		e.Pos.X += e.Vel.DX
-		e.Pos.Y += e.Vel.DY
+		e.SetX(e.X() + e.DX())
+		e.SetY(e.Y() + e.DY())
 	}
 }
 
@@ -76,27 +78,27 @@ func main() {
 	var enemyRefs []enemy.EnemyRef
 	for i := 1; i <= 2; i++ {
 		e := world.Soldier.Make()
-		e.Health.HP = 50 + i
-		e.Pos.X = i * 100
+		e.SetHP(50 + i)
+		e.SetX(i * 100)
 		enemyRefs = append(enemyRefs, e.Ref())
 	}
 
 	var moverRefs []MoverRef
 	for i := 1; i <= 3; i++ {
 		e := world.Mover.Make()
-		e.Name.Value = fmt.Sprintf("mover-%d", i)
-		e.Pos.X = i * 10
-		e.Vel.DX = i
-		e.Vel.DY = 2 * i
-		e.Target.Enemy = enemyRefs[(i-1)%len(enemyRefs)]
+		e.SetValue(fmt.Sprintf("mover-%d", i))
+		e.SetX(i * 10)
+		e.SetDX(i)
+		e.SetDY(2 * i)
+		e.SetEnemy(enemyRefs[(i-1)%len(enemyRefs)])
 		moverRefs = append(moverRefs, e.Ref())
 	}
 
 	for i := 1; i <= 2; i++ {
 		e := world.Player.Make()
-		e.Stats.Name = fmt.Sprintf("player-%d", i)
-		e.Stats.HP = 100 + i
-		e.Pos.X = i * 5
+		e.SetName(fmt.Sprintf("player-%d", i))
+		e.SetHP(100 + i)
+		e.SetX(i * 5)
 	}
 
 	for frame := 1; frame <= 3; frame++ {
@@ -112,21 +114,21 @@ func main() {
 			frame, len(movers), len(players), len(enemies))
 
 		for _, row := range movers {
-			if target, ok := row.Target.Enemy.Get(); ok {
+			if target, ok := row.Enemy(); ok {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=#%d\n",
-					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y, target.Id.GetId())
+					row.Id.GetId(), row.Value(), row.X(), row.Y(), target.Id.GetId())
 			} else {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=stale\n",
-					row.Id.GetId(), row.Name.Value, row.Pos.X, row.Pos.Y)
+					row.Id.GetId(), row.Value(), row.X(), row.Y())
 			}
 		}
 		for _, row := range players {
 			fmt.Printf("  player #%d %s hp=%d pos=(%d,%d)\n",
-				row.Id.GetId(), row.Stats.Name, row.Stats.HP, row.Pos.X, row.Pos.Y)
+				row.Id.GetId(), row.Name(), row.HP(), row.X(), row.Y())
 		}
 		for _, row := range enemies {
 			fmt.Printf("  enemy  #%d hp=%d pos=(%d,%d)\n",
-				row.Id.GetId(), row.Health.HP, row.Pos.X, row.Pos.Y)
+				row.Id.GetId(), row.HP(), row.X(), row.Y())
 		}
 
 		if frame == 1 {
@@ -139,16 +141,16 @@ func main() {
 			enemyRefs[1].Release()
 
 			newEnemy := world.Soldier.Make()
-			newEnemy.Health.HP = 60
-			newEnemy.Pos.X = 300
+			newEnemy.SetHP(60)
+			newEnemy.SetX(300)
 			newEnemyRef := newEnemy.Ref()
 
 			newMover := world.Mover.Make()
-			newMover.Name.Value = "mover-4"
-			newMover.Pos.X = 40
-			newMover.Vel.DX = 4
-			newMover.Vel.DY = 8
-			newMover.Target.Enemy = newEnemyRef
+			newMover.SetValue("mover-4")
+			newMover.SetX(40)
+			newMover.SetDX(4)
+			newMover.SetDY(8)
+			newMover.SetEnemy(newEnemyRef)
 
 			_, moverOK := staleMover.Get()
 			_, enemyOK := staleTarget.Get()
