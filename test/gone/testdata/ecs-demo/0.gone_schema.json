@@ -1,28 +1,28 @@
 {
   "types": {
-    "gone.test/ecsdemo.Mover": {
+    "main.Mover": {
       "version": 1,
-      "hash": "05a51d883c61ac259bb5498a8763ffe7"
+      "hash": "aaa23c66c84778668fe31a7280a64eab"
     },
-    "gone.test/ecsdemo.MoverQuery": {
+    "main.MoverQuery": {
       "version": 1,
-      "hash": "e3b2e535407125bea91eccd4b432aeea"
+      "hash": "36e6633bc447786e1ffafaca0c690266"
     },
-    "gone.test/ecsdemo.Name": {
+    "main.Name": {
       "version": 1,
-      "hash": "cf8fd8aa3eafd86344b9b6ba1d1c9289"
+      "hash": "e9a0fdc6c0e77c9bdb1062b0e9e982e1"
     },
-    "gone.test/ecsdemo.Position": {
+    "main.Position": {
       "version": 1,
-      "hash": "81a5f60ed39a263cdde2221f5dd413b1"
+      "hash": "f62ca8006c98fef7336bcb3be93a5cf9"
     },
-    "gone.test/ecsdemo.Target": {
+    "main.Target": {
       "version": 1,
-      "hash": "f5b4960919e011e9092ee06db325ff27"
+      "hash": "4fa0a6d15fd47c08eb53efbfa3430ad4"
     },
-    "gone.test/ecsdemo.Velocity": {
+    "main.Velocity": {
       "version": 1,
-      "hash": "aea05fc40e2cdf2a3cfc4bd714c3ecff"
+      "hash": "c0ec4d18a3c205d24f8dbaab36a5e758"
     }
   }
 }

@@ -83,10 +83,24 @@ func NewPlan(files []*syntax.File) *Plan {
 }
 
 // SetPkgPath records the import path of the package being compiled.
+//
+// A main package is always recorded as "main". cmd/go compiles it with
+// -p main for go build/run, but with its real import path for go test
+// (the package is then built as a library). GONE names (schema manifest,
+// package meta, registered type names, save headers) must not depend on
+// which of the two builds ran, or go test would rewrite the manifest of a
+// main package and a test binary could not load the program's saves.
 func (p *Plan) SetPkgPath(path string) {
-	if p != nil {
-		p.PkgPath = path
+	if p == nil {
+		return
 	}
+	for _, f := range p.Files {
+		if f != nil && f.PkgName != nil && f.PkgName.Value == "main" {
+			path = "main"
+			break
+		}
+	}
+	p.PkgPath = path
 }
 
 // Empty reports whether there is nothing for GONE to do in this package.

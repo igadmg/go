@@ -55,7 +55,9 @@ build() {
 	case "$(uname -s)" in
 	MINGW* | MSYS* | CYGWIN*)
 		# make.bash refuses to run under MinGW/MSYS.
-		(cd "$src" && cmd //c make.bat)
+		# .\make.bat, not make.bat: with NoDefaultCurrentDirectoryInExePath
+		# set, cmd does not look for commands in the current directory.
+		(cd "$src" && cmd //c '.\make.bat')
 		;;
 	*)
 		(cd "$src" && ./make.bash)
