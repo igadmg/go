@@ -131,3 +131,16 @@ func TestBlockRefIsValid(t *testing.T) {
 	s.Free(first)
 	assert.False(t, member.IsValid())
 }
+
+func TestDefaultFreeDelay(t *testing.T) {
+	old := DefaultFreeDelay
+	DefaultFreeDelay = 5 * time.Second
+	defer func() { DefaultFreeDelay = old }()
+
+	s := MakeBaseStorage(7007)
+	id := s.ForgeId()
+	s.Free(id)
+	next := s.ForgeId()
+	assert.True(t, next.GetId() != id.GetId(), "freed id reused before DefaultFreeDelay")
+	assert.Equal(t, int64(1), s.EntitiesCount())
+}
