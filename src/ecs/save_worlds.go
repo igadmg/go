@@ -26,10 +26,27 @@ type SavableWorld interface {
 	EcsWorldId() WorldT
 	// EcsStorages describes the storages of the world in data order.
 	EcsStorages() []SaveStorage
+	// EcsPack binds every storage of the world to f (SaveFilter.Bind), so
+	// references into it are packed against this world and not against
+	// another instance registered for the same world id.
+	EcsPack(f *SaveFilter)
 	// EcsSave writes the data of every storage, filtering ids with f.
 	EcsSave(enc Encoder, f *SaveFilter) error
 	// EcsLoad reads what EcsSave wrote, translating ids with remap.
 	EcsLoad(dec Decoder, remap *IdRemap) error
+}
+
+// LoadHook is implemented by a world that needs to fix its state after a
+// load: Load calls OnLoad on every loaded world that has it, once all worlds
+// are read, so references between the loaded worlds already resolve. State
+// outside the loaded worlds (caches, temporary worlds, handles kept by game
+// code) is the hook's business; an error is returned by Load.
+//
+// A GONE world gets it by declaring the method itself:
+//
+//	func (w *MainWorld) OnLoad() error { ... }
+type LoadHook interface {
+	OnLoad() error
 }
 
 // Save writes the given worlds into one save stream. Only these worlds are
@@ -37,9 +54,15 @@ type SavableWorld interface {
 // entity of a temporary world is written as InvalidId and reported with
 // slog.Error, once per temporary world.
 //
+// The save is packed: the live entities of every storage are renumbered
+// 1..n and every saved reference is rewritten to match, so a loaded storage
+// has no free slots whose generation would be lost. A reference to an entity
+// that is no longer alive (stale generation, freed) is written as InvalidId.
+// The live worlds are not changed.
+//
 // Passing the same world twice or an unregistered world is an error.
 func Save(enc Encoder, worlds ...SavableWorld) error {
-	f := &SaveFilter{saved: map[WorldT]bool{}}
+	f := &SaveFilter{saved: map[WorldT]bool{}, packs: map[storageKey][]packEntry{}}
 	header := SaveHeader{
 		Format: SaveFormat,
 		Schema: CurrentSchema().Header(),
@@ -60,6 +83,11 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 
 	if err := enc.Encode(header); err != nil {
 		return err
+	}
+	// Bind every saved storage before any data is written: a component
+	// may reference a storage saved later.
+	for _, w := range worlds {
+		w.EcsPack(f)
 	}
 	for _, w := range worlds {
 		if err := w.EcsSave(enc, f); err != nil {
@@ -124,27 +152,114 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 			return err
 		}
 	}
+	for _, w := range order {
+		if h, ok := w.(LoadHook); ok {
+			if err := h.OnLoad(); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
-// SaveFilter rewrites ids in saved data: an id of an entity in a world that
-// is not being saved becomes InvalidId. Null and remote ids are kept.
+// SaveFilter rewrites ids in saved data:
 //
-// A nil *SaveFilter keeps every id.
+//   - an id of an entity in a world that is not being saved becomes
+//     InvalidId;
+//   - an id of a live entity becomes its packed id (see Save): same
+//     generation and flags, the number the entity gets in the save;
+//   - an id of an entity that is no longer alive becomes InvalidId.
+//
+// Null and remote ids are kept, and so are ids whose storage is not
+// registered (nothing to pack them against).
+//
+// A nil *SaveFilter keeps every id. NewSaveFilter returns the filter a
+// storage uses when it is saved on its own: it packs, but drops no world.
 type SaveFilter struct {
-	saved   map[WorldT]bool
+	saved   map[WorldT]bool // nil: every world is saved
 	dropped map[WorldT]int
+	stale   int
+	packs   map[storageKey][]packEntry // nil table: storage not registered
+
+	// The last table used: ids come in runs of one storage (a storage's own
+	// ids, a component's refs), so this skips most map lookups.
+	lastKey storageKey
+	lastTab []packEntry
+	hasLast bool
+}
+
+// NewSaveFilter returns a filter that packs ids of every world and drops
+// none. Generated storages use it for a Save of a single storage.
+func NewSaveFilter() *SaveFilter {
+	return &SaveFilter{packs: map[storageKey][]packEntry{}}
+}
+
+// packer is implemented by every storage through *BaseStorage.
+type packer interface {
+	packTable() []packEntry
+}
+
+// Bind makes s the storage that ids of its (world, type) are packed
+// against. Ids of storages that are not bound are packed against the
+// storage registered for their (world, type), if any. The first binding of
+// a (world, type) wins; the storage must not change until the save is done.
+func (f *SaveFilter) Bind(s *BaseStorage) {
+	if f == nil || s == nil || f.packs == nil {
+		return
+	}
+	key := storageKey{world: s.world, typ: s.TypeId()}
+	if _, ok := f.packs[key]; !ok {
+		f.packs[key] = s.packTable()
+	}
 }
 
 // Id filters one id.
 func (f *SaveFilter) Id(id Id) Id {
-	if f == nil || id.IsNull() || id.IsRemote() || f.saved[id.GetWorld()] {
+	if f == nil || id.IsNull() || id.IsRemote() {
 		return id
 	}
-	if f.dropped == nil {
-		f.dropped = map[WorldT]int{}
+	if f.saved != nil && !f.saved[id.GetWorld()] {
+		if f.dropped == nil {
+			f.dropped = map[WorldT]int{}
+		}
+		f.dropped[id.GetWorld()]++
+		return InvalidId
 	}
-	f.dropped[id.GetWorld()]++
+	return f.pack(id)
+}
+
+// pack returns the packed form of id, or InvalidId for a dead entity.
+func (f *SaveFilter) pack(id Id) Id {
+	if f.packs == nil {
+		return id
+	}
+	key := storageKey{world: id.GetWorld(), typ: id.GetType()}
+	var tab []packEntry
+	if f.hasLast && key == f.lastKey {
+		tab = f.lastTab
+	} else {
+		var ok bool
+		tab, ok = f.packs[key]
+		if !ok {
+			// The table is built once per storage and save: the storage
+			// must not change while it is being saved.
+			if s, ok := StorageFor(key.world, key.typ).(packer); ok {
+				tab = s.packTable()
+			}
+			f.packs[key] = tab
+		}
+		f.lastKey, f.lastTab, f.hasLast = key, tab, true
+	}
+	if tab == nil {
+		return id
+	}
+	if k := id.GetId(); id.IsAllocated() && k < uint64(len(tab)) {
+		// Stored is a flag of the reference, not of the entity.
+		if e := tab[k]; e.n != 0 && e.cur == id.Restore() {
+			return id.SetId(e.n)
+		}
+	}
+	f.stale++
 	return InvalidId
 }
 
@@ -167,6 +282,10 @@ func (f *SaveFilter) Apply(v any) {
 }
 
 func (f *SaveFilter) report() {
+	if f.stale > 0 {
+		slog.Debug("ecs: save: references to entities that are no longer alive are written as InvalidId",
+			"refs", f.stale)
+	}
 	worlds := make([]WorldT, 0, len(f.dropped))
 	for w := range f.dropped {
 		worlds = append(worlds, w)

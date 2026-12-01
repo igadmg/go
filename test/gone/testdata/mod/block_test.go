@@ -57,6 +57,8 @@ func TestFreeBlock(t *testing.T) {
 	const n = 4
 	w := NewDemoWorld()
 	single := w.DemoEntity.Make()
+	// The test checks reuse of the freed range: no free delay.
+	w.DemoEntity.SetFreeDelay(0)
 	start := w.DemoEntity.Make(n)
 	second := w.DemoEntity.entityAt(start.Id.MakeId(start.Id.GetId() + 1))
 	second.Data.Gold = 42

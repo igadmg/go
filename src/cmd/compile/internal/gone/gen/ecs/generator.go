@@ -845,11 +845,24 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	// SaveFiltered writes the storage; ids inside components (refs to other
 	// entities) go through filter, which drops refs to worlds that are not
 	// saved. The filter copies what it changes, live components stay intact.
+	// EcsPack binds the storage to a save filter: its ids and refs to its
+	// entities are packed against this storage (ecs.SaveFilter.Bind).
+	fmt.Fprintf(&b, "func (s *%s) EcsPack(filter *%s.SaveFilter) {\n", storage, alias)
+	b.WriteString("\ts.initBase()\n\tfilter.Bind(s.BaseStorage)\n}\n\n")
+
 	fmt.Fprintf(&b, "func (s *%s) SaveFiltered(w %s.Encoder, filter *%s.SaveFilter) error {\n", storage, alias, alias)
 	b.WriteString("\ts.initBase()\n")
+	// A storage saved on its own still packs: its ids and the refs in its
+	// components are renumbered to the dense form a load expects.
+	fmt.Fprintf(&b, "\tif filter == nil {\n\t\tfilter = %s.NewSaveFilter()\n\t}\n", alias)
+	b.WriteString("\ts.EcsPack(filter)\n")
 	b.WriteString("\tids := make([]" + alias + ".Id, 0, s.Len())\n")
 	b.WriteString("\tfor id := range s.EntityIds() {\n\t\tids = append(ids, id)\n\t}\n")
-	b.WriteString("\tif err := w.Encode(ids); err != nil {\n\t\treturn err\n\t}\n")
+	// ids stay the live ones (components are read through them); the save
+	// gets their packed form.
+	b.WriteString("\tsaved := make([]" + alias + ".Id, len(ids))\n")
+	b.WriteString("\tfor j, id := range ids {\n\t\tsaved[j] = filter.Id(id)\n\t}\n")
+	b.WriteString("\tif err := w.Encode(saved); err != nil {\n\t\treturn err\n\t}\n")
 	for i, c := range em.components {
 		fmt.Fprintf(&b, "\tvals%d := make([]%s, len(ids))\n", i, c.expr)
 		fmt.Fprintf(&b, "\tfor j, id := range ids {\n\t\tvals%d[j] = *s.%s.Item(id.GetIndex())\n\t}\n", i, c.field)
@@ -1172,6 +1185,12 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 		fmt.Fprintf(&b, "\t\t{Name: w.%s.TypeName(), Version: w.%s.Version(), Hash: w.%s.EcsDesc().Fingerprint()},\n", f.field, f.field, f.field)
 	}
 	b.WriteString("\t}\n}\n\n")
+
+	fmt.Fprintf(&b, "func (w *%s) EcsPack(filter *%s.SaveFilter) {\n", name, alias)
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\tw.%s.EcsPack(filter)\n", f.field)
+	}
+	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) EcsSave(enc %s.Encoder, filter *%s.SaveFilter) error {\n", name, alias, alias)
 	for _, f := range fields {

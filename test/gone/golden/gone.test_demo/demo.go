@@ -575,13 +575,26 @@ func (s *AlphaStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *AlphaStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]SharedPos, len(ids))
@@ -848,13 +861,26 @@ func (s *BetaStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *BetaStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *BetaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]SharedPos, len(ids))
@@ -1167,13 +1193,26 @@ func (s *ButtonStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *ButtonStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]other.Pos, len(ids))
@@ -1550,13 +1589,26 @@ func (s *DeepScreenStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *DeepScreenStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]ScreenLayout, len(ids))
@@ -1871,13 +1923,26 @@ func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *DemoEntityStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]DemoComponent, len(ids))
@@ -2224,13 +2289,26 @@ func (s *KnobStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *KnobStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]other.Pos, len(ids))
@@ -2535,13 +2613,26 @@ func (s *LinkerStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *LinkerStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]DemoLink, len(ids))
@@ -2859,13 +2950,26 @@ func (s *PlainScreenStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *PlainScreenStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]ScreenLayout, len(ids))
@@ -3270,13 +3374,26 @@ func (s *SubScreenStorage) Save(w ecs.Encoder) error {
 	return s.SaveFiltered(w, nil)
 }
 
+func (s *SubScreenStorage) EcsPack(filter *ecs.SaveFilter) {
+	s.initBase()
+	filter.Bind(s.BaseStorage)
+}
+
 func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
 	s.initBase()
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
 	ids := make([]ecs.Id, 0, s.Len())
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	if err := w.Encode(ids); err != nil {
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
 		return err
 	}
 	vals0 := make([]ScreenLayout, len(ids))
@@ -3620,6 +3737,10 @@ func (w *DemoWorld) EcsStorages() []ecs.SaveStorage {
 	}}
 }
 
+func (w *DemoWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.DemoEntity.EcsPack(filter)
+}
+
 func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.DemoEntity.SaveFiltered(enc, filter); err != nil {
 		return err
@@ -3660,6 +3781,10 @@ func (w *LinkWorld) EcsStorages() []ecs.SaveStorage {
 		Version: w.Linker.Version(),
 		Hash:    w.Linker.EcsDesc().Fingerprint(),
 	}}
+}
+
+func (w *LinkWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.Linker.EcsPack(filter)
 }
 
 func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
@@ -3707,6 +3832,11 @@ func (w *MultiWorld) EcsStorages() []ecs.SaveStorage {
 		Version: w.Beta.Version(),
 		Hash:    w.Beta.EcsDesc().Fingerprint(),
 	}}
+}
+
+func (w *MultiWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.Alpha.EcsPack(filter)
+	w.Beta.EcsPack(filter)
 }
 
 func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
@@ -3767,6 +3897,12 @@ func (w *ScreenWorld) EcsStorages() []ecs.SaveStorage {
 	}}
 }
 
+func (w *ScreenWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.PlainScreen.EcsPack(filter)
+	w.SubScreen.EcsPack(filter)
+	w.DeepScreen.EcsPack(filter)
+}
+
 func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.PlainScreen.SaveFiltered(enc, filter); err != nil {
 		return err
@@ -3824,6 +3960,11 @@ func (w *WidgetsWorld) EcsStorages() []ecs.SaveStorage {
 		Version: w.Knob.Version(),
 		Hash:    w.Knob.EcsDesc().Fingerprint(),
 	}}
+}
+
+func (w *WidgetsWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.Button.EcsPack(filter)
+	w.Knob.EcsPack(filter)
 }
 
 func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {

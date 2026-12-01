@@ -55,6 +55,12 @@ type delayedId struct {
 	at time.Time
 }
 
+// DefaultFreeDelay is the free delay (SetFreeDelay) of every new storage.
+// A freed id is not reused before it passes, so a slot's 4-bit generation
+// wraps at most once per 16 delays (80 s at 5 s), not once per 16 frees.
+// Set it before storages are created; 0 reuses freed ids at once.
+var DefaultFreeDelay = 5 * time.Second
+
 func MakeBaseStorage(typeId TypeT) BaseStorage {
 	return MakeBaseStorageWorld(typeId, 0)
 }
@@ -62,8 +68,9 @@ func MakeBaseStorage(typeId TypeT) BaseStorage {
 // MakeBaseStorageWorld creates a storage bound to a world id.
 func MakeBaseStorageWorld(typeId TypeT, world WorldT) BaseStorage {
 	return BaseStorage{
-		typeId: typeId,
-		world:  world,
+		typeId:    typeId,
+		world:     world,
+		freeDelay: DefaultFreeDelay,
 	}
 }
 
@@ -79,7 +86,8 @@ func (s *BaseStorage) World() WorldT {
 
 // SetFreeDelay postpones reuse of freed ids. A positive delay keeps old ids
 // (and their generation) out of circulation for that long, which gives stale
-// Ref values more time to be detected before generation wraps.
+// Ref values more time to be detected before generation wraps. New storages
+// start with DefaultFreeDelay; 0 reuses freed ids at once.
 func (s *BaseStorage) SetFreeDelay(d time.Duration) {
 	s.freeDelay = d
 }
@@ -599,4 +607,28 @@ func (s *ComponentStorage[T]) Clear() {
 	if s.d != nil {
 		s.d.Clear()
 	}
+}
+
+// packEntry is one row of a pack table: the current id of a live entity and
+// its id number after packing.
+type packEntry struct {
+	cur Id
+	n   uint64
+}
+
+// packTable maps every id number of the storage to the number it gets in a
+// save: live entities are renumbered 1..n in EntityIds order, the order in
+// which a storage writes them, so a save has no free slots. Rows of free
+// slots are zero. Save uses it to rewrite the storage's own ids and every
+// reference to its entities (SaveFilter).
+func (s *BaseStorage) packTable() []packEntry {
+	tab := make([]packEntry, s.id_last+1)
+	var n uint64
+	for id := range s.EntityIds() {
+		n++
+		if k := id.GetId(); k < uint64(len(tab)) {
+			tab[k] = packEntry{cur: id, n: n}
+		}
+	}
+	return tab
 }
