@@ -274,7 +274,10 @@ func topLevelNames(d syntax.Decl) []string {
 			return []string{d.Name.Value}
 		}
 	case *syntax.FuncDecl:
-		if d.Name != nil && d.Recv == nil {
+		// init and _ functions declare no package-level name: a package may
+		// have any number of them, so a generated init never collides with
+		// the user's.
+		if d.Name != nil && d.Recv == nil && d.Name.Value != "init" && d.Name.Value != "_" {
 			return []string{d.Name.Value}
 		}
 	case *syntax.VarDecl:

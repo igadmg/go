@@ -24,6 +24,10 @@ func (s *testSink) Errorf(pos syntax.Pos, format string, args ...any) {
 	}
 }
 
+// parse parses src as a file in a fresh temporary directory. Tests run the
+// generator with DumpOnly, so it writes no schema/meta files there: on
+// Windows a just-written file (scanned by antivirus) could make the
+// t.TempDir cleanup fail with "directory is not empty".
 func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
@@ -71,7 +75,7 @@ type MainWorld world {
 
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(testSink))
-	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs}, new(testSink))
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, new(testSink))
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

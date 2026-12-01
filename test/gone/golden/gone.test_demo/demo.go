@@ -553,12 +553,17 @@ func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
 }
 
 func (s *AlphaStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compSharedPos.Item(index) = *new(SharedPos)
+	for i := index; i < index+n; i++ {
+		*s.compSharedPos.Item(i) = *new(SharedPos)
+	}
 	return true
 }
 
@@ -821,12 +826,17 @@ func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
 }
 
 func (s *BetaStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compSharedPos.Item(index) = *new(SharedPos)
+	for i := index; i < index+n; i++ {
+		*s.compSharedPos.Item(i) = *new(SharedPos)
+	}
 	return true
 }
 
@@ -1133,14 +1143,19 @@ func (s *ButtonStorage) load(id ecs.Id) (Button, bool) {
 }
 
 func (s *ButtonStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compPos.Item(index) = *new(other.Pos)
-	*s.compFancyLabel.Item(index) = *new(FancyLabel)
-	*s.compClicks.Item(index) = *new(Clicks)
+	for i := index; i < index+n; i++ {
+		*s.compPos.Item(i) = *new(other.Pos)
+		*s.compFancyLabel.Item(i) = *new(FancyLabel)
+		*s.compClicks.Item(i) = *new(Clicks)
+	}
 	return true
 }
 
@@ -1511,14 +1526,19 @@ func (s *DeepScreenStorage) load(id ecs.Id) (DeepScreen, bool) {
 }
 
 func (s *DeepScreenStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	*s.compDeepView.Item(index) = *new(DeepView)
-	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	for i := index; i < index+n; i++ {
+		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
+		*s.compDeepView.Item(i) = *new(DeepView)
+		*s.compSubScreenModel.Item(i) = *new(SubScreenModel)
+	}
 	return true
 }
 
@@ -1828,13 +1848,18 @@ func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {
 }
 
 func (s *DemoEntityStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compDemoComponent.Item(index) = *new(DemoComponent)
-	*s.compTime.Item(index) = *new(time.Time)
+	for i := index; i < index+n; i++ {
+		*s.compDemoComponent.Item(i) = *new(DemoComponent)
+		*s.compTime.Item(i) = *new(time.Time)
+	}
 	return true
 }
 
@@ -2175,14 +2200,19 @@ func (s *KnobStorage) load(id ecs.Id) (Knob, bool) {
 }
 
 func (s *KnobStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compPos.Item(index) = *new(other.Pos)
-	*s.compFancyLabel.Item(index) = *new(FancyLabel)
-	*s.compData.Item(index) = *new(other.Data)
+	for i := index; i < index+n; i++ {
+		*s.compPos.Item(i) = *new(other.Pos)
+		*s.compFancyLabel.Item(i) = *new(FancyLabel)
+		*s.compData.Item(i) = *new(other.Data)
+	}
 	return true
 }
 
@@ -2483,12 +2513,17 @@ func (s *LinkerStorage) load(id ecs.Id) (Linker, bool) {
 }
 
 func (s *LinkerStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compDemoLink.Item(index) = *new(DemoLink)
+	for i := index; i < index+n; i++ {
+		*s.compDemoLink.Item(i) = *new(DemoLink)
+	}
 	return true
 }
 
@@ -2800,14 +2835,19 @@ func (s *PlainScreenStorage) load(id ecs.Id) (PlainScreen, bool) {
 }
 
 func (s *PlainScreenStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	*s.compScreenView.Item(index) = *new(ScreenView)
-	*s.compScreenModel.Item(index) = *new(ScreenModel)
+	for i := index; i < index+n; i++ {
+		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
+		*s.compScreenView.Item(i) = *new(ScreenView)
+		*s.compScreenModel.Item(i) = *new(ScreenModel)
+	}
 	return true
 }
 
@@ -3206,14 +3246,19 @@ func (s *SubScreenStorage) load(id ecs.Id) (SubScreen, bool) {
 }
 
 func (s *SubScreenStorage) release(id ecs.Id) bool {
-	if s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {
+	if s.BaseStorage == nil {
+		return false
+	}
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
 		return false
 	}
 	index := id.GetIndex()
-	s.BaseStorage.Free(id)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	*s.compSubScreenView.Item(index) = *new(SubScreenView)
-	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	for i := index; i < index+n; i++ {
+		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
+		*s.compSubScreenView.Item(i) = *new(SubScreenView)
+		*s.compSubScreenModel.Item(i) = *new(SubScreenModel)
+	}
 	return true
 }
 

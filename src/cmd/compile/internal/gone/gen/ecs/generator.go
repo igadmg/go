@@ -819,12 +819,20 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\treturn s.entityAt(id), true\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) release(id %s.Id) bool {\n", storage, alias)
-	b.WriteString("\tif s.BaseStorage == nil || !s.BaseStorage.IsCurrent(id) {\n")
+	// FreeEntity frees an ordinary entity (n == 1) or, given the first id of
+	// a block, the whole block (n == block length). A stale id or another
+	// block member frees nothing (n == 0).
+	b.WriteString("\tif s.BaseStorage == nil {\n")
 	b.WriteString("\t\treturn false\n\t}\n")
-	b.WriteString("\tindex := id.GetIndex()\n")
-	b.WriteString("\ts.BaseStorage.Free(id)\n")
-	for _, c := range em.components {
-		fmt.Fprintf(&b, "\t*s.%s.Item(index) = *new(%s)\n", c.field, c.expr)
+	b.WriteString("\tn := s.BaseStorage.FreeEntity(id)\n")
+	b.WriteString("\tif n == 0 {\n\t\treturn false\n\t}\n")
+	if len(em.components) > 0 {
+		b.WriteString("\tindex := id.GetIndex()\n")
+		b.WriteString("\tfor i := index; i < index+n; i++ {\n")
+		for _, c := range em.components {
+			fmt.Fprintf(&b, "\t\t*s.%s.Item(i) = *new(%s)\n", c.field, c.expr)
+		}
+		b.WriteString("\t}\n")
 	}
 	b.WriteString("\treturn true\n}\n\n")
 
