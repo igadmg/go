@@ -164,6 +164,8 @@ func f() {
 	v *= 2
 	a := []V{v}
 	a[0] += w
+	i := 0
+	a[i+0] += w // DF1: a built-in operation is not a call
 	_ = a
 }
 `)
@@ -176,8 +178,8 @@ func f() {
 			n++
 		}
 	}
-	if n != 3 {
-		t.Errorf("%d assignment operations recorded, want 3", n)
+	if n != 4 {
+		t.Errorf("%d assignment operations recorded, want 4", n)
 	}
 }
 
@@ -193,6 +195,9 @@ func TestGoneOperatorErrors(t *testing.T) {
 		{"var _ = V{} - V{}", "operator - not defined"},
 		{"var _ = +V{}", "operator + not defined"},
 		{"func g() int { return 0 }\nfunc f() { a := []V{{}}; a[g()] += V{} }", "must not contain calls"},
+		// DF1: an overloaded operation is a method call too.
+		{"func f() { m := map[V]V{}; a, b := V{}, V{}; m[a+b] += V{} }", "must not contain calls"},
+		{"func f() { m := map[V]V{}; a := V{}; m[-a] += V{} }", "must not contain calls"},
 		{"func f() { var v V; v++ }", "non-numeric type"},
 		{"var _ int = V{} + V{}", "cannot use V{} + V{}"},
 	}

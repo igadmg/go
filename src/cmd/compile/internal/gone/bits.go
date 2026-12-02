@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"fmt"
 	"strconv"
 
 	"cmd/compile/internal/syntax"
@@ -46,10 +47,11 @@ func (f BitField) Mask() uint64 {
 }
 
 // unsignedBits are the predeclared types accepted as bit-field types, with
-// their size. Named and imported types are accepted as well and are assumed
-// to be unsigned integers: the generated getters convert the extracted bits
-// with T(...), so the type checker rejects non-integer types, but a signed
-// type would not be sign-extended.
+// their size. A type declared in the package is followed to the predeclared
+// type it is defined by and checked as that type (DF10). Imported types are
+// accepted and assumed to be unsigned integers: the generated getters
+// convert the extracted bits with T(...), so the type checker rejects
+// non-integer types, but a signed type would not be sign-extended.
 var unsignedBits = map[string]int{
 	"uint":   64,
 	"uint8":  8,
@@ -89,7 +91,10 @@ var rejectedBitTypes = map[string]string{
 //     low bits unused).
 //
 // All problems are reported; ok is false if there was any.
-func bitsLayout(spec *Spec, sink Sink) (fields []BitField, ok bool) {
+//
+// types are the type declarations of the package by name (packageTypes),
+// used to follow a field type declared in the package to a predeclared one.
+func bitsLayout(spec *Spec, types map[string]*syntax.TypeDecl, sink Sink) (fields []BitField, ok bool) {
 	st := spec.Struct
 	ok = true
 	fail := func(pos syntax.Pos, format string, args ...any) {
@@ -122,14 +127,28 @@ func bitsLayout(spec *Spec, sink Sink) (fields []BitField, ok bool) {
 		maxWidth := bitsWordBits
 		switch t := f.Type.(type) {
 		case *syntax.Name:
-			if t.Value == "bool" {
+			basic, unchecked, found := bitsUnderlying(types, t.Value)
+			typ := t.Value
+			if basic != t.Value {
+				typ = fmt.Sprintf("%s (defined as %s)", t.Value, basic)
+			}
+			switch {
+			case unchecked:
+				// An imported type, or not a type of this package; assumed
+				// to be an unsigned integer, as an imported field type.
+			case !found:
+				fail(f.Pos(), "field %s: type %s cannot be a bit field (use bool or an unsigned integer type)", name, typ)
+				continue
+			case basic == "bool":
 				bf.Bool = true
 				maxWidth = 1
-			} else if n, found := unsignedBits[t.Value]; found {
-				maxWidth = n
-			} else if why, found := rejectedBitTypes[t.Value]; found {
-				fail(f.Pos(), "field %s: %s type %s cannot be a bit field (use an unsigned integer type)", name, why, t.Value)
-				continue
+			default:
+				if n, ok := unsignedBits[basic]; ok {
+					maxWidth = n
+				} else if why, ok := rejectedBitTypes[basic]; ok {
+					fail(f.Pos(), "field %s: %s type %s cannot be a bit field (use an unsigned integer type)", name, why, typ)
+					continue
+				}
 			}
 		case *syntax.SelectorExpr:
 			// Imported type; assumed to be an unsigned integer.
@@ -186,17 +205,67 @@ func bitsLayout(spec *Spec, sink Sink) (fields []BitField, ok bool) {
 	return fields, true
 }
 
+// packageTypes returns the type declarations of files by name.
+func packageTypes(files []*syntax.File) map[string]*syntax.TypeDecl {
+	types := make(map[string]*syntax.TypeDecl)
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			if td, ok := d.(*syntax.TypeDecl); ok && td.Name != nil {
+				types[td.Name.Value] = td
+			}
+		}
+	}
+	return types
+}
+
+// bitsUnderlying follows name through the type declarations of the package
+// to the predeclared type it is defined by: type Color uint8 gives uint8.
+// unchecked is set when the chain ends in an imported type or in a name that
+// is neither declared in the package nor predeclared (types2 reports it).
+// found is false for a type that is not defined by a type name (a struct, a
+// pointer, a GONE declaration) and for a cycle.
+func bitsUnderlying(types map[string]*syntax.TypeDecl, name string) (basic string, unchecked, found bool) {
+	seen := make(map[string]bool)
+	for !seen[name] {
+		seen[name] = true
+		td := types[name]
+		if td == nil {
+			if name == "bool" {
+				return name, false, true
+			}
+			_, unsigned := unsignedBits[name]
+			_, rejected := rejectedBitTypes[name]
+			return name, !unsigned && !rejected, true
+		}
+		if td.Gone.IsGone() || len(td.TParamList) > 0 {
+			return name, false, false
+		}
+		switch t := syntax.Unparen(td.Type).(type) {
+		case *syntax.Name:
+			name = t.Value
+		case *syntax.SelectorExpr:
+			return name, true, true
+		default:
+			return name, false, false
+		}
+	}
+	return name, false, false
+}
+
 // lowerBits replaces the body of a bits declaration with the storage word:
 //
 //	type Id struct { Value uint64 }
 //
 // The accessors and constants are emitted by the bits generator from
 // Spec.Bits. No runtime import is needed.
-func lowerBits(spec *Spec, sink Sink) {
+func lowerBits(spec *Spec, types map[string]*syntax.TypeDecl, sink Sink) {
 	// On a layout error Spec.Bits stays nil and no accessors are generated,
 	// but the body is still replaced: the field widths live in TagList and
 	// must never reach types2 as struct tags.
-	if fields, ok := bitsLayout(spec, sink); ok {
+	if fields, ok := bitsLayout(spec, types, sink); ok {
 		spec.Bits = fields
 	}
 

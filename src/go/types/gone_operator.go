@@ -560,8 +560,9 @@ func (check *Checker) goneUnary(x *operand, e *ast.UnaryExpr) bool {
 	return true
 }
 
-// goneHasCall reports whether e contains a function call or a receive.
-// Conversions are not calls.
+// goneHasCall reports whether e contains a function call, a receive or an
+// overloaded operation, which is a method call too (DF1); it mirrors
+// types2. Conversions are not calls.
 func (check *Checker) goneHasCall(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
@@ -572,7 +573,11 @@ func (check *Checker) goneHasCall(e ast.Expr) bool {
 			}
 			found = true
 		case *ast.UnaryExpr:
-			if n.Op == token.ARROW {
+			if n.Op == token.ARROW || check.goneOverloadedUnary(n) {
+				found = true
+			}
+		case *ast.BinaryExpr:
+			if check.goneOverloadedBinary(n) {
 				found = true
 			}
 		case *ast.FuncLit:
@@ -581,4 +586,25 @@ func (check *Checker) goneHasCall(e ast.Expr) bool {
 		return !found
 	})
 	return found
+}
+
+// goneTypeOf returns the recorded type of x, or nil.
+func (check *Checker) goneTypeOf(x ast.Expr) Type {
+	if tv, ok := check.Types[x]; ok {
+		return tv.Type
+	}
+	return nil
+}
+
+// goneOverloadedUnary and goneOverloadedBinary report whether the checked
+// operation e resolved to an operator method: an operand type declares the
+// operator, which is the condition goneUnary and goneBinary dispatch on.
+func (check *Checker) goneOverloadedUnary(e *ast.UnaryExpr) bool {
+	m, ok := goneUnaryMnemonic[e.Op]
+	return ok && len(check.goneCandidates(check.goneTypeOf(e.X), m, 'u')) > 0
+}
+
+func (check *Checker) goneOverloadedBinary(e *ast.BinaryExpr) bool {
+	m, ok := goneBinaryMnemonic[e.Op]
+	return ok && (len(check.goneCandidates(check.goneTypeOf(e.X), m, 'l')) > 0 || len(check.goneCandidates(check.goneTypeOf(e.Y), m, 'r')) > 0)
 }

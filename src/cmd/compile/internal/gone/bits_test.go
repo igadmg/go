@@ -128,6 +128,55 @@ func TestLowerBitsErrors(t *testing.T) {
 	}
 }
 
+// DF10: a field type declared in the package is checked as the predeclared
+// type it is defined by.
+func TestLowerBitsLocalTypes(t *testing.T) {
+	const decls = `
+type Color uint8
+type Wide Color
+type Alias = uint16
+type S int8
+type F float32
+type P struct{ X int }
+type Ext time.Duration
+type Loop1 Loop2
+type Loop2 Loop1
+`
+	for _, tc := range []struct {
+		body string
+		want string // "" = accepted
+	}{
+		{"A Color : 8\n\t_ uint64", ""},
+		{"A Wide : 8\n\t_ uint64", ""},
+		{"A Alias : 16\n\t_ uint64", ""},
+		{"A Ext : 12\n\t_ uint64", ""},     // imported: assumed unsigned
+		{"A Unknown : 12\n\t_ uint64", ""}, // types2 reports it
+		{"A Color : 12\n\t_ uint64", "12 bits do not fit in Color"},
+		{"A Wide : 9\n\t_ uint64", "9 bits do not fit in Wide"},
+		{"A Alias : 17\n\t_ uint64", "17 bits do not fit in Alias"},
+		{"A S : 4\n\t_ uint64", "signed type S (defined as int8) cannot be a bit field"},
+		{"A F : 4\n\t_ uint64", "floating-point type F (defined as float32)"},
+		{"A P : 4\n\t_ uint64", "type P cannot be a bit field"},
+		{"A Loop1 : 4\n\t_ uint64", "type Loop1"},
+	} {
+		src := "package p\n\nimport \"time\"\n\ntype X bits {\n\t" + tc.body + "\n}\n" + decls
+		f := mustParse(t, src)
+		p := NewPlan([]*syntax.File{f})
+		sink := &allErrorsSink{}
+		p.Lower(sink)
+		got := strings.Join(sink.errs, "\n")
+		if tc.want == "" {
+			if got != "" || p.Specs[0].Bits == nil {
+				t.Errorf("%q: errors = %q, want none", tc.body, got)
+			}
+			continue
+		}
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%q: errors = %q, want %q", tc.body, got, tc.want)
+		}
+	}
+}
+
 func TestDumpSchemaBits(t *testing.T) {
 	f := mustParse(t, "package p\n\ntype X bits {\n\tA bool : 1\n\tB uint64\n}\n")
 	p := NewPlan([]*syntax.File{f})
