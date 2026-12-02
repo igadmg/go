@@ -14,6 +14,7 @@ import (
 // freed slot came back from a load with generation 0, so the first Make
 // after the load revived stale refs to it.
 func TestSavePacksIdsAndRefs(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d := NewDemoWorld()
 	dead := d.DemoEntity.Make()
 	alive := d.DemoEntity.Make()
@@ -35,6 +36,8 @@ func TestSavePacksIdsAndRefs(t *testing.T) {
 		t.Fatal("Save changed a reference in the live world")
 	}
 
+	d.Destroy()
+	l.Destroy()
 	ld, ll := NewDemoWorld(), NewLinkWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), ld, ll); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -72,6 +75,7 @@ func TestSavePacksIdsAndRefs(t *testing.T) {
 
 // A storage saved on its own is packed as well.
 func TestStorageSavePacks(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	a := w.DemoEntity.Make()
 	b := w.DemoEntity.Make()
@@ -82,6 +86,7 @@ func TestStorageSavePacks(t *testing.T) {
 	if err := w.DemoEntity.Save(gobex.NewEncoder(&buf)); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	w.Destroy()
 	lw := NewDemoWorld()
 	if err := lw.DemoEntity.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -113,6 +118,7 @@ func (w *MultiWorld) OnLoad() error {
 }
 
 func TestLoadHook(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewMultiWorld()
 	w.Alpha.Make()
 	w.Alpha.Make()
@@ -121,9 +127,11 @@ func TestLoadHook(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 	data := buf.Bytes()
+	w.Destroy()
+	lm := NewMultiWorld()
 
 	onLoadCalls, onLoadErr, onLoadLen = 0, nil, 0
-	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(data)), NewMultiWorld()); err != nil {
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(data)), lm); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
 	if onLoadCalls != 1 || onLoadLen != 2 {
@@ -132,7 +140,7 @@ func TestLoadHook(t *testing.T) {
 
 	onLoadErr = errors.New("hook failed")
 	defer func() { onLoadErr = nil }()
-	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(data)), NewMultiWorld()); !errors.Is(err, onLoadErr) {
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(data)), lm); !errors.Is(err, onLoadErr) {
 		t.Fatalf("Load error = %v, want the OnLoad error", err)
 	}
 }

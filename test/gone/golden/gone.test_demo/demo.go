@@ -4411,8 +4411,17 @@ var _DemoWorldId ecs.WorldT
 
 func NewDemoWorld() *DemoWorld {
 	w := &DemoWorld{}
+	ecs.ClaimWorld(_DemoWorldId, w)
 	w.DemoEntity.SetWorld(_DemoWorldId)
 	return w
+}
+
+func (w *DemoWorld) Destroy() {
+	if !ecs.ReleaseWorld(_DemoWorldId, w) {
+		return
+	}
+	w.DemoEntity.Reset()
+	ecs.UnregisterStorage(_DemoWorldId, w.DemoEntity.TypeId(), &w.DemoEntity)
 }
 
 func (w *DemoWorld) EcsWorldId() ecs.WorldT {
@@ -4460,8 +4469,17 @@ var _LinkWorldId ecs.WorldT
 
 func NewLinkWorld() *LinkWorld {
 	w := &LinkWorld{}
+	ecs.ClaimWorld(_LinkWorldId, w)
 	w.Linker.SetWorld(_LinkWorldId)
 	return w
+}
+
+func (w *LinkWorld) Destroy() {
+	if !ecs.ReleaseWorld(_LinkWorldId, w) {
+		return
+	}
+	w.Linker.Reset()
+	ecs.UnregisterStorage(_LinkWorldId, w.Linker.TypeId(), &w.Linker)
 }
 
 func (w *LinkWorld) EcsWorldId() ecs.WorldT {
@@ -4509,9 +4527,20 @@ var _MultiWorldId ecs.WorldT
 
 func NewMultiWorld() *MultiWorld {
 	w := &MultiWorld{}
+	ecs.ClaimWorld(_MultiWorldId, w)
 	w.Alpha.SetWorld(_MultiWorldId)
 	w.Beta.SetWorld(_MultiWorldId)
 	return w
+}
+
+func (w *MultiWorld) Destroy() {
+	if !ecs.ReleaseWorld(_MultiWorldId, w) {
+		return
+	}
+	w.Alpha.Reset()
+	ecs.UnregisterStorage(_MultiWorldId, w.Alpha.TypeId(), &w.Alpha)
+	w.Beta.Reset()
+	ecs.UnregisterStorage(_MultiWorldId, w.Beta.TypeId(), &w.Beta)
 }
 
 func (w *MultiWorld) EcsWorldId() ecs.WorldT {
@@ -4572,8 +4601,17 @@ var _OverlayWorldId ecs.WorldT
 
 func NewOverlayWorld() *OverlayWorld {
 	w := &OverlayWorld{}
+	ecs.ClaimWorld(_OverlayWorldId, w)
 	w.Overlay.SetWorld(_OverlayWorldId)
 	return w
+}
+
+func (w *OverlayWorld) Destroy() {
+	if !ecs.ReleaseWorld(_OverlayWorldId, w) {
+		return
+	}
+	w.Overlay.Reset()
+	ecs.UnregisterStorage(_OverlayWorldId, w.Overlay.TypeId(), &w.Overlay)
 }
 
 func (w *OverlayWorld) EcsWorldId() ecs.WorldT {
@@ -4621,10 +4659,23 @@ var _ScreenWorldId ecs.WorldT
 
 func NewScreenWorld() *ScreenWorld {
 	w := &ScreenWorld{}
+	ecs.ClaimWorld(_ScreenWorldId, w)
 	w.PlainScreen.SetWorld(_ScreenWorldId)
 	w.SubScreen.SetWorld(_ScreenWorldId)
 	w.DeepScreen.SetWorld(_ScreenWorldId)
 	return w
+}
+
+func (w *ScreenWorld) Destroy() {
+	if !ecs.ReleaseWorld(_ScreenWorldId, w) {
+		return
+	}
+	w.PlainScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, w.PlainScreen.TypeId(), &w.PlainScreen)
+	w.SubScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, w.SubScreen.TypeId(), &w.SubScreen)
+	w.DeepScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, w.DeepScreen.TypeId(), &w.DeepScreen)
 }
 
 func (w *ScreenWorld) EcsWorldId() ecs.WorldT {
@@ -4698,9 +4749,20 @@ var _WidgetsWorldId ecs.WorldT
 
 func NewWidgetsWorld() *WidgetsWorld {
 	w := &WidgetsWorld{}
+	ecs.ClaimWorld(_WidgetsWorldId, w)
 	w.Button.SetWorld(_WidgetsWorldId)
 	w.Knob.SetWorld(_WidgetsWorldId)
 	return w
+}
+
+func (w *WidgetsWorld) Destroy() {
+	if !ecs.ReleaseWorld(_WidgetsWorldId, w) {
+		return
+	}
+	w.Button.Reset()
+	ecs.UnregisterStorage(_WidgetsWorldId, w.Button.TypeId(), &w.Button)
+	w.Knob.Reset()
+	ecs.UnregisterStorage(_WidgetsWorldId, w.Knob.TypeId(), &w.Knob)
 }
 
 func (w *WidgetsWorld) EcsWorldId() ecs.WorldT {

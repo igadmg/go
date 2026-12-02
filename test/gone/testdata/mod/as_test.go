@@ -14,6 +14,7 @@ import (
 // ecs:"a", so every entity with the component gets Gold/SetGold, and so does
 // the query row. DemoLink.To is tagged a typed ref.
 func TestEntityAccessors(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	if got := e.Gold(); got != 0 {
@@ -29,6 +30,7 @@ func TestEntityAccessors(t *testing.T) {
 }
 
 func TestTypedRefAccessors(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	dw := NewDemoWorld()
 	linkWorld := NewLinkWorld()
 	demo := dw.DemoEntity.Make()
@@ -64,6 +66,7 @@ func TestTypedRefAccessors(t *testing.T) {
 // The generic ecs.Ref[T] reaches a GONE entity through ecs.Entity[T]
 // (D40): the accessors load, visit and release it like the typed XRef does.
 func TestGenericRefAccessors(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	dw := NewDemoWorld()
 	linkWorld := NewLinkWorld()
 	demo := dw.DemoEntity.Make()
@@ -109,6 +112,7 @@ func TestGenericRefAccessors(t *testing.T) {
 }
 
 func TestQueryAccessors(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	e.SetGold(42)

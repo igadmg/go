@@ -12,6 +12,7 @@ import (
 // entities in one storage record, and the whole block is enumerated as normal
 // entities.
 func TestMakeBlock(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	const n = 8
 	w := NewDemoWorld()
 	start := w.DemoEntity.Make(n)
@@ -47,6 +48,7 @@ func TestMakeBlock(t *testing.T) {
 }
 
 func TestMakeBlockSize(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	defer func() {
 		if recover() == nil {
@@ -60,6 +62,7 @@ func TestMakeBlockSize(t *testing.T) {
 // whole block leaves Enum/Len, its components are cleared, refs to any member
 // go stale, and other members or a second Free free nothing.
 func TestFreeBlock(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	const n = 4
 	w := NewDemoWorld()
 	single := w.DemoEntity.Make()
@@ -115,6 +118,7 @@ func TestFreeBlock(t *testing.T) {
 // Ordinary entities before and after the block and a freed block are mixed
 // in, so the packed layout is not trivial.
 func TestBlockSaveLoad(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d := NewDemoWorld()
 	d.DemoEntity.SetFreeDelay(0)
 	before := d.DemoEntity.Make()
@@ -141,6 +145,8 @@ func TestBlockSaveLoad(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	d.Destroy()
+	l.Destroy()
 	ld, ll := NewDemoWorld(), NewLinkWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), ld, ll); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -197,6 +203,7 @@ func TestBlockSaveLoad(t *testing.T) {
 // DF13: a freed block is a window of ids; smaller blocks are cut from it,
 // and their members come with cleared components.
 func TestMakeBlocksInFreedWindow(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	w.DemoEntity.SetFreeDelay(0)
 	big := w.DemoEntity.Make(10)

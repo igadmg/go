@@ -76,7 +76,9 @@ package foo
 import "testing"
 
 func TestInternal(t *testing.T) {
-	if NewW().Thing.Make().Pos == nil {
+	w := NewW()
+	t.Cleanup(w.Destroy)
+	if w.Thing.Make().Pos == nil {
 		t.Fatal("no Pos")
 	}
 }
@@ -93,7 +95,9 @@ import (
 )
 
 func TestExternal(t *testing.T) {
-	_ = foo.NewW()
+	w := foo.NewW()
+	t.Cleanup(w.Destroy)
+	_ = w
 }
 EOF
 

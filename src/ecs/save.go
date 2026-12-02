@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"errors"
+	"reflect"
 	"sync"
 )
 
@@ -67,13 +68,32 @@ type storageKey struct {
 }
 
 var (
-	storageByWorldType sync.Map // storageKey -> storage instance
-	storageByType      sync.Map // TypeT -> last storage instance
+	storageByWorldType sync.Map // storageKey -> storage instance or deadStorage
+	storageByType      sync.Map // TypeT -> last storage instance or deadStorage
 )
+
+// deadStorage is the tombstone of a (world, type) whose world was destroyed.
+// It must stay registered: isCurrentId would otherwise treat a store-less
+// reference to the destroyed world as a hand-made id and accept it.
+type deadStorage struct{}
+
+func (deadStorage) IsCurrent(Id) bool { return false }
+
+// sameStorage reports whether a and b are the same value. Storages are
+// normally pointers; reflect keeps UnregisterStorage from panicking on a
+// hypothetical uncomparable value storage.
+func sameStorage(a, b any) bool {
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	if !va.IsValid() || !vb.IsValid() || va.Type() != vb.Type() || !va.Comparable() {
+		return false
+	}
+	return va.Interface() == vb.Interface()
+}
 
 // RegisterStorage makes a storage discoverable from a saved reference when
 // the reference's storage pointer is not serialized. The world is part of the
-// key, so several worlds can register the same type.
+// key, so different worlds can register the same type; a world id has at most
+// one live instance (D48).
 func RegisterStorage(world WorldT, v any) {
 	s, ok := v.(HasTypeId)
 	if !ok {
@@ -87,6 +107,19 @@ func RegisterStorage(world WorldT, v any) {
 func StorageFor(world WorldT, typ TypeT) any {
 	v, _ := storageByWorldType.Load(storageKey{world: world, typ: typ})
 	return v
+}
+
+// UnregisterStorage drops the (world, type) binding if it still points to v,
+// and leaves a deadStorage tombstone in its place. The generator calls it
+// from the world's Destroy, after the storages are reset.
+func UnregisterStorage(world WorldT, typ TypeT, v any) {
+	key := storageKey{world: world, typ: typ}
+	if cur, ok := storageByWorldType.Load(key); ok && sameStorage(cur, v) {
+		storageByWorldType.Store(key, deadStorage{})
+	}
+	if cur, ok := storageByType.Load(typ); ok && sameStorage(cur, v) {
+		storageByType.Store(typ, deadStorage{})
+	}
 }
 
 // StorageByType returns the last registered storage for a type, regardless of

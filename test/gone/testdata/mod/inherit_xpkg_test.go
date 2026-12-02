@@ -11,6 +11,7 @@ import (
 )
 
 func newWidgets(t *testing.T) (*WidgetsWorld, Button, Knob) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	t.Helper()
 	w := NewWidgetsWorld()
 	b := w.Button.Make()
@@ -122,6 +123,7 @@ func TestInheritXpkgSaveLoad(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	w.Destroy()
 	loaded := NewWidgetsWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)

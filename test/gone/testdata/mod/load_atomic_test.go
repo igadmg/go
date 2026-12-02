@@ -13,6 +13,7 @@ import (
 // The demo world is read in full before the link world fails, so before
 // the fix the demo world was already replaced and the link world reset.
 func TestLoadBrokenSaveChangesNothing(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d, l := NewDemoWorld(), NewLinkWorld()
 	for range 3 {
 		d.DemoEntity.Make().Data.Gold = 1
@@ -26,6 +27,8 @@ func TestLoadBrokenSaveChangesNothing(t *testing.T) {
 	}
 	saved := buf.Bytes()
 
+	d.Destroy()
+	l.Destroy()
 	ld, ll := NewDemoWorld(), NewLinkWorld()
 	keep := ld.DemoEntity.Make()
 	keep.Data.Gold = 42
@@ -58,6 +61,7 @@ func TestLoadBrokenSaveChangesNothing(t *testing.T) {
 // DF6: an entity number far above the entities in the save is
 // ErrInvalidSave, not an allocation sized by that number.
 func TestLoadRejectsHugeEntityNumber(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewOverlayWorld()
 	keep := w.Overlay.Make()
 

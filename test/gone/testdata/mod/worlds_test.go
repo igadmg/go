@@ -23,6 +23,7 @@ func newLinked(t *testing.T) (*DemoWorld, *LinkWorld, DemoEntity, Linker) {
 // Only the worlds passed to ecs.Save are saved. A reference into a world
 // that is not saved is written as InvalidId; the live world keeps it.
 func TestSaveTemporaryWorld(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d, l, target, link := newLinked(t)
 
 	var buf bytes.Buffer
@@ -33,6 +34,8 @@ func TestSaveTemporaryWorld(t *testing.T) {
 		t.Fatal("Save changed the reference in the live world")
 	}
 
+	d.Destroy()
+	l.Destroy()
 	loaded := NewLinkWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -56,6 +59,7 @@ func TestSaveTemporaryWorld(t *testing.T) {
 // Worlds saved together keep the references between them, and Load takes
 // the worlds in any order.
 func TestSaveWorldsTogether(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d, l, _, _ := newLinked(t)
 
 	var buf bytes.Buffer
@@ -63,6 +67,8 @@ func TestSaveWorldsTogether(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
+	d.Destroy()
+	l.Destroy()
 	ld, ll := NewDemoWorld(), NewLinkWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), ll, ld); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -79,6 +85,7 @@ func TestSaveWorldsTogether(t *testing.T) {
 }
 
 func TestSaveLoadWorldMismatch(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d, l, _, _ := newLinked(t)
 
 	if err := ecs.Save(gobex.NewEncoder(new(bytes.Buffer)), l, l); err == nil {
@@ -93,6 +100,8 @@ func TestSaveLoadWorldMismatch(t *testing.T) {
 
 	// Fewer worlds than saved, or a world that was not saved: rejected
 	// before any world is touched.
+	d.Destroy()
+	l.Destroy()
 	ll := NewLinkWorld()
 	keep := ll.Linker.Make()
 	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), ll); !errors.Is(err, ecs.ErrInvalidSave) {
@@ -101,7 +110,7 @@ func TestSaveLoadWorldMismatch(t *testing.T) {
 	if ll.Linker.Len() != 1 || !keep.Ref().Release() {
 		t.Fatal("rejected Load modified the world")
 	}
-	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), NewLinkWorld(), NewMultiWorld()); !errors.Is(err, ecs.ErrInvalidSave) {
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), ll, NewMultiWorld()); !errors.Is(err, ecs.ErrInvalidSave) {
 		t.Fatalf("Load into a world that was not saved: error %v, want ErrInvalidSave", err)
 	}
 }
@@ -109,6 +118,7 @@ func TestSaveLoadWorldMismatch(t *testing.T) {
 // New<World>() creates every storage of the world, so a storage that has
 // never had Make called on it enumerates, queries, saves and loads as empty.
 func TestEmptyStorageInWorld(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewMultiWorld()
 	if w.Beta.Len() != 0 {
 		t.Fatalf("Beta.Len() = %d, want 0", w.Beta.Len())
@@ -129,6 +139,7 @@ func TestEmptyStorageInWorld(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	w.Destroy()
 	loaded := NewMultiWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)

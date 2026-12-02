@@ -10,6 +10,7 @@ import (
 )
 
 func newScreens(t *testing.T) (*ScreenWorld, PlainScreen, SubScreen, DeepScreen) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	t.Helper()
 	w := NewScreenWorld()
 	p := w.PlainScreen.Make()
@@ -168,6 +169,7 @@ func TestInheritSaveLoad(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	w.Destroy()
 	loaded := NewScreenWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
