@@ -7,6 +7,7 @@ package gone
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"cmd/compile/internal/syntax"
 )
@@ -47,6 +48,15 @@ type Plan struct {
 	// Such a build must not rewrite the source-tree schema and meta files.
 	DumpOnly bool
 
+	// Test marks GONE declarations that go build does not see: one is in a
+	// _test.go file, or the package is an external p_test. Such a build
+	// shares the directory, and so the schema and meta files, of the
+	// package proper, and must not rewrite them (DF2): they describe the
+	// package as go build sees it. The test variant of a package whose
+	// test files declare nothing GONE sees the same declarations as go
+	// build and may write them. Set by NewPlan.
+	Test bool
+
 	// Imports reads imported packages for generators; nil in tests that
 	// do not set it.
 	Imports Imports
@@ -64,6 +74,7 @@ type Plan struct {
 func NewPlan(files []*syntax.File) *Plan {
 	p := &Plan{Files: files}
 	p.Specs = collectSpecs(files)
+	p.Test = testOnly(files, p.Specs)
 
 	for _, g := range generators {
 		if g == nil {
@@ -80,6 +91,29 @@ func NewPlan(files []*syntax.File) *Plan {
 	}
 
 	return p
+}
+
+// testOnly reports GONE declarations that go build does not compile: the
+// package is an external p_test, or a spec is in a _test.go file.
+func testOnly(files []*syntax.File, specs []*Spec) bool {
+	for _, f := range files {
+		if f != nil && f.PkgName != nil && strings.HasSuffix(f.PkgName.Value, "_test") {
+			return true
+		}
+	}
+	for _, s := range specs {
+		if s != nil && isTestFile(s.File) {
+			return true
+		}
+	}
+	return false
+}
+
+func isTestFile(f *syntax.File) bool {
+	if f == nil || f.Pos().Base() == nil {
+		return false
+	}
+	return strings.HasSuffix(f.Pos().Base().Filename(), "_test.go")
 }
 
 // SetPkgPath records the import path of the package being compiled.
@@ -149,6 +183,7 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 		Oracle:   oracle,
 		PkgPath:  p.PkgPath,
 		DumpOnly: p.DumpOnly,
+		Test:     p.Test,
 		Imports:  p.Imports,
 	}
 

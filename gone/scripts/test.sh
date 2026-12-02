@@ -84,6 +84,9 @@ echo "== go test test/gone/testdata/mod (GONE + lazy behaviour)"
 		"$gobin" test -count=1 -vet=off ./...
 )
 
+echo "== GONE state files and go test"
+"$root/gone/scripts/state-files.sh"
+
 echo "== console ECS demo"
 "$root/gone/scripts/ecs-demo.sh" --quiet
 
