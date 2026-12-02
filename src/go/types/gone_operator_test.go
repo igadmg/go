@@ -93,6 +93,36 @@ func goneTypeOf(fset *token.FileSet, info *Info, s string) string {
 	return "<none>"
 }
 
+// DF9: go/types attaches directives by the compiler's rule (that of //go:
+// pragmas), not by FuncDecl.Doc: a blank line before the method is fine, a
+// directive inside a struct body belongs to nothing.
+func TestGoneOperatorDirectivePlacement(t *testing.T) {
+	src := `package p
+
+type V struct{ X float64 }
+
+type W struct {
+	X int
+//gone:operator -
+}
+
+func (v V) Sub(o V) V { return v }
+
+//gone:operator +
+
+// Add adds.
+func (v V) Add(o V) V { return v }
+
+var v, w V
+var _ = v + w
+var _ = v - w
+`
+	_, _, errs := goneOpCheck(t, token.NewFileSet(), nil, src)
+	if len(errs) != 1 || !strings.Contains(errs[0], "operator - not defined") {
+		t.Errorf("errors = %q, want only - undefined (its directive is in a struct body)", errs)
+	}
+}
+
 func TestGoneOperatorLocal(t *testing.T) {
 	fset := token.NewFileSet()
 	src := goneOpVec + `

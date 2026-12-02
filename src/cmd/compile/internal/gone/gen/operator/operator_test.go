@@ -152,18 +152,40 @@ func TestErrors(t *testing.T) {
 	}
 }
 
-// Operators that the built-in operator does not cover stay allowed on types
-// with a basic underlying type.
-func TestBasicUnderlyingAllowed(t *testing.T) {
-	const src = `package p
+// DF8: no operator at all on a type with a basic underlying type, also
+// where the built-in operator does not apply.
+func TestBasicUnderlyingRejected(t *testing.T) {
+	for _, src := range []string{
+		"package p\n\ntype Flag bool\n\n//gone:operator +\nfunc (f Flag) Or(o Flag) Flag { return f || o }\n",
+		"package p\n\ntype Path string\n\n//gone:operator /\nfunc (p Path) Join(q Path) Path { return p + q }\n",
+		"package p\n\ntype Path string\ntype Rel Path\n\n//gone:operator -\nfunc (p Rel) Neg() Rel { return p }\n",
+	} {
+		decls, errs := generate(t, src)
+		if len(decls) != 0 || len(errs) != 1 || !strings.Contains(errs[0], "operators can be declared only on struct and array types") {
+			t.Errorf("%q: decls = %q, errs = %q", src, decls, errs)
+		}
+	}
+}
 
-type Flag bool
-
-//gone:operator +
-func (f Flag) Or(o Flag) Flag { return f || o }
-`
-	decls, errs := generate(t, src)
-	if len(errs) != 0 || len(decls) != 1 {
-		t.Errorf("decls = %q, errs = %q", decls, errs)
+// DF9: a directive belongs to a method by the rule of //go: pragmas. A
+// blank line before the method is fine; a directive inside a struct body,
+// a literal, a function literal or a declaration group belongs to nothing,
+// not to the method after it.
+func TestDirectivePlacement(t *testing.T) {
+	ok := "package p\n\ntype V struct{}\n\n//gone:operator +\n\n// Add adds.\nfunc (v V) Add(o V) V { return v }\n"
+	if decls, errs := generate(t, ok); len(errs) != 0 || len(decls) != 1 {
+		t.Errorf("blank line before the method: decls = %q, errs = %q", decls, errs)
+	}
+	for _, body := range []string{
+		"type W struct {\n\tX int\n//gone:operator +\n}\n",
+		"var w = struct{ X int }{\n//gone:operator +\n}\n",
+		"var f = func() {\n//gone:operator +\n}\n",
+		"type (\n\tA int\n//gone:operator +\n\tB int\n)\n",
+	} {
+		src := "package p\n\ntype V struct{}\n\n" + body + "\nfunc (v V) Add(o V) V { return v }\n"
+		decls, errs := generate(t, src)
+		if len(decls) != 0 || len(errs) != 1 || !strings.Contains(errs[0], "misplaced //gone:operator") {
+			t.Errorf("%q: decls = %q, errs = %q", body, decls, errs)
+		}
 	}
 }
