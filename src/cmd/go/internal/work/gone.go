@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"cmd/go/internal/load"
 )
@@ -36,6 +38,10 @@ var goneStateFiles = []string{
 // (DF3): cache.FileHash remembers a hash per path for the life of the go
 // command, while one go test compiles p and then p [p.test], and the first
 // compile may rewrite the manifest that the second one reads.
+//
+// A compile with a GONE dump flag (-gone-dump-gen, -gone-dump-schema,
+// -gone-write-gen) is never a cache hit: a hit skips the compiler, so the
+// dump would not be written (DF14).
 func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 	for _, name := range goneStateFiles {
 		data, err := os.ReadFile(filepath.Join(p.Dir, name))
@@ -44,4 +50,34 @@ func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 		}
 		fmt.Fprintf(h, "gone %s %x\n", name, sha256.Sum256(data))
 	}
+	if goneDumps(p.Internal.Gcflags) {
+		fmt.Fprintf(h, "gone dump %d\n", time.Now().UnixNano())
+	}
+}
+
+// goneDumpFlags are the compiler flags that write GONE dumps.
+var goneDumpFlags = []string{"gone-dump-gen", "gone-dump-schema", "gone-write-gen"}
+
+// goneDumps reports whether gcflags ask the compiler for a GONE dump.
+func goneDumps(gcflags []string) bool {
+	for _, f := range gcflags {
+		name, _, _ := strings.Cut(strings.TrimLeft(f, "-"), "=")
+		for _, d := range goneDumpFlags {
+			if name == d {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// goneCompileArgs returns the compiler arguments GONE adds for p: the
+// package source directory, where the ECS generator keeps its state files.
+// The compiler cannot take it from the file names: cgo and -overlay hand it
+// copies in the work directory (DF14).
+func goneCompileArgs(p *load.Package) []any {
+	if p.Dir == "" {
+		return nil
+	}
+	return []any{"-gone-pkgdir", p.Dir}
 }

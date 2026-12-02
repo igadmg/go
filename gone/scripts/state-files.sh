@@ -12,7 +12,11 @@
 #     package declares none (cmd/go parses _test.go files with go/parser,
 #     so GONE syntax cannot appear there; a compile that would see such
 #     declarations does not write the files at all, see gone.Plan.Test);
-#   - go test bumps the versions after a component change, as go build.
+#   - go test bumps the versions after a component change, as go build;
+#   - with -overlay the files stay in the package directory, not next to
+#     the overlay copy (cmd/go passes -gone-pkgdir, DF14);
+#   - a build with -gone-dump-gen writes its dump again after the dump was
+#     deleted (such a build is never a cache hit, DF14).
 #
 # Usage: gone/scripts/state-files.sh
 
@@ -122,5 +126,23 @@ sed 's/type Pos struct{ X, Y int }/type Pos struct{ X, Y, Z int }/' foo/foo.go >
 mv foo/foo.go.new foo/foo.go
 "$gobin" test -count=1 -vet=off ./... >/dev/null
 grep -q '"version": 2' "$schema" || fail "go test did not bump the versions after a component change"
+
+# -overlay hands the compiler a copy of foo.go from another directory; the
+# state files must still be read and written in foo/.
+# The copy is outside the module, so ./... does not build it as a package.
+mkdir "$work/over"
+sed 's/type Pos struct{ X, Y, Z int }/type Pos struct{ X, Y, Z, W int }/' foo/foo.go >"$work/over/foo.go"
+printf '{"Replace": {"foo/foo.go": "../over/foo.go"}}
+' >overlay.json
+"$gobin" build -overlay overlay.json ./...
+[ ! -e "$work/over/0.gone_schema.json" ] || fail "-overlay: the manifest was written next to the overlay copy"
+grep -q '"version": 3' "$schema" || fail "-overlay: the manifest in foo/ was not updated"
+
+# A dump build runs the compiler even when nothing changed.
+"$gobin" build -gcflags=gone.test/state/foo=-gone-dump-gen=dump ./...
+[ -d dump ] || fail "-gone-dump-gen wrote no dump"
+rm -rf dump
+"$gobin" build -gcflags=gone.test/state/foo=-gone-dump-gen=dump ./...
+[ -d dump ] || fail "-gone-dump-gen wrote no dump on the second build (cache hit)"
 
 echo "state-files.sh: ok"

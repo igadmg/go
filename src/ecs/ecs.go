@@ -144,11 +144,6 @@ func EcsSignature() (hash [16]byte, err error) {
 
 func RefId[T Entity[T]](u Ref[T]) Id { return u.Id }
 
-type Packer interface {
-	PrePack()
-	Pack()
-}
-
 type Saver interface {
 	Save(w *gobex.Encoder) error
 }

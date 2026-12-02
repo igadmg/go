@@ -44,6 +44,12 @@ type Plan struct {
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
 
+	// PkgDir is the source directory of the package (-gone-pkgdir, passed
+	// by cmd/go), where the ECS state files are kept. Empty: the directory
+	// of the first declaration's file, which is wrong for a file that cmd/go
+	// copied to its work directory (cgo, -overlay).
+	PkgDir string
+
 	// DumpOnly marks a build whose only goal is a dump (-gone-dump-gen).
 	// Such a build must not rewrite the source-tree schema and meta files.
 	DumpOnly bool
@@ -182,6 +188,7 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 		Specs:    p.Specs,
 		Oracle:   oracle,
 		PkgPath:  p.PkgPath,
+		PkgDir:   p.PkgDir,
 		DumpOnly: p.DumpOnly,
 		Test:     p.Test,
 		Imports:  p.Imports,

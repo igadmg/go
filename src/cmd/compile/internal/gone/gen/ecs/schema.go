@@ -42,25 +42,20 @@ type schemaState struct {
 	hashes   map[string][16]byte
 }
 
-func newSchemaState(file *syntax.File) *schemaState {
+func newSchemaState(dir string, file *syntax.File) *schemaState {
 	s := &schemaState{
 		loaded:   map[string]schemaEntry{},
 		next:     map[string]schemaEntry{},
 		versions: map[string]int{},
 		hashes:   map[string][16]byte{},
 	}
-	if file == nil {
+	if dir == "" {
+		dir = metaDir(file)
+	}
+	if dir == "" {
 		return s
 	}
-	name := file.Pos().RelFilename()
-	if !filepath.IsAbs(name) {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return s
-		}
-		name = filepath.Join(cwd, name)
-	}
-	s.dir = filepath.Dir(name)
+	s.dir = dir
 	var m schemaManifest
 	data, err := os.ReadFile(filepath.Join(s.dir, schemaManifestName))
 	if err == nil {

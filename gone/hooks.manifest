@@ -33,4 +33,5 @@ applied|src/cmd/compile/internal/noder/writer.go|GONE-HOOK: operator overloading
 applied|src/go/types/resolver.go|GONE-HOOK: operator helpers|declare //gone:operator helper methods for packages checked from source, for gopls and vet (D33)
 applied|src/go/types/expr.go|GONE-HOOK: operator overloading (binary)|type x op y and x op= y through //gone:operator methods, for gopls and vet (D33)
 applied|src/go/types/expr.go|GONE-HOOK: operator overloading (unary)|type op x through //gone:operator methods, for gopls and vet (D33)
+applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone package dir|pass -gone-pkgdir (the package source directory, where the ECS state files are kept) to the compiler (D47)
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone state files|hash 0.gone_schema.json/0.gone_meta.json of the package into the compile action ID (see cmd/go/internal/work/gone.go)

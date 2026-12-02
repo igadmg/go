@@ -29,6 +29,12 @@ func (g *Generated) AppendTo(dst []syntax.Decl) []syntax.Decl {
 	return append(dst, g.Decls...)
 }
 
+// GeneratedFileName is the file of generated declarations that have no
+// //line directive. It is not a file on disk, but it must be a valid file
+// name: the compiler makes it absolute, and a debugger or IDE given a path
+// with <> in it fails on Windows (DF14).
+const GeneratedFileName = "zz_gone_generated.go"
+
 // ParseGenerated parses a complete Go file produced by a generator and
 // returns its declarations.
 //
@@ -40,7 +46,7 @@ func (g *Generated) AppendTo(dst []syntax.Decl) []syntax.Decl {
 func ParseGenerated(src string) ([]syntax.Decl, error) {
 	var firstErr error
 	f, err := syntax.Parse(
-		syntax.NewFileBase("<gone>.gen.go"),
+		syntax.NewFileBase(GeneratedFileName),
 		strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {

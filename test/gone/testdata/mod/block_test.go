@@ -193,3 +193,36 @@ func TestBlockSaveLoad(t *testing.T) {
 		t.Fatalf("Make after load: e=%v block=%v Len=%d", e.Id, b.Id, ld.DemoEntity.Len())
 	}
 }
+
+// DF13: a freed block is a window of ids; smaller blocks are cut from it,
+// and their members come with cleared components.
+func TestMakeBlocksInFreedWindow(t *testing.T) {
+	w := NewDemoWorld()
+	w.DemoEntity.SetFreeDelay(0)
+	big := w.DemoEntity.Make(10)
+	for e := range w.DemoEntity.Enum() {
+		e.Data.Gold = 9
+	}
+	if !w.DemoEntity.Free(big) {
+		t.Fatal("Free(block) failed")
+	}
+
+	a := w.DemoEntity.Make(4)
+	b := w.DemoEntity.Make(6)
+	if a.Id.GetId() != big.Id.GetId() || b.Id.GetId() != big.Id.GetId()+4 {
+		t.Fatalf("blocks at %d and %d, want them cut from the freed window at %d", a.Id.GetId(), b.Id.GetId(), big.Id.GetId())
+	}
+	count := 0
+	for e := range w.DemoEntity.Enum() {
+		if e.Data == nil || e.Data.Gold != 0 {
+			t.Fatalf("member %v of a block in a freed window: Data = %+v, want cleared", e.Id, e.Data)
+		}
+		count++
+	}
+	if count != 10 || w.DemoEntity.Len() != 10 {
+		t.Fatalf("enumerated %d, Len %d; want 10", count, w.DemoEntity.Len())
+	}
+	if _, ok := (DemoEntityRef{Id: big.Id}).Get(); ok {
+		t.Fatal("a ref to the freed block resolves to the new one")
+	}
+}

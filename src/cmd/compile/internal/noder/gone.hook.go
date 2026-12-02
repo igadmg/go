@@ -81,6 +81,7 @@ func goneProcess(m *posMap, noders []*noder) {
 
 	plan := gone.NewPlan(files)
 	plan.SetPkgPath(base.Ctxt.Pkgpath)
+	plan.PkgDir = base.Flag.GonePkgDir
 	plan.DumpOnly = base.Flag.GoneDumpGen != ""
 	if plan.Empty() {
 		return
@@ -91,7 +92,9 @@ func goneProcess(m *posMap, noders []*noder) {
 	// The schema describes the source declarations, before lowering adds
 	// runtime marker fields.
 	if dir := base.Flag.GoneDumpSchema; dir != "" {
-		if err := gone.WriteSchema(plan, dir, base.Ctxt.Pkgpath); err != nil {
+		// plan.PkgPath, not base.Ctxt.Pkgpath: dumps of a main package are
+		// named like its manifest ("main"), DF14.
+		if err := gone.WriteSchema(plan, dir, plan.PkgPath); err != nil {
 			sink.Errorf(syntax.Pos{}, "writing GONE schema: %v", err)
 		}
 	}
@@ -115,7 +118,7 @@ func goneProcess(m *posMap, noders []*noder) {
 		if dir == "" {
 			continue
 		}
-		if err := gone.WritePackage(plan.Files, dir, base.Ctxt.Pkgpath); err != nil {
+		if err := gone.WritePackage(plan.Files, dir, plan.PkgPath); err != nil {
 			sink.Errorf(syntax.Pos{}, "writing generated GONE package: %v", err)
 		}
 	}
