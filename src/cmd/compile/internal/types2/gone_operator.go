@@ -339,6 +339,24 @@ func (check *Checker) goneUnary(x *operand, e *syntax.Operation) bool {
 	return true
 }
 
+// goneOverloaded reports whether the checked operation e resolved to an
+// operator method: an operand type declares the operator, which is the
+// condition goneBinary and goneUnary dispatch on.
+func (check *Checker) goneOverloaded(e *syntax.Operation) bool {
+	typeOf := func(x syntax.Expr) Type {
+		if tv, ok := check.Types[x]; ok {
+			return tv.Type
+		}
+		return nil
+	}
+	if e.Y == nil {
+		m, ok := goneUnaryMnemonic[e.Op]
+		return ok && len(check.goneCandidates(typeOf(e.X), m, 'u')) > 0
+	}
+	m, ok := goneBinaryMnemonic[e.Op]
+	return ok && (len(check.goneCandidates(typeOf(e.X), m, 'l')) > 0 || len(check.goneCandidates(typeOf(e.Y), m, 'r')) > 0)
+}
+
 // goneCall builds (*T).helper(nil, args...) and records type information for
 // its synthetic nodes. The arguments are the original operand expressions,
 // which are already recorded.
@@ -380,8 +398,10 @@ func (check *Checker) goneCall(pos syntax.Pos, fn *Func, args ...syntax.Expr) *s
 	return call
 }
 
-// goneHasCall reports whether e contains a function call or a receive.
-// Conversions are not calls.
+// goneHasCall reports whether e contains a function call, a receive or an
+// overloaded operation, which is a method call too (DF1): m[a+b] += v with
+// an overloaded + on the key would call it twice. Conversions are not
+// calls.
 func (check *Checker) goneHasCall(e syntax.Expr) bool {
 	found := false
 	syntax.Inspect(e, func(n syntax.Node) bool {
@@ -392,7 +412,7 @@ func (check *Checker) goneHasCall(e syntax.Expr) bool {
 			}
 			found = true
 		case *syntax.Operation:
-			if n.Op == syntax.Recv && n.Y == nil {
+			if n.Op == syntax.Recv && n.Y == nil || check.goneOverloaded(n) {
 				found = true
 			}
 		case *syntax.FuncLit:

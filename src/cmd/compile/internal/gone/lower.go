@@ -40,6 +40,7 @@ const runtimePkgName = "ecs"
 // diagnostic is reported; the following type check will point at the source.
 func (p *Plan) lower(sink Sink) {
 	hierarchy := EntityHierarchy(p.Specs)
+	var types map[string]*syntax.TypeDecl // for bits field types, built once
 	for _, spec := range p.Specs {
 		if spec == nil {
 			continue
@@ -50,7 +51,10 @@ func (p *Plan) lower(sink Sink) {
 		}
 
 		if spec.Kind == syntax.GoneBits {
-			lowerBits(spec, sink)
+			if types == nil {
+				types = packageTypes(p.Files)
+			}
+			lowerBits(spec, types, sink)
 			continue
 		}
 
