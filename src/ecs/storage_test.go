@@ -137,27 +137,6 @@ func TestBaseStorage_EntityIds(t *testing.T) {
 	assert.NotContains(t, ids, id2)
 }
 
-func TestBaseStorage_PrePack_Repack(t *testing.T) {
-	storage := MakeBaseStorage(1)
-
-	id1 := storage.ForgeId() // id=1
-	id2 := storage.ForgeId() // id=2
-	id3 := storage.ForgeId() // id=3
-
-	storage.Free(id2) // free id2, pool=[id2]
-
-	storage.PrePack() // sort pool
-
-	repacked1 := storage.Repack(id1)
-	repacked3 := storage.Repack(id3)
-
-	// Since pool has id2 (index 1), repack subtracts 1 from indices >1
-	// id1 index=0, remains 0
-	// id3 index=2, becomes 2-1=1
-	assert.Equal(t, 0, repacked1.GetIndex())
-	assert.Equal(t, 1, repacked3.GetIndex())
-}
-
 func TestBaseStorage_PopId(t *testing.T) {
 	storage := MakeBaseStorage(1)
 

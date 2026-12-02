@@ -189,3 +189,16 @@ func TestDirectivePlacement(t *testing.T) {
 		}
 	}
 }
+
+// DF14: a helper is placed on its directive line, so a breakpoint on the
+// method line resolves to the method only.
+func TestHelperOnDirectiveLine(t *testing.T) {
+	f := parse(t, "package p\n\ntype V struct{}\n\n//gone:operator +\nfunc (v V) Add(o V) V { return v }\n")
+	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{f}}, &sink{})
+	if err != nil || len(outs) != 1 || len(outs[0].Decls) != 1 {
+		t.Fatalf("outputs = %v, err = %v", outs, err)
+	}
+	if pos := outs[0].Decls[0].Pos(); pos.RelLine() != 5 || pos.RelFilename() != "v.go" {
+		t.Fatalf("helper at %v, want v.go:5 (the directive)", pos)
+	}
+}

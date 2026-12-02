@@ -158,6 +158,8 @@ func (gcToolchain) gc(b *Builder, a *Action, archive string, importcfg, embedcfg
 		args = append(args, "-asmhdr", objdir+"go_asm.h")
 	}
 
+	args = append(args, goneCompileArgs(p)...) // GONE-HOOK: gone package dir
+
 	for _, f := range gofiles {
 		f := mkAbs(p.Dir, f)
 

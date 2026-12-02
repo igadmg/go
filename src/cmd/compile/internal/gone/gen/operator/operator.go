@@ -313,7 +313,10 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 	seen[key] = d.pos
 
 	name := HelperPrefix + info.mnemonic + "_" + form + "_" + method
-	line(b, fd.Pos())
+	// The helper is placed on the directive line, not the method line: a
+	// breakpoint on the method line must resolve to the method only (DF14).
+	// Errors in the helper still point next to the method.
+	line(b, d.pos)
 	switch form {
 	case "u":
 		fmt.Fprintf(b, "func (*%s) %s(gone_x %s) %s { return gone_x.%s() }\n", recv, name, recv, result, method)

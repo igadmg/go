@@ -17,7 +17,9 @@ func TestForgeIdAfterBlock(t *testing.T) {
 	a := s.ForgeId()
 	s.ForgeBlock(20)
 	b := s.ForgeId()
-	c := s.ForgeIds(3)
+	c := s.ForgeId()
+	s.ForgeId()
+	s.ForgeId()
 
 	if got, want := b.GetId(), uint64(22); got != want {
 		t.Fatalf("id after block = %d, want %d", got, want)
@@ -27,7 +29,7 @@ func TestForgeIdAfterBlock(t *testing.T) {
 			t.Errorf("IsCurrent(%v) = false, want true", id)
 		}
 	}
-	// a, b and the three ForgeIds ids: blocks have no state slots.
+	// a, b and the three ids after them: blocks have no state slots.
 	if got, want := len(s.States), 5; got != want {
 		t.Fatalf("len(States) = %d, want %d", got, want)
 	}
@@ -138,26 +140,6 @@ func TestRestoreIDRejectsBadIds(t *testing.T) {
 	}
 	if _, err := s.RestoreID(ok); err != ErrInvalidSave {
 		t.Fatalf("restoring the same id twice: error = %v, want ErrInvalidSave", err)
-	}
-}
-
-func TestPackedIdMatchesRepack(t *testing.T) {
-	var s BaseStorage
-	ids := make([]Id, 6)
-	for i := range ids {
-		ids[i] = s.ForgeId()
-	}
-	s.Free(ids[1])
-	s.Free(ids[3])
-	s.PrePack()
-
-	for _, i := range []int{0, 2, 4, 5} {
-		if got, want := s.PackedId(ids[i]), s.Repack(ids[i]); got != want {
-			t.Errorf("PackedId(%v) = %v, want %v", ids[i], got, want)
-		}
-	}
-	if got := s.PackedId(ids[5]).GetIndex(); got != 3 {
-		t.Errorf("PackedId of the last id: index %d, want 3", got)
 	}
 }
 

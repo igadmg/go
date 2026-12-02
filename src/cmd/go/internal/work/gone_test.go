@@ -45,3 +45,22 @@ func TestGoneActionInputsRehash(t *testing.T) {
 		t.Fatal("a rewritten manifest hashes as before")
 	}
 }
+
+// DF14: a build with a GONE dump flag must not be a cache hit.
+func TestGoneDumps(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		want  bool
+	}{
+		{nil, false},
+		{[]string{"-N", "-l"}, false},
+		{[]string{"-gone-dump-gen=/tmp/d"}, true},
+		{[]string{"--gone-write-gen", "/tmp/d"}, true},
+		{[]string{"-gone-dump-schema=x"}, true},
+		{[]string{"-gone-pkgdir=x"}, false},
+	} {
+		if got := goneDumps(tc.flags); got != tc.want {
+			t.Errorf("goneDumps(%q) = %v, want %v", tc.flags, got, tc.want)
+		}
+	}
+}

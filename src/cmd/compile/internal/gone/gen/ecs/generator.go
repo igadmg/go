@@ -340,7 +340,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	}
 	var schema *schemaState
 	if firstSpec != nil {
-		schema = newSchemaState(firstSpec.File)
+		schema = newSchemaState(stateDir(ctx, firstSpec.File), firstSpec.File)
 	}
 
 	// A component that embeds local components includes their structural

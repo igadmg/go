@@ -7,7 +7,6 @@ package ecs
 import (
 	"cmp"
 	"iter"
-	"log/slog"
 	"math/bits"
 	"slices"
 	"sync"
@@ -144,18 +143,6 @@ func (s *BaseStorage) IsEmpty() bool {
 		len(s.blocks) == 0
 }
 
-// PackedId returns id with its index shifted down by the number of free ids
-// below it, i.e. the index it gets once the storage is packed. It expects
-// PrePack to have sorted the pool. Same computation as Repack, without the
-// warning for pooled ids.
-func (s *BaseStorage) PackedId(id Id) Id {
-	si, _ := slices.BinarySearchFunc(s.id_pool, id, func(a, b Id) int {
-		return cmp.Compare(a.GetIndex(), b.GetIndex())
-	})
-
-	return id.setIndex(id.GetIndex() - si)
-}
-
 func (s *BaseStorage) BlockIndex(id int) int {
 	bi, found := slices.BinarySearchFunc(s.blocks, id, func(b block, id int) int {
 		return cmp.Compare(b.start, id)
@@ -239,37 +226,11 @@ func (s *BaseStorage) ForgeId() (id Id) {
 	return
 }
 
-func (s *BaseStorage) ForgeIds(num int) (first_id Id) {
-	first_id = MakeIdGenWorld(s.id_last+1, s.typeId, s.world, 1, 0)
-	s.id_last += num
-
-	// init
-	first_id_id := first_id.GetId()
-	first_id = first_id.
-		Allocate().
-		Restore()
-
-	s.age++
-	// New ids come after every block, so their slots are contiguous.
-	index := s.slot(first_id)
-	if index < 0 {
-		panic("ecs: internal error: forged id has no state slot")
-	}
-	s.States = slicesex.Reserve(s.States, index+num)
-	for i := range num {
-		s.States[index+i] = first_id.
-			MakeId(first_id_id + uint64(i)).
-			Allocate().
-			Restore()
-	}
-
-	return
-}
-
 // ForgeBlock allocates length contiguous entities and returns the first id.
-// A freed block of the same length is reused first (with the next
-// generation, so ids of the old block stay stale); otherwise the block takes
-// fresh ids after id_last. The whole block is freed through its first id.
+// A free window at least as long is reused first: the block takes its front,
+// with a generation no stale id into the window has (see reuseBlock);
+// otherwise the block takes fresh ids after id_last. The whole block is
+// freed through its first id.
 func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 	if b := s.reuseBlock(length); b != nil {
 		s.age++
@@ -346,23 +307,6 @@ func (s *BaseStorage) EntitiesSeq[T Entity[T]]() iter.Seq[T] {
 			}
 		}
 	}
-}
-
-func (s *BaseStorage) PackedIds() {
-	s.id_pool = s.id_pool[0:0]
-	s.id_last = len(s.States)
-}
-
-func (s *BaseStorage) NewId_() (id Id) {
-	s.id_last++
-	id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
-
-	// init
-	id = id.
-		Allocate().
-		Restore()
-
-	return id
 }
 
 // get id from pool
@@ -656,35 +600,6 @@ func (s *BaseStorage) Free(id Id) Id {
 
 func (s *BaseStorage) EntitiesCount() int64 {
 	return int64(s.id_last) - int64(len(s.id_pool)) - int64(len(s.delayed)) - int64(s.freedBlockLen)
-}
-
-/*
-PrePack готовит (сортирует) список свободных id, Repack по этому списку пересчитывает
-индекс произвольного id так, будто уплотнение уже произошло — этим механизмом при
-сохранении игры перезаписываются все ecs.Ref[T]-ссылки в компонентах, чтобы они
-указывали на правильные (сжатые) индексы, даже если сами хранилища-цели ещё
-физически не сжаты.
-*/
-func (s *BaseStorage) PrePack() {
-	slices.SortFunc(s.id_pool, func(a, b Id) int {
-		return cmp.Compare(a.GetIndex(), b.GetIndex())
-	})
-}
-
-func (s *BaseStorage) Repack(id Id) Id {
-	if len(s.id_pool) == 0 {
-		return id
-	}
-
-	i, ok := slices.BinarySearchFunc(s.id_pool, id, func(a, b Id) int {
-		return cmp.Compare(a.GetIndex(), b.GetIndex())
-	})
-
-	if ok {
-		slog.Warn("Pooled entity id referenced duting pack.", "Id", id)
-	}
-
-	return id.setIndex(id.GetIndex() - i)
 }
 
 // ComponentStorage is a paged store for one component type. It keeps generated

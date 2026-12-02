@@ -85,6 +85,9 @@ type Context struct {
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
 
+	// PkgDir is the source directory of the package, or empty (Plan.PkgDir).
+	PkgDir string
+
 	// DumpOnly is set for -gone-dump-gen builds. Generators must not write
 	// source-tree artifacts (schema manifest, package meta) then: a dump must
 	// leave the tree as it found it.

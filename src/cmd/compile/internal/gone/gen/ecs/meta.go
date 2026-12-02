@@ -82,6 +82,15 @@ func canonicalMetaKey(pkg, key string) string {
 	return pkg + "." + key
 }
 
+// stateDir returns the directory of the package's state files: the
+// package directory cmd/go passes (-gone-pkgdir), or else that of file.
+func stateDir(ctx *gone.Context, file *syntax.File) string {
+	if ctx != nil && ctx.PkgDir != "" {
+		return ctx.PkgDir
+	}
+	return metaDir(file)
+}
+
 func metaDir(file *syntax.File) string {
 	if file == nil {
 		return ""
@@ -104,7 +113,7 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 	if first == nil || first.File == nil {
 		return
 	}
-	dir := metaDir(first.File)
+	dir := stateDir(ctx, first.File)
 	if dir == "" {
 		return
 	}
