@@ -6,7 +6,6 @@ package ecs
 
 import (
 	"iter"
-	"log"
 )
 
 const PkgIdMaskShift = 32 - 8
@@ -43,7 +42,7 @@ func (t *TypeId) SetTypeId(id TypeT) {
 	t.Id = id
 }
 
-type IsReferable[T any] interface {
+type IsReferable[T Entity[T]] interface {
 	Ref() Ref[T]
 	RefFromId(id Id) Ref[T]
 }
@@ -92,16 +91,30 @@ type IsEntity[T any] interface {
 	IsDeferable
 }
 
-// Ref is the generic id-only reference. The generation lives inside Id.
+// Entity is what Ref[T] needs of T: loading and releasing the entity an Id
+// names. The GONE generator implements it on every entity type (D40), so
+// Ref[T] of anything that is not an entity does not compile.
+//
+// Both methods ignore their receiver: T's zero value is enough to call them.
+// EcsLoad returns false for a stale or unknown Id; EcsRelease frees the
+// entity (a whole block through its first entity) and reports whether it
+// did.
+type Entity[T any] interface {
+	EcsLoad(id Id) (T, bool)
+	EcsRelease(id Id) bool
+}
+
+// Ref is the generic id-only reference to an entity. The generation lives
+// inside Id; the storage is found through the (world, type) registry.
 //
 // GONE entities also generate a typed XRef (for example MoverRef) that keeps
-// a storage back-pointer and provides Get/Release without a world argument.
-// Prefer that typed ref for persistent entity references.
-type Ref[T any] struct {
+// a storage back-pointer and provides Get/Release without a registry lookup.
+// Prefer that typed ref on hot paths.
+type Ref[T Entity[T]] struct {
 	Id Id
 }
 
-func MakeRef[T any](id Id) Ref[T] {
+func MakeRef[T Entity[T]](id Id) Ref[T] {
 	return Ref[T]{
 		Id: id,
 	}
@@ -147,28 +160,27 @@ func (r Ref[T]) GetId() Id {
 	return r.Id
 }
 
-// Get loads the referenced value. A stale ref (freed entity, or a slot
-// reused by another entity) yields the zero T.
-func (r Ref[T]) Get() T {
-	if !isCurrentId(r.Id) {
-		if !r.Id.IsNull() {
-			log.Printf("Trying to get from a stale or unallocated reference %v.", r.Id)
-		}
-		var t T
-		return t
-	}
-
+// Load returns the referenced entity and whether r is still valid. A stale
+// ref (freed entity, or a slot reused by another entity) yields the zero T
+// and false.
+func (r Ref[T]) Load() (T, bool) {
 	var t T
-	if ai, ok := any(t).(IsLoadable[T]); ok {
-		t = ai.Load(r.Id)
+	if r.Id.IsNull() || r.Id.IsRemote() || !r.Id.IsAllocated() {
+		return t, false
 	}
+	// Stored is a flag of the ref (Store), not of the entity.
+	return t.EcsLoad(r.Id.Restore())
+}
 
+// Get returns the referenced entity, or the zero T for a stale ref.
+func (r Ref[T]) Get() T {
+	t, _ := r.Load()
 	return t
 }
 
 func (r *Ref[T]) With(fn func(t T)) bool {
-	if r.IsValid() {
-		fn(r.Get())
+	if t, ok := r.Load(); ok {
+		fn(t)
 		return true
 	}
 
@@ -183,15 +195,16 @@ func (r Ref[T]) Defer() Ref[T] {
 		return Ref[T]{}
 	}
 
-	var t any = r.Get()
-	if di, ok := t.(IsDeferable); ok {
+	e, ok := r.Load()
+	if !ok {
+		return Ref[T]{}
+	}
+	if di, ok := any(e).(IsDeferable); ok {
 		di.Defer()
 	}
 
 	if !r.Id.IsStored() {
-		if fi, ok := t.(IsFreeable); ok {
-			fi.Free()
-		}
+		e.EcsRelease(r.Id)
 	}
 
 	return Ref[T]{}
@@ -241,7 +254,7 @@ func (r *Ref[T]) Restore() {
 }
 
 // Convert array of Ref[A] to sequence of Id
-func Ids[A any](s []Ref[A]) iter.Seq[Id] {
+func Ids[A Entity[A]](s []Ref[A]) iter.Seq[Id] {
 	return func(yield func(Id) bool) {
 		for _, a := range s {
 			if !yield(a.Id) {
@@ -252,7 +265,7 @@ func Ids[A any](s []Ref[A]) iter.Seq[Id] {
 }
 
 // Convert array of Ref[A] to sequence of A
-func IndexedEnum[T any](refs []Ref[T]) iter.Seq2[int, T] {
+func IndexedEnum[T Entity[T]](refs []Ref[T]) iter.Seq2[int, T] {
 	return func(yield func(int, T) bool) {
 		for i, ref := range refs {
 			if !ref.IsValid() {
@@ -267,7 +280,7 @@ func IndexedEnum[T any](refs []Ref[T]) iter.Seq2[int, T] {
 }
 
 // Convert array of Ref[A] to sequence of A
-func Enum[T any](refs []Ref[T]) iter.Seq[T] {
+func Enum[T Entity[T]](refs []Ref[T]) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		for _, ref := range refs {
 			if !ref.IsValid() {
@@ -282,7 +295,7 @@ func Enum[T any](refs []Ref[T]) iter.Seq[T] {
 }
 
 // Convert sequence of Ref[A] to sequence of A
-func EnumSeq[A any](s iter.Seq[Ref[A]]) iter.Seq[A] {
+func EnumSeq[A Entity[A]](s iter.Seq[Ref[A]]) iter.Seq[A] {
 	return func(yield func(A) bool) {
 		for a := range s {
 			if !yield(a.Get()) {
@@ -293,7 +306,7 @@ func EnumSeq[A any](s iter.Seq[Ref[A]]) iter.Seq[A] {
 }
 
 // Convert sequence of Ref[A] and Ref[B] to sequence of A and B
-func EnumSeq2[A, B any](s iter.Seq2[Ref[A], Ref[B]]) iter.Seq2[A, B] {
+func EnumSeq2[A Entity[A], B Entity[B]](s iter.Seq2[Ref[A], Ref[B]]) iter.Seq2[A, B] {
 	return func(yield func(A, B) bool) {
 		for a, b := range s {
 			if !yield(a.Get(), b.Get()) {

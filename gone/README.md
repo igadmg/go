@@ -40,7 +40,8 @@ MD5-схема, generation-манифест версий и save/load storage, q
       `gogen-ecs` (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть;
       As-аксессоры — D38; сохраняемые и временные миры — D34; `ecs:"save"`
       и DTO компонентов для сейва — D39);
-- [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
+- [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), страницы
+      компонентов по степени двойки и `ecs:"rare"` — D41; сравнение после E;
 - [ ] M4: полный ECS-порт;
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
       [`doc/10.operators.md`](doc/10.operators.md)) — компилятор и `go/types`

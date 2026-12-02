@@ -165,11 +165,13 @@ type poolEnt struct{ id Id }
 
 const poolEntType TypeT = 9
 
-func (poolEnt) TypeId() TypeT                { return poolEntType }
-func (poolEnt) TypeName() string             { return "poolEnt" }
-func (e poolEnt) Allocate() poolEnt          { return e }
-func (e poolEnt) Ref() Ref[poolEnt]          { return Ref[poolEnt]{Id: e.id} }
-func (poolEnt) RefFromId(id Id) Ref[poolEnt] { return Ref[poolEnt]{Id: id} }
+func (poolEnt) TypeId() TypeT                 { return poolEntType }
+func (poolEnt) TypeName() string              { return "poolEnt" }
+func (e poolEnt) Allocate() poolEnt           { return e }
+func (e poolEnt) Ref() Ref[poolEnt]           { return Ref[poolEnt]{Id: e.id} }
+func (poolEnt) RefFromId(id Id) Ref[poolEnt]  { return Ref[poolEnt]{Id: id} }
+func (poolEnt) EcsLoad(id Id) (poolEnt, bool) { return poolEnt{id: id}, true }
+func (poolEnt) EcsRelease(Id) bool            { return false }
 
 func TestTakeFromPoolMiss(t *testing.T) {
 	p := MakeRefPool()

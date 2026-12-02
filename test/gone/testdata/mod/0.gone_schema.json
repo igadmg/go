@@ -33,8 +33,8 @@
       "hash": "6de35d4516812be68f16edbc33452de4"
     },
     "gone.test/demo.DemoLink": {
-      "version": 2,
-      "hash": "7b6beefc3ca34a9591e664f11909e412"
+      "version": 3,
+      "hash": "55072e47a63a54fee03ea152a115c8fc"
     },
     "gone.test/demo.DemoQuery": {
       "version": 4,
@@ -53,8 +53,12 @@
       "hash": "13e5f6e63926853f1dd85458e2368577"
     },
     "gone.test/demo.Linker": {
-      "version": 2,
-      "hash": "478ce5a376440a5beb0c4c141603576e"
+      "version": 3,
+      "hash": "1749e156f9d9cff4d98fa3ab5270c3d7"
+    },
+    "gone.test/demo.Overlay": {
+      "version": 1,
+      "hash": "3268d72c9dbc2d0bfb723eb254e093cb"
     },
     "gone.test/demo.PlainScreen": {
       "version": 2,

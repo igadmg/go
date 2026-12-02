@@ -85,7 +85,9 @@ type MultiWorld struct {
 	Beta  BetaStorage
 }
 type DemoLink struct {
-	To DemoEntityRef `ecs:"a, dto"`
+	To   DemoEntityRef         `ecs:"a, dto"`
+	Gen  ecs.Ref[DemoEntity]   `ecs:"a, dto"`
+	Gens []ecs.Ref[DemoEntity] `ecs:"a"`
 }
 type Linker struct {
 	ecs.MetaTag `ecs:"archetype"`
@@ -95,6 +97,15 @@ type Linker struct {
 }
 type LinkWorld struct {
 	Linker LinkerStorage
+}
+type Overlay struct {
+	ecs.Archetype
+	ecs.MetaTag `ecs:"archetype, rare: 2"`
+	Data        *DemoComponent `ecs:"save"`
+	_store      *OverlayStorage
+}
+type OverlayWorld struct {
+	Overlay OverlayStorage
 }
 type ScreenLayout struct {
 	W int `ecs:"dto"`
@@ -275,11 +286,19 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 var _DemoLinkDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoLink",
 	Kind:    ecs.KindComponent,
-	Version: 2,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "DemoEntityRef",
 		Flags: 3,
+	}, {
+		Name:  "Gen",
+		Type:  "ecs.Ref[DemoEntity]",
+		Flags: 3,
+	}, {
+		Name:  "Gens",
+		Type:  "[]ecs.Ref[DemoEntity]",
+		Flags: 1,
 	}},
 }
 var _FancyLabelDesc = &ecs.TypeDesc{
@@ -411,17 +430,20 @@ func (c *DemoComponent) FromDto(d DemoComponentDto) {
 }
 
 type DemoLinkDto struct {
-	To DemoEntityRef
+	To  DemoEntityRef
+	Gen ecs.Ref[DemoEntity]
 }
 
 func (c *DemoLink) Dto() DemoLinkDto {
 	return DemoLinkDto{
-		To: c.To,
+		To:  c.To,
+		Gen: c.Gen,
 	}
 }
 
 func (c *DemoLink) FromDto(d DemoLinkDto) {
 	c.To = d.To
+	c.Gen = d.Gen
 }
 
 type FancyLabelDto struct {
@@ -709,6 +731,18 @@ func (r AlphaRef) releaseRegistered() bool {
 	return false
 }
 
+func (Alpha) EcsLoad(id ecs.Id) (Alpha, bool) {
+	return AlphaRef{
+		Id: id,
+	}.Get()
+}
+
+func (Alpha) EcsRelease(id ecs.Id) bool {
+	return AlphaRef{
+		Id: id,
+	}.Release()
+}
+
 func (s *AlphaStorage) AsAlpha(id ecs.Id) (Alpha, bool) {
 	return s.load(id)
 }
@@ -992,6 +1026,18 @@ func (r BetaRef) releaseRegistered() bool {
 		return s.ReleaseId(r.Id)
 	}
 	return false
+}
+
+func (Beta) EcsLoad(id ecs.Id) (Beta, bool) {
+	return BetaRef{
+		Id: id,
+	}.Get()
+}
+
+func (Beta) EcsRelease(id ecs.Id) bool {
+	return BetaRef{
+		Id: id,
+	}.Release()
 }
 
 func (s *BetaStorage) AsBeta(id ecs.Id) (Beta, bool) {
@@ -1287,6 +1333,18 @@ func (r ButtonRef) WidgetRef() other.WidgetRef {
 	return other.WidgetRef{
 		Id: r.Id,
 	}
+}
+
+func (Button) EcsLoad(id ecs.Id) (Button, bool) {
+	return ButtonRef{
+		Id: id,
+	}.Get()
+}
+
+func (Button) EcsRelease(id ecs.Id) bool {
+	return ButtonRef{
+		Id: id,
+	}.Release()
 }
 
 func ButtonRefOf(id ecs.Id) (ButtonRef, bool) {
@@ -1676,6 +1734,18 @@ func (r DeepScreenRef) ScreenRef() ScreenRef {
 	return out
 }
 
+func (DeepScreen) EcsLoad(id ecs.Id) (DeepScreen, bool) {
+	return DeepScreenRef{
+		Id: id,
+	}.Get()
+}
+
+func (DeepScreen) EcsRelease(id ecs.Id) bool {
+	return DeepScreenRef{
+		Id: id,
+	}.Release()
+}
+
 func DeepScreenRefOf(id ecs.Id) (DeepScreenRef, bool) {
 	if id.IsNull() || id.GetType() != _DeepScreenType.Id {
 		return DeepScreenRef{}, false
@@ -2035,6 +2105,18 @@ func (r DemoEntityRef) releaseRegistered() bool {
 	return false
 }
 
+func (DemoEntity) EcsLoad(id ecs.Id) (DemoEntity, bool) {
+	return DemoEntityRef{
+		Id: id,
+	}.Get()
+}
+
+func (DemoEntity) EcsRelease(id ecs.Id) bool {
+	return DemoEntityRef{
+		Id: id,
+	}.Release()
+}
+
 func (s *DemoEntityStorage) AsDemoEntity(id ecs.Id) (DemoEntity, bool) {
 	return s.load(id)
 }
@@ -2357,6 +2439,18 @@ func (r KnobRef) WidgetRef() other.WidgetRef {
 	}
 }
 
+func (Knob) EcsLoad(id ecs.Id) (Knob, bool) {
+	return KnobRef{
+		Id: id,
+	}.Get()
+}
+
+func (Knob) EcsRelease(id ecs.Id) bool {
+	return KnobRef{
+		Id: id,
+	}.Release()
+}
+
 func KnobRefOf(id ecs.Id) (KnobRef, bool) {
 	if id.IsNull() || id.GetType() != _KnobType.Id {
 		return KnobRef{}, false
@@ -2531,12 +2625,12 @@ func (s *KnobStorage) Reset() {
 
 var _LinkerType = ecs.TypeId{
 	Name:    "gone.test/demo.Linker",
-	Version: 2,
+	Version: 3,
 }
 var _LinkerDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Linker",
 	Kind:    ecs.KindArchetype,
-	Version: 2,
+	Version: 3,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Link",
 		Type:  "*DemoLink",
@@ -2707,6 +2801,18 @@ func (r LinkerRef) releaseRegistered() bool {
 	return false
 }
 
+func (Linker) EcsLoad(id ecs.Id) (Linker, bool) {
+	return LinkerRef{
+		Id: id,
+	}.Get()
+}
+
+func (Linker) EcsRelease(id ecs.Id) bool {
+	return LinkerRef{
+		Id: id,
+	}.Release()
+}
+
 func (s *LinkerStorage) AsLinker(id ecs.Id) (Linker, bool) {
 	return s.load(id)
 }
@@ -2812,6 +2918,304 @@ func (s *LinkerStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
 func (s *LinkerStorage) Reset() {
 	s.FreeAll()
 	s.compDemoLink.Clear()
+}
+
+var _OverlayType = ecs.TypeId{
+	Name:    "gone.test/demo.Overlay",
+	Version: 1,
+}
+var _OverlayDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Overlay",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Data",
+		Type:  "*DemoComponent",
+		Flags: 4,
+	}},
+}
+
+func (s *OverlayStorage) EcsDesc() *ecs.TypeDesc {
+	return _OverlayDesc
+}
+
+func (e Overlay) EcsFields() []any {
+	return []any{e.Data}
+}
+
+type OverlayStorage struct {
+	*ecs.BaseStorage
+	world             ecs.WorldT
+	compDemoComponent ecs.ComponentStorage[DemoComponent]
+}
+
+func NewOverlayStorage() *OverlayStorage {
+	s := &OverlayStorage{}
+	s.initBase()
+	return s
+}
+
+func (s *OverlayStorage) initBase() {
+	if _OverlayType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_OverlayType.Id, s.world)
+		s.BaseStorage = &b
+		ecs.RegisterStorage(s.world, s)
+		s.compDemoComponent.SetRare(2)
+	}
+}
+
+func (s *OverlayStorage) TypeName() string {
+	return _OverlayType.Name
+}
+
+func (s *OverlayStorage) SetWorld(world ecs.WorldT) {
+	s.world = world
+	if s.BaseStorage == nil {
+		s.initBase()
+		return
+	}
+	s.BaseStorage.SetWorld(world)
+	ecs.RegisterStorage(world, s)
+}
+
+func (s *OverlayStorage) Version() int {
+	return _OverlayDesc.Version
+}
+
+func (s *OverlayStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *OverlayStorage) Make(size ...int) Overlay {
+	if len(size) > 1 {
+		panic("ecs: Overlay.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Overlay.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compDemoComponent.Reserve(index + n)
+		return s.entityAt(block)
+	}
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compDemoComponent.Reserve(index + 1)
+	*s.compDemoComponent.Item(index) = *new(DemoComponent)
+	return s.entityAt(id)
+}
+
+func (s *OverlayStorage) entityAt(id ecs.Id) Overlay {
+	e := Overlay{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Data = s.compDemoComponent.Item(index)
+	return e
+}
+
+func (s *OverlayStorage) Enum() func(yield func(Overlay) bool) {
+	return func(yield func(Overlay) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *OverlayStorage) Len() int {
+	return int(s.EntitiesCount())
+}
+
+func (s *OverlayStorage) Each(fn func(Overlay)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type OverlayStorageI interface {
+	AsOverlay(id ecs.Id) (Overlay, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type OverlayRef struct {
+	Id    ecs.Id
+	store *OverlayStorage
+}
+
+func (e Overlay) Ref() OverlayRef {
+	return OverlayRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r OverlayRef) ecsStore() *OverlayStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*OverlayStorage)
+	return s
+}
+
+func (r OverlayRef) Get() (Overlay, bool) {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r OverlayRef) getRegistered() (Overlay, bool) {
+	s := r.ecsStore()
+	if s != nil {
+		return s.load(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(OverlayStorageI); ok {
+		return s.AsOverlay(r.Id)
+	}
+	return Overlay{}, false
+}
+
+func (r OverlayRef) Release() bool {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r OverlayRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
+		return s.release(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(OverlayStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (Overlay) EcsLoad(id ecs.Id) (Overlay, bool) {
+	return OverlayRef{
+		Id: id,
+	}.Get()
+}
+
+func (Overlay) EcsRelease(id ecs.Id) bool {
+	return OverlayRef{
+		Id: id,
+	}.Release()
+}
+
+func (s *OverlayStorage) AsOverlay(id ecs.Id) (Overlay, bool) {
+	return s.load(id)
+}
+
+func (s *OverlayStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *OverlayStorage) load(id ecs.Id) (Overlay, bool) {
+	if !s.BaseStorage.IsCurrent(id) {
+		return Overlay{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *OverlayStorage) release(id ecs.Id) bool {
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
+		return false
+	}
+	index := id.GetIndex()
+	for i := index; i < index+n; i++ {
+		*s.compDemoComponent.Item(i) = *new(DemoComponent)
+	}
+	return true
+}
+
+func (s *OverlayStorage) Free(e Overlay) bool {
+	return s.release(e.Id)
+}
+
+func (s *OverlayStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *OverlayStorage) EcsPack(filter *ecs.SaveFilter) {
+	filter.Bind(s.BaseStorage)
+}
+
+func (s *OverlayStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
+		return err
+	}
+	if err := w.Encode(s.SavedBlocks()); err != nil {
+		return err
+	}
+	vals0 := make([]DemoComponentDto, len(ids))
+	for j, id := range ids {
+		vals0[j] = s.compDemoComponent.Item(id.GetIndex()).Dto()
+	}
+	filter.Apply(&vals0)
+	if err := w.Encode(vals0); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *OverlayStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *OverlayStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	s.Reset()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return err
+	}
+	var blocks []int
+	if err := w.Decode(&blocks); err != nil {
+		return err
+	}
+	var vals0 []DemoComponentDto
+	if err := w.Decode(&vals0); err != nil {
+		return err
+	}
+	if len(vals0) != len(ids) {
+		return ecs.ErrInvalidSave
+	}
+	remap.Apply(&vals0)
+	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
+		return err
+	}
+	for i, id := range ids {
+		index := id.GetIndex()
+		s.compDemoComponent.Reserve(index + 1)
+		s.compDemoComponent.Item(index).FromDto(vals0[i])
+	}
+	return nil
+}
+
+func (s *OverlayStorage) Reset() {
+	s.FreeAll()
+	s.compDemoComponent.Clear()
 }
 
 var _PlainScreenType = ecs.TypeId{
@@ -3022,6 +3426,18 @@ func (r PlainScreenRef) ScreenRef() ScreenRef {
 		out.store = r.store
 	}
 	return out
+}
+
+func (PlainScreen) EcsLoad(id ecs.Id) (PlainScreen, bool) {
+	return PlainScreenRef{
+		Id: id,
+	}.Get()
+}
+
+func (PlainScreen) EcsRelease(id ecs.Id) bool {
+	return PlainScreenRef{
+		Id: id,
+	}.Release()
 }
 
 func PlainScreenRefOf(id ecs.Id) (PlainScreenRef, bool) {
@@ -3242,6 +3658,18 @@ func (r ScreenRef) releaseRegistered() bool {
 	return s.ReleaseId(r.Id)
 }
 
+func (Screen) EcsLoad(id ecs.Id) (Screen, bool) {
+	return ScreenRef{
+		Id: id,
+	}.Get()
+}
+
+func (Screen) EcsRelease(id ecs.Id) bool {
+	return ScreenRef{
+		Id: id,
+	}.Release()
+}
+
 var _SubScreenType = ecs.TypeId{
 	Name:    "gone.test/demo.SubScreen",
 	Version: 2,
@@ -3445,6 +3873,18 @@ func (r SubScreenRef) ScreenRef() ScreenRef {
 		out.store = r.store
 	}
 	return out
+}
+
+func (SubScreen) EcsLoad(id ecs.Id) (SubScreen, bool) {
+	return SubScreenRef{
+		Id: id,
+	}.Get()
+}
+
+func (SubScreen) EcsRelease(id ecs.Id) bool {
+	return SubScreenRef{
+		Id: id,
+	}.Release()
 }
 
 func SubScreenRefOf(id ecs.Id) (SubScreenRef, bool) {
@@ -3834,10 +4274,11 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_KnobType, &_LinkerType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _KnobDesc, _LinkerDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_KnobType, &_LinkerType, &_OverlayType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
+	_OverlayWorldId = ecs.RegisterWorld("gone.test/demo.OverlayWorld")
 	_ScreenWorldId = ecs.RegisterWorld("gone.test/demo.ScreenWorld")
 	_WidgetsWorldId = ecs.RegisterWorld("gone.test/demo.WidgetsWorld")
 }
@@ -3993,6 +4434,52 @@ func (w *MultiWorld) Save(enc ecs.Encoder) error {
 }
 
 func (w *MultiWorld) Load(dec ecs.Decoder) error {
+	return ecs.Load(dec, w)
+}
+
+var _OverlayWorldId ecs.WorldT
+
+func NewOverlayWorld() *OverlayWorld {
+	w := &OverlayWorld{}
+	w.Overlay.SetWorld(_OverlayWorldId)
+	return w
+}
+
+func (w *OverlayWorld) EcsWorldId() ecs.WorldT {
+	return _OverlayWorldId
+}
+
+func (w *OverlayWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{{
+		Name:    w.Overlay.TypeName(),
+		Version: w.Overlay.Version(),
+		Hash:    w.Overlay.EcsDesc().Fingerprint(),
+	}}
+}
+
+func (w *OverlayWorld) EcsPack(filter *ecs.SaveFilter) {
+	w.Overlay.EcsPack(filter)
+}
+
+func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
+	if err := w.Overlay.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *OverlayWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
+	if err := w.Overlay.LoadRemap(dec, remap); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *OverlayWorld) Save(enc ecs.Encoder) error {
+	return ecs.Save(enc, w)
+}
+
+func (w *OverlayWorld) Load(dec ecs.Decoder) error {
 	return ecs.Load(dec, w)
 }
 
@@ -4159,6 +4646,83 @@ func (e *Linker) DeferTo() {
 
 func (e Linker) ResetTo() {
 	e.Link.To = DemoEntityRef{}
+}
+
+func (e Linker) Gen() DemoEntity {
+	return e.Link.Gen.Get()
+}
+
+func (e Linker) GenRef() ecs.Ref[DemoEntity] {
+	return e.Link.Gen
+}
+
+func (e Linker) WithGen(fn func(DemoEntity)) bool {
+	return e.Link.Gen.With(fn)
+}
+
+func (e Linker) SetGen(v ecs.Ref[DemoEntity]) {
+	e.Link.Gen = v
+}
+
+func (e *Linker) DeferGen() {
+	e.Link.Gen = e.Link.Gen.Defer()
+}
+
+func (e Linker) ResetGen() {
+	e.Link.Gen.Id = ecs.InvalidId
+}
+
+func (e Linker) Gens() []ecs.Ref[DemoEntity] {
+	return e.Link.Gens
+}
+
+func (e Linker) GensSeq() ecs.Seq[DemoEntity] {
+	return func(yield func(DemoEntity) bool) {
+		for _, u := range e.Link.Gens {
+			if !yield(u.Get()) {
+				return
+			}
+		}
+	}
+}
+
+func (e Linker) GetGens(i int) DemoEntity {
+	return e.Link.Gens[i].Get()
+}
+
+func (e Linker) GetGensRef(i int) ecs.Ref[DemoEntity] {
+	return e.Link.Gens[i]
+}
+
+func (e Linker) SetGens(i int, v ecs.Ref[DemoEntity]) {
+	e.Link.Gens[i] = v
+}
+
+func (e Linker) AppendGens(v ecs.Ref[DemoEntity]) {
+	e.Link.Gens = append(e.Link.Gens, v)
+}
+
+func (e Linker) DeleteGens(v ecs.Ref[DemoEntity]) bool {
+	r := e.Link.Gens
+	for i := range r {
+		if r[i].Id == v.Id {
+			e.Link.Gens = append(r[:i], r[i+1:]...)
+			return true
+		}
+	}
+	return false
+}
+
+func (e Linker) ResetGens(v []ecs.Ref[DemoEntity]) {
+	e.Link.Gens = v
+}
+
+func (e Overlay) Gold() int {
+	return e.Data.Gold
+}
+
+func (e Overlay) SetGold(v int) {
+	e.Data.Gold = v
 }
 
 func (q DemoQuery) Gold() int {

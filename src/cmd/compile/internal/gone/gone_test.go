@@ -552,8 +552,9 @@ func TestLowerKeepsExistingMarkers(t *testing.T) {
 	if len(st.FieldList) != 4 {
 		t.Fatalf("got %d fields, want the original 3 plus _store", len(st.FieldList))
 	}
-	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"custom\"`" {
-		t.Errorf("existing tag was not preserved: %v", st.TagList)
+	// The user's options stay, after the entity kind (D41).
+	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"archetype, custom\"`" {
+		t.Errorf("existing tag was not merged: %v", st.TagList)
 	}
 }
 

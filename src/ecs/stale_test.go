@@ -26,7 +26,26 @@ func newStaleStorage(t *testing.T, typ TypeT, world WorldT) staleStorage {
 	return s
 }
 
+// staleThing is an Entity[staleThing] over whatever storage is registered
+// for its id: it loads as {n: index+1} while the id is current, and is
+// released by freeing the id.
 type staleThing struct{ n int }
+
+func (staleThing) EcsLoad(id Id) (staleThing, bool) {
+	if !isCurrentId(id) {
+		return staleThing{}, false
+	}
+	return staleThing{n: id.GetIndex() + 1}, true
+}
+
+func (staleThing) EcsRelease(id Id) bool {
+	s, ok := StorageFor(id.GetWorld(), id.GetType()).(staleStorage)
+	if !ok || !s.IsCurrent(id) {
+		return false
+	}
+	s.Free(id)
+	return true
+}
 
 func TestRefIsValidChecksGeneration(t *testing.T) {
 	s := newStaleStorage(t, 7001, 3)
@@ -143,4 +162,43 @@ func TestDefaultFreeDelay(t *testing.T) {
 	next := s.ForgeId()
 	assert.True(t, next.GetId() != id.GetId(), "freed id reused before DefaultFreeDelay")
 	assert.Equal(t, int64(1), s.EntitiesCount())
+}
+
+func TestRefGetLoadsThroughEntity(t *testing.T) {
+	s := newStaleStorage(t, 7005, 3)
+	id := s.ForgeId()
+	r := MakeRef[staleThing](id)
+
+	want := staleThing{n: id.GetIndex() + 1}
+	if got := r.Get(); got != want {
+		t.Fatalf("Get = %+v, want %+v", got, want)
+	}
+	var seen staleThing
+	assert.True(t, r.With(func(e staleThing) { seen = e }))
+	assert.Equal(t, want, seen)
+
+	// A stored ref loads too: Stored is a flag of the ref.
+	stored := r
+	stored.Id = stored.Id.Store()
+	if got := stored.Get(); got != want {
+		t.Fatalf("Get on a stored ref = %+v, want %+v", got, want)
+	}
+}
+
+func TestRefDeferReleases(t *testing.T) {
+	s := newStaleStorage(t, 7006, 3)
+	id := s.ForgeId()
+
+	// A stored ref does not own the entity: Defer leaves it alive.
+	stored := MakeRef[staleThing](id.Store())
+	stored.Defer()
+	assert.True(t, s.IsCurrent(id), "Defer of a stored ref must not free")
+
+	r := MakeRef[staleThing](id)
+	assert.Equal(t, Ref[staleThing]{}, r.Defer())
+	assert.False(t, s.IsCurrent(id), "Defer must release the entity")
+	assert.False(t, r.IsValid())
+
+	// Deferring a stale ref is a no-op.
+	assert.Equal(t, Ref[staleThing]{}, r.Defer())
 }

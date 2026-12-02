@@ -76,8 +76,8 @@ func TestDequeOps(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := Make[int64](16) // 2 items per page
-			if d.items_per_page != 2 {
-				t.Fatalf("items_per_page = %d, want 2", d.items_per_page)
+			if d.perPage() != 2 {
+				t.Fatalf("items_per_page = %d, want 2", d.perPage())
 			}
 			var want []int64
 			check(t, "start", d, want)
@@ -169,8 +169,8 @@ func TestDequeMakeZero(t *testing.T) {
 	go func() { done <- Make[int64](0) }()
 	select {
 	case d := <-done:
-		if d.items_per_page != 1 {
-			t.Fatalf("Make(0): items_per_page = %d, want 1", d.items_per_page)
+		if d.perPage() != 1 {
+			t.Fatalf("Make(0): items_per_page = %d, want 1", d.perPage())
 		}
 		d.Push(1)
 		d.Push(2)
@@ -179,8 +179,8 @@ func TestDequeMakeZero(t *testing.T) {
 		t.Fatal("Make(0) did not return")
 	}
 
-	if d := Make[int64](4); d.items_per_page != 1 {
-		t.Fatalf("Make(4): items_per_page = %d, want 1", d.items_per_page)
+	if d := Make[int64](4); d.perPage() != 1 {
+		t.Fatalf("Make(4): items_per_page = %d, want 1", d.perPage())
 	}
 	e := Make[struct{}](0)
 	e.Push(struct{}{})

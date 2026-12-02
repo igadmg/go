@@ -61,6 +61,53 @@ func TestTypedRefAccessors(t *testing.T) {
 	}
 }
 
+// The generic ecs.Ref[T] reaches a GONE entity through ecs.Entity[T]
+// (D40): the accessors load, visit and release it like the typed XRef does.
+func TestGenericRefAccessors(t *testing.T) {
+	dw := NewDemoWorld()
+	linkWorld := NewLinkWorld()
+	demo := dw.DemoEntity.Make()
+	demo.SetGold(5)
+	link := linkWorld.Linker.Make()
+
+	link.SetGen(ecs.MakeRef[DemoEntity](demo.Id))
+	if got := link.Gen(); got.Id != demo.Id || got.Gold() != 5 {
+		t.Fatalf("Gen() = {Id: %v, Gold: %d}, want {Id: %v, Gold: 5}", got.Id, got.Gold(), demo.Id)
+	}
+	seen := 0
+	if !link.WithGen(func(e DemoEntity) {
+		if e.Id == demo.Id {
+			seen++
+		}
+	}) || seen != 1 {
+		t.Fatalf("WithGen visited the entity %d times, want 1", seen)
+	}
+
+	link.AppendGens(ecs.MakeRef[DemoEntity](demo.Id))
+	if got := link.GetGens(0); got.Id != demo.Id {
+		t.Fatalf("GetGens(0).Id = %v, want %v", got.Id, demo.Id)
+	}
+	for e := range link.GensSeq() {
+		if e.Id != demo.Id {
+			t.Fatalf("GensSeq yielded %v, want %v", e.Id, demo.Id)
+		}
+	}
+
+	link.DeferGen()
+	if link.GenRef().Id != ecs.InvalidId {
+		t.Fatalf("GenRef().Id = %v after DeferGen, want InvalidId", link.GenRef().Id)
+	}
+	if _, ok := demo.Ref().Get(); ok {
+		t.Fatal("DeferGen did not release the entity")
+	}
+	if got := link.GetGens(0); got.Id == demo.Id {
+		t.Fatal("a stale generic ref still loads the released entity")
+	}
+	if link.WithGen(func(DemoEntity) {}) {
+		t.Fatal("WithGen ran on a reset ref")
+	}
+}
+
 func TestQueryAccessors(t *testing.T) {
 	w := NewDemoWorld()
 	e := w.DemoEntity.Make()

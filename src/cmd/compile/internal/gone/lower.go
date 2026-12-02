@@ -5,7 +5,9 @@
 package gone
 
 import (
+	"reflect"
 	"strconv"
+	"strings"
 
 	"cmd/compile/internal/syntax"
 )
@@ -217,9 +219,11 @@ func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string
 	var fields []*syntax.Field
 	var tags []*syntax.BasicLit
 
-	if !hasEmbedded(st, "MetaTag") {
+	if i := embeddedIndex(st, "MetaTag"); i < 0 {
 		fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "MetaTag", pos)))
 		tags = append(tags, syntax.NewBasicLit(pos, syntax.StringLit, "`ecs:\""+runtimeTag(kind)+"\"`"))
+	} else {
+		mergeMetaTag(st, i, runtimeTag(kind), pos)
 	}
 
 	switch kind {
@@ -261,22 +265,59 @@ func qualified(alias, name string, pos syntax.Pos) syntax.Expr {
 // hasEmbedded reports whether st already embeds a field whose type name is
 // name, for example `ecs.MetaTag` or `MetaTag`.
 func hasEmbedded(st *syntax.StructType, name string) bool {
-	for _, f := range st.FieldList {
+	return embeddedIndex(st, name) >= 0
+}
+
+// embeddedIndex returns the index in st.FieldList of the embedded field
+// whose type name is name, or -1.
+func embeddedIndex(st *syntax.StructType, name string) int {
+	for i, f := range st.FieldList {
 		if f == nil || f.Name != nil {
 			continue
 		}
 		switch t := f.Type.(type) {
 		case *syntax.Name:
 			if t.Value == name {
-				return true
+				return i
 			}
 		case *syntax.SelectorExpr:
 			if t.Sel != nil && t.Sel.Value == name {
-				return true
+				return i
 			}
 		}
 	}
-	return false
+	return -1
+}
+
+// mergeMetaTag makes the ecs tag of the user's own embedded MetaTag (field
+// i of st) start with kind. A GONE declaration may write the MetaTag to
+// pass options of the whole type, such as ecs:"rare" on an entity (D41);
+// the tag then becomes ecs:"archetype, rare", so tools that read the kind
+// from the first item (isEntityStruct) still see it. A tag that already
+// starts with kind is left alone.
+func mergeMetaTag(st *syntax.StructType, i int, kind string, pos syntax.Pos) {
+	var lit *syntax.BasicLit
+	if i < len(st.TagList) {
+		lit = st.TagList[i]
+	}
+	var opts string
+	if lit != nil {
+		if raw, err := strconv.Unquote(lit.Value); err == nil {
+			opts = reflect.StructTag(raw).Get("ecs")
+		}
+	}
+	first, _, _ := strings.Cut(opts, ",")
+	if strings.TrimSpace(first) == kind {
+		return
+	}
+	value := kind
+	if strings.TrimSpace(opts) != "" {
+		value += ", " + strings.TrimSpace(opts)
+	}
+	for len(st.TagList) < len(st.FieldList) {
+		st.TagList = append(st.TagList, nil)
+	}
+	st.TagList[i] = syntax.NewBasicLit(pos, syntax.StringLit, "`ecs:\""+value+"\"`")
 }
 
 // goneErrorf reports a diagnostic if a sink is available. Lowering is also

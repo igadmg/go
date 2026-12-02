@@ -2,48 +2,41 @@ package deque
 
 import (
 	"iter"
+	"math/bits"
 	"slices"
 
 	"goex/cache"
 	"goex/unsafeex"
 )
 
+// Of is a deque of T kept in pages of 1<<shift items. The page length is a
+// power of two so that Item splits an index with a shift and a mask instead
+// of a division by a run-time value.
 type Of[T any] struct {
-	page_size         int
-	items_per_page    int
+	shift             uint8 // log2 of items per page; a zero Of has one
 	pages             [][]T
 	first_page_offset int // offset f first page data when making PopFront it increases
 }
 
+// Make returns a deque whose pages take at most page_size bytes: the
+// number of items per page is page_size/sizeof(T) rounded down to a power
+// of two, and at least one.
 func Make[T any](page_size int) Of[T] {
-	r := Of[T]{
-		page_size: page_size,
+	items := max(1, page_size)
+	if tsizeof := int(unsafeex.Sizeof[T]()); tsizeof != 0 {
+		items = max(1, page_size/tsizeof)
 	}
-	tsizeof := int(unsafeex.Sizeof[T]())
+	return MakeItems[T](items)
+}
 
-	if tsizeof != 0 {
-		// At least one item per page, even if page_size is smaller than
-		// T (or zero).
-		r.items_per_page = max(1, page_size/tsizeof)
-	} else {
-		// TODO(iga): need some special optimization for empty types
-		r.items_per_page = max(1, r.page_size)
-	}
-
-	return r
+// MakeItems returns a deque with items per page rounded down to a power
+// of two, and at least one.
+func MakeItems[T any](items int) Of[T] {
+	return Of[T]{shift: uint8(bits.Len(uint(max(1, items))) - 1)}
 }
 
 func MakePerfect[T any]() Of[T] {
-	r := Of[T]{
-		page_size: cache.PerfectPageSize[T](),
-	}
-	if tsizeof := int(unsafeex.Sizeof[T]()); tsizeof != 0 {
-		r.items_per_page = r.page_size / tsizeof
-	} else {
-		r.items_per_page = r.page_size
-	}
-
-	return r
+	return Make[T](cache.PerfectPageSize[T]())
 }
 
 // The deque stores its items in pages of perPage items. Every page but
@@ -51,10 +44,14 @@ func MakePerfect[T any]() Of[T] {
 // first page have already been removed by PopFront. Slots beyond the
 // length of a page are always zero, so pages can be extended in place.
 
-// perPage returns the number of items per page, treating a zero Of as
-// having one item per page.
+// perPage returns the number of items per page, a power of two.
 func (d Of[T]) perPage() int {
-	return max(1, d.items_per_page)
+	return 1 << d.shift
+}
+
+// PerPage returns the number of items per page, a power of two.
+func (d Of[T]) PerPage() int {
+	return d.perPage()
 }
 
 func (d Of[T]) firstPage() []T {
@@ -155,13 +152,12 @@ func (d Of[T]) Item(index int) *T {
 		return nil
 	}
 
-	pp := d.perPage()
 	i := index + d.first_page_offset
-	pi := i / pp
+	pi := i >> d.shift
 	if pi >= len(d.pages) {
 		return nil
 	}
-	if off := i % pp; off < len(d.pages[pi]) {
+	if off := i & (d.perPage() - 1); off < len(d.pages[pi]) {
 		return &d.pages[pi][off]
 	}
 	return nil
