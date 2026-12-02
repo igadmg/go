@@ -17,6 +17,8 @@ applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneProcess|run the G
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneParseMode|retain comments for *.gone.go files
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|contextual parsing of `type X entity|query|world|bits { ... }`
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|retain comments in File.Comments for GONE files, //gone: directives in every file
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|attach //gone: directives to the next function declaration where //go: pragmas are taken or cleared (D44)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.goneNext|first //gone: directive not yet attached (D44)
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
 applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|compiler flags -gone-dump-gen, -gone-dump-schema, -gone-write-gen
 applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
