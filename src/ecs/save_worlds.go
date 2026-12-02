@@ -32,8 +32,10 @@ type SavableWorld interface {
 	EcsPack(f *SaveFilter)
 	// EcsSave writes the data of every storage, filtering ids with f.
 	EcsSave(enc Encoder, f *SaveFilter) error
-	// EcsLoad reads what EcsSave wrote, translating ids with remap.
-	EcsLoad(dec Decoder, remap *IdRemap) error
+	// EcsLoad reads what EcsSave wrote, translating ids with remap, and
+	// returns the function that puts it into the world. The world is not
+	// changed before that function is called.
+	EcsLoad(dec Decoder, remap *IdRemap) (commit func(), err error)
 }
 
 // LoadHook is implemented by a world that needs to fix its state after a
@@ -99,9 +101,17 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 }
 
 // Load reads a stream written by Save into the given worlds, which must be
-// exactly the saved ones, in any order. The worlds are checked against the
-// header before any data is read, so on ErrInvalidSave from that check no
-// world is modified.
+// exactly the saved ones, in any order.
+//
+// Load is atomic up to the load hooks (DF6): the whole stream is read and
+// checked before any world is changed, so after an error from reading (a
+// broken or truncated save, ErrInvalidSave) every world is as it was. The
+// worlds are then replaced together, and OnLoad runs on each; an error from
+// a hook comes after the replace.
+//
+// A save is packed (see Save), so an entity number above the number of
+// entities saved in its storage is ErrInvalidSave: a broken number does
+// not size a storage by itself.
 func Load(dec Decoder, worlds ...SavableWorld) error {
 	var header SaveHeader
 	if err := dec.Decode(&header); err != nil {
@@ -147,10 +157,16 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	}
 
 	remap := header.IdRemap()
-	for _, w := range order {
-		if err := w.EcsLoad(dec, remap); err != nil {
+	commits := make([]func(), len(order))
+	for i, w := range order {
+		commit, err := w.EcsLoad(dec, remap)
+		if err != nil {
 			return err
 		}
+		commits[i] = commit
+	}
+	for _, commit := range commits {
+		commit()
 	}
 	for _, w := range order {
 		if h, ok := w.(LoadHook); ok {
@@ -265,7 +281,7 @@ func (f *SaveFilter) pack(id Id) Id {
 
 // Apply filters every id reachable from v, which must be a pointer; it
 // follows the same values as IdRemap.Apply. Values that hold no filtered id
-// are left alone. Shared values are never modified in place: a slice, map,
+// are left alone. A map entry whose key gets InvalidId is dropped. Shared values are never modified in place: a slice, map,
 // pointer or struct holding a filtered id is replaced with a copy, so the
 // world being saved keeps its references.
 func (f *SaveFilter) Apply(v any) {
@@ -283,7 +299,7 @@ func (f *SaveFilter) Apply(v any) {
 
 func (f *SaveFilter) report() {
 	if f.stale > 0 {
-		slog.Debug("ecs: save: references to entities that are no longer alive are written as InvalidId",
+		slog.Debug("ecs: save: references to entities that are no longer alive are written as InvalidId, map entries keyed by them are dropped",
 			"refs", f.stale)
 	}
 	worlds := make([]WorldT, 0, len(f.dropped))
@@ -373,12 +389,29 @@ func rewriteIds(v reflect.Value, fn func(Id) Id) (reflect.Value, bool) {
 		if v.IsNil() {
 			return v, false
 		}
+		// A key whose id is written as InvalidId is dropped with its
+		// value (DF12): two such keys would become one, and which value
+		// stays would depend on the iteration order. Such an entry is about
+		// an entity that is gone, so a load could not use it anyway.
 		type entry struct{ k, e reflect.Value }
 		var entries []entry
 		changed := false
+		dead := false
+		keyFn := func(id Id) Id {
+			n := fn(id)
+			if n == InvalidId && id != InvalidId {
+				dead = true
+			}
+			return n
+		}
 		it := v.MapRange()
 		for it.Next() {
-			k, kc := rewriteIds(it.Key(), fn)
+			dead = false
+			k, kc := rewriteIds(it.Key(), keyFn)
+			if dead {
+				changed = true
+				continue
+			}
 			e, ec := rewriteIds(it.Value(), fn)
 			changed = changed || kc || ec
 			entries = append(entries, entry{k, e})

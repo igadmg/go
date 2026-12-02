@@ -149,10 +149,12 @@ func (m *IdRemap) Apply(v any) {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return
 	}
-	m.walk(rv.Elem())
+	m.walk(rv.Elem(), nil)
 }
 
-func (m *IdRemap) walk(v reflect.Value) {
+// walk rewrites the ids in v. dead, if not nil, is set when a valid id
+// becomes InvalidId (its type or world is not in this process).
+func (m *IdRemap) walk(v reflect.Value, dead *bool) {
 	t := v.Type()
 	if !containsId(t) {
 		return
@@ -161,22 +163,27 @@ func (m *IdRemap) walk(v reflect.Value) {
 	case reflect.Struct:
 		if t == idType {
 			if v.CanSet() {
-				v.Set(reflect.ValueOf(m.Id(v.Interface().(Id))))
+				id := v.Interface().(Id)
+				n := m.Id(id)
+				if dead != nil && n == InvalidId && id != InvalidId {
+					*dead = true
+				}
+				v.Set(reflect.ValueOf(n))
 			}
 			return
 		}
 		for i := range t.NumField() {
 			if t.Field(i).IsExported() {
-				m.walk(v.Field(i))
+				m.walk(v.Field(i), dead)
 			}
 		}
 	case reflect.Array, reflect.Slice:
 		for i := range v.Len() {
-			m.walk(v.Index(i))
+			m.walk(v.Index(i), dead)
 		}
 	case reflect.Pointer:
 		if !v.IsNil() {
-			m.walk(v.Elem())
+			m.walk(v.Elem(), dead)
 		}
 	case reflect.Map:
 		if v.IsNil() || !v.CanSet() {
@@ -187,10 +194,16 @@ func (m *IdRemap) walk(v reflect.Value) {
 		for it.Next() {
 			k := reflect.New(t.Key()).Elem()
 			k.Set(it.Key())
+			// A key that cannot be resolved is dropped with its value, as
+			// in a save (DF12): several of them would become one.
+			keyDead := false
+			m.walk(k, &keyDead)
+			if keyDead {
+				continue
+			}
 			e := reflect.New(t.Elem()).Elem()
 			e.Set(it.Value())
-			m.walk(k)
-			m.walk(e)
+			m.walk(e, dead)
 			out.SetMapIndex(k, e)
 		}
 		v.Set(out)

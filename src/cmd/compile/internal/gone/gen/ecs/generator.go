@@ -931,42 +931,53 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) Load(w %s.Decoder) error {\n", storage, alias)
 	b.WriteString("\treturn s.LoadRemap(w, nil)\n}\n\n")
 
-	// LoadRemap reads what Save wrote. Ids of the storage itself, blocks
-	// included, are rebound to it by RestoreIDs; ids inside components (refs
-	// to other entities) are translated with remap, built from the save
-	// header's name->id tables.
+	// LoadRemap reads what Save wrote and replaces the storage with it.
 	fmt.Fprintf(&b, "func (s *%s) LoadRemap(w %s.Decoder, remap *%s.IdRemap) error {\n", storage, alias, alias)
-	b.WriteString("\ts.Reset()\n")
+	b.WriteString("\tcommit, err := s.EcsLoadPrepare(w, remap)\n")
+	b.WriteString("\tif err != nil {\n\t\treturn err\n\t}\n")
+	b.WriteString("\tcommit()\n\treturn nil\n}\n\n")
+
+	// EcsLoadPrepare reads what Save wrote without changing the storage and
+	// returns the function that puts it in (DF6): ecs.Load reads every
+	// storage first, so a broken save leaves the worlds as they were. Ids of
+	// the storage itself, blocks included, are rebound to it by
+	// PrepareRestore; ids inside components (refs to other entities) are
+	// translated with remap, built from the save header's name->id tables.
+	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepare(w %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", storage, alias, alias)
 	b.WriteString("\tvar ids []" + alias + ".Id\n")
-	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn err\n\t}\n")
+	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn nil, err\n\t}\n")
 	b.WriteString("\tvar blocks []int\n")
-	b.WriteString("\tif err := w.Decode(&blocks); err != nil {\n\t\treturn err\n\t}\n")
+	b.WriteString("\tif err := w.Decode(&blocks); err != nil {\n\t\treturn nil, err\n\t}\n")
 	for i, c := range em.components {
 		if !c.save {
 			continue
 		}
 		fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
-		fmt.Fprintf(&b, "\tif err := w.Decode(&vals%d); err != nil {\n\t\treturn err\n\t}\n", i)
-		fmt.Fprintf(&b, "\tif len(vals%d) != len(ids) {\n\t\treturn %s.ErrInvalidSave\n\t}\n", i, alias)
+		fmt.Fprintf(&b, "\tif err := w.Decode(&vals%d); err != nil {\n\t\treturn nil, err\n\t}\n", i)
+		fmt.Fprintf(&b, "\tif len(vals%d) != len(ids) {\n\t\treturn nil, %s.ErrInvalidSave\n\t}\n", i, alias)
 		fmt.Fprintf(&b, "\tremap.Apply(&vals%d)\n", i)
 	}
-	b.WriteString("\tif err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {\n\t\treturn err\n\t}\n")
+	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks)\n")
+	b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
+	b.WriteString("\treturn func() {\n")
+	b.WriteString("\t\ts.Reset()\n")
+	b.WriteString("\t\ts.BaseStorage.CommitRestore(restored)\n")
 	if len(em.components) > 0 {
 		if hasSaved {
-			b.WriteString("\tfor i, id := range ids {\n")
+			b.WriteString("\t\tfor i, id := range ids {\n")
 		} else {
-			b.WriteString("\tfor _, id := range ids {\n")
+			b.WriteString("\t\tfor _, id := range ids {\n")
 		}
-		b.WriteString("\t\tindex := id.GetIndex()\n")
+		b.WriteString("\t\t\tindex := id.GetIndex()\n")
 		for i, c := range em.components {
-			fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + 1)\n", c.field)
+			fmt.Fprintf(&b, "\t\t\ts.%s.Reserve(index + 1)\n", c.field)
 			if c.save {
-				fmt.Fprintf(&b, "\t\ts.%s.Item(index).FromDto(vals%d[i])\n", c.field, i)
+				fmt.Fprintf(&b, "\t\t\ts.%s.Item(index).FromDto(vals%d[i])\n", c.field, i)
 			}
 		}
-		b.WriteString("\t}\n")
+		b.WriteString("\t\t}\n")
 	}
-	b.WriteString("\treturn nil\n}\n\n")
+	b.WriteString("\t}, nil\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Reset() {\n", storage)
 	b.WriteString("\ts.FreeAll()\n")
@@ -1273,11 +1284,18 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 
-	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) error {\n", name, alias, alias)
-	for _, f := range fields {
-		fmt.Fprintf(&b, "\tif err := w.%s.LoadRemap(dec, remap); err != nil {\n\t\treturn err\n\t}\n", f.field)
+	// EcsLoad reads every storage of the world and returns the function
+	// that puts them in; nothing is changed before it is called (DF6).
+	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", name, alias, alias)
+	for i, f := range fields {
+		fmt.Fprintf(&b, "\tcommit%d, err := w.%s.EcsLoadPrepare(dec, remap)\n", i, f.field)
+		b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 	}
-	b.WriteString("\treturn nil\n}\n\n")
+	b.WriteString("\treturn func() {\n")
+	for i := range fields {
+		fmt.Fprintf(&b, "\t\tcommit%d()\n", i)
+	}
+	b.WriteString("\t}, nil\n}\n\n")
 
 	// Save and Load of one world are ecs.Save/ecs.Load with just this world:
 	// every other world is temporary for that save.
