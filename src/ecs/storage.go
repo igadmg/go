@@ -390,6 +390,9 @@ func (s *BaseStorage) PopId() (id Id) {
 //
 // It returns ErrInvalidSave for an id that cannot come from Save: null, not
 // allocated, or restored twice. Call FinishRestore after the last RestoreID.
+//
+// RestoreID reserves States up to the number of id, whatever it is: data
+// that is not trusted goes through RestoreIDs, which bounds the numbers.
 func (s *BaseStorage) RestoreID(id Id) (Id, error) {
 	if id.IsNull() || !id.IsAllocated() || id.IsRemote() {
 		return id, ErrInvalidSave
@@ -433,9 +436,20 @@ func (s *BaseStorage) SavedBlocks() []int {
 // RestoreIDs ends with FinishRestore.
 //
 // It returns ErrInvalidSave for ids that cannot come from Save: see
-// RestoreID; for blocks, members that are not consecutive numbers of one
+// RestoreID; a number above len(ids) (a save is packed, its numbers are
+// 1..len(ids)); for blocks, members that are not consecutive numbers of one
 // generation, or blocks that overlap the ordinary ids or each other.
+//
+// The storage is expected to be empty. Load uses PrepareRestore instead,
+// which leaves the storage alone until the whole save is read.
 func (s *BaseStorage) RestoreIDs(ids []Id, blocks []int) error {
+	// Checked before anything is reserved (DF6): a broken number would
+	// otherwise size States, and the component pages after it, by itself.
+	for _, id := range ids {
+		if n := id.GetId(); n == 0 || n > uint64(len(ids)) {
+			return ErrInvalidSave
+		}
+	}
 	total := 0
 	for _, n := range blocks {
 		if n <= 0 || n > len(ids)-total {
@@ -463,6 +477,36 @@ func (s *BaseStorage) RestoreIDs(ids []Id, blocks []int) error {
 	}
 	s.FinishRestore()
 	return nil
+}
+
+// RestoredIds holds the id state of a storage restored from a save by
+// PrepareRestore, until CommitRestore puts it into the storage.
+type RestoredIds struct {
+	tmp BaseStorage
+}
+
+// PrepareRestore is RestoreIDs into a fresh storage of the same type and
+// world: s is not changed, and on ErrInvalidSave nothing is left to undo.
+// ids are rebound in place as by RestoreIDs. Load reads every storage of
+// every world this way and commits only when all of them are read (DF6).
+func (s *BaseStorage) PrepareRestore(ids []Id, blocks []int) (*RestoredIds, error) {
+	r := &RestoredIds{tmp: MakeBaseStorageWorld(s.typeId, s.world)}
+	if err := r.tmp.RestoreIDs(ids, blocks); err != nil {
+		return nil, err
+	}
+	return r, nil
+}
+
+// CommitRestore replaces the ids of s, live and free, with r. The free
+// delay and the type and world of s are kept.
+func (s *BaseStorage) CommitRestore(r *RestoredIds) {
+	t := &r.tmp
+	s.id_last = t.id_last
+	s.id_pool = t.id_pool
+	s.delayed = t.delayed
+	s.States = t.States
+	s.blocks = t.blocks
+	s.freedBlockLen = t.freedBlockLen
 }
 
 // restoreBlock restores one saved block from the ids of its members.

@@ -66,7 +66,10 @@ type Mover entity {
 		"func (c *Position) FromDto(d PositionDto)",
 		"c.Base.FromDto(d.Base)",
 		"[]PositionDto",
-		"FromDto(vals0[i])",
+		// The component fill is in the commit closure, which
+		// syntax.String elides; the golden files show it.
+		"remap.Apply(&vals0)",
+		"PrepareRestore(ids, blocks)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("generated code does not contain %q", want)

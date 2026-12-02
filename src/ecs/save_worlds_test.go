@@ -45,8 +45,9 @@ func TestSaveFilterApply(t *testing.T) {
 	if got.One.Id != InvalidId || got.Many[0].Id != in || got.Many[1].Id != InvalidId || got.Ptr.Id != InvalidId {
 		t.Errorf("filtered = %+v, want refs to the temporary world as InvalidId", got)
 	}
-	if got.ByRef[in] != 1 || got.ByRef[InvalidId] != 2 || len(got.ByRef) != 2 {
-		t.Errorf("filtered map = %v", got.ByRef)
+	// A key that becomes InvalidId is dropped with its value (DF12).
+	if got.ByRef[in] != 1 || len(got.ByRef) != 1 {
+		t.Errorf("filtered map = %v, want only the key in the saved world", got.ByRef)
 	}
 	if n := f.dropped[temp]; n != 4 {
 		t.Errorf("dropped[temp] = %d, want 4", n)

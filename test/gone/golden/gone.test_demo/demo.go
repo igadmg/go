@@ -817,32 +817,44 @@ func (s *AlphaStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *AlphaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *AlphaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []SharedPosDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compSharedPos.Reserve(index + 1)
-		s.compSharedPos.Item(index).FromDto(vals0[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compSharedPos.Reserve(index + 1)
+			s.compSharedPos.Item(index).FromDto(vals0[i])
+		}
+	}, nil
 }
 
 func (s *AlphaStorage) Reset() {
@@ -1106,23 +1118,35 @@ func (s *BetaStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *BetaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *BetaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for _, id := range ids {
-		index := id.GetIndex()
-		s.compSharedPos.Reserve(index + 1)
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for _, id := range ids {
+			index := id.GetIndex()
+			s.compSharedPos.Reserve(index + 1)
+		}
+	}, nil
 }
 
 func (s *BetaStorage) Reset() {
@@ -1456,52 +1480,64 @@ func (s *ButtonStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *ButtonStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []other.PosDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
 	var vals1 []FancyLabelDto
 	if err := w.Decode(&vals1); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals1) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals1)
 	var vals2 []ClicksDto
 	if err := w.Decode(&vals2); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals2) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals2)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compPos.Reserve(index + 1)
-		s.compPos.Item(index).FromDto(vals0[i])
-		s.compFancyLabel.Reserve(index + 1)
-		s.compFancyLabel.Item(index).FromDto(vals1[i])
-		s.compClicks.Reserve(index + 1)
-		s.compClicks.Item(index).FromDto(vals2[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compPos.Reserve(index + 1)
+			s.compPos.Item(index).FromDto(vals0[i])
+			s.compFancyLabel.Reserve(index + 1)
+			s.compFancyLabel.Item(index).FromDto(vals1[i])
+			s.compClicks.Reserve(index + 1)
+			s.compClicks.Item(index).FromDto(vals2[i])
+		}
+	}, nil
 }
 
 func (s *ButtonStorage) Reset() {
@@ -1863,52 +1899,64 @@ func (s *DeepScreenStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *DeepScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
 	var vals1 []DeepViewDto
 	if err := w.Decode(&vals1); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals1) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals1)
 	var vals2 []SubScreenModelDto
 	if err := w.Decode(&vals2); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals2) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals2)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compScreenLayout.Reserve(index + 1)
-		s.compScreenLayout.Item(index).FromDto(vals0[i])
-		s.compDeepView.Reserve(index + 1)
-		s.compDeepView.Item(index).FromDto(vals1[i])
-		s.compSubScreenModel.Reserve(index + 1)
-		s.compSubScreenModel.Item(index).FromDto(vals2[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compScreenLayout.Reserve(index + 1)
+			s.compScreenLayout.Item(index).FromDto(vals0[i])
+			s.compDeepView.Reserve(index + 1)
+			s.compDeepView.Item(index).FromDto(vals1[i])
+			s.compSubScreenModel.Reserve(index + 1)
+			s.compSubScreenModel.Item(index).FromDto(vals2[i])
+		}
+	}, nil
 }
 
 func (s *DeepScreenStorage) Reset() {
@@ -2192,33 +2240,45 @@ func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *DemoEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *DemoEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []DemoComponentDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compDemoComponent.Reserve(index + 1)
-		s.compDemoComponent.Item(index).FromDto(vals0[i])
-		s.compTime.Reserve(index + 1)
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compDemoComponent.Reserve(index + 1)
+			s.compDemoComponent.Item(index).FromDto(vals0[i])
+			s.compTime.Reserve(index + 1)
+		}
+	}, nil
 }
 
 func (s *DemoEntityStorage) Reset() {
@@ -2568,52 +2628,64 @@ func (s *KnobStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *KnobStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []other.PosDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
 	var vals1 []FancyLabelDto
 	if err := w.Decode(&vals1); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals1) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals1)
 	var vals2 []other.DataDto
 	if err := w.Decode(&vals2); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals2) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals2)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compPos.Reserve(index + 1)
-		s.compPos.Item(index).FromDto(vals0[i])
-		s.compFancyLabel.Reserve(index + 1)
-		s.compFancyLabel.Item(index).FromDto(vals1[i])
-		s.compData.Reserve(index + 1)
-		s.compData.Item(index).FromDto(vals2[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compPos.Reserve(index + 1)
+			s.compPos.Item(index).FromDto(vals0[i])
+			s.compFancyLabel.Reserve(index + 1)
+			s.compFancyLabel.Item(index).FromDto(vals1[i])
+			s.compData.Reserve(index + 1)
+			s.compData.Item(index).FromDto(vals2[i])
+		}
+	}, nil
 }
 
 func (s *KnobStorage) Reset() {
@@ -2887,32 +2959,44 @@ func (s *LinkerStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *LinkerStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *LinkerStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []DemoLinkDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compDemoLink.Reserve(index + 1)
-		s.compDemoLink.Item(index).FromDto(vals0[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compDemoLink.Reserve(index + 1)
+			s.compDemoLink.Item(index).FromDto(vals0[i])
+		}
+	}, nil
 }
 
 func (s *LinkerStorage) Reset() {
@@ -3185,32 +3269,44 @@ func (s *OverlayStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *OverlayStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *OverlayStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []DemoComponentDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compDemoComponent.Reserve(index + 1)
-		s.compDemoComponent.Item(index).FromDto(vals0[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compDemoComponent.Reserve(index + 1)
+			s.compDemoComponent.Item(index).FromDto(vals0[i])
+		}
+	}, nil
 }
 
 func (s *OverlayStorage) Reset() {
@@ -3549,52 +3645,64 @@ func (s *PlainScreenStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *PlainScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
 	var vals1 []ScreenViewDto
 	if err := w.Decode(&vals1); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals1) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals1)
 	var vals2 []ScreenModelDto
 	if err := w.Decode(&vals2); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals2) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals2)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compScreenLayout.Reserve(index + 1)
-		s.compScreenLayout.Item(index).FromDto(vals0[i])
-		s.compScreenView.Reserve(index + 1)
-		s.compScreenView.Item(index).FromDto(vals1[i])
-		s.compScreenModel.Reserve(index + 1)
-		s.compScreenModel.Item(index).FromDto(vals2[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compScreenLayout.Reserve(index + 1)
+			s.compScreenLayout.Item(index).FromDto(vals0[i])
+			s.compScreenView.Reserve(index + 1)
+			s.compScreenView.Item(index).FromDto(vals1[i])
+			s.compScreenModel.Reserve(index + 1)
+			s.compScreenModel.Item(index).FromDto(vals2[i])
+		}
+	}, nil
 }
 
 func (s *PlainScreenStorage) Reset() {
@@ -3996,52 +4104,64 @@ func (s *SubScreenStorage) Load(w ecs.Decoder) error {
 }
 
 func (s *SubScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	s.Reset()
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
-		return err
+		return nil, err
 	}
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
-		return err
+		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
 	if err := w.Decode(&vals0); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals0) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals0)
 	var vals1 []SubScreenViewDto
 	if err := w.Decode(&vals1); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals1) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals1)
 	var vals2 []SubScreenModelDto
 	if err := w.Decode(&vals2); err != nil {
-		return err
+		return nil, err
 	}
 	if len(vals2) != len(ids) {
-		return ecs.ErrInvalidSave
+		return nil, ecs.ErrInvalidSave
 	}
 	remap.Apply(&vals2)
-	if err := s.BaseStorage.RestoreIDs(ids, blocks); err != nil {
-		return err
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
 	}
-	for i, id := range ids {
-		index := id.GetIndex()
-		s.compScreenLayout.Reserve(index + 1)
-		s.compScreenLayout.Item(index).FromDto(vals0[i])
-		s.compSubScreenView.Reserve(index + 1)
-		s.compSubScreenView.Item(index).FromDto(vals1[i])
-		s.compSubScreenModel.Reserve(index + 1)
-		s.compSubScreenModel.Item(index).FromDto(vals2[i])
-	}
-	return nil
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for i, id := range ids {
+			index := id.GetIndex()
+			s.compScreenLayout.Reserve(index + 1)
+			s.compScreenLayout.Item(index).FromDto(vals0[i])
+			s.compSubScreenView.Reserve(index + 1)
+			s.compSubScreenView.Item(index).FromDto(vals1[i])
+			s.compSubScreenModel.Reserve(index + 1)
+			s.compSubScreenModel.Item(index).FromDto(vals2[i])
+		}
+	}, nil
 }
 
 func (s *SubScreenStorage) Reset() {
@@ -4318,11 +4438,14 @@ func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *DemoWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.DemoEntity.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *DemoWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.DemoEntity.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+	}, nil
 }
 
 func (w *DemoWorld) Save(enc ecs.Encoder) error {
@@ -4364,11 +4487,14 @@ func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *LinkWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.Linker.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *LinkWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.Linker.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+	}, nil
 }
 
 func (w *LinkWorld) Save(enc ecs.Encoder) error {
@@ -4419,14 +4545,19 @@ func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *MultiWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.Alpha.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *MultiWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.Alpha.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	if err := w.Beta.LoadRemap(dec, remap); err != nil {
-		return err
+	commit1, err := w.Beta.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+		commit1()
+	}, nil
 }
 
 func (w *MultiWorld) Save(enc ecs.Encoder) error {
@@ -4468,11 +4599,14 @@ func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *OverlayWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.Overlay.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *OverlayWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.Overlay.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+	}, nil
 }
 
 func (w *OverlayWorld) Save(enc ecs.Encoder) error {
@@ -4532,17 +4666,24 @@ func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *ScreenWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.PlainScreen.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *ScreenWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.PlainScreen.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	if err := w.SubScreen.LoadRemap(dec, remap); err != nil {
-		return err
+	commit1, err := w.SubScreen.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	if err := w.DeepScreen.LoadRemap(dec, remap); err != nil {
-		return err
+	commit2, err := w.DeepScreen.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+		commit1()
+		commit2()
+	}, nil
 }
 
 func (w *ScreenWorld) Save(enc ecs.Encoder) error {
@@ -4593,14 +4734,19 @@ func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *WidgetsWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) error {
-	if err := w.Button.LoadRemap(dec, remap); err != nil {
-		return err
+func (w *WidgetsWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	commit0, err := w.Button.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	if err := w.Knob.LoadRemap(dec, remap); err != nil {
-		return err
+	commit1, err := w.Knob.EcsLoadPrepare(dec, remap)
+	if err != nil {
+		return nil, err
 	}
-	return nil
+	return func() {
+		commit0()
+		commit1()
+	}, nil
 }
 
 func (w *WidgetsWorld) Save(enc ecs.Encoder) error {
