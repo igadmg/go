@@ -179,7 +179,7 @@ func TestPackageDescriptors(t *testing.T) {
 	if !ok {
 		t.Fatal("DemoComponent descriptor missing")
 	}
-	if len(comp.Fields) != 1 || !comp.Fields[0].Flags.Has(ecs.FlagA) || !comp.Fields[0].Flags.Has(ecs.FlagDto) {
+	if len(comp.Fields) != 2 || !comp.Fields[0].Flags.Has(ecs.FlagA) || !comp.Fields[0].Flags.Has(ecs.FlagDto) {
 		t.Fatalf("DemoComponent flags = %+v", comp.Fields)
 	}
 

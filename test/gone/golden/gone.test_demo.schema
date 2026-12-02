@@ -1,17 +1,17 @@
 # package demo
 entity Alpha
-  field Pos *SharedPos
+  field Pos *SharedPos `ecs:"save"`
 entity Beta
   field Pos *SharedPos
 entity Button
   embedded other.Widget
   field Label *FancyLabel
-  field Clicks *Clicks
+  field Clicks *Clicks `ecs:"save"`
 entity DeepScreen
   embedded SubScreen
   field View *DeepView
 entity DemoEntity
-  field Data *DemoComponent `ecs:"ref"`
+  field Data *DemoComponent `ecs:"ref, save"`
   field When *time.Time `ecs:"optional"`
 bits DemoFlags
   field Visible bool : 1
@@ -31,7 +31,7 @@ query LabelQuery
 world LinkWorld
   embedded Linker
 entity Linker
-  field Link *DemoLink
+  field Link *DemoLink `ecs:"save"`
 world MultiWorld
   embedded Alpha
   embedded Beta
@@ -39,9 +39,9 @@ entity PlainScreen
   embedded Screen
   field Model *ScreenModel
 entity Screen
-  field Layout *ScreenLayout
-  field View *ScreenView `ecs:"virtual"`
-  field Model *ScreenModel `ecs:"abstract"`
+  field Layout *ScreenLayout `ecs:"save"`
+  field View *ScreenView `ecs:"virtual, save"`
+  field Model *ScreenModel `ecs:"abstract, save"`
 query ScreenQuery
   field View *ScreenView
   field Model *ScreenModel

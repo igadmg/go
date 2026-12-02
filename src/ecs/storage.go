@@ -409,6 +409,91 @@ func (s *BaseStorage) RestoreID(id Id) (Id, error) {
 	return id, nil
 }
 
+// SavedBlocks returns the lengths of the live blocks in EntityIds order. A
+// save writes it next to the storage's ids: EntityIds yields the ordinary
+// entities first and then the members of each live block in a row, so the
+// last sum(lengths) saved ids are the blocks, one after another. RestoreIDs
+// reads it back.
+func (s *BaseStorage) SavedBlocks() []int {
+	var lens []int
+	for i := range s.blocks {
+		if b := &s.blocks[i]; !b.free {
+			lens = append(lens, b.length)
+		}
+	}
+	return lens
+}
+
+// RestoreIDs puts the ids of a save back into the storage and rebinds each
+// of them in place (see RestoreID). blocks is what SavedBlocks returned when
+// the save was written: the tail of ids holds the members of those blocks,
+// and they are restored as blocks again, so a block is still freed as a
+// whole through its first entity. The other ids get ordinary slots.
+// RestoreIDs ends with FinishRestore.
+//
+// It returns ErrInvalidSave for ids that cannot come from Save: see
+// RestoreID; for blocks, members that are not consecutive numbers of one
+// generation, or blocks that overlap the ordinary ids or each other.
+func (s *BaseStorage) RestoreIDs(ids []Id, blocks []int) error {
+	total := 0
+	for _, n := range blocks {
+		if n <= 0 || n > len(ids)-total {
+			return ErrInvalidSave
+		}
+		total += n
+	}
+	plain := len(ids) - total
+
+	// Blocks first: the state slot of an ordinary id depends on the blocks
+	// before it.
+	next := plain
+	for _, n := range blocks {
+		if err := s.restoreBlock(ids[next : next+n]); err != nil {
+			return err
+		}
+		next += n
+	}
+	for i := range plain {
+		id, err := s.RestoreID(ids[i])
+		if err != nil {
+			return err
+		}
+		ids[i] = id
+	}
+	s.FinishRestore()
+	return nil
+}
+
+// restoreBlock restores one saved block from the ids of its members.
+func (s *BaseStorage) restoreBlock(ids []Id) error {
+	first := ids[0]
+	if first.IsNull() || !first.IsAllocated() || first.IsRemote() {
+		return ErrInvalidSave
+	}
+	start := int(first.GetId())
+	if start <= s.id_last {
+		// Blocks come in ascending order, after every id restored so far.
+		return ErrInvalidSave
+	}
+	b := block{
+		start:  start,
+		length: len(ids),
+		shift: xiter.Reduce(slices.Values(s.blocks),
+			0, func(prev int, b block) int { return prev + b.length }),
+		gen: first.GetGeneration(),
+	}
+	for i, id := range ids {
+		id = id.SetType(s.typeId).SetWorld(s.world).Restore()
+		if !id.IsAllocated() || id.IsRemote() || int(id.GetId()) != start+i || id != s.blockId(&b, start+i) {
+			return ErrInvalidSave
+		}
+		ids[i] = id
+	}
+	s.blocks = append(s.blocks, b)
+	s.id_last = b.end()
+	return nil
+}
+
 // FinishRestore rebuilds the free pool after a series of RestoreID calls:
 // every slot that was not restored becomes free, so it is reused by ForgeId
 // and not counted by EntitiesCount.

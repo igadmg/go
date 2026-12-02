@@ -38,7 +38,8 @@ MD5-схема, generation-манифест версий и save/load storage, q
       `xiter`, `constraints`) перенесены в GOROOT; ECS — пакет `ecs`;
 - [ ] M3/E: миграторы схемы, DTO-проекции, события, differential-тесты с
       `gogen-ecs` (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть;
-      As-аксессоры — D38; сохраняемые и временные миры — D34);
+      As-аксессоры — D38; сохраняемые и временные миры — D34; `ecs:"save"`
+      и DTO компонентов для сейва — D39);
 - [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), сравнение после E;
 - [ ] M4: полный ECS-порт;
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,

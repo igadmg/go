@@ -10,12 +10,14 @@
         {
           "field": "Stats",
           "key": "gone.test/ecsdemo/player.Stats",
-          "type": "*Stats"
+          "type": "*Stats",
+          "flags": 4
         },
         {
           "field": "Pos",
           "key": "gone.test/ecsdemo/player.Position",
-          "type": "*Position"
+          "type": "*Position",
+          "flags": 4
         }
       ]
     }

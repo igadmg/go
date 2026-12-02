@@ -5,11 +5,11 @@ package other
 import "ecs"
 
 type Data struct {
-	Value int
+	Value int `ecs:"dto"`
 }
 
 type Thing entity {
-	Data *Data
+	Data *Data `ecs:"save"`
 }
 
 type ThingQuery query {
@@ -22,28 +22,28 @@ type OtherWorld world {
 
 // Widget is a base entity for subclasses in other packages (D35).
 type Pos struct {
-	X int
+	X int `ecs:"dto"`
 }
 
 type Label struct {
-	Text string
+	Text string `ecs:"dto"`
 }
 
 type BigLabel struct {
 	Label
-	Size int
+	Size int `ecs:"dto"`
 }
 
 type Widget entity {
-	Pos   *Pos
-	Label *Label `ecs:"virtual"`
+	Pos   *Pos   `ecs:"save"`
+	Label *Label `ecs:"virtual, save"`
 }
 
 // Gadget is a local subclass, so Widget values carry a storage interface.
 type Gadget entity {
 	Widget
 	Label *BigLabel
-	Power *Data
+	Power *Data `ecs:"save"`
 }
 
 type WidgetWorld world {

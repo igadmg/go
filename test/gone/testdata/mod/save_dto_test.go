@@ -1,0 +1,56 @@
+package demo
+
+import (
+	"bytes"
+	"testing"
+
+	"ecs"
+	"goex/gobex"
+)
+
+// D39: a save writes the ecs:"dto" fields of the ecs:"save" components only.
+// DemoComponent.Note has no dto tag; Beta.Pos has no save tag (Alpha.Pos,
+// the same component type, has one).
+func TestSaveDtoOnly(t *testing.T) {
+	d := NewDemoWorld()
+	e := d.DemoEntity.Make()
+	e.Data.Gold = 5
+	e.Data.Note = "not saved"
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	ld := NewDemoWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), ld); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	got, ok := (DemoEntityRef{Id: e.Id}).Get()
+	if !ok || got.Data.Gold != 5 || got.Data.Note != "" {
+		t.Fatalf("loaded Data = %+v, %v; want Gold 5 and no Note", got.Data, ok)
+	}
+	if e.Data.Note != "not saved" {
+		t.Fatal("Save changed the live component")
+	}
+
+	m := NewMultiWorld()
+	a := m.Alpha.Make()
+	a.Pos.X = 1
+	b := m.Beta.Make()
+	b.Pos.X = 2
+	buf.Reset()
+	if err := ecs.Save(gobex.NewEncoder(&buf), m); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	lm := NewMultiWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), lm); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if la, ok := (AlphaRef{Id: a.Id}).Get(); !ok || la.Pos.X != 1 {
+		t.Fatalf("loaded Alpha.Pos = %+v, %v; want X 1", la.Pos, ok)
+	}
+	lb, ok := (BetaRef{Id: b.Id}).Get()
+	if !ok || lb.Pos == nil || lb.Pos.X != 0 {
+		t.Fatalf("loaded Beta = %+v, %v; want a live entity with a zero Pos", lb.Pos, ok)
+	}
+}

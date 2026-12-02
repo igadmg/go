@@ -12,8 +12,12 @@ import (
 
 // SaveFormat is the version of the save stream written by Save. Format 2
 // added the name->id tables used by IdRemap; format 3 saves only the worlds
-// passed to Save and lists them, with their storages, in SaveHeader.Worlds.
-const SaveFormat = 3
+// passed to Save and lists them, with their storages, in SaveHeader.Worlds;
+// format 4 writes the block layout of every storage (BaseStorage.SavedBlocks)
+// after its ids, so blocks made by Make(n) stay blocks after a load; format 5
+// writes only the ecs:"save" components of an entity, each as a slice of its
+// generated DTO (the ecs:"dto" fields).
+const SaveFormat = 5
 
 // SaveTypeId records the numeric id a type had in the process that wrote a
 // save.

@@ -5,18 +5,18 @@ package player
 import "ecs"
 
 type Stats struct {
-	Name string `ecs:"a"`
-	HP   int    `ecs:"a"`
+	Name string `ecs:"a, dto"`
+	HP   int    `ecs:"a, dto"`
 }
 
 type Position struct {
-	X int `ecs:"a"`
-	Y int `ecs:"a"`
+	X int `ecs:"a, dto"`
+	Y int `ecs:"a, dto"`
 }
 
 type Player entity {
-	Stats *Stats
-	Pos   *Position
+	Stats *Stats    `ecs:"save"`
+	Pos   *Position `ecs:"save"`
 }
 
 type PlayerQuery query {

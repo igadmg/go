@@ -15,29 +15,29 @@ import (
 // The ecs:"a" fields give the entities accessors (D38): e.Value(),
 // e.SetX(v), e.Enemy() and so on, instead of e.Name.Value, e.Pos.X.
 type Name struct {
-	Value string `ecs:"a"`
+	Value string `ecs:"a, dto"`
 }
 
 type Position struct {
-	X int `ecs:"a"`
-	Y int `ecs:"a"`
+	X int `ecs:"a, dto"`
+	Y int `ecs:"a, dto"`
 }
 
 type Velocity struct {
-	DX int `ecs:"a"`
-	DY int `ecs:"a"`
+	DX int `ecs:"a, dto"`
+	DY int `ecs:"a, dto"`
 }
 
 // Target is a component that stores a persistent reference to another entity.
 type Target struct {
-	Enemy enemy.EnemyRef `ecs:"a"`
+	Enemy enemy.EnemyRef `ecs:"a, dto"`
 }
 
 type Mover entity {
-	Name   *Name
-	Pos    *Position
-	Vel    *Velocity
-	Target *Target
+	Name   *Name     `ecs:"save"`
+	Pos    *Position `ecs:"save"`
+	Vel    *Velocity `ecs:"save"`
+	Target *Target   `ecs:"save"`
 }
 
 type MoverQuery query {

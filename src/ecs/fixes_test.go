@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -250,5 +251,85 @@ func TestSchemaIgnoresQueries(t *testing.T) {
 	}
 	if err := s2.Check(Schema{}); err == nil {
 		t.Fatal("Check accepted a save without a schema format")
+	}
+}
+
+// TestRestoreIDsBlocks checks the save layout of blocks: ordinary ids first,
+// then the members of each live block, with SavedBlocks giving the lengths.
+// RestoreIDs rebuilds the blocks, so they are freed as a whole again.
+func TestRestoreIDsBlocks(t *testing.T) {
+	src := MakeBaseStorageWorld(3, 1)
+	src.SetFreeDelay(0)
+	a := src.ForgeId()
+	dead := src.ForgeBlock(2)
+	blk := src.ForgeBlock(3)
+	c := src.ForgeId()
+	src.FreeEntity(dead)
+
+	var ids []Id
+	for id := range src.EntityIds() {
+		ids = append(ids, id)
+	}
+	blocks := src.SavedBlocks()
+	if len(blocks) != 1 || blocks[0] != 3 {
+		t.Fatalf("SavedBlocks = %v, want [3]", blocks)
+	}
+	// Pack the way Save does: 1..n in EntityIds order.
+	packed := make([]Id, len(ids))
+	for i, id := range ids {
+		packed[i] = id.SetId(uint64(i + 1))
+	}
+
+	dst := MakeBaseStorageWorld(7, 2)
+	if err := dst.RestoreIDs(packed, blocks); err != nil {
+		t.Fatalf("RestoreIDs: %v", err)
+	}
+	if got := dst.EntitiesCount(); got != 5 {
+		t.Fatalf("EntitiesCount = %d, want 5", got)
+	}
+	for i, id := range packed {
+		if !dst.IsCurrent(id) || id.GetType() != 7 || id.GetWorld() != 2 {
+			t.Fatalf("restored id %d = %v is not current in the new storage", i, id)
+		}
+	}
+	first := packed[2]
+	if first.GetGeneration() != blk.GetGeneration() || a.GetGeneration() != packed[0].GetGeneration() || c.GetGeneration() != packed[1].GetGeneration() {
+		t.Fatal("RestoreIDs changed a generation")
+	}
+	if n := dst.FreeEntity(packed[3]); n != 0 {
+		t.Fatalf("FreeEntity of a block member freed %d", n)
+	}
+	if n := dst.FreeEntity(first); n != 3 {
+		t.Fatalf("FreeEntity of the first block member freed %d, want 3", n)
+	}
+	if got := dst.EntitiesCount(); got != 2 {
+		t.Fatalf("EntitiesCount after freeing the block = %d, want 2", got)
+	}
+}
+
+func TestRestoreIDsRejectsBadBlocks(t *testing.T) {
+	ids := func(gens ...uint8) []Id {
+		out := make([]Id, len(gens))
+		for i, g := range gens {
+			out[i] = MakeIdGen(i+1, 1, g, 0).Allocate()
+		}
+		return out
+	}
+	tests := []struct {
+		name   string
+		ids    []Id
+		blocks []int
+	}{
+		{"zero length", ids(1, 1), []int{0}},
+		{"longer than ids", ids(1, 1), []int{3}},
+		{"mixed generations", ids(1, 1, 2), []int{3}},
+		{"gap", []Id{MakeIdGen(1, 1, 1, 0).Allocate(), MakeIdGen(3, 1, 1, 0).Allocate()}, []int{2}},
+		{"ordinary id inside a block", []Id{MakeIdGen(2, 1, 1, 0).Allocate(), MakeIdGen(1, 1, 1, 0).Allocate(), MakeIdGen(2, 1, 1, 0).Allocate()}, []int{2}},
+	}
+	for _, tt := range tests {
+		s := MakeBaseStorage(1)
+		if err := s.RestoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
+			t.Errorf("%s: RestoreIDs = %v, want ErrInvalidSave", tt.name, err)
+		}
 	}
 }

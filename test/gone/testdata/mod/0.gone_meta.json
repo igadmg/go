@@ -10,7 +10,8 @@
         {
           "field": "Pos",
           "key": "gone.test/demo.SharedPos",
-          "type": "*SharedPos"
+          "type": "*SharedPos",
+          "flags": 4
         }
       ]
     },
@@ -34,7 +35,8 @@
         {
           "field": "Pos",
           "key": "gone.test/demo/other.Pos",
-          "type": "*other.Pos"
+          "type": "*other.Pos",
+          "flags": 4
         },
         {
           "field": "Label",
@@ -54,7 +56,8 @@
         {
           "field": "Clicks",
           "key": "gone.test/demo.Clicks",
-          "type": "*Clicks"
+          "type": "*Clicks",
+          "flags": 4
         }
       ]
     },
@@ -66,7 +69,8 @@
         {
           "field": "Layout",
           "key": "gone.test/demo.ScreenLayout",
-          "type": "*ScreenLayout"
+          "type": "*ScreenLayout",
+          "flags": 4
         },
         {
           "field": "View",
@@ -105,7 +109,7 @@
           "field": "Data",
           "key": "gone.test/demo.DemoComponent",
           "type": "*DemoComponent",
-          "flags": 1024
+          "flags": 1028
         },
         {
           "field": "When",
@@ -123,7 +127,8 @@
         {
           "field": "Pos",
           "key": "gone.test/demo/other.Pos",
-          "type": "*other.Pos"
+          "type": "*other.Pos",
+          "flags": 4
         },
         {
           "field": "Label",
@@ -143,7 +148,8 @@
         {
           "field": "Power",
           "key": "gone.test/demo/other.Data",
-          "type": "*other.Data"
+          "type": "*other.Data",
+          "flags": 4
         }
       ]
     },
@@ -155,7 +161,8 @@
         {
           "field": "Link",
           "key": "gone.test/demo.DemoLink",
-          "type": "*DemoLink"
+          "type": "*DemoLink",
+          "flags": 4
         }
       ]
     },
@@ -167,13 +174,14 @@
         {
           "field": "Layout",
           "key": "gone.test/demo.ScreenLayout",
-          "type": "*ScreenLayout"
+          "type": "*ScreenLayout",
+          "flags": 4
         },
         {
           "field": "View",
           "key": "gone.test/demo.ScreenView",
           "type": "*ScreenView",
-          "flags": 8
+          "flags": 12
         },
         {
           "field": "Model",
@@ -190,7 +198,8 @@
         {
           "field": "Layout",
           "key": "gone.test/demo.ScreenLayout",
-          "type": "*ScreenLayout"
+          "type": "*ScreenLayout",
+          "flags": 4
         },
         {
           "field": "View",

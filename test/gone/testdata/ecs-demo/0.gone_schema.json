@@ -1,28 +1,28 @@
 {
   "types": {
     "main.Mover": {
-      "version": 1,
-      "hash": "aaa23c66c84778668fe31a7280a64eab"
+      "version": 2,
+      "hash": "380f7e9783ef3018c23ce9c2c4e30f6b"
     },
     "main.MoverQuery": {
-      "version": 1,
-      "hash": "36e6633bc447786e1ffafaca0c690266"
+      "version": 2,
+      "hash": "5d62a70277257097a2f4c67bb87cf773"
     },
     "main.Name": {
-      "version": 1,
-      "hash": "e9a0fdc6c0e77c9bdb1062b0e9e982e1"
+      "version": 2,
+      "hash": "0cd51036d649f9a7324162dd088c443e"
     },
     "main.Position": {
-      "version": 1,
-      "hash": "f62ca8006c98fef7336bcb3be93a5cf9"
+      "version": 2,
+      "hash": "0084661083fd6426fbaec34dc27fa40a"
     },
     "main.Target": {
-      "version": 1,
-      "hash": "4fa0a6d15fd47c08eb53efbfa3430ad4"
+      "version": 2,
+      "hash": "4d65638e3dca5d49e1a501b55f757ba1"
     },
     "main.Velocity": {
-      "version": 1,
-      "hash": "c0ec4d18a3c205d24f8dbaab36a5e758"
+      "version": 2,
+      "hash": "93dfec78300e4d24fd5dccbe829461f2"
     }
   }
 }
