@@ -22,6 +22,7 @@ func MakeRefPool() RefPool {
 }
 
 func Reuse[T interface {
+	Entity[T]
 	IsAllocatable[T]
 	IsFreeable
 	IsReferable[T]
@@ -67,6 +68,7 @@ func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
 
 func GetFromPool[T interface {
 	HasTypeId
+	Entity[T]
 	IsAllocatable[T]
 	IsReferable[T]
 }](p *RefPool) (r Ref[T], ok bool) {
@@ -90,6 +92,7 @@ func GetFromPool[T interface {
 
 func TakeFromPool[T interface {
 	HasTypeId
+	Entity[T]
 	IsAllocatable[T]
 	IsReferable[T]
 }](p *RefPool, id Id) (r Ref[T], ok bool) {

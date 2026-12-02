@@ -198,10 +198,12 @@ func (*Generator) generateAs(
 // asReserved are the names every entity and query row already uses.
 func asReserved() map[string]bool {
 	return map[string]bool{
-		"Id":        true, // ecs.Archetype / ecs.Query
-		"Ref":       true,
-		"EcsFields": true,
-		"_store":    true, // added by lowering
+		"Id":         true, // ecs.Archetype / ecs.Query
+		"Ref":        true,
+		"EcsFields":  true,
+		"EcsLoad":    true, // ecs.Entity[T] (D40)
+		"EcsRelease": true,
+		"_store":     true, // added by lowering
 	}
 }
 

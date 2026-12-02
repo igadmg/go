@@ -35,6 +35,11 @@ entity Linker
 world MultiWorld
   embedded Alpha
   embedded Beta
+entity Overlay
+  embedded ecs.MetaTag `ecs:"rare: 2"`
+  field Data *DemoComponent `ecs:"save"`
+world OverlayWorld
+  embedded Overlay
 entity PlainScreen
   embedded Screen
   field Model *ScreenModel

@@ -101,6 +101,7 @@ type entityMeta struct {
 
 	info     *gone.EntityInfo
 	abstract bool       // cannot be created: no storage (D35)
+	rare     int        // ecs:"rare[: n]" on the MetaTag: expected copies (D41)
 	chain    []ancestor // base entities, nearest first
 
 	// A base entity of another package (D35): read from export data,
@@ -198,6 +199,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		var own ownEntity
 		if spec.Struct != nil {
 			own.base, own.ext = checkEmbedded(spec, entityNames, ext, sink)
+			em.rare = entityRare(spec, sink)
 			for i, f := range spec.Struct.FieldList {
 				if f == nil || f.Name == nil || f.Name.Value == "_store" {
 					continue
@@ -784,6 +786,13 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	// allocates, so calling it from every Make made entity spawn several
 	// times more expensive.
 	fmt.Fprintf(&b, "\t\t%s.RegisterStorage(s.world, s)\n", alias)
+	// A rare entity (D41) gets pages sized for its expected count, set
+	// before any component is reserved.
+	if em.rare > 0 {
+		for _, c := range em.components {
+			fmt.Fprintf(&b, "\t\ts.%s.SetRare(%d)\n", c.field, em.rare)
+		}
+	}
 	b.WriteString("\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
@@ -1337,4 +1346,36 @@ func line(pos syntax.Pos, b *strings.Builder) {
 		return
 	}
 	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
+}
+
+// entityRare reads the options of the entity's own embedded ecs.MetaTag:
+// ecs:"rare" for an entity expected in one copy, ecs:"rare: n" for n
+// copies (D41). It returns 0 for an ordinary entity.
+func entityRare(spec *gone.Spec, sink gone.Sink) int {
+	st := spec.Struct
+	for i, f := range st.FieldList {
+		if f == nil || f.Name != nil || !isRuntimeMarker(f.Type) || i >= len(st.TagList) || st.TagList[i] == nil {
+			continue
+		}
+		raw, err := strconv.Unquote(st.TagList[i].Value)
+		if err != nil {
+			continue
+		}
+		for _, part := range strings.Split(reflect.StructTag(raw).Get("ecs"), ",") {
+			name, val, hasVal := strings.Cut(part, ":")
+			if strings.TrimSpace(name) != "rare" {
+				continue
+			}
+			if !hasVal {
+				return 1
+			}
+			n, err := strconv.Atoi(strings.TrimSpace(val))
+			if err != nil || n < 1 {
+				sink.Errorf(f.Pos(), "ecs: entity %s: ecs:\"rare: %s\": want a positive number of copies (D41)", spec.Name(), strings.TrimSpace(val))
+				return 0
+			}
+			return n
+		}
+	}
+	return 0
 }

@@ -378,6 +378,14 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 		b.WriteString("\treturn out\n}\n\n")
 	}
 
+	// ecs.Entity[T]: the generic ecs.Ref[T] reaches the entity through
+	// these, by Id alone (D40). They are methods of the entity value, not
+	// of the ref, so ecs.Ref[T] can require them of T at compile time.
+	fmt.Fprintf(b, "func (%s) EcsLoad(id %s.Id) (%s, bool) {\n", name, alias, name)
+	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Get()\n}\n\n", name)
+	fmt.Fprintf(b, "func (%s) EcsRelease(id %s.Id) bool {\n", name, alias)
+	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Release()\n}\n\n", name)
+
 	// Downcast: an Id of this concrete type, from a ref of any base.
 	if len(em.chain) > 0 && !em.abstract {
 		fmt.Fprintf(b, "func %sRefOf(id %s.Id) (%sRef, bool) {\n", name, alias, name)

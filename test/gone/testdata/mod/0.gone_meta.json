@@ -167,6 +167,19 @@
       ]
     },
     {
+      "name": "gone.test/demo.Overlay",
+      "local": "Overlay",
+      "storage": "OverlayStorage",
+      "components": [
+        {
+          "field": "Data",
+          "key": "gone.test/demo.DemoComponent",
+          "type": "*DemoComponent",
+          "flags": 4
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.PlainScreen",
       "local": "PlainScreen",
       "storage": "PlainScreenStorage",
@@ -322,6 +335,17 @@
           "name": "Beta",
           "storage_pkg": "",
           "storage_name": "BetaStorage"
+        }
+      ]
+    },
+    {
+      "name": "OverlayWorld",
+      "entities": [
+        {
+          "field": "Overlay",
+          "name": "Overlay",
+          "storage_pkg": "",
+          "storage_name": "OverlayStorage"
         }
       ]
     },

@@ -897,7 +897,7 @@ var depsRules = `
 	math/bits < goex/bitsex;
 	constraints, math < goex/mathex;
 	goex/mathex, goex/unsafeex < goex/cache;
-	goex/cache, iter, slices < goex/deque;
+	goex/cache, iter, math/bits, slices < goex/deque;
 	FMT < goex/gx;
 	iter, slices, xiter < goex/slicesex;
 	cmp, iter, maps, slices, xiter < goex/mapsex;

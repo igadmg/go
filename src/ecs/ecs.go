@@ -142,7 +142,7 @@ func EcsSignature() (hash [16]byte, err error) {
 	return CurrentSchema().Hash, nil
 }
 
-func RefId[T any](u Ref[T]) Id { return u.Id }
+func RefId[T Entity[T]](u Ref[T]) Id { return u.Id }
 
 type Packer interface {
 	PrePack()

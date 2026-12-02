@@ -8,19 +8,20 @@ import (
 	"cmp"
 	"iter"
 	"log/slog"
+	"math/bits"
 	"slices"
 	"sync"
 	"time"
+	"unsafe"
 
 	"xiter"
 
 	"goex/bitsex"
-	"goex/cache"
 	"goex/deque"
 	"goex/slicesex"
 )
 
-func Cast[U, T any](r Ref[T]) Ref[U] {
+func Cast[U Entity[U], T Entity[T]](r Ref[T]) Ref[U] {
 	return Ref[U]{
 		Id: r.Id,
 	}
@@ -337,7 +338,7 @@ func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 	}
 }
 
-func (s *BaseStorage) EntitiesSeq[T any]() iter.Seq[T] {
+func (s *BaseStorage) EntitiesSeq[T Entity[T]]() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		for id := range s.EntityIds() {
 			if !yield(Ref[T]{Id: id}.Get()) {
@@ -648,9 +649,49 @@ type ComponentStorage[T any] struct {
 	d *deque.Of[T]
 }
 
+// Component pages (D41). A page holds a power-of-two number of components,
+// so ComponentStorage.Item splits an index with a shift and a mask. It is
+// sized to about componentPageBytes, and holds at least componentPageMin
+// components: a page per entity would make Make allocate once per entity
+// and scatter the components over the heap. Entities that exist in a few
+// copies (ecs:"rare") get small pages instead, see SetRare.
+const (
+	componentPageBytes = 4 << 10
+	componentPageMin   = 8
+	componentPageMax   = 1024
+)
+
+// componentPageItems returns the number of T in a component page before
+// rounding down to a power of two.
+func componentPageItems[T any]() int {
+	size := int(unsafe.Sizeof(*new(T)))
+	if size == 0 {
+		return componentPageMax
+	}
+	return min(componentPageMax, max(componentPageMin, componentPageBytes/size))
+}
+
 func newComponentDeque[T any]() *deque.Of[T] {
-	d := deque.Make[T](cache.CacheLinePadSize)
+	d := deque.MakeItems[T](componentPageItems[T]())
 	return &d
+}
+
+// SetRare sizes the pages for an entity expected in about n copies: the
+// smallest power of two of at least n components, but not more than a
+// regular page. It must be called before the first Reserve; later it does
+// nothing.
+func (s *ComponentStorage[T]) SetRare(n int) {
+	if s.d != nil && s.d.Len() != 0 {
+		return
+	}
+	items := min(componentPageItems[T](), 1<<bits.Len(uint(max(1, n)-1)))
+	d := deque.MakeItems[T](items)
+	s.d = &d
+}
+
+// PerPage returns the number of components in a page.
+func (s *ComponentStorage[T]) PerPage() int {
+	return s.ensure().PerPage()
 }
 
 // MakeComponentStorage returns an initialized component store.

@@ -92,7 +92,9 @@ type MultiWorld world {
 
 // DemoLink is a component with a reference into DemoWorld.
 type DemoLink struct {
-	To DemoEntityRef `ecs:"a, dto"`
+	To   DemoEntityRef         `ecs:"a, dto"`
+	Gen  ecs.Ref[DemoEntity]   `ecs:"a, dto"`
+	Gens []ecs.Ref[DemoEntity] `ecs:"a"`
 }
 
 // Linker lives in LinkWorld and points at DemoEntity values of DemoWorld.
@@ -104,6 +106,17 @@ type Linker entity {
 // depends on whether DemoWorld is saved together with it.
 type LinkWorld world {
 	Linker
+}
+
+// Overlay exists in a copy or two: ecs:"rare" on its MetaTag sizes its
+// component pages for that instead of a regular page (D41).
+type Overlay entity {
+	ecs.MetaTag `ecs:"rare: 2"`
+	Data        *DemoComponent `ecs:"save"`
+}
+
+type OverlayWorld world {
+	Overlay
 }
 
 // Inheritance (D35): components embed components, entities embed one base

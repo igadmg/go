@@ -11,12 +11,12 @@ import (
 	"goex/deque"
 )
 
-type Grid[T any] struct {
+type Grid[T Entity[T]] struct {
 	Size  vector2.Int
 	Start Ref[T]
 }
 
-func MakeGrid[T any](size vector2.Int, start Ref[T]) Grid[T] {
+func MakeGrid[T Entity[T]](size vector2.Int, start Ref[T]) Grid[T] {
 	return Grid[T]{
 		Size:  size,
 		Start: start,
@@ -31,7 +31,7 @@ func (g Grid[T]) Clamp(xy vector2.Int) vector2.Int {
 	return xy.Clamp0V(g.Size.AddXY(-1, -1))
 }
 
-func ReadGrid[T, C any](g Grid[T], storage deque.Of[C]) []C {
+func ReadGrid[T Entity[T], C any](g Grid[T], storage deque.Of[C]) []C {
 	return slices.Collect(func(yield func(C) bool) {
 		for i := range g.Size.Product() {
 			id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
