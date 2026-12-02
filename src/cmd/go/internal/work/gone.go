@@ -5,6 +5,7 @@
 package work
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
@@ -30,12 +31,17 @@ var goneStateFiles = []string{
 // them (or their absence) recompiles a package whose file was deleted or is
 // stale, and so writes it again. After a compile changes a file, the next
 // build recompiles once and is stable from then on.
+//
+// The files are read and hashed on every call, not through b.fileHash
+// (DF3): cache.FileHash remembers a hash per path for the life of the go
+// command, while one go test compiles p and then p [p.test], and the first
+// compile may rewrite the manifest that the second one reads.
 func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 	for _, name := range goneStateFiles {
-		file := filepath.Join(p.Dir, name)
-		if _, err := os.Stat(file); err != nil {
+		data, err := os.ReadFile(filepath.Join(p.Dir, name))
+		if err != nil {
 			continue
 		}
-		fmt.Fprintf(h, "gone %s %s\n", name, b.fileHash(file))
+		fmt.Fprintf(h, "gone %s %x\n", name, sha256.Sum256(data))
 	}
 }

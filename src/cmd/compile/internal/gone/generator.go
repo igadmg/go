@@ -90,6 +90,10 @@ type Context struct {
 	// leave the tree as it found it.
 	DumpOnly bool
 
+	// Test is set when some GONE declaration is not seen by go build (see
+	// Plan.Test). Generators must not write source-tree artifacts then.
+	Test bool
+
 	// Imports reads the export data of imported packages. It may be nil
 	// (unit tests); a generator that needs it reports an error then.
 	Imports Imports

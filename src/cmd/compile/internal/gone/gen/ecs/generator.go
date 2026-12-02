@@ -585,8 +585,12 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	outputs = append(outputs, g.generateAs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
 
 	// A dump build must not touch the source tree: the schema manifest and
-	// the package meta are normal-build artifacts.
-	if !ctx.DumpOnly {
+	// the package meta are normal-build artifacts. Neither may a build with
+	// declarations go build does not see (DF2): from _test.go files or an
+	// external p_test package, it would overwrite the manifest of the
+	// package proper. It still reads the manifest, so the package's own
+	// types keep their versions.
+	if !ctx.DumpOnly && !ctx.Test {
 		if schema != nil {
 			schema.write()
 		}
