@@ -5,17 +5,17 @@ package enemy
 import "ecs"
 
 type Health struct {
-	HP int `ecs:"a"`
+	HP int `ecs:"a, dto"`
 }
 
 type Position struct {
-	X int `ecs:"a"`
-	Y int `ecs:"a"`
+	X int `ecs:"a, dto"`
+	Y int `ecs:"a, dto"`
 }
 
 type Enemy entity {
-	Health *Health
-	Pos    *Position
+	Health *Health   `ecs:"save"`
+	Pos    *Position `ecs:"save"`
 }
 
 type EnemyQuery query {

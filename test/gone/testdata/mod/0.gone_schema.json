@@ -1,100 +1,100 @@
 {
   "types": {
     "gone.test/demo.Alpha": {
-      "version": 3,
-      "hash": "447440bf9f441060c114a5c8d3869dc9"
+      "version": 4,
+      "hash": "4b04ab4fbec89504f17efa80bff74612"
     },
     "gone.test/demo.Beta": {
-      "version": 3,
-      "hash": "7e7e26a7e40778463591c3c8c9cfdc9f"
+      "version": 4,
+      "hash": "75ff51fceedc25a590fe79e91c32084d"
     },
     "gone.test/demo.Button": {
-      "version": 1,
-      "hash": "2b0cdbec57eadf7940097b6c15ae72d7"
+      "version": 2,
+      "hash": "4878093d5efc5c80248cd187e77b2200"
     },
     "gone.test/demo.Clicks": {
-      "version": 1,
-      "hash": "f0a95050edc21c19bee700acbdc85bdd"
+      "version": 2,
+      "hash": "7a72c1efc896771f6aa97afb0d9bb85c"
     },
     "gone.test/demo.DeepScreen": {
-      "version": 1,
-      "hash": "90b4d977023c1f6bdf30336e3c82cfe8"
+      "version": 2,
+      "hash": "a9b6053c8df8cee12d07701f51e08204"
     },
     "gone.test/demo.DeepView": {
-      "version": 1,
-      "hash": "1e0d8fb15a460ac736ff7f8eb44169c6"
+      "version": 2,
+      "hash": "6102bdcb665a62da7e37cb14584e63fe"
     },
     "gone.test/demo.DemoComponent": {
-      "version": 3,
-      "hash": "635233fba34d0df8339587e92939de85"
+      "version": 4,
+      "hash": "cdf2ba183603f3ea9d110cdba2abb9b2"
     },
     "gone.test/demo.DemoEntity": {
-      "version": 3,
-      "hash": "c71b7fd2099950dc5af5cf8eda64fe88"
+      "version": 5,
+      "hash": "6de35d4516812be68f16edbc33452de4"
     },
     "gone.test/demo.DemoLink": {
-      "version": 1,
-      "hash": "5a92c0ddd582c6b65a55ea6f9ddcad2a"
+      "version": 2,
+      "hash": "7b6beefc3ca34a9591e664f11909e412"
     },
     "gone.test/demo.DemoQuery": {
-      "version": 3,
-      "hash": "d0618460f1bff29434bf4840f62a4be2"
+      "version": 4,
+      "hash": "c6609e0f0932ffad996579619b595c59"
     },
     "gone.test/demo.FancyLabel": {
-      "version": 1,
-      "hash": "00e7715be16900bccf34bdf7dd257558"
+      "version": 2,
+      "hash": "fb83bbace7deab2ef91b324f0a8a5c65"
     },
     "gone.test/demo.Knob": {
-      "version": 1,
-      "hash": "b2b77b333d4e9c2ba825be820183dcad"
+      "version": 2,
+      "hash": "ab26e24abc6f1d24cb647fa86e18a56a"
     },
     "gone.test/demo.LabelQuery": {
       "version": 1,
       "hash": "13e5f6e63926853f1dd85458e2368577"
     },
     "gone.test/demo.Linker": {
-      "version": 1,
-      "hash": "2d0acfbcd67058eabc456f29f1c94ee6"
+      "version": 2,
+      "hash": "478ce5a376440a5beb0c4c141603576e"
     },
     "gone.test/demo.PlainScreen": {
-      "version": 1,
-      "hash": "db2a10db0f7d619d53641cc5aea7c2da"
+      "version": 2,
+      "hash": "18789c599ce644679bb033059e54eaac"
     },
     "gone.test/demo.ScreenLayout": {
-      "version": 1,
-      "hash": "a25120040acc90ab10bb19004c8717c7"
+      "version": 2,
+      "hash": "5a4900eeddd90e4dfe66f535d06b6494"
     },
     "gone.test/demo.ScreenModel": {
-      "version": 1,
-      "hash": "e7eca4f5d8894fe3d322e415d83a43e2"
+      "version": 2,
+      "hash": "1e55af085184c325645cf243574ff6ba"
     },
     "gone.test/demo.ScreenQuery": {
-      "version": 1,
-      "hash": "b408d272905251a0763e257fed11cc84"
+      "version": 2,
+      "hash": "7d2751edba666844297c3b739eb805ed"
     },
     "gone.test/demo.ScreenView": {
-      "version": 1,
-      "hash": "c7084cbe7b857f3061794be5ae8fa514"
+      "version": 2,
+      "hash": "cbe94bf4fbaf8efe32f5a790feed070e"
     },
     "gone.test/demo.SharedPos": {
-      "version": 1,
-      "hash": "b2ee5299dc67d041efa6687edae433e9"
+      "version": 2,
+      "hash": "cb04ac595a245ba29a7d83ee85222981"
     },
     "gone.test/demo.SharedQuery": {
-      "version": 1,
-      "hash": "d4a892c7f9730c56ab8e4f947f29881e"
+      "version": 2,
+      "hash": "5e27f75626c9e98fbbbf6b4542890e2b"
     },
     "gone.test/demo.SubScreen": {
-      "version": 1,
-      "hash": "0d601d0f7151113eb28becf9655b89d3"
+      "version": 2,
+      "hash": "214bfc7ca53aa3c5bac46754a907ce9c"
     },
     "gone.test/demo.SubScreenModel": {
-      "version": 1,
-      "hash": "835a34389c796fd914f1132e35595564"
+      "version": 2,
+      "hash": "03c4fa9aa574f99cc3d32294ecc45a3e"
     },
     "gone.test/demo.SubScreenView": {
-      "version": 1,
-      "hash": "c8bfb2e51643557cdecda6ccb3559b19"
+      "version": 2,
+      "hash": "ba17af5ef03a4458fe2f3767dba09390"
     }
   }
 }

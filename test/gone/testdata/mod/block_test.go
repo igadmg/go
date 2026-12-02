@@ -1,6 +1,12 @@
 package demo
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+
+	"ecs"
+	"goex/gobex"
+)
 
 // TestMakeBlock checks the block form of Make: Make(n) allocates n contiguous
 // entities in one storage record, and the whole block is enumerated as normal
@@ -100,5 +106,90 @@ func TestFreeBlock(t *testing.T) {
 	}
 	if _, ok := secondRef.Get(); ok {
 		t.Fatal("ref to the old block resolves into the reused block")
+	}
+}
+
+// TestBlockSaveLoad checks that a block made by Make(n) is still a block
+// after ecs.Save/ecs.Load (save format 4): its members keep their data and
+// the refs to them, and Free of its first entity frees the whole block.
+// Ordinary entities before and after the block and a freed block are mixed
+// in, so the packed layout is not trivial.
+func TestBlockSaveLoad(t *testing.T) {
+	d := NewDemoWorld()
+	d.DemoEntity.SetFreeDelay(0)
+	before := d.DemoEntity.Make()
+	before.Data.Gold = 100
+	gone := d.DemoEntity.Make(3)
+	const n = 4
+	start := d.DemoEntity.Make(n)
+	for i := range n {
+		e := d.DemoEntity.entityAt(start.Id.MakeId(start.Id.GetId() + uint64(i)))
+		e.Data.Gold = i + 1
+	}
+	after := d.DemoEntity.Make()
+	after.Data.Gold = 200
+	if !d.DemoEntity.Free(gone) {
+		t.Fatal("Free of the first block failed")
+	}
+
+	l := NewLinkWorld()
+	link := l.Linker.Make()
+	third := d.DemoEntity.entityAt(start.Id.MakeId(start.Id.GetId() + 2))
+	link.Link.To = third.Ref()
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	ld, ll := NewDemoWorld(), NewLinkWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), ld, ll); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+
+	if got, want := ld.DemoEntity.Len(), n+2; got != want {
+		t.Fatalf("loaded Len() = %d, want %d", got, want)
+	}
+	golds := map[int]bool{}
+	var first DemoEntity
+	for e := range ld.DemoEntity.Enum() {
+		golds[e.Data.Gold] = true
+		if e.Data.Gold == 1 {
+			first = e
+		}
+	}
+	for _, g := range []int{100, 200, 1, 2, 3, 4} {
+		if !golds[g] {
+			t.Fatalf("loaded entities miss Gold %d: %v", g, golds)
+		}
+	}
+
+	var loadedLink Linker
+	for e := range ll.Linker.Enum() {
+		loadedLink = e
+	}
+	target, ok := loadedLink.Link.To.Get()
+	if !ok || target.Data.Gold != 3 {
+		t.Fatalf("ref to a block member after load: ok=%v target=%+v", ok, target.Data)
+	}
+
+	second := ld.DemoEntity.entityAt(first.Id.MakeId(first.Id.GetId() + 1))
+	if ld.DemoEntity.Free(second) {
+		t.Fatal("Free of a loaded block member other than the first succeeded")
+	}
+	if !ld.DemoEntity.Free(first) {
+		t.Fatal("Free of the first loaded block member failed")
+	}
+	if got := ld.DemoEntity.Len(); got != 2 {
+		t.Fatalf("Len() after freeing the loaded block = %d, want 2", got)
+	}
+	if _, ok := loadedLink.Link.To.Get(); ok {
+		t.Fatal("ref to a member of a freed loaded block is still valid")
+	}
+
+	// New entities after a load do not collide with the restored ones.
+	e := ld.DemoEntity.Make()
+	b := ld.DemoEntity.Make(2)
+	if e.Id == b.Id || ld.DemoEntity.Len() != 5 {
+		t.Fatalf("Make after load: e=%v block=%v Len=%d", e.Id, b.Id, ld.DemoEntity.Len())
 	}
 }

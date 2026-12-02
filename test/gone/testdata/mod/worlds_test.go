@@ -105,3 +105,40 @@ func TestSaveLoadWorldMismatch(t *testing.T) {
 		t.Fatalf("Load into a world that was not saved: error %v, want ErrInvalidSave", err)
 	}
 }
+
+// New<World>() creates every storage of the world, so a storage that has
+// never had Make called on it enumerates, queries, saves and loads as empty.
+func TestEmptyStorageInWorld(t *testing.T) {
+	w := NewMultiWorld()
+	if w.Beta.Len() != 0 {
+		t.Fatalf("Beta.Len() = %d, want 0", w.Beta.Len())
+	}
+	for range w.Beta.Enum() {
+		t.Fatal("Beta.Enum() yielded an entity of an empty storage")
+	}
+	w.Alpha.Make()
+	n := 0
+	for range w.SharedQuery() {
+		n++
+	}
+	if n != 1 {
+		t.Fatalf("SharedQuery rows = %d, want 1", n)
+	}
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded := NewMultiWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if loaded.Alpha.Len() != 1 || loaded.Beta.Len() != 0 {
+		t.Fatalf("loaded Alpha/Beta = %d/%d, want 1/0", loaded.Alpha.Len(), loaded.Beta.Len())
+	}
+
+	s := NewBetaStorage()
+	for range s.Enum() {
+		t.Fatal("NewBetaStorage().Enum() yielded an entity")
+	}
+}

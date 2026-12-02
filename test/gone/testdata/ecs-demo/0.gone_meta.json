@@ -10,22 +10,26 @@
         {
           "field": "Name",
           "key": "main.Name",
-          "type": "*Name"
+          "type": "*Name",
+          "flags": 4
         },
         {
           "field": "Pos",
           "key": "main.Position",
-          "type": "*Position"
+          "type": "*Position",
+          "flags": 4
         },
         {
           "field": "Vel",
           "key": "main.Velocity",
-          "type": "*Velocity"
+          "type": "*Velocity",
+          "flags": 4
         },
         {
           "field": "Target",
           "key": "main.Target",
-          "type": "*Target"
+          "type": "*Target",
+          "flags": 4
         }
       ]
     }

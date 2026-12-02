@@ -14,11 +14,13 @@ import (
 // DemoComponent is an ordinary Go struct used as a component.
 type DemoComponent struct {
 	Gold int `ecs:"a, dto"`
+	// Note is not ecs:"dto": a save does not write it (D39).
+	Note string
 }
 
 // DemoEntity is a GONE entity declaration.
 type DemoEntity entity {
-	Data *DemoComponent `ecs:"ref"`
+	Data *DemoComponent `ecs:"ref, save"`
 	When *time.Time     `ecs:"optional"`
 }
 
@@ -68,11 +70,11 @@ func NewDemoLazy(seed int) *DemoLazy {
 }
 
 type SharedPos struct {
-	X int
+	X int `ecs:"dto"`
 }
 
 type Alpha entity {
-	Pos *SharedPos
+	Pos *SharedPos `ecs:"save"`
 }
 
 type Beta entity {
@@ -90,12 +92,12 @@ type MultiWorld world {
 
 // DemoLink is a component with a reference into DemoWorld.
 type DemoLink struct {
-	To DemoEntityRef `ecs:"a"`
+	To DemoEntityRef `ecs:"a, dto"`
 }
 
 // Linker lives in LinkWorld and points at DemoEntity values of DemoWorld.
 type Linker entity {
-	Link *DemoLink
+	Link *DemoLink `ecs:"save"`
 }
 
 // LinkWorld references DemoWorld; whether those references survive a save
@@ -108,37 +110,37 @@ type LinkWorld world {
 // entity, virtual fields may and abstract fields must be overridden.
 
 type ScreenLayout struct {
-	W int
+	W int `ecs:"dto"`
 }
 
 type ScreenView struct {
-	Title string
+	Title string `ecs:"dto"`
 }
 
 type SubScreenView struct {
 	ScreenView
-	Foreground int
+	Foreground int `ecs:"dto"`
 }
 
 type DeepView struct {
 	SubScreenView
-	Depth int
+	Depth int `ecs:"dto"`
 }
 
 type ScreenModel struct {
-	Value int
+	Value int `ecs:"dto"`
 }
 
 type SubScreenModel struct {
 	ScreenModel
-	Extra int
+	Extra int `ecs:"dto"`
 }
 
 // Screen is abstract: Model has no storage in it, it cannot be created.
 type Screen entity {
-	Layout *ScreenLayout
-	View   *ScreenView  `ecs:"virtual"`
-	Model  *ScreenModel `ecs:"abstract"`
+	Layout *ScreenLayout `ecs:"save"`
+	View   *ScreenView   `ecs:"virtual, save"`
+	Model  *ScreenModel  `ecs:"abstract, save"`
 }
 
 // PlainScreen provides the abstract Model with the same component.
@@ -177,18 +179,18 @@ type ScreenWorld world {
 // FancyLabel embeds other.BigLabel, which embeds other.Label.
 type FancyLabel struct {
 	other.BigLabel
-	Color int
+	Color int `ecs:"dto"`
 }
 
 type Clicks struct {
-	N int
+	N int `ecs:"dto"`
 }
 
 // Button extends other.Widget and overrides its virtual Label.
 type Button entity {
 	other.Widget
 	Label  *FancyLabel
-	Clicks *Clicks
+	Clicks *Clicks `ecs:"save"`
 }
 
 // Knob extends the chain other.Gadget -> other.Widget.

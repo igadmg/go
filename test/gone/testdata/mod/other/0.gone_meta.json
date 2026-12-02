@@ -10,7 +10,8 @@
         {
           "field": "Pos",
           "key": "gone.test/demo/other.Pos",
-          "type": "*Pos"
+          "type": "*Pos",
+          "flags": 4
         },
         {
           "field": "Label",
@@ -26,7 +27,8 @@
         {
           "field": "Power",
           "key": "gone.test/demo/other.Data",
-          "type": "*Data"
+          "type": "*Data",
+          "flags": 4
         }
       ]
     },
@@ -38,7 +40,8 @@
         {
           "field": "Data",
           "key": "gone.test/demo/other.Data",
-          "type": "*Data"
+          "type": "*Data",
+          "flags": 4
         }
       ]
     },
@@ -50,13 +53,14 @@
         {
           "field": "Pos",
           "key": "gone.test/demo/other.Pos",
-          "type": "*Pos"
+          "type": "*Pos",
+          "flags": 4
         },
         {
           "field": "Label",
           "key": "gone.test/demo/other.Label",
           "type": "*Label",
-          "flags": 8
+          "flags": 12
         }
       ]
     }

@@ -14,6 +14,8 @@
 | [`09.id-layout.md`](09.id-layout.md) | раскладка `ecs.Id`: флаги, тип, индекс, диапазоны |
 | [`10.operators.md`](10.operators.md) | перегрузка операторов `//gone:operator` (D33) |
 | [`11.inheritance.md`](11.inheritance.md) | наследование сущностей и компонентов, `virtual`/`abstract` (D35) |
+| [`12.defects.md`](12.defects.md) | известные, ещё не исправленные дефекты |
+| [`13.save-format.md`](13.save-format.md) | формат сейва ECS: заголовок, storage-секции, Id, загрузка, версии |
 
 Смежное:
 

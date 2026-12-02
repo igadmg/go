@@ -193,6 +193,7 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 	}
 	for _, o := range own.fields {
 		o.abstract = o.flags&flagAbstract != 0
+		o.save = o.flags&flagSave != 0
 		if i, ok := index[o.name]; ok {
 			bf := fields[i]
 			if !bf.overridable {
@@ -204,6 +205,9 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 				continue
 			}
 			o.overridable = true
+			// An override keeps the base field saved (mengine: the tag
+			// is repeated on overrides, but forgetting it loses data).
+			o.save = o.save || bf.save
 			o.decls = append([]fieldDecl{{key: o.key}}, bf.decls...)
 			fields[i] = o
 			continue

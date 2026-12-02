@@ -1,20 +1,20 @@
 {
   "types": {
     "gone.test/ecsdemo/enemy.Enemy": {
-      "version": 1,
-      "hash": "953ecad263f3b4c43f916a88f91156f9"
+      "version": 2,
+      "hash": "bfb56dd4d2bc05362a8fba53a4b81fef"
     },
     "gone.test/ecsdemo/enemy.EnemyQuery": {
-      "version": 1,
-      "hash": "9439d3b5f2d7fad795c8a3c0adc0329e"
+      "version": 2,
+      "hash": "f4d696726d3bedf1b2bd3cadf566c6e0"
     },
     "gone.test/ecsdemo/enemy.Health": {
-      "version": 1,
-      "hash": "d6e5780cdafd6eaca785470ff5cd21dd"
+      "version": 2,
+      "hash": "0beda33f6827d53a89401926ff58f7a1"
     },
     "gone.test/ecsdemo/enemy.Position": {
-      "version": 1,
-      "hash": "ba57dbcd33356ddb5eddc8a8f7e2f6a1"
+      "version": 2,
+      "hash": "949bb1106ade446289b9e81520658195"
     }
   }
 }

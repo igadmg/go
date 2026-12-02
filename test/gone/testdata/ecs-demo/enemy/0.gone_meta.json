@@ -10,12 +10,14 @@
         {
           "field": "Health",
           "key": "gone.test/ecsdemo/enemy.Health",
-          "type": "*Health"
+          "type": "*Health",
+          "flags": 4
         },
         {
           "field": "Pos",
           "key": "gone.test/ecsdemo/enemy.Position",
-          "type": "*Position"
+          "type": "*Position",
+          "flags": 4
         }
       ]
     }
