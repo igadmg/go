@@ -12,6 +12,7 @@ import (
 // DemoComponent.Note has no dto tag; Beta.Pos has no save tag (Alpha.Pos,
 // the same component type, has one).
 func TestSaveDtoOnly(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	d := NewDemoWorld()
 	e := d.DemoEntity.Make()
 	e.Data.Gold = 5
@@ -21,6 +22,8 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), d); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	note := e.Data.Note
+	d.Destroy()
 	ld := NewDemoWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), ld); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -29,7 +32,7 @@ func TestSaveDtoOnly(t *testing.T) {
 	if !ok || got.Data.Gold != 5 || got.Data.Note != "" {
 		t.Fatalf("loaded Data = %+v, %v; want Gold 5 and no Note", got.Data, ok)
 	}
-	if e.Data.Note != "not saved" {
+	if note != "not saved" {
 		t.Fatal("Save changed the live component")
 	}
 
@@ -42,6 +45,7 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), m); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	m.Destroy()
 	lm := NewMultiWorld()
 	if err := ecs.Load(gobex.NewDecoder(&buf), lm); err != nil {
 		t.Fatalf("Load: %v", err)

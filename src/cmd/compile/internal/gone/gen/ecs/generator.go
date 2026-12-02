@@ -1257,12 +1257,23 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 
 	fmt.Fprintf(&b, "func New%s() *%s {\n", spec.Name(), spec.Name())
 	fmt.Fprintf(&b, "\tw := &%s{}\n", spec.Name())
+	// One live instance per world id (D48): claim it before binding the
+	// storages, so a second New panics without overwriting the registry.
+	fmt.Fprintf(&b, "\t%s.ClaimWorld(_%sId, w)\n", alias, spec.Name())
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tw.%s.SetWorld(_%sId)\n", f.field, spec.Name())
 	}
 	b.WriteString("\treturn w\n}\n\n")
 
 	name := spec.Name()
+	fmt.Fprintf(&b, "func (w *%s) Destroy() {\n", name)
+	fmt.Fprintf(&b, "\tif !%s.ReleaseWorld(_%sId, w) {\n\t\treturn\n\t}\n", alias, name)
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
+		fmt.Fprintf(&b, "\t%s.UnregisterStorage(_%sId, w.%s.TypeId(), &w.%s)\n", alias, name, f.field, f.field)
+	}
+	b.WriteString("}\n\n")
+
 	fmt.Fprintf(&b, "func (w *%s) EcsWorldId() %s.WorldT {\n\treturn _%sId\n}\n\n", name, alias, name)
 
 	fmt.Fprintf(&b, "func (w *%s) EcsStorages() []%s.SaveStorage {\n", name, alias)

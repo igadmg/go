@@ -4,11 +4,16 @@
 
 package demo
 
-import "testing"
+import (
+	"testing"
+
+	"ecs"
+)
 
 // D41: a rare entity gets pages for its expected count; it still grows
 // past it, a page at a time.
 func TestRareEntityPages(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewOverlayWorld()
 	if got := w.Overlay.compDemoComponent.PerPage(); got != 2 {
 		t.Fatalf("Overlay pages hold %d components, want 2 (ecs:\"rare: 2\")", got)

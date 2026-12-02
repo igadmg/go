@@ -1,8 +1,13 @@
 package demo
 
-import "testing"
+import (
+	"testing"
+
+	"ecs"
+)
 
 func TestUserInitCoexistsWithGenerated(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	if !initRan {
 		t.Fatal("user init did not run")
 	}

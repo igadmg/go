@@ -36,6 +36,7 @@ func newSaveBenchWorld() *MainWorld {
 
 func BenchmarkWorldSave(b *testing.B) {
 	w := newSaveBenchWorld()
+	defer w.Destroy()
 	var buf bytes.Buffer
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -49,18 +50,28 @@ func BenchmarkWorldSave(b *testing.B) {
 
 func BenchmarkWorldLoad(b *testing.B) {
 	var buf bytes.Buffer
-	if err := newSaveBenchWorld().Save(gobex.NewEncoder(&buf)); err != nil {
+	src := newSaveBenchWorld()
+	if err := src.Save(gobex.NewEncoder(&buf)); err != nil {
 		b.Fatal(err)
 	}
+	src.Destroy()
 	data := buf.Bytes()
+	w := NewMainWorld()
+	defer func() { w.Destroy() }()
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		w := NewMainWorld()
+		// Destroying the previous instance is bookkeeping, not part of
+		// the load: keep New+Load measured like the D39 baseline.
+		b.StopTimer()
+		w.Destroy()
+		b.StartTimer()
+		w = NewMainWorld()
 		if err := w.Load(gobex.NewDecoder(bytes.NewReader(data))); err != nil {
 			b.Fatal(err)
 		}
 	}
+	b.StopTimer()
 }
 
 // BenchmarkMoverMakeFreeNoDelay is BenchmarkMoverMakeFree with freed ids

@@ -52,6 +52,7 @@ func TestLazy(t *testing.T) {
 }
 
 func TestDemoQuery(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 
 	e := w.DemoEntity.Make()
@@ -97,6 +98,7 @@ func TestRegisterWorld(t *testing.T) {
 }
 
 func TestLifecycle(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 
 	e := w.DemoEntity.Make()
@@ -149,6 +151,7 @@ func TestLifecycle(t *testing.T) {
 }
 
 func TestPackageDescriptors(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	RegisterWorld()
 
 	if EcsPackage == nil {
@@ -202,6 +205,7 @@ func TestPackageDescriptors(t *testing.T) {
 }
 
 func TestSaveLoad(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	e.Data.Gold = 42
@@ -212,6 +216,7 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
+	w.Destroy()
 	loaded := NewDemoWorld()
 	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -245,6 +250,7 @@ func TestSaveLoad(t *testing.T) {
 }
 
 func TestWorldRegistry(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
 	e := w.DemoEntity.Make()
 	if got := e.Id.GetWorld(); got != _DemoWorldId {
@@ -256,6 +262,7 @@ func TestWorldRegistry(t *testing.T) {
 }
 
 func TestLocalCrossEntityQuery(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewMultiWorld()
 	w.Alpha.Make()
 	w.Beta.Make()

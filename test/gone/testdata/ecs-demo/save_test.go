@@ -5,10 +5,12 @@ import (
 	"slices"
 	"testing"
 
+	"ecs"
 	"goex/gobex"
 )
 
 func TestWorldSaveLoad(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewMainWorld()
 
 	enemy := w.Soldier.Make()
@@ -24,6 +26,7 @@ func TestWorldSaveLoad(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 
+	w.Destroy()
 	loaded := NewMainWorld()
 	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
@@ -48,6 +51,7 @@ func TestWorldSaveLoad(t *testing.T) {
 // all and the live entities are renumbered without holes, so a load leaves
 // no free slots whose generation is lost.
 func TestWorldSaveLoadFreedSlots(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewMainWorld()
 	var movers []Mover
 	for range 3 {
@@ -60,6 +64,7 @@ func TestWorldSaveLoadFreedSlots(t *testing.T) {
 	if err := w.Save(gobex.NewEncoder(&buf)); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	w.Destroy()
 	loaded := NewMainWorld()
 	if err := loaded.Load(gobex.NewDecoder(&buf)); err != nil {
 		t.Fatalf("Load: %v", err)
