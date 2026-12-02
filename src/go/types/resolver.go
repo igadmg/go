@@ -258,6 +258,7 @@ func (check *Checker) collectObjects() {
 		// we get "." as the directory which is what we would want.
 		fileDir := dir(check.fset.Position(file.Name.Pos()).Filename)
 
+		goneDirectives := check.goneDirectiveTargets(file) // GONE-HOOK: operator helpers
 		check.walkDecls(file.Decls, func(d decl) {
 			switch d := d.(type) {
 			case importDecl:
@@ -457,7 +458,7 @@ func (check *Checker) collectObjects() {
 				obj.setOrder(uint32(len(check.objMap)))
 
 				// GONE-HOOK: operator helpers
-				for _, h := range check.goneOperatorHelpers(d.decl, fileScope) {
+				for _, h := range check.goneOperatorHelpers(d.decl, goneDirectives[d.decl], fileScope) {
 					methods = append(methods, methodInfo{h.obj, true, h.recv})
 				}
 			}

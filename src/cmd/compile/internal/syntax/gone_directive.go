@@ -35,3 +35,16 @@ func (s *scanner) goneDirective() bool {
 	s.comment(string(s.segment()))
 	return true
 }
+
+// goneAttach attaches the //gone: directives scanned since the last call
+// to f, or to nothing if f is nil. The parser calls it where it takes or
+// clears //go: pragmas, so a //gone: directive belongs to the same function
+// declaration a //go: pragma in its place would (SourceComment.Func).
+func (p *parser) goneAttach(f *FuncDecl) {
+	for i := p.goneNext; i < len(p.comments); i++ {
+		if f != nil && IsGoneDirective(p.comments[i].Text) {
+			p.comments[i].Func = f
+		}
+	}
+	p.goneNext = len(p.comments)
+}

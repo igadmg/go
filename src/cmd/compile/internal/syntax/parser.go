@@ -28,6 +28,7 @@ type parser struct {
 	errcnt    int             // number of errors encountered
 	pragma    Pragma          // pragmas
 	comments  []SourceComment // GONE-HOOK: parser.comments - all comments with SaveComments, //gone: directives always
+	goneNext  int             // GONE-HOOK: parser.goneNext - comments from here are not yet attached (goneAttach)
 	goVersion string          // Go version from //go:build line
 
 	top    bool   // in top of file (before package clause)
@@ -117,6 +118,7 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 // takePragma returns the current parsed pragmas
 // and clears them from the parser state.
 func (p *parser) takePragma() Pragma {
+	p.goneAttach(nil) // GONE-HOOK: gone directives
 	prag := p.pragma
 	p.pragma = nil
 	return prag
@@ -127,6 +129,7 @@ func (p *parser) takePragma() Pragma {
 // It sends the pragma back to the pragma handler
 // to be reported as unused.
 func (p *parser) clearPragma() {
+	p.goneAttach(nil) // GONE-HOOK: gone directives
 	if p.pragma != nil {
 		p.pragh(p.pos(), p.scanner.blank, "", p.pragma)
 		p.pragma = nil
@@ -827,6 +830,7 @@ func (p *parser) funcDeclOrNil() *FuncDecl {
 
 	f := new(FuncDecl)
 	f.pos = p.pos()
+	p.goneAttach(f) // GONE-HOOK: gone directives
 	f.Pragma = p.takePragma()
 
 	hasRecv := false

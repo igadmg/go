@@ -276,6 +276,13 @@ type SourceComment struct {
 	Pos   Pos
 	Text  string
 	Blank bool // the comment is the first token on its line (only whitespace precedes it)
+
+	// Func is the function declaration a //gone: directive belongs to, by
+	// the rule of //go: pragmas: the directive precedes the declaration
+	// with only comments and blank lines between, and is not inside
+	// another declaration, a function body or a literal. It is nil for a
+	// misplaced directive and for other comments.
+	Func *FuncDecl
 }
 
 // EndLine returns the last source line occupied by the comment.

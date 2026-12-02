@@ -17,7 +17,8 @@
 //
 // Imported packages compiled by GONE carry these helpers in export data. For
 // the package being checked from source, go/types declares the same helpers
-// itself from the directives in method doc comments (goneOperatorHelpers);
+// itself from the //gone:operator directives (goneDirectiveTargets,
+// goneOperatorHelpers);
 // they have no body and become ordinary methods of the type, so they also
 // reach export data written from go/types packages (as gopls does).
 //
@@ -78,17 +79,58 @@ type goneHelper struct {
 	recv *ast.Ident
 }
 
+// goneDirectiveTargets returns the //gone: directives of file by the
+// function declaration they belong to. The rule is the compiler's, which
+// attaches them like //go: pragmas (syntax.SourceComment.Func): a directive
+// belongs to the next top-level declaration if that is a function, with only
+// comments and blank lines between; a directive inside a declaration (a
+// struct body, a literal, a function body, a declaration group), before the
+// package clause or after code on its line belongs to nothing (DF9). The
+// compiler reports those; here they are skipped. File.Comments is empty
+// unless the file was parsed with comments, and so is FuncDecl.Doc.
+func (check *Checker) goneDirectiveTargets(file *ast.File) map[*ast.FuncDecl][]*ast.Comment {
+	var out map[*ast.FuncDecl][]*ast.Comment
+	decls := file.Decls
+	i := 0
+	for _, g := range file.Comments {
+		for _, c := range g.List {
+			if !strings.HasPrefix(c.Text, "//gone:") || file.Name == nil || c.Pos() < file.Name.End() {
+				continue
+			}
+			for i < len(decls) && decls[i].Pos() < c.Pos() {
+				i++
+			}
+			if i == len(decls) {
+				continue
+			}
+			if i > 0 {
+				prev := decls[i-1].End()
+				if prev > c.Pos() || check.fset.Position(prev).Line == check.fset.Position(c.Pos()).Line {
+					continue
+				}
+			}
+			if fd, ok := decls[i].(*ast.FuncDecl); ok {
+				if out == nil {
+					out = make(map[*ast.FuncDecl][]*ast.Comment)
+				}
+				out[fd] = append(out[fd], c)
+			}
+		}
+	}
+	return out
+}
+
 // goneOperatorHelpers declares the helpers for the //gone:operator
-// directives in the doc comment of method decl. The compiler reports
+// directives of method decl (goneDirectiveTargets). The compiler reports
 // malformed directives; here they are skipped. The caller associates the
 // helpers with their receiver base type like source methods.
-func (check *Checker) goneOperatorHelpers(decl *ast.FuncDecl, fileScope *Scope) []goneHelper {
-	if decl.Doc == nil || decl.Recv == nil || len(decl.Recv.List) != 1 || decl.Name == nil {
+func (check *Checker) goneOperatorHelpers(decl *ast.FuncDecl, directives []*ast.Comment, fileScope *Scope) []goneHelper {
+	if len(directives) == 0 || decl.Recv == nil || len(decl.Recv.List) != 1 || decl.Name == nil {
 		return nil
 	}
 	var out []goneHelper
 	seen := make(map[string]bool)
-	for _, c := range decl.Doc.List {
+	for _, c := range directives {
 		text, ok := strings.CutPrefix(c.Text, "//gone:")
 		if !ok {
 			continue

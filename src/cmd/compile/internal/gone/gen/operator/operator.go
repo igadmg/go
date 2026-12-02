@@ -203,8 +203,12 @@ func attach(f *syntax.File, sink gone.Sink) (map[*syntax.FuncDecl][]directive, [
 			continue
 		}
 
-		fd := target(f, c.Pos)
-		if fd == nil {
+		// The parser attaches the directive like a //go: pragma (DF9): a
+		// directive inside a struct body, a literal or a function body
+		// belongs to nothing, not to the next method. go/types uses the
+		// same rule (goneDirectiveTargets).
+		fd := c.Func
+		if fd == nil || fd.Recv == nil {
 			sink.Errorf(c.Pos, "misplaced //gone:operator: the directive must precede a method declaration")
 			continue
 		}
@@ -214,32 +218,6 @@ func attach(f *syntax.File, sink gone.Sink) (map[*syntax.FuncDecl][]directive, [
 		methods[fd] = append(methods[fd], d)
 	}
 	return methods, order
-}
-
-// target returns the method declaration that the directive at pos belongs
-// to: the first declaration after pos, if it is a method. A directive inside
-// a function body belongs to nothing.
-func target(f *syntax.File, pos syntax.Pos) *syntax.FuncDecl {
-	for _, d := range f.DeclList {
-		if d.Pos().Base() != pos.Base() {
-			// Generated declarations (and code after a //line directive)
-			// do not take part.
-			continue
-		}
-		if fd, ok := d.(*syntax.FuncDecl); ok && fd.Body != nil &&
-			d.Pos().Cmp(pos) < 0 && pos.Cmp(fd.Body.Rbrace) < 0 {
-			return nil // inside a function body
-		}
-		if d.Pos().Cmp(pos) <= 0 {
-			continue
-		}
-		fd, ok := d.(*syntax.FuncDecl)
-		if !ok || fd.Recv == nil {
-			return nil
-		}
-		return fd
-	}
-	return nil
 }
 
 // renderHelper checks method fd for directive d and writes its helper.
@@ -302,8 +280,16 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 		return
 	}
 
-	if name, k, ok := underlyingBasic(types, base); ok && k&info.builtin != 0 {
-		sink.Errorf(d.pos, "//gone:operator: operator %s is already defined for %s (underlying type %s)", d.op, base, name)
+	// DF8: operators are for value types like vectors and matrices. A type
+	// with a basic underlying type gets no overloads at all: where the
+	// built-in operator applies it would hide it, and where it does not
+	// (type Path string with /) the checker would not use the method.
+	if name, k, ok := underlyingBasic(types, base); ok {
+		if k&info.builtin != 0 {
+			sink.Errorf(d.pos, "//gone:operator: operator %s is already defined for %s (underlying type %s)", d.op, base, name)
+		} else {
+			sink.Errorf(d.pos, "//gone:operator: %s has underlying type %s; operators can be declared only on struct and array types", base, name)
+		}
 		return
 	}
 
