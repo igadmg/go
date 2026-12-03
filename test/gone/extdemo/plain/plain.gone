@@ -1,0 +1,9 @@
+package plain
+
+// This .gone file contains only plain Go: the materializer must still write
+// it for external generators, even though there is no GONE declaration.
+type T struct {
+	A int
+}
+
+func (t T) Sum() int { return t.A }

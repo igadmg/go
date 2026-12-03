@@ -1,0 +1,91 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Command gone is the build driver for external GONE generators.
+//
+// GONE compiles .gone files itself, but annotation-driven generators such as
+// gog and net are ordinary programs, not part of the compiler. This command
+// gives them a stable input: it materializes every .gone package after the
+// in-compiler generators have run (plain Go plus materialize.json), builds an
+// overlay that makes the package tree look like ordinary Go to go/packages,
+// runs the configured generators, and writes their files before go build/test.
+//
+// The compiler does not know any generator. The driver does not know any
+// generator's domain: it only knows the gone.ext config, the JSON protocol,
+// and where the generated files go.
+//
+// Usage:
+//
+//	gone generate [packages]
+//	gone build [go build arguments]
+//	gone test [go test arguments]
+//	gone run [go run arguments]
+//	gone clean
+//	gone list
+//
+// A package with .gone files is materialized with the compiler flag
+// -gone-materialize; the artifact is cached under $GOCACHE/gone (or
+// $GONE_CACHE). Generators are built from gone.ext, a JSON file in the main
+// module root:
+//
+//	{"generators": [{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}]}
+package main
+
+import (
+	"fmt"
+	"log"
+	"os"
+)
+
+func main() {
+	log.SetFlags(0)
+	log.SetPrefix("gone: ")
+
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+
+	d, err := newDriver()
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	switch os.Args[1] {
+	case "generate":
+		err = d.generate(os.Args[2:])
+	case "build":
+		err = d.build(os.Args[2:])
+	case "test":
+		err = d.test(os.Args[2:])
+	case "run":
+		err = d.run(os.Args[2:])
+	case "clean":
+		err = d.clean()
+	case "list":
+		err = d.list()
+	case "help", "-h", "-help", "--help":
+		usage()
+		return
+	default:
+		log.Fatalf("unknown command %q", os.Args[1])
+	}
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `usage:
+  gone generate [packages]   materialize .gone packages and run external generators
+  gone build  [arguments]    generate ./... and run go build
+  gone test   [arguments]    generate ./... and run go test
+  gone run    [arguments]    generate ./... and run go run
+  gone clean                 remove the GONE cache and generated files
+  gone list                  show the active generators and packages
+
+The driver reads gone.ext from the main module root:
+  {"generators": [{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}]}
+`)
+}

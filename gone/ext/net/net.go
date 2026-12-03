@@ -1,0 +1,28 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+// Package net is the transport-neutral runtime of the net generator.
+//
+// The generated Rpc_Register function builds a table from an entity type id
+// and an rpc method id to a function that decodes parameters, finds the
+// entity by its ecs.Id and calls the method. The actual codec and transport
+// are engine concerns: Codec is opaque here and the caller owns the wire
+// format.
+package net
+
+import "ecs"
+
+// RpcFunc dispatches one rpc call. data is the decoded parameter struct, or
+// nil for a method without parameters.
+type RpcFunc func(id ecs.Id, data any) (any, bool)
+
+// RpcFuncsMap maps an rpc method id to its dispatcher.
+type RpcFuncsMap map[int]RpcFunc
+
+// RpcTypeFuncsMap maps an entity type id to the rpc methods of that type.
+type RpcTypeFuncsMap map[ecs.TypeT]RpcFuncsMap
+
+// Codec is the caller's codec. The generated code does not inspect it; it is
+// passed through so an engine can register parameter and result types.
+type Codec struct{}

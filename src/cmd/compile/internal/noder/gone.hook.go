@@ -91,13 +91,23 @@ func goneProcess(m *posMap, noders []*noder) {
 	plan := gone.NewPlan(files)
 	plan.SetPkgPath(base.Ctxt.Pkgpath)
 	plan.PkgDir = base.Flag.GonePkgDir
-	plan.DumpOnly = base.Flag.GoneDumpGen != ""
+	plan.DumpOnly = base.Flag.GoneDumpGen != "" || base.Flag.GoneMaterialize != ""
 	plan.ReadOnly = base.Flag.GoneStateRO
-	if plan.Empty() {
-		return
-	}
 
 	sink := goneSink{m: m}
+	if plan.Empty() {
+		// A .gone file may contain only plain Go, or only annotations no
+		// active generator consumes. External generators still need the
+		// materialized view, so write it even when there is no GONE work.
+		if dir := base.Flag.GoneMaterialize; dir != "" {
+			// plan.PkgPath is "main" for a main package (DF14); the driver
+			// keys materialized packages by their real import path.
+			if err := gone.WriteMaterialized(files, dir, materializePkgPath()); err != nil {
+				sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
+			}
+		}
+		return
+	}
 
 	// The schema describes the source declarations, before lowering adds
 	// runtime marker fields.
@@ -133,6 +143,21 @@ func goneProcess(m *posMap, noders []*noder) {
 			sink.Errorf(syntax.Pos{}, "writing generated GONE package: %v", err)
 		}
 	}
+	if dir := base.Flag.GoneMaterialize; dir != "" {
+		if err := gone.WriteMaterialized(plan.Files, dir, materializePkgPath()); err != nil {
+			sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
+		}
+	}
+}
+
+// materializePkgPath is the directory/manifest name of a materialized
+// package. cmd/go compiles a main package with -p main, so the driver passes
+// its real import path explicitly; without it, use the compiler's path.
+func materializePkgPath() string {
+	if base.Flag.GonePkgPath != "" {
+		return base.Flag.GonePkgPath
+	}
+	return base.Ctxt.Pkgpath
 }
 
 // goneShallowCheck type-checks the package with IgnoreFuncBodies so that

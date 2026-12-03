@@ -1,0 +1,13 @@
+package only
+
+import "ecs"
+
+type Value struct {
+	N int `ecs:"a"`
+}
+
+func (v *Value) Init(n int) { v.N = n }
+
+type Node entity {
+	Value *Value `gog:"new"`
+}

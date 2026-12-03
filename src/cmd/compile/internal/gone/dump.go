@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -137,6 +138,114 @@ func WritePackage(files []*syntax.File, dir, pkgPath string) error {
 		}
 	}
 	return nil
+}
+
+// MaterializedManifest describes one package materialized for external
+// tools. It is written to materialize.json next to the materialized files.
+//
+// The format is intentionally small and stable: tools must not parse Go
+// source names out of the directory layout, because a .gone file is written
+// as .go and may collide with a real file of the package (a_1.go and so on).
+type MaterializedManifest struct {
+	Format  int                `json:"format"`
+	Package string             `json:"package"`
+	Files   []MaterializedFile `json:"files"`
+}
+
+// MaterializedFile maps one source file of the package to the plain Go file
+// written for it. Both names are base names; the directory is the package
+// directory below the materialization root.
+type MaterializedFile struct {
+	Source string `json:"source"`
+	Output string `json:"output"`
+}
+
+// WriteMaterialized writes the package after lowering and generation to
+// <dir>/<pkgPath>/ as plain Go, plus materialize.json describing the mapping
+// from source files to the written files.
+//
+// This is the supported input for external generators: unlike the debug dumps,
+// the manifest is part of the contract. Build constraints and comments are not
+// preserved by the syntax printer; the file set is the one the compiler was
+// given, so a materialized package contains exactly the files selected for the
+// current GOOS/GOARCH/build tags.
+func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
+	pkgDir := filepath.Join(dir, sanitizePkgPath(pkgPath))
+	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
+		return err
+	}
+
+	names := dumpFileNames(files)
+	m := MaterializedManifest{
+		Format:  1,
+		Package: pkgPath,
+		Files:   make([]MaterializedFile, 0, len(files)),
+	}
+	for i, f := range files {
+		if f == nil {
+			continue
+		}
+		name := names[i]
+
+		var buf strings.Builder
+		if _, err := syntax.Fprint(&buf, f, 0); err != nil {
+			return err
+		}
+		if !strings.HasSuffix(buf.String(), "\n") {
+			buf.WriteByte('\n')
+		}
+		if err := writeFileAtomic(filepath.Join(pkgDir, name), []byte(buf.String())); err != nil {
+			return err
+		}
+		m.Files = append(m.Files, MaterializedFile{
+			Source: materializedSourceName(f, i),
+			Output: name,
+		})
+	}
+
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	return writeFileAtomic(filepath.Join(pkgDir, "materialize.json"), data)
+}
+
+// materializedSourceName is the base name of the source file, or a synthetic
+// name when the parser did not record one (unit tests, stdin). It follows the
+// same fallback as dumpFileNames.
+func materializedSourceName(f *syntax.File, i int) string {
+	if f != nil {
+		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
+			name := filepath.Base(pos.Base().Filename())
+			if name != "" && name != "." && name != string(filepath.Separator) {
+				return name
+			}
+		}
+	}
+	return fmt.Sprintf("file%d.go", i)
+}
+
+func writeFileAtomic(name string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".tmp*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, name)
 }
 
 // dumpFileNames returns the dump file name for every non-nil file.

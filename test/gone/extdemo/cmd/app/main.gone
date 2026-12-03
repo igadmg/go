@@ -1,0 +1,27 @@
+package main
+
+import (
+	"fmt"
+
+	"ecs"
+)
+
+type Counter struct {
+	N int `ecs:"a"`
+}
+
+type App entity {
+	Counter *Counter
+}
+
+type AppWorld world {
+	App
+}
+
+func main() {
+	w := NewAppWorld()
+	defer w.Destroy()
+	e := NewApp(&w.App)
+	e.Counter.N++
+	fmt.Println(e.Counter.N)
+}

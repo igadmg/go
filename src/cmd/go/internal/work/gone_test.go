@@ -58,6 +58,7 @@ func TestGoneDumps(t *testing.T) {
 		{[]string{"-gone-dump-gen=/tmp/d"}, true},
 		{[]string{"--gone-write-gen", "/tmp/d"}, true},
 		{[]string{"-gone-dump-schema=x"}, true},
+		{[]string{"-gone-materialize=/tmp/m"}, true},
 		{[]string{"-gone-pkgdir=x"}, false},
 	} {
 		if got := goneDumps(tc.flags); got != tc.want {

@@ -1,0 +1,292 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+)
+
+// driver is one invocation of the gone command.
+type driver struct {
+	// goCmd is the go command of this toolchain. Generators must be built and
+	// run with it: a stock toolchain cannot parse .gone sources and has no
+	// package ecs.
+	goCmd string
+
+	// cwd is where the user invoked gone. Package patterns are resolved
+	// against it, and go build/test/run run there.
+	cwd string
+
+	// root is the main module directory: gone.ext lives there and generators
+	// are discovered from its module graph.
+	root string
+
+	// cache holds materialized packages, built generators and the generated
+	// file manifest. It is derived from GOCACHE unless GONE_CACHE is set.
+	cache string
+
+	// tags is the -tags value from the command line. It must reach go list,
+	// materialization and the generator, not only the final go build.
+	tags string
+
+	cfg *Config
+}
+
+func newDriver() (*driver, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	d := &driver{
+		goCmd: os.Getenv("GONE_GO"),
+		cwd:   cwd,
+		root:  os.Getenv("GONE_ROOT"),
+		cache: os.Getenv("GONE_CACHE"),
+	}
+	if d.goCmd == "" {
+		d.goCmd = filepath.Join(runtime.GOROOT(), "bin", "go")
+		if _, err := os.Stat(d.goCmd); err != nil {
+			path, err := exec.LookPath("go")
+			if err != nil {
+				return nil, fmt.Errorf("no go command: %v", err)
+			}
+			d.goCmd = path
+		}
+	}
+
+	if d.root == "" {
+		root, err := d.moduleRoot()
+		if err != nil {
+			return nil, err
+		}
+		d.root = root
+	}
+	if d.root == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		d.root = cwd
+	}
+
+	if d.cache == "" {
+		switch {
+		case os.Getenv("GOCACHE") != "":
+			d.cache = filepath.Join(os.Getenv("GOCACHE"), "gone")
+		default:
+			dir, err := os.UserCacheDir()
+			if err != nil {
+				d.cache = filepath.Join(d.root, ".gone-cache")
+			} else {
+				d.cache = filepath.Join(dir, "gone")
+			}
+		}
+	}
+	// One GOCACHE is shared by every module on the machine; materialized
+	// packages, overlays and the generated-file manifest belong to one module
+	// root. Keep them apart by a hash of that root.
+	d.cache = filepath.Join(d.cache, hashBytes([]byte(d.root))[:16])
+	if err := os.MkdirAll(d.cache, 0o777); err != nil {
+		return nil, fmt.Errorf("creating cache: %v", err)
+	}
+
+	cfg, err := loadConfig(d.root)
+	if err != nil {
+		return nil, err
+	}
+	d.cfg = cfg
+	return d, nil
+}
+
+// moduleRoot returns the directory of the main module, or "" outside a
+// module.
+func (d *driver) moduleRoot() (string, error) {
+	out, err := d.goOutput("env", "GOMOD")
+	if err != nil {
+		return "", err
+	}
+	gomod := strings.TrimSpace(string(out))
+	if gomod == "" || gomod == os.DevNull || !fileExists(gomod) {
+		return "", nil
+	}
+	return filepath.Dir(gomod), nil
+}
+
+func fileExists(name string) bool {
+	_, err := os.Stat(name)
+	return err == nil
+}
+
+// env returns the environment of child go commands. GOTOOLCHAIN=local keeps a
+// missing toolchain from being downloaded; the driver is part of the
+// toolchain it drives.
+func (d *driver) env() []string {
+	env := os.Environ()
+	if os.Getenv("GOTOOLCHAIN") == "" {
+		env = append(env, "GOTOOLCHAIN=local")
+	}
+	if d.tags != "" {
+		env = setEnvFlag(env, "GOFLAGS", "-tags="+d.tags)
+	}
+	return env
+}
+
+// setEnvFlag appends one flag to an environment variable made of
+// space-separated flags, replacing the variable if it is absent.
+func setEnvFlag(env []string, key, flag string) []string {
+	prefix := key + "="
+	for i, kv := range env {
+		if strings.HasPrefix(kv, prefix) {
+			env[i] = kv + " " + flag
+			return env
+		}
+	}
+	return append(env, prefix+flag)
+}
+
+func (d *driver) command(args ...string) *exec.Cmd {
+	return d.commandIn(d.cwd, args...)
+}
+
+func (d *driver) commandIn(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command(d.goCmd, args...)
+	cmd.Dir = dir
+	cmd.Env = d.env()
+	return cmd
+}
+
+func (d *driver) goOutput(args ...string) ([]byte, error) {
+	return d.goOutputIn(d.cwd, args...)
+}
+
+func (d *driver) goOutputIn(dir string, args ...string) ([]byte, error) {
+	cmd := d.commandIn(dir, args...)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return out, fmt.Errorf("go %s: %s", strings.Join(args, " "), msg)
+	}
+	return out, nil
+}
+
+func (d *driver) runGo(args ...string) error {
+	cmd := d.command(args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	return cmd.Run()
+}
+
+// listPackage is the subset of `go list -json` the driver needs. GoneFiles is
+// added by the GONE go/build; a stock toolchain does not report it.
+type listPackage struct {
+	Dir            string      `json:"Dir"`
+	ImportPath     string      `json:"ImportPath"`
+	Name           string      `json:"Name"`
+	Goroot         bool        `json:"Goroot"`
+	Standard       bool        `json:"Standard"`
+	DepOnly        bool        `json:"DepOnly"`
+	Module         *listModule `json:"Module"`
+	GoFiles        []string    `json:"GoFiles"`
+	CgoFiles       []string    `json:"CgoFiles"`
+	GoneFiles      []string    `json:"GoneFiles"`
+	IgnoredGoFiles []string    `json:"IgnoredGoFiles"`
+	Imports        []string    `json:"Imports"`
+	Error          *struct {
+		Err string `json:"Err"`
+	} `json:"Error"`
+}
+
+type listModule struct {
+	Path  string `json:"Path"`
+	Dir   string `json:"Dir"`
+	Main  bool   `json:"Main"`
+	GoMod string `json:"GoMod"`
+}
+
+// listPackages runs `go list -deps -e -json` for patterns. With deps=false,
+// dependencies are omitted. Patterns default to ./... .
+func (d *driver) listPackages(patterns []string, deps bool) ([]*listPackage, error) {
+	return d.listPackagesIn(d.cwd, patterns, deps)
+}
+
+func (d *driver) listPackagesIn(dir string, patterns []string, deps bool) ([]*listPackage, error) {
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+	args := []string{"list", "-e", "-json"}
+	if deps {
+		args = append(args, "-deps")
+	}
+	args = append(args, patterns...)
+	out, err := d.goOutputIn(dir, args...)
+	if err != nil {
+		// `go list -e` still prints usable JSON for packages with errors.
+		if len(bytes.TrimSpace(out)) == 0 {
+			return nil, err
+		}
+	}
+
+	dec := json.NewDecoder(bytes.NewReader(out))
+	var pkgs []*listPackage
+	for {
+		var p listPackage
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("decoding go list: %v", err)
+		}
+		pkgs = append(pkgs, &p)
+	}
+	sort.Slice(pkgs, func(i, j int) bool { return pkgs[i].ImportPath < pkgs[j].ImportPath })
+	return pkgs, nil
+}
+
+// hashBytes returns the lowercase hex SHA-256 of data.
+func hashBytes(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// hashFile returns the lowercase hex SHA-256 of a file.
+func hashFile(name string) (string, error) {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return "", err
+	}
+	return hashBytes(data), nil
+}
+
+// sanitize turns an import path into one directory name. It mirrors
+// gone.sanitizePkgPath; the compiler writes materialized packages there.
+func sanitize(path string) string {
+	if path == "" {
+		return "pkg"
+	}
+	r := strings.NewReplacer(
+		"/", "_",
+		"\\", "_",
+		":", "_",
+		" ", "_",
+		"@", "_",
+	)
+	return r.Replace(path)
+}

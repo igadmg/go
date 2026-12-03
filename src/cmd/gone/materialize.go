@@ -1,0 +1,368 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// materializedManifest is the driver's copy of the compiler's
+// materialize.json. The compiler's type is in cmd/compile/internal/gone; the
+// JSON is the contract between them.
+type materializedManifest struct {
+	Format  int                `json:"format"`
+	Package string             `json:"package"`
+	Files   []materializedFile `json:"files"`
+}
+
+type materializedFile struct {
+	Source string `json:"source"`
+	Output string `json:"output"`
+}
+
+// materializedPackage is one package the compiler wrote for external tools.
+type materializedPackage struct {
+	pkg      *listPackage
+	dir      string
+	manifest materializedManifest
+}
+
+// overlay is the JSON understood by go build and go/packages. Virtual paths
+// do not exist on disk; both the go command and packages.Config.Overlay are
+// given the same map.
+type overlay struct {
+	Replace map[string]string `json:"Replace"`
+	// Gone maps an absolute .gone source to the virtual .go path that
+	// represents it in Replace. The SDK uses it to parse materialized .gone
+	// files without asking the go command to compile a second copy.
+	Gone map[string]string `json:"Gone"`
+}
+
+// materialize writes every package with .gone files to the cache and builds
+// the overlay that maps its virtual .go files to the materialized ones.
+//
+// The materialize build may fail in the final type check (user code can
+// already refer to a symbol an external generator has not produced yet). That
+// is not an error here: the compiler writes the artifact before the type
+// check. A missing manifest is an error.
+func (d *driver) materialize(patterns []string) ([]*materializedPackage, string, error) {
+	pkgs, err := d.listPackages(patterns, true)
+	if err != nil {
+		return nil, "", err
+	}
+
+	matRoot := filepath.Join(d.cache, "mat")
+	objRoot := filepath.Join(d.cache, "obj")
+	if err := os.MkdirAll(objRoot, 0o777); err != nil {
+		return nil, "", err
+	}
+
+	// Materialization is a dump build, so the go command never caches it.
+	// Cache it here instead: if no source file that can affect the generated
+	// package changed, reuse the previous artifacts and overlay.
+	hash, err := d.sourceHash(pkgs)
+	if err != nil {
+		return nil, "", err
+	}
+	hashName := filepath.Join(d.cache, "materialize.hash")
+	if old, err := os.ReadFile(hashName); err == nil && strings.TrimSpace(string(old)) == hash {
+		if mat, overlayPath, err := d.reuseMaterialized(pkgs); err == nil {
+			return mat, overlayPath, nil
+		}
+		// A missing artifact falls through to a full rebuild.
+		if err := os.RemoveAll(matRoot); err != nil {
+			return nil, "", err
+		}
+	} else if err := os.RemoveAll(matRoot); err != nil {
+		return nil, "", err
+	}
+
+	var mat []*materializedPackage
+	var todo []*listPackage
+	for _, p := range pkgs {
+		if len(p.GoneFiles) == 0 {
+			continue
+		}
+		if len(p.CgoFiles) > 0 {
+			return nil, "", fmt.Errorf("%s: cgo and .gone in one package are not supported by gone generate", p.ImportPath)
+		}
+		todo = append(todo, p)
+	}
+
+	// A package that already refers to a symbol from a generator cannot be
+	// type-checked before that generator has run, but the compiler writes
+	// the materialized artifact before the type check. Materialize in
+	// passes: a package unblocks its importers once its manifest exists.
+	// A real syntax error makes no progress and is reported after the last
+	// pass.
+	done := make(map[string]bool, len(todo))
+	errs := make(map[string]error, len(todo))
+	for pass := 0; pass <= len(todo); pass++ {
+		progress := false
+		for _, p := range todo {
+			if done[p.ImportPath] {
+				continue
+			}
+			m, err := d.materializePackage(p, matRoot, objRoot)
+			if err != nil {
+				errs[p.ImportPath] = err
+				continue
+			}
+			delete(errs, p.ImportPath)
+			done[p.ImportPath] = true
+			progress = true
+			mat = append(mat, &materializedPackage{
+				pkg:      p,
+				dir:      filepath.Join(matRoot, sanitize(p.ImportPath)),
+				manifest: m,
+			})
+		}
+		if len(done) == len(todo) {
+			break
+		}
+		if !progress {
+			break
+		}
+	}
+	if len(done) != len(todo) {
+		for _, p := range todo {
+			if !done[p.ImportPath] {
+				return nil, "", errs[p.ImportPath]
+			}
+		}
+	}
+
+	ov, err := d.buildOverlay(mat, pkgs)
+	if err != nil {
+		return nil, "", err
+	}
+	name := filepath.Join(d.cache, "overlay.json")
+	data, err := json.MarshalIndent(ov, "", "  ")
+	if err != nil {
+		return nil, "", err
+	}
+	data = append(data, '\n')
+	if err := writeAtomic(name, data); err != nil {
+		return nil, "", err
+	}
+	if err := writeAtomic(hashName, []byte(hash+"\n")); err != nil {
+		return nil, "", err
+	}
+	return mat, name, nil
+}
+
+// materializePackage builds one package with -gone-materialize and reads
+// its manifest. A type-check error after the artifact was written is fine:
+// the compiler writes materialize.json before the full check.
+func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string) (materializedManifest, error) {
+	dst := filepath.Join(matRoot, sanitize(p.ImportPath))
+	if err := os.RemoveAll(dst); err != nil {
+		return materializedManifest{}, err
+	}
+	args := []string{
+		"build",
+		"-o", filepath.Join(objRoot, sanitize(p.ImportPath)+".a"),
+		"-gcflags=" + p.ImportPath + "=-gone-materialize=" + matRoot + " -gone-pkgpath=" + p.ImportPath,
+		p.ImportPath,
+	}
+	cmd := d.command(args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	runErr := cmd.Run()
+
+	manifestName := filepath.Join(dst, "materialize.json")
+	data, err := os.ReadFile(manifestName)
+	if err != nil {
+		if runErr != nil {
+			return materializedManifest{}, fmt.Errorf("materializing %s: %v\n%s", p.ImportPath, runErr, strings.TrimSpace(out.String()))
+		}
+		return materializedManifest{}, fmt.Errorf("materializing %s: %v", p.ImportPath, err)
+	}
+	var m materializedManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		return materializedManifest{}, fmt.Errorf("%s: %v", manifestName, err)
+	}
+	if m.Format != 1 {
+		return materializedManifest{}, fmt.Errorf("%s: unsupported materialize format %d", manifestName, m.Format)
+	}
+	return m, nil
+}
+
+// reuseMaterialized rebuilds the in-memory package list and the overlay from
+// a previous successful materialization. It fails if any manifest is missing.
+func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage, string, error) {
+	matRoot := filepath.Join(d.cache, "mat")
+	var mat []*materializedPackage
+	for _, p := range pkgs {
+		if len(p.GoneFiles) == 0 {
+			continue
+		}
+		dir := filepath.Join(matRoot, sanitize(p.ImportPath))
+		data, err := os.ReadFile(filepath.Join(dir, "materialize.json"))
+		if err != nil {
+			return nil, "", err
+		}
+		var m materializedManifest
+		if err := json.Unmarshal(data, &m); err != nil {
+			return nil, "", err
+		}
+		if m.Format != 1 {
+			return nil, "", fmt.Errorf("%s: unsupported materialize format %d", dir, m.Format)
+		}
+		mat = append(mat, &materializedPackage{pkg: p, dir: dir, manifest: m})
+	}
+	ov, err := d.buildOverlay(mat, pkgs)
+	if err != nil {
+		return nil, "", err
+	}
+	name := filepath.Join(d.cache, "overlay.json")
+	data, err := json.MarshalIndent(ov, "", "  ")
+	if err != nil {
+		return nil, "", err
+	}
+	data = append(data, '\n')
+	if err := writeAtomic(name, data); err != nil {
+		return nil, "", err
+	}
+	return mat, name, nil
+}
+
+// sourceHash hashes every input that can change a materialized package: the
+// selected source files, the ECS state files, and the module files.
+func (d *driver) sourceHash(pkgs []*listPackage) (string, error) {
+	var names []string
+	for _, p := range pkgs {
+		if p.DepOnly && len(p.GoneFiles) == 0 {
+			continue
+		}
+		for _, name := range p.GoFiles {
+			name = filepath.Join(p.Dir, name)
+			// Files written by an external generator are inputs of the next
+			// build, not of materialization: they cannot add .gone
+			// declarations, and hashing them would invalidate the cache
+			// right after every successful generate run.
+			if data, err := os.ReadFile(name); err == nil && strings.HasPrefix(string(data), generatedHeader) {
+				continue
+			}
+			names = append(names, name)
+		}
+		for _, name := range p.GoneFiles {
+			names = append(names, filepath.Join(p.Dir, name))
+		}
+		for _, name := range p.CgoFiles {
+			names = append(names, filepath.Join(p.Dir, name))
+		}
+		for _, name := range []string{"0.gone_schema.json", "0.gone_meta.json"} {
+			name = filepath.Join(p.Dir, name)
+			if fileExists(name) {
+				names = append(names, name)
+			}
+		}
+	}
+	for _, name := range []string{"go.mod", "go.sum"} {
+		name = filepath.Join(d.root, name)
+		if fileExists(name) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	h := sha256.New()
+	fmt.Fprintf(h, "tags=%s\n", d.tags)
+	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS", "GOWORK"} {
+		fmt.Fprintf(h, "%s=%s\n", key, os.Getenv(key))
+	}
+	for _, name := range names {
+		sum, err := hashFile(name)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(h, "%s\x00%s\n", name, sum)
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// buildOverlay maps a virtual .go path in each package directory to the
+// materialized file. The virtual path is what makes the go command and
+// go/packages see the file at all; the .gone source stays in place and is
+// ignored by stock tooling.
+func (d *driver) buildOverlay(mat []*materializedPackage, pkgs []*listPackage) (*overlay, error) {
+	ov := &overlay{Replace: map[string]string{}, Gone: map[string]string{}}
+
+	// External generators must never see their own previous output: it would
+	// either duplicate declarations or hide a type that the next run has to
+	// recompute. Replace every generated file in the analysis view with an
+	// empty package clause. This covers materialized packages and plain .go
+	// packages that only carry annotations.
+	emptyDir := filepath.Join(d.cache, "empty")
+	for _, p := range pkgs {
+		for _, name := range p.GoFiles {
+			real := filepath.Join(p.Dir, name)
+			data, err := os.ReadFile(real)
+			if err != nil || !strings.HasPrefix(string(data), generatedHeader) {
+				continue
+			}
+			if err := os.MkdirAll(emptyDir, 0o777); err != nil {
+				return nil, err
+			}
+			empty := filepath.Join(emptyDir, sanitize(p.ImportPath)+"_"+name)
+			if err := writeAtomic(empty, []byte("package "+p.Name+"\n")); err != nil {
+				return nil, err
+			}
+			ov.Replace[real] = empty
+		}
+	}
+
+	for _, mp := range mat {
+		for i, f := range mp.manifest.Files {
+			if !strings.HasSuffix(f.Source, ".gone") {
+				continue
+			}
+			base := strings.TrimSuffix(f.Source, ".gone")
+			name := "zz_gone_materialized_" + strconv.Itoa(i) + "_" + base + ".go"
+			virtual := filepath.Join(mp.pkg.Dir, name)
+			if _, err := os.Stat(virtual); err == nil {
+				return nil, fmt.Errorf("%s already exists; remove it before running gone generate", virtual)
+			}
+			real := filepath.Join(mp.dir, f.Output)
+			if _, err := os.Stat(real); err != nil {
+				return nil, fmt.Errorf("materialized file %s: %v", real, err)
+			}
+			ov.Replace[virtual] = real
+			ov.Gone[filepath.Join(mp.pkg.Dir, f.Source)] = virtual
+		}
+	}
+	return ov, nil
+}
+
+func writeAtomic(name string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".tmp*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(0o644); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, name)
+}

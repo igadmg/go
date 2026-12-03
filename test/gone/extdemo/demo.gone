@@ -1,0 +1,94 @@
+package demo
+
+import (
+	"time"
+
+	"ecs"
+	"gamemath/vector2"
+)
+
+// Toy is an ordinary component with a parameterized Init.
+type Toy struct {
+	A      int `ecs:"a"`
+	Name   string
+	Friend PlayerRef
+}
+
+func (t *Toy) Init(a int, name string, friend PlayerRef) {
+	t.A = a
+	t.Name = name
+	t.Friend = friend
+}
+
+func (t *Toy) Prepare() {}
+
+func (t *Toy) Defer() {}
+
+// Player is a concrete entity.
+type Player entity {
+	Toy *Toy `gog:"new"`
+}
+
+// Damage is an rpc method.
+func (p Player) rpc_Damage(n int) int {
+	p.Toy.A -= n
+	return p.Toy.A
+}
+
+// MainWorld owns the storages.
+// Moving uses an overloaded operator in a body: the SDK checks declarations
+// only, so the operator does not have to be understood by go/types.
+type Moving struct {
+	Pos vector2.Float64 `ecs:"a"`
+	Vel vector2.Float64 `ecs:"a"`
+}
+
+func (m *Moving) Step(dt float64) {
+	m.Pos = m.Pos + m.Vel*dt
+}
+
+type Mover entity {
+	Moving *Moving
+}
+
+type MainWorld world {
+	Player
+	Base
+	Derived
+	Timer
+	Mover
+}
+
+// Base is a concrete base entity.
+type Base entity {
+	Toy *Toy `gog:"new"`
+}
+
+type Extra struct {
+	N int `ecs:"a"`
+}
+
+func (x *Extra) Init(n int) { x.N = n }
+func (x *Extra) Prepare()   {}
+func (x *Extra) Defer()     {}
+
+// Derived inherits Base and adds a component.
+type Derived entity {
+	Base
+	Extra *Extra `gog:"new"`
+}
+
+// Timed exercises an imported parameter type in generated code.
+type Timed struct {
+	At time.Time `ecs:"a"`
+}
+
+func (t *Timed) Init(at time.Time) { t.At = at }
+
+type Timer entity {
+	Timed *Timed `gog:"new"`
+}
+
+func (t Timer) rpc_At(at time.Time) time.Time {
+	return t.Timed.At
+}
