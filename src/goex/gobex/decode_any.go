@@ -1,9 +1,17 @@
 package gobex
 
 import (
-	"errors"
 	"reflect"
 )
+
+// This file decodes a value without a Go type to decode into (DecodeJson,
+// and a map destination of an interface field). Structs become
+// map[string]any, slices and arrays []any, maps map[any]any (map[string]any
+// when the keys are strings), byte slices []byte; an interface value is
+// skipped and becomes nil, since its concrete type is not known here.
+//
+// Every value is read in full, so a value this decoder does not convert is
+// still consumed and the fields after it stay in step with the stream.
 
 func decAnyValue(state *decoderState, kind reflect.Kind) any {
 	// Index by Go types.
@@ -37,71 +45,127 @@ func decAnyValue(state *decoderState, kind reflect.Kind) any {
 	case reflect.String:
 		return decStringValue(state)
 	}
-
+	errorf("decode: cannot decode %v without a type", kind)
 	return nil
 }
 
-// decodeSlice decodes a slice and stores it in value.
-// Slices are encoded as an unsigned length followed by the elements.
-func (dec *Decoder) decodeSliceAny(state *decoderState, elemId typeId) []any {
-	u := state.decodeUint()
-
-	var kind reflect.Kind
-	size := state.dec.typeSize(elemId)
-
-	nBytes := u * uint64(size)
-	n := int(u)
-	// Take care with overflow in this calculation.
-	if n < 0 || uint64(n) != u || nBytes > tooBig || (size > 0 && nBytes/uint64(size) != u) {
-		// We don't check n against buffer length here because if it's a slice
-		// of interfaces, there will be buffer reloads.
-		errorf("%d slice too big: %d elements of %d bytes", elemId, u, size)
-	}
-	value := make([]any, u)
-	if elemId.isBuiltin() {
-		kind = dec.typeKind(elemId)
-		for i := range value {
-			value[i] = decAnyValue(state, kind)
-		}
-	} else {
-		for i := range value {
-			value[i] = dec.decodeJsonAnyValue(elemId)
-		}
-	}
-	//dec.decodeArrayHelper(state, value, elemOp, n, ovfl, helper)
-
-	return value
-}
-
-// decodeJsonMapValue decodes the data stream representing a value and stores it in value.
-func (dec *Decoder) decodeJsonAnyValue(wireId typeId) any {
-	wt := dec.wireType[wireId]
-
-	if wt.StructT != nil {
+// decodeAny decodes a top-level value of the wire type id.
+func (dec *Decoder) decodeAny(id typeId) (v any) {
+	defer catchError(&dec.err)
+	if wt := dec.wireType[id]; wt != nil && wt.StructT != nil {
 		return dec.decodeAnyStruct(wt)
 	}
-
 	state := dec.newDecoderState(&dec.buf)
 	state.fieldnum = singletonField
 	if state.decodeUint() != 0 {
 		errorf("decode: corrupted data: non-zero delta for singleton")
 	}
-	if wt.ArrayT != nil || wt.SliceT != nil {
-		return dec.decodeAnySlice(&state, wt)
+	return dec.decodeAnyOf(&state, id)
+}
+
+// decodeAnyOf decodes one value of the wire type id from state.
+func (dec *Decoder) decodeAnyOf(state *decoderState, id typeId) any {
+	switch id {
+	case tBytes:
+		n, ok := state.getLength()
+		if !ok {
+			errorf("bad []byte length")
+		}
+		b := make([]byte, n)
+		copy(b, state.b.Bytes())
+		state.b.Drop(n)
+		return b
+	case tInterface, tError:
+		dec.ignoreInterface(state)
+		return nil
+	}
+	if id.isBuiltin() {
+		if _, ok := builtinIdToType(id).(*CommonType); !ok {
+			error_(errBadType)
+		}
+		return decAnyValue(state, dec.typeKind(id))
 	}
 
+	wt := dec.wire(id)
+	dec.enter()
+	defer dec.leave()
+	switch {
+	case wt.StructT != nil:
+		return dec.decodeAnyStruct(wt)
+	case wt.SliceT != nil:
+		n, ok := state.getCount()
+		if !ok {
+			errorf("bad slice length")
+		}
+		return dec.decodeAnyElems(state, wt.SliceT.Elem, n)
+	case wt.ArrayT != nil:
+		if n := state.decodeUint(); n != uint64(wt.ArrayT.Len) {
+			errorf("length mismatch in array")
+		}
+		return dec.decodeAnyElems(state, wt.ArrayT.Elem, wt.ArrayT.Len)
+	case wt.MapT != nil:
+		return dec.decodeAnyMap(state, wt.MapT)
+	case wt.GobEncoderT != nil, wt.BinaryMarshalerT != nil, wt.TextMarshalerT != nil:
+		// The bytes of a GobEncoder are its own; keep them.
+		n, ok := state.getLength()
+		if !ok {
+			errorf("bad encoder data length")
+		}
+		b := make([]byte, n)
+		copy(b, state.b.Bytes())
+		state.b.Drop(n)
+		return b
+	}
+	error_(errBadType)
 	return nil
 }
 
-var errNoError error = errors.New("no error")
-
-// decodeAnyStruct decodes the data stream representing a value and stores it in value.
-func (dec *Decoder) decodeAnyStruct(wt *wireType) map[string]any {
-	if wt.StructT == nil {
-		return nil
+func (dec *Decoder) decodeAnyElems(state *decoderState, elem typeId, n int) []any {
+	value := make([]any, 0, saferio_SliceCap[any](uint64(n)))
+	for range n {
+		// Every element takes input (see decodeMap).
+		if state.b.Len() == 0 {
+			errorf("decoding array or slice: length exceeds input size (%d elements)", n)
+		}
+		value = append(value, dec.decodeAnyOf(state, elem))
 	}
+	return value
+}
 
-	defer catchError(&dec.err)
+func (dec *Decoder) decodeAnyMap(state *decoderState, mt *mapType) any {
+	n, ok := state.getCount()
+	if !ok {
+		errorf("bad map length")
+	}
+	if mt.Key == tString {
+		m := make(map[string]any, saferio_SliceCap[any](uint64(n)))
+		for range n {
+			if state.b.Len() == 0 {
+				errorf("decoding map: length exceeds input size (%d elements)", n)
+			}
+			k := decStringValue(state)
+			m[k] = dec.decodeAnyOf(state, mt.Elem)
+		}
+		return m
+	}
+	m := make(map[any]any, saferio_SliceCap[any](uint64(n)))
+	for range n {
+		if state.b.Len() == 0 {
+			errorf("decoding map: length exceeds input size (%d elements)", n)
+		}
+		k := dec.decodeAnyOf(state, mt.Key)
+		if k != nil && !reflect.TypeOf(k).Comparable() {
+			errorf("decode: map key of type %T", k)
+		}
+		m[k] = dec.decodeAnyOf(state, mt.Elem)
+	}
+	return m
+}
+
+// decodeAnyStruct decodes a struct of the wire type wt into a map from
+// field names to values.
+func (dec *Decoder) decodeAnyStruct(wt *wireType) map[string]any {
+	dec.enter()
 	state := dec.newDecoderState(&dec.buf)
 	state.fieldnum = -1
 
@@ -120,54 +184,9 @@ func (dec *Decoder) decodeAnyStruct(wt *wireType) map[string]any {
 		}
 		fieldnum := state.fieldnum + delta
 		field := &fields[fieldnum]
-		// assume instr.index is always equal to fieldIndex
-		//if instr.index != nil {
-		//	// Otherwise the field is unknown to us and instr.op is an ignore op.
-		//	field = value.FieldByIndex(instr.index)
-		//	if field.Kind() == reflect.Pointer {
-		//		field = decAlloc(field)
-		//	}
-		//}
-
-		switch kind := dec.typeKind(field.Id); kind {
-		case reflect.Array:
-			//state.dec.decodeArray(state, value, *elemOp, t.Len(), ovfl, helper)
-		case reflect.Map:
-			//state.dec.decodeMap(t, state, value, *keyOp, *elemOp, ovfl)
-		case reflect.Slice:
-			var elemId typeId
-			if tt := builtinIdToType(field.Id); tt != nil {
-				elemId = tt.(*sliceType).Elem
-			} else {
-				elemId = dec.wireType[field.Id].SliceT.Elem
-			}
-			value[field.Name] = state.dec.decodeSliceAny(&state, elemId /*, *elemOp, ovfl, helper*/)
-		case reflect.Struct:
-			value[field.Name] = dec.decodeAnyStruct(dec.wireType[field.Id])
-		case reflect.Interface:
-			//state.dec.decodeInterface(t, state, value)
-		default:
-			value[field.Name] = decAnyValue(&state, kind)
-		}
-		//var field reflect.Value
-		//instr.op(instr, state, field)
+		value[field.Name] = dec.decodeAnyOf(&state, field.Id)
 		state.fieldnum = fieldnum
 	}
-
-	return value
-}
-
-// decodeJsonSliceValue decodes the data stream representing a value and stores it in value.
-func (dec *Decoder) decodeAnySlice(state *decoderState, wt *wireType) []any {
-	defer catchError(&dec.err)
-
-	var value []any
-	if t := wt.ArrayT; t != nil {
-		value = make([]any, t.Len)
-		//value[f.Name] = nil
-	} else if t := wt.SliceT; t != nil {
-		value = state.dec.decodeSliceAny(state, t.Elem)
-	}
-
+	dec.leave()
 	return value
 }
