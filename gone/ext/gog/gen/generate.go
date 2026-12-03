@@ -66,7 +66,7 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	components := collectComponents(pkg.Types, entities)
 	var body strings.Builder
 	for _, ci := range sortedComponents(components) {
-		if err := generateComponent(p, &body, ci); err != nil {
+		if err := generateComponent(p, &body, ci, components); err != nil {
 			return "", err
 		}
 	}
@@ -135,6 +135,19 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 			fmt.Fprintf(&body, "\te.%s()\n", m.before)
 			has = true
 		}
+		// prepare overrides from the embedded base tag and from this
+		// entity's own field tags; a field override replaces Prepare().
+		prepares := map[string]string{}
+		for k, v := range e.prepare {
+			prepares[k] = v
+		}
+		for _, f := range e.fields {
+			if m := parsePrepare(f.tag); m != nil {
+				for k, v := range m {
+					prepares[k] = v
+				}
+			}
+		}
 		baseHandled := false
 		if e.base != nil {
 			if fn := ownMethod(e.base, m.name); fn != nil {
@@ -150,6 +163,13 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 			if baseHandled && f.owner != e.typ {
 				// The declared base method owns its fields.
 				continue
+			}
+			if m.name == "Prepare" && prepares[f.name] != "" {
+				if call, ok := componentPrepareCall(prepares[f.name], f, components); ok {
+					body.WriteString(call)
+					has = true
+					continue
+				}
 			}
 			call, ok := componentCall(p, e, f, m.name, "", components)
 			if !ok {
@@ -224,6 +244,31 @@ func componentCall(_ *printer, e *entity, f *field, method, override string, com
 		return fmt.Sprintf("\tif %s != nil {\n\t\t%s.%s()\n\t}\n", access, access, name), true
 	}
 	return fmt.Sprintf("\t%s.%s()\n", access, name), true
+}
+
+// componentPrepareCall renders a prepare override such as
+// `prepare: { Layer: 'Named(LayerUI)' }` -> e.Layer.PrepareNamed(LayerUI).
+func componentPrepareCall(expr string, f *field, components map[*types.Named]*componentInfo) (string, bool) {
+	c := component(f.typ)
+	if c == nil {
+		return "", false
+	}
+	method := "Prepare" + strings.ReplaceAll(expr, "@", "e")
+	name := method
+	if i := strings.IndexByte(name, '('); i >= 0 {
+		name = name[:i]
+	}
+	if ownMethod(c, name) == nil && components[c] == nil {
+		return "", false
+	}
+	if components[c] != nil && ownMethod(c, name) == nil {
+		return "", false
+	}
+	call := "e." + f.name + "." + method
+	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
+		return fmt.Sprintf("\tif e.%s != nil {\n\t\t%s\n\t}\n", f.name, call), true
+	}
+	return "\t" + call + "\n", true
 }
 
 // ownMethod returns a method declared on named itself, not promoted.

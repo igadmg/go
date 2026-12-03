@@ -74,6 +74,7 @@ type entity struct {
 	storage   *types.Named // nil for an abstract entity
 	base      *types.Named // embedded base entity, if any
 	baseField string
+	prepare   map[string]string // prepare overrides from the embedded base tag
 	fields    []*field
 }
 
@@ -108,6 +109,18 @@ func collectEntities(pkg *types.Package) []*entity {
 		e := &entity{pkg: pkg, name: name, typ: named}
 		e.storage = storageType(st)
 		e.fields, e.base, e.baseField = flattenFields(named, st)
+		for i := 0; i < st.NumFields(); i++ {
+			f := st.Field(i)
+			if !f.Embedded() {
+				continue
+			}
+			if b, ok := f.Type().(*types.Named); ok {
+				if bst, ok := b.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
+					e.prepare = parsePrepare(st.Tag(i))
+					break
+				}
+			}
+		}
 		out = append(out, e)
 	}
 	return out
@@ -307,6 +320,72 @@ func gogTag(tag string) (value string, isNew bool) {
 		return value, true
 	}
 	return value, false
+}
+
+// parsePrepare extracts `prepare: { Field: 'Expr', ... }` from a gog tag.
+func parsePrepare(tag string) map[string]string {
+	idx := strings.Index(tag, "prepare:")
+	if idx < 0 {
+		return nil
+	}
+	rest := strings.TrimSpace(tag[idx+len("prepare:"):])
+	if !strings.HasPrefix(rest, "{") {
+		return nil
+	}
+	rest = rest[1:]
+	if i := strings.IndexByte(rest, '}'); i >= 0 {
+		rest = rest[:i]
+	}
+	out := map[string]string{}
+	for _, part := range splitPrepare(rest) {
+		key, value, ok := strings.Cut(part, ":")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		value = strings.TrimSpace(value)
+		if len(value) >= 2 && (value[0] == '\'' || value[0] == '"') && value[len(value)-1] == value[0] {
+			value = value[1 : len(value)-1]
+		}
+		if key != "" && value != "" {
+			out[key] = value
+		}
+	}
+	return out
+}
+
+// splitPrepare splits a prepare map body on top-level commas.
+func splitPrepare(s string) []string {
+	var out []string
+	depth := 0
+	start := 0
+	var quote byte
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '\'', '"':
+			quote = c
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
 }
 
 // newSpec parses the part after `new:`:

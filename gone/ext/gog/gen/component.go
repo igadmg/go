@@ -20,57 +20,60 @@ type componentInfo struct {
 	initUser   *types.Func
 	initParams []param
 	hasInit    bool
+
 	hasPrepare bool
 	hasDefer   bool
+
+	filled    bool
+	lifecycle bool
 }
 
 // collectComponents finds local component types reachable from entity fields.
 // Imported components are not generated here: their methods are already in the
-// export data. The map key is the named type, which is how field types are
-// compared.
+// export data.
 func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]*componentInfo {
-	infos := map[*types.Named]*componentInfo{}
+	set := map[*types.Named]bool{}
 	var add func(named *types.Named)
 	add = func(named *types.Named) {
-		if named == nil {
-			return
-		}
-		if _, ok := infos[named]; ok {
-			return
-		}
-		if named.Obj().Pkg() != pkg {
+		if named == nil || set[named] || named.Obj().Pkg() != pkg {
 			return
 		}
 		st, ok := named.Underlying().(*types.Struct)
 		if !ok {
 			return
 		}
-		infos[named] = nil // cycle guard
-		fields := componentFields(st)
-		for _, f := range fields {
-			if c := component(f.typ); c != nil && c.Obj().Pkg() == pkg {
+		set[named] = true
+		for _, f := range componentFields(st) {
+			if c := component(f.typ); c != nil {
 				add(c)
 			}
 		}
 	}
-
 	for _, e := range entities {
 		for _, f := range e.fields {
-			if c := component(f.typ); c != nil && c.Obj().Pkg() == pkg {
+			if c := component(f.typ); c != nil {
 				add(c)
 			}
 		}
 	}
 
-	for named := range infos {
-		infos[named] = makeComponentInfo(named)
+	infos := make(map[*types.Named]*componentInfo, len(set))
+	for named := range set {
+		infos[named] = &componentInfo{
+			name:   named.Obj().Name(),
+			typ:    named,
+			fields: componentFields(named.Underlying().(*types.Struct)),
+		}
+	}
+	for _, ci := range infos {
+		fillComponentInit(ci, infos)
+	}
+	for _, ci := range infos {
+		computeComponentLifecycle(ci, infos, map[*types.Named]bool{})
 	}
 	return infos
 }
 
-// componentFields returns the fields of a component, without the legacy ECS
-// markers. Components are ordinary structs in GONE, so embedded fields are
-// kept as fields.
 func componentFields(st *types.Struct) []*field {
 	var out []*field
 	for i := 0; i < st.NumFields(); i++ {
@@ -84,83 +87,133 @@ func componentFields(st *types.Struct) []*field {
 	return out
 }
 
-func makeComponentInfo(named *types.Named) *componentInfo {
-	st := named.Underlying().(*types.Struct)
-	ci := &componentInfo{
-		name:   named.Obj().Name(),
-		typ:    named,
-		fields: componentFields(st),
+// fillComponentInit computes Init parameters. Components can contain other
+// components with gog:"new"; their params are merged into the parent Init.
+func fillComponentInit(ci *componentInfo, infos map[*types.Named]*componentInfo) {
+	if ci.filled {
+		return
 	}
-	if fn := ownMethod(named, "Init"); fn != nil {
+	ci.filled = true
+
+	if fn := ownMethod(ci.typ, "Init"); fn != nil {
 		ci.initUser = fn
 		ci.hasInit = true
 		ci.initParams = signatureParams(fn)
-	} else {
-		seen := map[string]bool{}
-		for _, f := range ci.fields {
-			value, isNew := gogTag(f.tag)
-			if !isNew {
-				continue
-			}
-			expr, paramName := newSpec(value)
-			if expr != "" {
-				ci.hasInit = true
-				continue
-			}
-			name := lowerFirst(f.name)
-			if paramName != "" && isSimpleParamName(paramName) {
-				name = paramName
-			}
-			name = safeParamName(name, len(ci.initParams))
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
-			ci.initParams = append(ci.initParams, param{name: name, typ: f.typ})
-			ci.hasInit = true
-		}
-		if hasOwnMethod(named, "BeforeInit") || hasOwnMethod(named, "AfterInit") {
-			ci.hasInit = true
-		}
+		return
 	}
 
-	ci.hasPrepare = ownMethod(named, "Prepare") != nil ||
-		ownMethod(named, "BeforePrepare") != nil ||
-		ownMethod(named, "AfterPrepare") != nil ||
-		componentChildren(ci).hasPrepare
-	ci.hasDefer = ownMethod(named, "Defer") != nil ||
-		ownMethod(named, "DeferPersistent") != nil ||
-		ownMethod(named, "DeferTransient") != nil ||
-		ownMethod(named, "BeforeDefer") != nil ||
-		ownMethod(named, "AfterDefer") != nil ||
-		componentChildren(ci).hasDefer
-	return ci
-}
-
-type childrenPlan struct {
-	hasPrepare bool
-	hasDefer   bool
-}
-
-// componentChildren reports child components with lifecycle methods. The
-// information is only used to decide whether a method must be generated; the
-// calls themselves are rendered later.
-func componentChildren(ci *componentInfo) childrenPlan {
-	var plan childrenPlan
+	seen := map[string]types.Type{}
 	for _, f := range ci.fields {
-		c := component(f.typ)
-		if c == nil || c.Obj().Pkg() != ci.typ.Obj().Pkg() {
+		value, isNew := gogTag(f.tag)
+		if !isNew {
 			continue
 		}
-		if ownMethod(c, "Prepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil {
-			plan.hasPrepare = true
+		if c := component(f.typ); c != nil {
+			child := infos[c]
+			if child == nil {
+				continue
+			}
+			fillComponentInit(child, infos)
+			if !child.hasInit {
+				continue
+			}
+			params, _ := childInitParams(f, child)
+			addParams(&ci.initParams, seen, params)
+			ci.hasInit = true
+			continue
 		}
-		if ownMethod(c, "Defer") != nil || ownMethod(c, "DeferPersistent") != nil || ownMethod(c, "DeferTransient") != nil ||
-			ownMethod(c, "BeforeDefer") != nil || ownMethod(c, "AfterDefer") != nil {
-			plan.hasDefer = true
+		if expr, _ := newSpec(value); expr != "" {
+			ci.hasInit = true
+			continue
+		}
+		params, _ := childInitParams(f, &componentInfo{initParams: []param{{name: lowerFirst(f.name), typ: f.typ}}})
+		addParams(&ci.initParams, seen, params)
+		ci.hasInit = true
+	}
+	if hasOwnMethod(ci.typ, "BeforeInit") || hasOwnMethod(ci.typ, "AfterInit") {
+		ci.hasInit = true
+	}
+}
+
+// childInitParams returns the parameters a caller must provide and the
+// arguments it passes to the child Init.
+func childInitParams(f *field, child *componentInfo) ([]param, []string) {
+	value, _ := gogTag(f.tag)
+	expr, paramName := newSpec(value)
+	if expr != "" {
+		if len(child.initParams) != 1 {
+			return nil, nil
+		}
+		return nil, []string{resolveExpr(expr)}
+	}
+	if paramName != "" && isSimpleParamName(paramName) && len(child.initParams) == 1 {
+		p := param{name: safeParamName(paramName, 0), typ: child.initParams[0].typ}
+		return []param{p}, []string{p.name}
+	}
+	params := make([]param, len(child.initParams))
+	args := make([]string, len(child.initParams))
+	for i, p := range child.initParams {
+		params[i] = p
+		args[i] = p.name
+	}
+	return params, args
+}
+
+func addParams(dst *[]param, seen map[string]types.Type, params []param) {
+	for _, p := range params {
+		if old, ok := seen[p.name]; ok {
+			if types.Identical(old, p.typ) {
+				continue
+			}
+			continue
+		}
+		seen[p.name] = p.typ
+		*dst = append(*dst, p)
+	}
+}
+
+func computeComponentLifecycle(ci *componentInfo, infos map[*types.Named]*componentInfo, visiting map[*types.Named]bool) {
+	if ci.lifecycle {
+		return
+	}
+	if visiting[ci.typ] {
+		return
+	}
+	visiting[ci.typ] = true
+	defer func() { ci.lifecycle = true }()
+
+	ci.hasPrepare = ownMethod(ci.typ, "Prepare") != nil ||
+		ownMethod(ci.typ, "BeforePrepare") != nil ||
+		ownMethod(ci.typ, "AfterPrepare") != nil
+	ci.hasDefer = ownMethod(ci.typ, "Defer") != nil ||
+		ownMethod(ci.typ, "DeferPersistent") != nil ||
+		ownMethod(ci.typ, "DeferTransient") != nil ||
+		ownMethod(ci.typ, "BeforeDefer") != nil ||
+		ownMethod(ci.typ, "AfterDefer") != nil
+
+	for _, f := range ci.fields {
+		c := component(f.typ)
+		if c == nil {
+			continue
+		}
+		child := infos[c]
+		if child == nil {
+			if ownMethod(c, "Prepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil {
+				ci.hasPrepare = true
+			}
+			if ownMethod(c, "Defer") != nil || ownMethod(c, "DeferPersistent") != nil || ownMethod(c, "DeferTransient") != nil {
+				ci.hasDefer = true
+			}
+			continue
+		}
+		computeComponentLifecycle(child, infos, visiting)
+		if child.hasPrepare {
+			ci.hasPrepare = true
+		}
+		if child.hasDefer {
+			ci.hasDefer = true
 		}
 	}
-	return plan
 }
 
 func signatureParams(fn *types.Func) []param {
@@ -177,17 +230,16 @@ func signatureParams(fn *types.Func) []param {
 	return out
 }
 
-// generateComponent renders the lifecycle methods of one component.
-func generateComponent(p *printer, b *strings.Builder, ci *componentInfo) error {
-	if err := generateComponentInit(p, b, ci); err != nil {
+func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) error {
+	if err := generateComponentInit(p, b, ci, infos); err != nil {
 		return err
 	}
-	generateComponentPrepare(b, ci)
-	generateComponentDefer(b, ci)
+	generateComponentPrepare(b, ci, infos)
+	generateComponentDefer(b, ci, infos)
 	return nil
 }
 
-func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) error {
+func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) error {
 	if ci.initUser != nil {
 		return nil
 	}
@@ -200,6 +252,20 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) er
 		if !isNew {
 			continue
 		}
+		if c := component(f.typ); c != nil {
+			child := infos[c]
+			if child == nil || !child.hasInit {
+				continue
+			}
+			if _, ok := f.typ.(*types.Pointer); ok {
+				// Nested components are not allocated by the ECS storage
+				// (only entity-level component slots are); construct them here.
+				fmt.Fprintf(&body, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", f.name, f.name, p.typeString(c))
+			}
+			_, args := childInitParams(f, child)
+			fmt.Fprintf(&body, "\te.%s.Init(%s)\n", f.name, strings.Join(args, ", "))
+			continue
+		}
 		expr, paramName := newSpec(value)
 		if expr != "" {
 			fmt.Fprintf(&body, "\te.%s = %s\n", f.name, resolveExpr(expr))
@@ -210,15 +276,6 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) er
 			name = paramName
 		}
 		name = safeParamName(name, 0)
-		if c := component(f.typ); c != nil {
-			// Nested components are constructed by the parent only when the
-			// child has a generated/user Init. Keep this simple: one argument
-			// forwarded by name.
-			if ownMethod(c, "Init") != nil {
-				fmt.Fprintf(&body, "\te.%s.Init(%s)\n", f.name, name)
-			}
-			continue
-		}
 		fmt.Fprintf(&body, "\te.%s = %s\n", f.name, name)
 	}
 	if hasOwnMethod(ci.typ, "AfterInit") {
@@ -231,7 +288,7 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) er
 	return nil
 }
 
-func generateComponentPrepare(b *strings.Builder, ci *componentInfo) {
+func generateComponentPrepare(b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	if ownMethod(ci.typ, "Prepare") != nil {
 		return
 	}
@@ -240,8 +297,7 @@ func generateComponentPrepare(b *strings.Builder, ci *componentInfo) {
 		body.WriteString("\te.BeforePrepare()\n")
 	}
 	for _, f := range ci.fields {
-		call, ok := componentLifecycleCall(ci.typ, f, "Prepare")
-		if ok {
+		if call, ok := componentLifecycleCall(infos, f, "Prepare"); ok {
 			body.WriteString(call)
 		}
 	}
@@ -254,12 +310,10 @@ func generateComponentPrepare(b *strings.Builder, ci *componentInfo) {
 	fmt.Fprintf(b, "\nfunc (e *%s) Prepare() {\n%s}\n", ci.name, body.String())
 }
 
-func generateComponentDefer(b *strings.Builder, ci *componentInfo) {
+func generateComponentDefer(b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	if ownMethod(ci.typ, "Defer") != nil {
 		return
 	}
-	// gogen-gog keeps DeferPersistent/DeferTransient as the user-facing
-	// methods and generates Defer as their wrapper.
 	var body strings.Builder
 	if ownMethod(ci.typ, "DeferTransient") != nil {
 		body.WriteString("\te.DeferTransient()\n")
@@ -272,8 +326,7 @@ func generateComponentDefer(b *strings.Builder, ci *componentInfo) {
 			body.WriteString("\te.BeforeDefer()\n")
 		}
 		for _, f := range ci.fields {
-			call, ok := componentLifecycleCall(ci.typ, f, "Defer")
-			if ok {
+			if call, ok := componentLifecycleCall(infos, f, "Defer"); ok {
 				body.WriteString(call)
 			}
 		}
@@ -287,21 +340,33 @@ func generateComponentDefer(b *strings.Builder, ci *componentInfo) {
 	fmt.Fprintf(b, "\nfunc (e *%s) Defer() {\n%s}\n", ci.name, body.String())
 }
 
-// componentLifecycleCall renders a call from one component to a child
-// component. It only calls methods that exist in the child's source; a child
-// generated method is not visible here, so component-to-component lifecycle is
-// intentionally shallow in v1.
-func componentLifecycleCall(parent *types.Named, f *field, method string) (string, bool) {
+// componentLifecycleCall renders a call from one component to a child. A
+// generated child method is known from infos; an imported child is checked
+// through its method set.
+func componentLifecycleCall(infos map[*types.Named]*componentInfo, f *field, method string) (string, bool) {
 	c := component(f.typ)
 	if c == nil {
 		return "", false
 	}
-	fn := ownMethod(c, method)
-	if fn == nil {
-		return "", false
-	}
-	if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-		return "", false
+	if child := infos[c]; child != nil {
+		switch method {
+		case "Prepare":
+			if !child.hasPrepare {
+				return "", false
+			}
+		case "Defer":
+			if !child.hasDefer {
+				return "", false
+			}
+		}
+	} else {
+		fn := ownMethod(c, method)
+		if fn == nil {
+			return "", false
+		}
+		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
+			return "", false
+		}
 	}
 	access := "e." + f.name
 	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
@@ -310,7 +375,6 @@ func componentLifecycleCall(parent *types.Named, f *field, method string) (strin
 	return fmt.Sprintf("\t%s.%s()\n", access, method), true
 }
 
-// sortedComponents returns components in a stable order.
 func sortedComponents(infos map[*types.Named]*componentInfo) []*componentInfo {
 	out := make([]*componentInfo, 0, len(infos))
 	for _, ci := range infos {
