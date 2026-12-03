@@ -1,0 +1,29 @@
+// Package packed checks bits layouts beyond a uint64 word of unsigned
+// fields: the smallest storage word and signed fields (D51).
+package packed
+
+import "time"
+
+// Packed fits into a uint16 word.
+type Packed bits {
+	A uint8  : 4
+	B uint16 : 12
+}
+
+// Small fits into a uint8 word; the last field takes the rest of it.
+type Small bits {
+	On bool : 1
+	N  uint8
+}
+
+// Level is a signed field type of this package.
+type Level int8
+
+// Signed holds signed fields: predeclared, local and imported. Getters
+// sign-extend them.
+type Signed bits {
+	Delta int8          : 5
+	D     time.Duration : 16
+	L     Level         : 3
+	_     uint64
+}

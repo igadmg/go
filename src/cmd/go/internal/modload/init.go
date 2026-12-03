@@ -1237,7 +1237,7 @@ func CreateModFile(ld *Loader, ctx context.Context, modPath string) {
 		if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
 			continue
 		}
-		if strings.HasSuffix(name, ".go") || f.IsDir() {
+		if strings.HasSuffix(name, ".go") || strings.HasSuffix(name, ".gone") || f.IsDir() { // GONE-HOOK: gone files
 			empty = false
 			break
 		}

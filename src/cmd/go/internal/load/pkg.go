@@ -1443,7 +1443,7 @@ HaveGoMod:
 func hasGoFiles(dir string) bool {
 	files, _ := os.ReadDir(dir)
 	for _, f := range files {
-		if !f.IsDir() && strings.HasSuffix(f.Name(), ".go") {
+		if !f.IsDir() && (strings.HasSuffix(f.Name(), ".go") || strings.HasSuffix(f.Name(), ".gone")) { // GONE-HOOK: gone files
 			return true
 		}
 	}

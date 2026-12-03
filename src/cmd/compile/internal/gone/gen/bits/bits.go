@@ -12,8 +12,9 @@
 //		Index  uint64
 //	}
 //
-// into `type Id struct{ Value uint64 }` and records the layout in
-// gone.Spec.Bits. For every field except the "_" padding this generator
+// into `type Id struct{ Value uint64 }` (the smallest unsigned word that
+// holds the fields: uint8, uint16, uint32 or uint64) and records the layout
+// in gone.Spec.Bits. For every field except the "_" padding this generator
 // emits, in the file of the declaration:
 //
 //	const (
@@ -26,9 +27,11 @@
 //
 // Accessors use value receivers; setters return the updated copy, like the
 // handwritten ecs.Id methods they replace. Setters truncate the value to the
-// field width, as C bit fields do. Getters convert the extracted bits with
-// T(...), so a field type must be bool or an unsigned integer type (named
-// types are not sign-extended).
+// field width, as C bit fields do. Getters zero-extend an unsigned field and
+// sign-extend a signed one. For an imported field type, unknown before type
+// checking, the getter has both forms behind a condition on T that the
+// compiler folds; the compiler then checks that T is an integer type that
+// holds the field (gone.CheckBitsType).
 package bits
 
 import (
@@ -64,15 +67,40 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 		if err != nil {
 			return nil, fmt.Errorf("bits: generated accessors for %s: %w", spec.Name(), err)
 		}
+		recordResults(spec, decls)
 		outputs = append(outputs, gone.Output{File: spec.File, Decls: decls})
 	}
 	return outputs, nil
+}
+
+// recordResults points BitField.Result of every field at the result type of
+// its generated getter, for the check after types2.
+func recordResults(spec *gone.Spec, decls []syntax.Decl) {
+	getters := make(map[string]syntax.Expr)
+	for _, d := range decls {
+		fd, ok := d.(*syntax.FuncDecl)
+		if !ok || fd.Recv == nil || fd.Type == nil || len(fd.Type.ResultList) != 1 {
+			continue
+		}
+		getters[fd.Name.Value] = fd.Type.ResultList[0].Type
+	}
+	for i := range spec.Bits {
+		f := &spec.Bits[i]
+		if !f.Padding() && f.Kind != gone.BitsBool {
+			f.Result = getters["Get"+f.Name]
+		}
+	}
 }
 
 // Render returns the generated source for one bits declaration.
 func Render(spec *gone.Spec) string {
 	typ := spec.Name()
 	word := "x." + gone.BitsWord
+	size := spec.BitsSize
+	if size == 0 {
+		size = 64
+	}
+	wordType := fmt.Sprintf("uint%d", size)
 
 	var b strings.Builder
 	pkg := "p"
@@ -95,24 +123,37 @@ func Render(spec *gone.Spec) string {
 		if f.Padding() {
 			continue
 		}
-		mask := typ + f.Name + "Mask"
-		shift := typ + f.Name + "Shift"
+		c := typ + f.Name
+		bits, mask, shift := c+"Bits", c+"Mask", c+"Shift"
 		ft := syntax.String(f.Type)
 
+		// The field's top bit moved to bit 63, then shifted back down
+		// arithmetically.
+		signed := fmt.Sprintf("%s(int64(uint64(%s)<<(64-%s-%s)) >> (64 - %s))", ft, word, shift, bits, bits)
+		unsigned := fmt.Sprintf("%s((%s & %s) >> %s)", ft, word, mask, shift)
+
 		line(f.Pos, &b)
-		if f.Bool {
+		switch f.Kind {
+		case gone.BitsBool:
 			fmt.Fprintf(&b, "func (x %s) Get%s() bool { return %s&%s != 0 }\n\n", typ, f.Name, word, mask)
-		} else {
-			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s((%s & %s) >> %s) }\n\n", typ, f.Name, ft, ft, word, mask, shift)
+		case gone.BitsSigned:
+			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s }\n\n", typ, f.Name, ft, signed)
+		case gone.BitsUnchecked:
+			// v-1 < v holds for a signed T only; the condition is a
+			// constant after inlining and is folded away.
+			fmt.Fprintf(&b, "func (x %s) Get%s() %s {\n\tif v := %s(0); v-1 < v {\n\t\treturn %s\n\t}\n\treturn %s\n}\n\n",
+				typ, f.Name, ft, ft, signed, unsigned)
+		default:
+			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s }\n\n", typ, f.Name, ft, unsigned)
 		}
 
 		line(f.Pos, &b)
-		if f.Bool {
+		if f.Kind == gone.BitsBool {
 			fmt.Fprintf(&b, "func (x %s) Set%s(v bool) %s {\n\tif v {\n\t\t%s |= %s\n\t} else {\n\t\t%s &^= %s\n\t}\n\treturn x\n}\n\n",
 				typ, f.Name, typ, word, mask, word, mask)
 		} else {
-			fmt.Fprintf(&b, "func (x %s) Set%s(v %s) %s {\n\t%s = %s&^%s | (uint64(v)<<%s)&%s\n\treturn x\n}\n\n",
-				typ, f.Name, ft, typ, word, word, mask, shift, mask)
+			fmt.Fprintf(&b, "func (x %s) Set%s(v %s) %s {\n\t%s = %s&^%s | (%s(v)<<%s)&%s\n\treturn x\n}\n\n",
+				typ, f.Name, ft, typ, word, word, mask, wordType, shift, mask)
 		}
 	}
 	return b.String()

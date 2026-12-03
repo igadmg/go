@@ -77,10 +77,11 @@ type Id bits {
 		"IdIndexBits = 56", "IdIndexShift = 0", "IdIndexMask = 0xffffffffffffff",
 		"func (x Id) GetRemote() bool",
 		"func (x Id) SetRemote(v bool) Id",
-		"func (x Id) GetKind() q.Kind { return q.Kind((x.Value & IdKindMask) >> IdKindShift) }",
+		// An imported type: both conversions, picked by a folded condition.
+		"func (x Id) GetKind() q.Kind { if v := q.Kind(0); v - 1 < v { return q.Kind(int64(uint64(x.Value) << (64 - IdKindShift - IdKindBits)) >> (64 - IdKindBits)) }; return q.Kind((x.Value & IdKindMask) >> IdKindShift) }",
 		"func (x Id) SetKind(v q.Kind) Id",
 		"x.Value = x.Value &^ IdKindMask | (uint64(v) << IdKindShift) & IdKindMask",
-		"func (x Id) GetIndex() uint64",
+		"func (x Id) GetIndex() uint64 { return uint64((x.Value & IdIndexMask) >> IdIndexShift) }",
 	} {
 		if !strings.Contains(got.String(), want) {
 			t.Errorf("generated code does not contain %q:\n%s", want, got.String())
@@ -89,6 +90,37 @@ type Id bits {
 	// Padding gets neither constants nor accessors.
 	if strings.Contains(got.String(), "Id_") || strings.Contains(got.String(), "Get_") {
 		t.Errorf("padding produced declarations:\n%s", got.String())
+	}
+}
+
+// A signed field is sign-extended; the setter converts to the storage word,
+// which is the smallest one that holds the fields.
+func TestGenerateSignedSmallWord(t *testing.T) {
+	p, _, s := plan(t, "package p\n\ntype P bits {\n\tA int8 : 4\n\tB uint16 : 12\n}\n")
+	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	if err != nil || len(s.errs) != 0 || len(outs) != 1 {
+		t.Fatalf("Generate: %v %v", err, s.errs)
+	}
+	var got strings.Builder
+	for _, d := range outs[0].Decls {
+		got.WriteString(syntax.String(d))
+		got.WriteString("\n")
+	}
+	for _, want := range []string{
+		"PAShift = 12", "PAMask = 0xf000",
+		"func (x P) GetA() int8 { return int8(int64(uint64(x.Value) << (64 - PAShift - PABits)) >> (64 - PABits)) }",
+		"x.Value = x.Value &^ PAMask | (uint16(v) << PAShift) & PAMask",
+		"func (x P) GetB() uint16 { return uint16((x.Value & PBMask) >> PBShift) }",
+	} {
+		if !strings.Contains(got.String(), want) {
+			t.Errorf("generated code does not contain %q:\n%s", want, got.String())
+		}
+	}
+	// The getters of non-bool fields are recorded for the check after types2.
+	for _, f := range p.Specs[0].Bits {
+		if f.Result == nil {
+			t.Errorf("field %s: Result not recorded", f.Name)
+		}
 	}
 }
 
