@@ -327,9 +327,18 @@ func (d *driver) list() error {
 	return nil
 }
 
+// packagesOrCurrent mirrors the go command: no package arguments means the
+// current package, not ./... .
+func packagesOrCurrent(pkgs []string) []string {
+	if len(pkgs) == 0 {
+		return []string{"."}
+	}
+	return pkgs
+}
+
 func (d *driver) build(args []string) error {
 	d.tags, _ = extractTags(args)
-	if err := d.generate(nil); err != nil {
+	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
 	return d.runGo(append([]string{"build"}, args...)...)
@@ -337,7 +346,7 @@ func (d *driver) build(args []string) error {
 
 func (d *driver) test(args []string) error {
 	d.tags, _ = extractTags(args)
-	if err := d.generate(nil); err != nil {
+	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
 	return d.runGo(append([]string{"test"}, args...)...)
@@ -345,7 +354,11 @@ func (d *driver) test(args []string) error {
 
 func (d *driver) run(args []string) error {
 	d.tags, _ = extractTags(args)
-	if err := d.generate(nil); err != nil {
+	target := runTarget(args)
+	if target == "" {
+		target = "."
+	}
+	if err := d.generate([]string{target}); err != nil {
 		return err
 	}
 	return d.runGo(append([]string{"run"}, args...)...)
