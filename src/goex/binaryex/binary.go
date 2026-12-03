@@ -278,7 +278,7 @@ func Read(r io.Reader, order ByteOrder, data any) error {
 	case reflect.Slice:
 		size = dataSize(v)
 	}
-	if size < 0 {
+	if size < 0 || !decodable(v) {
 		return errors.New("binary.Read: invalid type " + reflect.TypeOf(data).String())
 	}
 
@@ -315,7 +315,7 @@ func Decode(buf []byte, order ByteOrder, data any) (int, error) {
 	case reflect.Slice:
 		size = dataSize(v)
 	}
-	if size < 0 {
+	if size < 0 || !decodable(v) {
 		return 0, errors.New("binary.Decode: invalid type " + reflect.TypeOf(data).String())
 	}
 
@@ -407,6 +407,12 @@ func decodeFast(bs []byte, order ByteOrder, data any) bool {
 // and read from successive fields of the data.
 // When writing structs, zero values are written for fields
 // with blank (_) field names.
+//
+// A slice or array of interfaces ([]any) is written element by element,
+// each as the value it holds or points to, so the elements may differ in
+// type and size; a nil element is an error. Read takes such a slice with
+// a pointer in every element. Struct fields of interface type are not
+// supported.
 func Write(w io.Writer, order ByteOrder, data any) error {
 	// Fast path for basic types and slices.
 	if n, bs := intDataSize(data); n != 0 {
@@ -423,21 +429,7 @@ func Write(w io.Writer, order ByteOrder, data any) error {
 	v := reflect.Indirect(reflect.ValueOf(data))
 	size := dataSize(v)
 	if size < 0 {
-		switch v.Kind() {
-		case reflect.Slice, reflect.Array:
-			t := v.Type().Elem()
-			if t.Kind() == reflect.Interface {
-				if v.Len() == 0 {
-					size = 0
-				}
-
-				size = v.Len() * dataSize(v.Index(0).Elem())
-			}
-		}
-
-		if size < 0 {
-			return errors.New("binary.Write: some values are not fixed-sized in type " + reflect.TypeOf(data).String())
-		}
+		return errors.New("binary.Write: some values are not fixed-sized in type " + reflect.TypeOf(data).String())
 	}
 
 	buf := make([]byte, size)
@@ -724,9 +716,12 @@ func dataSize(v reflect.Value) int {
 			}
 			return size * v.Len()
 		}
+		if t.Kind() == reflect.Interface {
+			return anySliceSize(v)
+		}
 
 	case reflect.Interface:
-		return dataSize(v.Elem())
+		return anyValueSize(v)
 
 	case reflect.Struct:
 		t := v.Type()
@@ -770,6 +765,84 @@ func dataSize(v reflect.Value) int {
 	}
 
 	return -1
+}
+
+// anySliceSize returns the size of a slice or array of interfaces: every
+// element holds a value of its own type and size. It is kept out of
+// dataSize, which stays small for the fixed-size paths.
+func anySliceSize(v reflect.Value) int {
+	sum := 0
+	// Elements usually repeat a type: reuse the size of the last one when
+	// it is fixed by the type (not a slice or array, whose size depends on
+	// the length or on interfaces inside).
+	var lastT reflect.Type
+	lastS := 0
+	for i, n := 0, v.Len(); i < n; i++ {
+		e := interfaceValue(v.Index(i))
+		if !e.IsValid() {
+			return -1
+		}
+		t := e.Type()
+		if t == lastT {
+			sum += lastS
+			continue
+		}
+		s := dataSize(e)
+		if s < 0 {
+			return -1
+		}
+		if k := t.Kind(); k != reflect.Slice && k != reflect.Array {
+			lastT, lastS = t, s
+		}
+		sum += s
+	}
+	return sum
+}
+
+// anyValueSize returns the size of the value an interface holds or points
+// to; a nil interface or nil pointer has no size.
+func anyValueSize(v reflect.Value) int {
+	return dataSize(interfaceValue(v))
+}
+
+// interfaceValue returns what the interface value v holds, following one
+// pointer: Write([]any{x, &y}) writes x and y, and Read([]any{&x, &y})
+// reads into them. A nil interface or pointer gives the zero Value.
+func interfaceValue(v reflect.Value) reflect.Value {
+	e := v.Elem()
+	if e.Kind() == reflect.Pointer {
+		return e.Elem()
+	}
+	return e
+}
+
+// decodable reports whether every value held by an interface in v (see
+// dataSize) is reached through a pointer, so the decoder can set it. Only
+// a slice or array of interfaces holds any (dataSize rejects interface
+// fields), so other values are answered without a call.
+func decodable(v reflect.Value) bool {
+	if k := v.Kind(); k != reflect.Slice && k != reflect.Array {
+		return true
+	}
+	return decodableAny(v)
+}
+
+func decodableAny(v reflect.Value) bool {
+	switch v.Kind() {
+	case reflect.Slice, reflect.Array:
+		if v.Type().Elem().Kind() != reflect.Interface {
+			return true
+		}
+		for i, n := 0, v.Len(); i < n; i++ {
+			if !decodableAny(v.Index(i)) {
+				return false
+			}
+		}
+	case reflect.Interface:
+		e := v.Elem()
+		return e.Kind() == reflect.Pointer && !e.IsNil() && decodableAny(e.Elem())
+	}
+	return true
 }
 
 // sizeof returns the size >= 0 of variables for the given type or -1 if the type is not acceptable.
@@ -897,7 +970,7 @@ func (d *decoder) value(v reflect.Value) {
 		}
 
 	case reflect.Interface:
-		d.value(v.Elem())
+		d.value(interfaceValue(v))
 
 	case reflect.Struct:
 		t := v.Type()
@@ -969,7 +1042,7 @@ func (e *encoder) value(v reflect.Value) {
 		}
 
 	case reflect.Interface:
-		e.value(v.Elem())
+		e.value(interfaceValue(v))
 
 	case reflect.Struct:
 		t := v.Type()
