@@ -437,7 +437,12 @@ type W world {
 		t.Fatalf("WorldEntities = %#v, want %#v", world.WorldEntities, wantEntities)
 	}
 	for i, want := range wantEntities {
-		if got := world.WorldEntities[i]; got != want {
+		got := world.WorldEntities[i]
+		if !got.Pos.IsKnown() {
+			t.Errorf("WorldEntities[%d] has no position", i)
+		}
+		got.Pos = syntax.Pos{}
+		if got != want {
 			t.Fatalf("WorldEntities[%d] = %#v, want %#v", i, got, want)
 		}
 	}

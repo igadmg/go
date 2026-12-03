@@ -159,3 +159,28 @@ func TestGenerateDuplicateConstant(t *testing.T) {
 		t.Errorf("errors = %v, want a duplicate declaration error", s.errs)
 	}
 }
+
+// The constants and accessors of a field are at the field's line.
+func TestGeneratePositions(t *testing.T) {
+	p, _, s := plan(t, "package p\n\ntype X bits {\n\tOn bool : 1\n\tN  uint8 : 3\n\t_  uint8\n}\n")
+	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	if err != nil || len(s.errs) != 0 || len(outs) != 1 {
+		t.Fatalf("Generate: %v %v", err, s.errs)
+	}
+	for _, d := range outs[0].Decls {
+		want := uint(4) // On
+		if strings.Contains(syntax.String(d), "XN") || strings.Contains(syntax.String(d), "GetN") || strings.Contains(syntax.String(d), "SetN") {
+			want = 5
+		}
+		syntax.Inspect(d, func(n syntax.Node) bool {
+			if n == nil {
+				return false
+			}
+			if pos := n.Pos(); pos.RelFilename() != "bits.gone" || pos.RelLine() != want {
+				t.Errorf("%T in %s at %s:%d, want bits.gone:%d", n, syntax.String(d), pos.RelFilename(), pos.RelLine(), want)
+				return false
+			}
+			return true
+		})
+	}
+}

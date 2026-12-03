@@ -31,19 +31,21 @@ type Spec struct {
 }
 
 // WorldEntity is one entry of a world body. Field is the storage field name;
-// Type is the entity type as written (for example "player.Player").
+// Type is the entity type as written (for example "player.Player"); Pos is
+// the position of the entry, where errors about it are reported.
 type WorldEntity struct {
 	Field string
 	Type  string
 	Pkg   string
 	Name  string
+	Pos   syntax.Pos
 }
 
 func makeWorldEntity(f *syntax.Field) (WorldEntity, bool) {
 	if f == nil || f.Type == nil {
 		return WorldEntity{}, false
 	}
-	we := WorldEntity{}
+	we := WorldEntity{Pos: f.Pos()}
 	switch t := f.Type.(type) {
 	case *syntax.Name:
 		we.Type = t.Value
