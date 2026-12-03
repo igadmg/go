@@ -49,6 +49,9 @@ echo "== go test std packages added by GONE"
 "$gobin" test -count=1 -vet=off ecs/...
 "$gobin" test -count=1 lazy xiter/... goex/... gamemath/... constraints
 
+echo "== go test gone/tools/querygen"
+(cd "$root" && "$gobin" test -count=1 ./gone/tools/querygen)
+
 echo "== go/types and types2 std checks (GONE syntax packages are skipped)"
 "$gobin" test -count=1 -run 'TestStdlib' go/types cmd/compile/internal/types2
 
