@@ -15,6 +15,8 @@ features that bunnymark does not:
 - `gog:"new: '@.Draw.DrawCall'"` on an embedded base, rendered as a call to
   the base constructor;
 - a nested component (`NestedComponent.Child`) with generated `Init`;
+- `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
+  per-platform scheme types, aliases (`laptop: desktop`) and `default`;
 - `AnimatedSpriteStrange` adapted to pointer components;
 - base `DrawEntity` gets `NewDrawEntity` even though its `_store` is the
   storage interface: the concrete `DrawEntityStorage` is looked up by name;
@@ -33,4 +35,7 @@ Not covered yet (adaptations from the original gfx):
   GONE entity fields; `AnimatedSpriteStrange` uses pointers instead;
 - the original `@.Draw` expression is not type-correct for the gfx test
   shape (`DrawComponent.Init` wants `DrawCallFn`), so the conformance uses
-  `@.Draw.DrawCall`.
+  `@.Draw.DrawCall`;
+- the input conformance uses the generic `gone.ext/gog/input` contract: it
+  records item kind/props/callback and scheme selection, but does not create
+  real engine key/mouse/gesture entities yet.
