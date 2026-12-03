@@ -8,6 +8,8 @@ import (
 type LayerId int
 type DrawCallFn func(source rect2.Float32)
 
+const LayerUI LayerId = 1
+
 // DrawComponent is a component with a scalar gog:"new" field: its generated
 // Init takes the draw call.
 type DrawComponent struct {
@@ -28,7 +30,14 @@ type LayerComponent struct {
 	*Layer
 }
 
+var preparedNamed LayerId
+
 func (l *LayerComponent) Prepare() {
+	l.Layer = nil
+}
+
+func (l *LayerComponent) PrepareNamed(name LayerId) {
+	preparedNamed = name
 	l.Layer = nil
 }
 
@@ -55,8 +64,18 @@ type BoundComponent struct {
 
 // AnimatedSprite inherits DrawEntity and adds BoundComponent.
 type AnimatedSprite entity {
-	DrawEntity
-	Bound *BoundComponent `gog:"new"`
+	DrawEntity `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
+	Bound      *BoundComponent `gog:"new"`
+}
+
+// NestedComponent contains another generated component and a LayerComponent.
+type NestedComponent struct {
+	Child *DrawComponent `gog:"new: drawCall"`
+	Layer *LayerComponent
+}
+
+type NestedEntity entity {
+	Nested *NestedComponent `gog:"new: drawCall"`
 }
 
 // GfxWorld owns the storages.
@@ -64,4 +83,5 @@ type GfxWorld world {
 	DrawEntity
 	DoubleDrawEntity
 	AnimatedSprite
+	NestedEntity
 }

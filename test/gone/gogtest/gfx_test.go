@@ -24,6 +24,12 @@ func TestComponents(t *testing.T) {
 	if a.Draw == nil || a.Bound == nil || a.Draw.DrawCall == nil {
 		t.Fatal("AnimatedSprite components were not constructed")
 	}
+	a.Layer.Layer = &Layer{}
+	preparedNamed = 0
+	a.Prepare()
+	if preparedNamed != LayerUI {
+		t.Fatalf("prepare override was not called: %v", preparedNamed)
+	}
 }
 
 func TestLayerLifecycle(t *testing.T) {
@@ -41,5 +47,27 @@ func TestLayerLifecycle(t *testing.T) {
 	e.Defer()
 	if e.Layer.Layer != nil {
 		t.Fatal("Defer did not reach DeferPersistent")
+	}
+}
+
+func TestNestedComponent(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewNestedEntity(&w.NestedEntity, call)
+	if e.Nested == nil || e.Nested.Child == nil || e.Nested.Child.DrawCall == nil {
+		t.Fatal("nested component was not constructed")
+	}
+
+	e.Nested.Layer = &LayerComponent{}
+	e.Nested.Layer.Layer = &Layer{}
+	e.Prepare()
+	if e.Nested.Layer.Layer != nil {
+		t.Fatal("nested Prepare did not reach the layer")
+	}
+	e.Nested.Layer.Layer = &Layer{}
+	e.Defer()
+	if e.Nested.Layer.Layer != nil {
+		t.Fatal("nested Defer did not reach the layer")
 	}
 }

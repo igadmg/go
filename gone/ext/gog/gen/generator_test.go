@@ -560,3 +560,59 @@ type EStorage struct{}
 		t.Fatalf("cyclic components broke generation:\n%s", out)
 	}
 }
+
+func TestNestedComponentInit(t *testing.T) {
+	src := `package p
+` + marker + `
+type Child struct {
+	N int ` + "`gog:\"new\"`" + `
+}
+type Parent struct {
+	Child *Child ` + "`gog:\"new: n\"`" + `
+}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	Parent *Parent ` + "`gog:\"new: n\"`" + `
+	_store *EStorage
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	for _, want := range []string{
+		"func (e *Child) Init(n int)",
+		"func (e *Parent) Init(n int)",
+		"if e.Child == nil {",
+		"e.Child.Init(n)",
+		"e.Parent.Init(n)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestPrepareOverride(t *testing.T) {
+	src := `package p
+` + marker + `
+type C struct{}
+func (c *C) Prepare() {}
+func (c *C) PrepareNamed(id int) {}
+type Base struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	C *C
+	_store BaseStorageI
+}
+type BaseStorageI interface{ any }
+type Derived struct {
+	Base ` + "`gog:\"new: '@.C', prepare: { C: 'Named(7)' }\"`" + `
+	_store *DerivedStorage
+}
+type DerivedStorage struct{}
+`
+	out := generate(t, src)
+	if !strings.Contains(out, "e.C.PrepareNamed(7)") {
+		t.Errorf("prepare override was not generated:\n%s", out)
+	}
+}
