@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"encoding/json"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -750,6 +751,62 @@ func TestWritePackageUniqueNames(t *testing.T) {
 		if !strings.Contains(string(src), decl) {
 			t.Errorf("%s does not contain %s:\n%s", name, decl, src)
 		}
+	}
+}
+
+// WriteMaterialized is the supported input of external generators: plain Go
+// plus a manifest that maps every source file (including .gone) to its
+// materialized output. The manifest must survive the name collision rules of
+// dumpFileNames.
+func TestWriteMaterialized(t *testing.T) {
+	parseAs := func(name, src string) *syntax.File {
+		f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		return f
+	}
+	files := []*syntax.File{
+		parseAs("a.gone", "package p\n\nvar FromGone = 1\n"),
+		parseAs("a.go", "package p\n\nvar FromPlain = 1\n"),
+	}
+
+	dir := t.TempDir()
+	if err := WriteMaterialized(files, dir, "example.com/p"); err != nil {
+		t.Fatalf("WriteMaterialized: %v", err)
+	}
+
+	pkgDir := filepath.Join(dir, "example.com_p")
+	data, err := os.ReadFile(filepath.Join(pkgDir, "materialize.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m MaterializedManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("materialize.json: %v\n%s", err, data)
+	}
+	if m.Format != 1 || m.Package != "example.com/p" {
+		t.Errorf("manifest = %+v, want format 1, package example.com/p", m)
+	}
+	want := []MaterializedFile{
+		{Source: "a.gone", Output: "a_1.go"},
+		{Source: "a.go", Output: "a.go"},
+	}
+	if !slices.Equal(m.Files, want) {
+		t.Fatalf("manifest files = %+v, want %+v", m.Files, want)
+	}
+
+	for _, f := range want {
+		src, err := os.ReadFile(filepath.Join(pkgDir, f.Output))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parser.ParseFile(token.NewFileSet(), f.Output, src, 0); err != nil {
+			t.Errorf("%s is not valid Go: %v\n%s", f.Output, err, src)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(pkgDir, "materialize.json")); err != nil {
+		t.Errorf("materialize.json was not written: %v", err)
 	}
 }
 

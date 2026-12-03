@@ -58,7 +58,7 @@ func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 }
 
 // goneDumpFlags are the compiler flags that write GONE dumps.
-var goneDumpFlags = []string{"gone-dump-gen", "gone-dump-schema", "gone-write-gen"}
+var goneDumpFlags = []string{"gone-dump-gen", "gone-dump-schema", "gone-write-gen", "gone-materialize"}
 
 // goneDumps reports whether gcflags ask the compiler for a GONE dump.
 func goneDumps(gcflags []string) bool {

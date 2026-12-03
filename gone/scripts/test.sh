@@ -75,6 +75,20 @@ func (x X) Get() int { return x.A }
 EOF
 "$root/bin/gonefmt" "$tmp/x.go" >/dev/null
 
+echo "== go build cmd/gone and driver unit tests"
+"$gobin" test -count=1 cmd/gone
+"$gobin" build -o "$root/bin/gone" cmd/gone
+
+echo "== go test gone/ext (external generators)"
+(
+	cd "$root/gone/ext"
+	GO111MODULE=on GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+		"$gobin" test -count=1 ./...
+)
+
+echo "== external generators end-to-end"
+"$root/gone/scripts/ext-demo.sh"
+
 echo "== golden tests"
 "$root/gone/scripts/golden.sh" check
 
