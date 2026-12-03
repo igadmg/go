@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"cmp"
+	"fmt"
 	"iter"
 	"math/bits"
 	"slices"
@@ -201,11 +202,26 @@ func (s *BaseStorage) IsBlock(id int) bool {
 	return false
 }
 
+// maxIdNumber is the largest number an Id holds: the Id field is IdIdBits
+// wide. Fresh numbers end there; past it they would be truncated onto the
+// null id and onto numbers in use.
+const maxIdNumber = 1<<IdIdBits - 1
+
+// panicIdOverflow reports that n more fresh numbers do not fit after
+// id_last. It panics, like the other misuses of a storage: the storage is
+// left as it was.
+func (s *BaseStorage) panicIdOverflow(n int) {
+	panic(fmt.Sprintf("ecs: storage of type %d: %d more entities after number %d overflow the %d-bit id", s.typeId, n, s.id_last, IdIdBits))
+}
+
 func (s *BaseStorage) ForgeId() (id Id) {
 	s.promoteDelayed()
 	if len(s.id_pool) > 0 {
 		id = s.PopId().IncGeneration()
 	} else {
+		if int64(s.id_last) >= maxIdNumber {
+			s.panicIdOverflow(1)
+		}
 		s.id_last++
 		id = MakeIdGenWorld(s.id_last, s.typeId, s.world, 1, 0)
 	}
@@ -231,10 +247,20 @@ func (s *BaseStorage) ForgeId() (id Id) {
 // with a generation no stale id into the window has (see reuseBlock);
 // otherwise the block takes fresh ids after id_last. The whole block is
 // freed through its first id.
+//
+// It panics, leaving the storage as it was, for a length that is not
+// positive and for a block whose fresh ids would not fit in the Id field
+// (maxIdNumber).
 func (s *BaseStorage) ForgeBlock(length int) (id Id) {
+	if length <= 0 {
+		panic(fmt.Sprintf("ecs: ForgeBlock: block length %d, want a positive one", length))
+	}
 	if b := s.reuseBlock(length); b != nil {
 		s.age++
 		return s.blockId(b, b.start)
+	}
+	if int64(length) > maxIdNumber-int64(s.id_last) {
+		s.panicIdOverflow(length)
 	}
 	s.id_last++
 	b := block{
