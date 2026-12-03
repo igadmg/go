@@ -305,8 +305,19 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 	var params []param
 	var construct strings.Builder
 	seen := map[string]types.Type{}
+	baseHandled := false
+
+	if e.base != nil && e.baseNewExpr != "" {
+		// The embedded base is constructed as a unit; its fields are not
+		// flattened into this constructor.
+		fmt.Fprintf(&construct, "\te.%s.Construct(%s)\n", e.baseField, resolveExpr(e.baseNewExpr))
+		baseHandled = true
+	}
 
 	for _, f := range e.fields {
+		if baseHandled && f.owner != e.typ {
+			continue
+		}
 		value, isNew := gogTag(f.tag)
 		if !isNew {
 			continue

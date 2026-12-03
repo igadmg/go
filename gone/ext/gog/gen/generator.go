@@ -68,14 +68,15 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 
 // entity is one entity type of a package.
 type entity struct {
-	pkg       *types.Package
-	name      string
-	typ       *types.Named
-	storage   *types.Named // nil for an abstract entity
-	base      *types.Named // embedded base entity, if any
-	baseField string
-	prepare   map[string]string // prepare overrides from the embedded base tag
-	fields    []*field
+	pkg         *types.Package
+	name        string
+	typ         *types.Named
+	storage     *types.Named // nil for an abstract entity
+	base        *types.Named // embedded base entity, if any
+	baseField   string
+	baseNewExpr string            // gog:"new: ..." expression on the embedded base
+	prepare     map[string]string // prepare overrides from the embedded base tag
+	fields      []*field
 }
 
 // field is one flattened field of an entity: the most derived declaration
@@ -107,7 +108,7 @@ func collectEntities(pkg *types.Package) []*entity {
 			continue
 		}
 		e := &entity{pkg: pkg, name: name, typ: named}
-		e.storage = storageType(st)
+		e.storage = storageType(pkg, named)
 		e.fields, e.base, e.baseField = flattenFields(named, st)
 		for i := 0; i < st.NumFields(); i++ {
 			f := st.Field(i)
@@ -116,7 +117,13 @@ func collectEntities(pkg *types.Package) []*entity {
 			}
 			if b, ok := f.Type().(*types.Named); ok {
 				if bst, ok := b.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
-					e.prepare = parsePrepare(st.Tag(i))
+					tag := st.Tag(i)
+					e.prepare = parsePrepare(tag)
+					if v, ok := gogTag(tag); ok {
+						if expr, _ := newSpec(v); expr != "" {
+							e.baseNewExpr = expr
+						}
+					}
 					break
 				}
 			}
@@ -168,20 +175,31 @@ func hasMetaTag(st *types.Struct, word string) bool {
 	return false
 }
 
-// storageType returns *XStorage for a concrete entity and nil for an
-// abstract one (whose _store field is an interface).
-func storageType(st *types.Struct) *types.Named {
+// storageType returns XStorage for a concrete entity. A base entity with
+// subclasses has an interface _store (XStorageI) but still gets a concrete
+// XStorage type and Make; look it up by name. A truly abstract entity has no
+// XStorage and returns nil.
+func storageType(pkg *types.Package, named *types.Named) *types.Named {
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		if f.Name() != "_store" {
 			continue
 		}
-		ptr, ok := f.Type().(*types.Pointer)
-		if !ok {
-			return nil // abstract: XStorageI
+		if ptr, ok := f.Type().(*types.Pointer); ok {
+			storage, _ := ptr.Elem().(*types.Named)
+			return storage
 		}
-		named, _ := ptr.Elem().(*types.Named)
-		return named
+		// XStorageI: the storage type is <Name>Storage.
+		tn, ok := pkg.Scope().Lookup(named.Obj().Name() + "Storage").(*types.TypeName)
+		if !ok {
+			return nil
+		}
+		storage, _ := tn.Type().(*types.Named)
+		return storage
 	}
 	return nil
 }
