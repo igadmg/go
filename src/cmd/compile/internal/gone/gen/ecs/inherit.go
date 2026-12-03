@@ -385,6 +385,11 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Get()\n}\n\n", name)
 	fmt.Fprintf(b, "func (%s) EcsRelease(id %s.Id) bool {\n", name, alias)
 	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Release()\n}\n\n", name)
+	// Every storage of this entity or of one derived from it implements
+	// the storage interface (As<Entity>, ReleaseId); Ref[T].IsValid checks
+	// with it that an id names a T before it checks the generation.
+	fmt.Fprintf(b, "func (%s) EcsHeldBy(s any) bool {\n", name)
+	fmt.Fprintf(b, "\t_, ok := s.(%s)\n\treturn ok\n}\n\n", gone.StorageInterfaceName(name))
 
 	// Downcast: an Id of this concrete type, from a ref of any base.
 	if len(em.chain) > 0 && !em.abstract {

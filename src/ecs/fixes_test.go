@@ -154,6 +154,7 @@ func (e poolEnt) Ref() Ref[poolEnt]           { return Ref[poolEnt]{Id: e.id} }
 func (poolEnt) RefFromId(id Id) Ref[poolEnt]  { return Ref[poolEnt]{Id: id} }
 func (poolEnt) EcsLoad(id Id) (poolEnt, bool) { return poolEnt{id: id}, true }
 func (poolEnt) EcsRelease(Id) bool            { return false }
+func (poolEnt) EcsHeldBy(any) bool            { return true }
 
 func TestTakeFromPoolMiss(t *testing.T) {
 	p := MakeRefPool()
