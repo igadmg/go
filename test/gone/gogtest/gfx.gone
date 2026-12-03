@@ -64,7 +64,16 @@ type BoundComponent struct {
 
 // AnimatedSprite inherits DrawEntity and adds BoundComponent.
 type AnimatedSprite entity {
-	DrawEntity `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
+	DrawEntity `gog:"new: '@.Draw.DrawCall', prepare: { Layer: 'Named(LayerUI)' }"`
+	Bound      *BoundComponent `gog:"new"`
+}
+
+// AnimatedSpriteStrange is the gfx shape adapted to GONE: the original used
+// value components (DrawCall DrawComponent), which GONE entity fields do not
+// support, so they are pointers here.
+type AnimatedSpriteStrange entity {
+	DrawEntity `gog:"new: '@.Draw.DrawCall', prepare: { Layer: 'Named(LayerUI)' }"`
+	DrawCall   *DrawComponent  `gog:"new: drawCall"`
 	Bound      *BoundComponent `gog:"new"`
 }
 
@@ -83,5 +92,6 @@ type GfxWorld world {
 	DrawEntity
 	DoubleDrawEntity
 	AnimatedSprite
+	AnimatedSpriteStrange
 	NestedEntity
 }

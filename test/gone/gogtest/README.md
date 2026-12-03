@@ -12,7 +12,12 @@ features that bunnymark does not:
   `Defer` wrapper and the entity calls it;
 - `prepare: { Layer: 'Named(LayerUI)' }` on an embedded base, rendered as
   `e.Layer.PrepareNamed(LayerUI)`;
+- `gog:"new: '@.Draw.DrawCall'"` on an embedded base, rendered as a call to
+  the base constructor;
 - a nested component (`NestedComponent.Child`) with generated `Init`;
+- `AnimatedSpriteStrange` adapted to pointer components;
+- base `DrawEntity` gets `NewDrawEntity` even though its `_store` is the
+  storage interface: the concrete `DrawEntityStorage` is looked up by name;
 - no empty lifecycle methods.
 
 Run:
@@ -24,11 +29,8 @@ GOROOT=/path/to/gone PATH=/path/to/gone/bin:$PATH gone test ./...
 
 Not covered yet (adaptations from the original gfx):
 
-- `DrawEntity` is a base entity in GONE and therefore has no direct
-  constructor; only its concrete subclasses are instantiated;
-- the `new:` part of `gog:"new: '@.Draw', prepare: { ... }"` on an embedded
-  base is not interpreted; base fields are flattened instead (the `prepare:`
-  part is interpreted);
 - value component fields (`DrawCall DrawComponent`) are not supported by
-  GONE entity fields;
-- `AnimatedSpriteStrange` is omitted.
+  GONE entity fields; `AnimatedSpriteStrange` uses pointers instead;
+- the original `@.Draw` expression is not type-correct for the gfx test
+  shape (`DrawComponent.Init` wants `DrawCallFn`), so the conformance uses
+  `@.Draw.DrawCall`.
