@@ -89,6 +89,14 @@ echo "== go test gone/ext (external generators)"
 echo "== external generators end-to-end"
 "$root/gone/scripts/ext-demo.sh"
 
+echo "== gog component conformance (gfx)"
+(
+	cd "$root/test/gone/gogtest"
+	GO111MODULE=on GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+		"$root/bin/gone" test -count=1 ./...
+	"$root/bin/gone" clean >/dev/null
+)
+
 echo "== golden tests"
 "$root/gone/scripts/golden.sh" check
 

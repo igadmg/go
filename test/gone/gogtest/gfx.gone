@@ -1,0 +1,67 @@
+package gfx
+
+import (
+	"ecs"
+	"gamemath/rect2"
+)
+
+type LayerId int
+type DrawCallFn func(source rect2.Float32)
+
+// DrawComponent is a component with a scalar gog:"new" field: its generated
+// Init takes the draw call.
+type DrawComponent struct {
+	DrawCall DrawCallFn `gog:"new"`
+}
+
+// Layer is an embedded helper type; it is not referenced by an entity field.
+type Layer struct {
+	buffer int
+	output int
+}
+
+func (l *Layer) Defer() {}
+
+// LayerComponent has user lifecycle methods; Defer must be generated as a
+// wrapper over DeferPersistent, as gogen-gog does.
+type LayerComponent struct {
+	*Layer
+}
+
+func (l *LayerComponent) Prepare() {
+	l.Layer = nil
+}
+
+func (l *LayerComponent) DeferPersistent() {
+	l.Layer = nil
+}
+
+// DrawEntity is a base entity.
+type DrawEntity entity {
+	Draw  *DrawComponent `gog:"new: drawCall"`
+	Layer *LayerComponent
+}
+
+// DoubleDrawEntity inherits DrawEntity and adds another DrawComponent.
+type DoubleDrawEntity entity {
+	DrawEntity
+	DrawAgain *DrawComponent `gog:"new: drawCall"`
+}
+
+// BoundComponent has a scalar gog:"new" field.
+type BoundComponent struct {
+	Bound rect2.Float32 `gog:"new"`
+}
+
+// AnimatedSprite inherits DrawEntity and adds BoundComponent.
+type AnimatedSprite entity {
+	DrawEntity
+	Bound *BoundComponent `gog:"new"`
+}
+
+// GfxWorld owns the storages.
+type GfxWorld world {
+	DrawEntity
+	DoubleDrawEntity
+	AnimatedSprite
+}

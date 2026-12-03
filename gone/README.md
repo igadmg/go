@@ -104,7 +104,8 @@ go build -o bin/gone cmd/gone   # драйвер внешних генерато
 ```sh
 gone/scripts/test.sh          # unit, syntax, noder/gonefmt, std-пакеты GONE,
                               # golden, test/gone/testdata/mod, ECS-демо,
-                              # gone/ext и внешние gog/net (test/gone/extdemo)
+                              # gone/ext, внешние gog/net (test/gone/extdemo)
+                              # и gog-компоненты (test/gone/gogtest)
 gone/scripts/golden.sh        # только golden (дамп, детерминизм, сравнение)
 gone/scripts/golden.sh update # перезаписать golden (с ревью diff)
 ```
