@@ -19,3 +19,10 @@ func isGonePkg(path string) bool {
 	}
 	return false
 }
+
+// goneFeatures are the API additions GONE makes to upstream standard-library
+// packages, as api/go1*.txt lines. A release toolchain reads no api/next
+// files, so they are listed here rather than there.
+var goneFeatures = []string{
+	"pkg go/build, type Package struct, GoneFiles []string",
+}

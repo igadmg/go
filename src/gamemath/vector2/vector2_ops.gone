@@ -1,0 +1,58 @@
+// Copyright 2026 The GONE Authors.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file in this directory.
+
+package vector2
+
+// Operators of Of[T] (//gone:operator, D33). Directives exist only in .gone
+// files, so the operators are thin wrappers over the methods in vector2.go,
+// which stay plain Go for every tool. They are exported: an operator method
+// must be accessible to the package that uses the operator.
+
+// OpAdd is v + other (Add).
+//
+//gone:operator +
+func (v Of[T]) OpAdd(other Of[T]) Of[T] { return v.Add(other) }
+
+// OpSub is v - other (Sub).
+//
+//gone:operator -
+func (v Of[T]) OpSub(other Of[T]) Of[T] { return v.Sub(other) }
+
+// OpNeg is -v (Negated).
+//
+//gone:operator -
+func (v Of[T]) OpNeg() Of[T] { return v.Negated() }
+
+// OpScale is v * t and t * v (Scale).
+//
+//gone:operator *
+//gone:operator * right
+func (v Of[T]) OpScale(t float64) Of[T] { return v.Scale(t) }
+
+// OpScaleF is v * t and t * v for a float32 t (ScaleF).
+//
+//gone:operator *
+//gone:operator * right
+func (v Of[T]) OpScaleF(t float32) Of[T] { return v.ScaleF(t) }
+
+// OpScaleI is v * t and t * v for an int t (ScaleI).
+//
+//gone:operator *
+//gone:operator * right
+func (v Of[T]) OpScaleI(t int) Of[T] { return v.ScaleI(t) }
+
+// OpMul is the component-wise v * o (MulByVector).
+//
+//gone:operator *
+func (v Of[T]) OpMul(o Of[T]) Of[T] { return v.MulByVector(o) }
+
+// OpDiv is the component-wise v / o (DivByVector).
+//
+//gone:operator /
+func (v Of[T]) OpDiv(o Of[T]) Of[T] { return v.DivByVector(o) }
+
+// OpDivScalar is v / t (DivByConstant).
+//
+//gone:operator /
+func (v Of[T]) OpDivScalar(t float64) Of[T] { return v.DivByConstant(t) }

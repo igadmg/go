@@ -432,17 +432,10 @@ func receiver(e syntax.Expr) (base, recv string, ok bool) {
 }
 
 // isGoneFile reports whether f must be processed by annotation-mode
-// generators. Comments are retained only for *.gone.go files, so plain .go
+// generators. Comments are retained only for .gone files, so plain .go
 // annotations remain the external gogen's business.
 func isGoneFile(f *syntax.File) bool {
-	if f == nil {
-		return false
-	}
-	pos := f.Pos()
-	if !pos.IsKnown() || pos.Base() == nil {
-		return false
-	}
-	return strings.HasSuffix(pos.RelFilename(), ".gone.go")
+	return gone.IsGoneSource(f)
 }
 
 func isLazyMethod(fd *syntax.FuncDecl) bool {

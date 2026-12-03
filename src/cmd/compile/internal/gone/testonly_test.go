@@ -13,7 +13,11 @@ import (
 
 func parseNamed(t *testing.T, name, src string) *syntax.File {
 	t.Helper()
-	f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, syntax.CheckBranches)
+	mode := syntax.CheckBranches
+	if IsGoneFile(name) {
+		mode |= syntax.Gone
+	}
+	f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, mode)
 	if err != nil {
 		t.Fatalf("%s: %v", name, err)
 	}
@@ -30,10 +34,10 @@ func TestPlanTestOnly(t *testing.T) {
 		files map[string]string
 		want  bool
 	}{
-		{"go build", map[string]string{"p.go": entity}, false},
-		{"test variant, plain tests", map[string]string{"p.go": entity, "p_test.go": plain}, false},
-		{"test variant, entity in a test", map[string]string{"p_test.go": entity}, true},
-		{"external p_test", map[string]string{"x_test.go": strings.Replace(entity, "package p", "package p_test", 1)}, true},
+		{"go build", map[string]string{"p.gone": entity}, false},
+		{"test variant, plain tests", map[string]string{"p.gone": entity, "p_test.go": plain}, false},
+		{"test variant, entity in a test", map[string]string{"p_test.gone": entity}, true},
+		{"external p_test", map[string]string{"x_test.gone": strings.Replace(entity, "package p", "package p_test", 1)}, true},
 	} {
 		var files []*syntax.File
 		for name, src := range c.files {

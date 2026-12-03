@@ -491,7 +491,7 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 		name := tf.name()
 		// Check errors for go files and call badGoFiles to put them in
 		// InvalidGoFiles if they do have an error.
-		if strings.HasSuffix(name, ".go") {
+		if strings.HasSuffix(name, ".go") || strings.HasSuffix(name, goneExt) { // GONE-HOOK: gone files
 			if error := tf.error(); error != "" {
 				badGoFile(name, errors.New(tf.error()))
 				continue
@@ -524,7 +524,7 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 		if !shouldBuild || tf.ignoreFile() {
 			if ext == ".go" {
 				p.IgnoredGoFiles = append(p.IgnoredGoFiles, name)
-			} else if fileListForExt(p, ext) != nil {
+			} else if fileListForExt(p, ext) != nil || ext == goneExt { // GONE-HOOK: gone files
 				p.IgnoredOtherFiles = append(p.IgnoredOtherFiles, name)
 			}
 			continue
@@ -532,7 +532,7 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 
 		// Going to save the file. For non-Go files, can stop here.
 		switch ext {
-		case ".go":
+		case ".go", goneExt: // GONE-HOOK: gone files
 			// keep going
 		case ".S", ".sx":
 			// special case for cgo, handled at end
@@ -603,6 +603,15 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 		var importMap, embedMap map[string][]token.Position
 		var directives *[]build.Directive
 		switch {
+		case ext == goneExt: // GONE-HOOK: gone files
+			if err := goneFileError(name, isTest, isCgo); err != nil {
+				badGoFile(name, err)
+				continue
+			}
+			fileList = &p.GoneFiles
+			importMap = importPos
+			embedMap = embedPos
+			directives = &p.Directives
 		case isCgo:
 			allTags["cgo"] = true
 			if ctxt.CgoEnabled {
@@ -670,7 +679,7 @@ func (rp *IndexPackage) Import(bctxt build.Context, mode build.ImportMode) (p *b
 	if badGoError != nil {
 		return p, badGoError
 	}
-	if len(p.GoFiles)+len(p.CgoFiles)+len(p.TestGoFiles)+len(p.XTestGoFiles) == 0 {
+	if len(p.GoFiles)+len(p.CgoFiles)+len(p.TestGoFiles)+len(p.XTestGoFiles)+len(p.GoneFiles) == 0 { // GONE-HOOK: gone files
 		return p, &build.NoGoError{Dir: p.Dir}
 	}
 	return p, pkgerr
@@ -709,7 +718,7 @@ func (rp *IndexPackage) IsGoDir() (_ bool, err error) {
 		}
 	}()
 	for _, sf := range rp.sourceFiles {
-		if strings.HasSuffix(sf.name(), ".go") {
+		if strings.HasSuffix(sf.name(), ".go") || strings.HasSuffix(sf.name(), goneExt) { // GONE-HOOK: gone files
 			return true, nil
 		}
 	}
@@ -734,7 +743,7 @@ func (rp *IndexPackage) ScanDir(tags map[string]bool) (sortedImports []string, s
 Files:
 	for _, sf := range rp.sourceFiles {
 		name := sf.name()
-		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".go") || !imports.MatchFile(name, tags) {
+		if strings.HasPrefix(name, "_") || strings.HasPrefix(name, ".") || !(strings.HasSuffix(name, ".go") || strings.HasSuffix(name, goneExt)) || !imports.MatchFile(name, tags) { // GONE-HOOK: gone files
 			continue
 		}
 

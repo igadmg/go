@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"internal/buildcfg"
 	terrors "internal/types/errors"
@@ -22,6 +21,7 @@ import (
 	"cmd/compile/internal/importer"
 	"cmd/compile/internal/syntax"
 	"cmd/compile/internal/types2"
+	"cmd/internal/objabi"
 )
 
 func init() {
@@ -33,15 +33,24 @@ func init() {
 	gone.Register(lazygen.New())
 }
 
-// goneParseMode enables comment retention for GONE files. Annotation
-// generators read doc tags (for example // lazy:"set") from File.Comments, so
-// the parser must save them. Plain .go files keep upstream behavior and pay
+// goneParseMode parses .gone files as GONE source (syntax.Gone: the GONE
+// keywords and declarations, //gone: directives) and retains their comments:
+// annotation generators read doc tags (for example // lazy:"set") from
+// File.Comments. Plain .go files are parsed as plain Go, as upstream, and pay
 // nothing.
+//
+// The decision is made by the name the file has in its package: under
+// -overlay cmd/go passes a replacement file whose name need not end in
+// .gone, and maps it back to the package file with a -trimpath rewrite.
 func goneParseMode(filename string) syntax.Mode {
-	if gone.Enabled() && strings.HasSuffix(filename, ".gone.go") {
-		return syntax.SaveComments
+	if !gone.IsGoneFile(filename) && !gone.IsGoneFile(objabi.AbsFile(base.Ctxt.Pathname, filename, base.Flag.TrimPath)) {
+		return 0
 	}
-	return 0
+	if !gone.Enabled() {
+		return 0 // GONE disabled: the GONE syntax is reported as errors
+	}
+	gone.MarkGoneSource(filename)
+	return syntax.SaveComments | syntax.Gone
 }
 
 // goneErrorCount reports the number of errors reported so far. It is a

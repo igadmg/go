@@ -1,5 +1,3 @@
-//go:build gone
-
 package other
 
 import "ecs"

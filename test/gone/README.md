@@ -10,7 +10,7 @@
 test/gone/
   testdata/mod/              # модуль gone.test/demo
     go.mod                   # без внешних зависимостей
-    demo.gone.go             # //go:build gone + GONE-декларации (entity/query/world/bits) + lazy
+    demo.gone                # GONE-декларации (entity/query/world/bits) + lazy
     lazy_test.go             # поведенческие тесты lazy/query/lifecycle/save/bits
     0.gone_schema.json       # версии и MD5 сгенерированных типов (пишет компилятор, коммитится)
     0.gone_meta.json         # entity/query/world metadata для глобальной query-фазы (то же)
@@ -29,9 +29,11 @@ test/gone/
 
 ## Соглашение о файлах
 
-- имя: `*.gone.go` (парсер разбирает GONE-синтаксис в любом `.go`, но
-  комментарии для `lazy` сохраняются только в `*.gone.go`);
-- шапка: `//go:build gone`;
+- имя: `*.gone` (D50): GONE-синтаксис, `//gone:`-директивы и комментарии
+  для `lazy` есть только в `.gone`; `.go` — обычный Go;
+- в `.gone` `entity`, `query`, `world`, `bits` — ключевые слова, как имена
+  их использовать нельзя;
+- тесты — в `_test.go` (`_test.gone` не поддерживается);
 - в файлах с `entity`/`query`/`world` должен быть явный `import "ecs"`
   (стандартный пакет из `src/ecs`, см. D12): для мира генерируются
   `New<World>()`, регистрация world ID и `Save`/`Load`; `bits` импорта не
@@ -39,8 +41,7 @@ test/gone/
 - annotation-генератору `lazy` нужен `import "lazy"` (стандартный пакет
   `src/lazy`).
 
-Стоковый Go без `-tags=gone` эти файлы игнорирует, поэтому не падает на
-незнакомом синтаксисе.
+Стоковый Go файлы `.gone` не видит вовсе.
 
 ## Запуск
 
@@ -59,7 +60,7 @@ gone/scripts/golden.sh update   # перезаписать golden (с ревью
 4. сравнивает дамп и схему с `test/gone/golden`;
 5. при `STOCK_GO_BIN=/path/to/stock/go` собирает дамп **стоковым** Go.
 
-Тесты модуля (`go test -tags=gone -vet=off ./...` в
+Тесты модуля (`go test -vet=off ./...` в
 `test/gone/testdata/mod`) запускает `gone/scripts/test.sh`.
 
 ECS-пример и бенчмарк:

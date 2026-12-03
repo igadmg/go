@@ -17,7 +17,7 @@ func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
 	f, err := syntax.Parse(
-		syntax.NewFileBase("demo.gone.go"),
+		syntax.NewFileBase("demo.gone"),
 		strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {
@@ -25,7 +25,7 @@ func parse(t *testing.T, src string) *syntax.File {
 			}
 		},
 		nil,
-		syntax.SaveComments,
+		syntax.SaveComments|syntax.Gone,
 	)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -144,7 +144,7 @@ func (d *Demo) lazy_Name() string { return "demo" }
 
 func parseNamed(t *testing.T, name, src string) *syntax.File {
 	t.Helper()
-	f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, syntax.SaveComments)
+	f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, syntax.SaveComments|syntax.Gone)
 	if err != nil {
 		t.Fatalf("parse %s: %v", name, err)
 	}
@@ -178,7 +178,7 @@ func embeds(f *syntax.File, typ, field string) bool {
 // copied from each method's own file. Methods in files with different imports
 // would produce references to packages the target file does not import.
 func TestMethodsInFilesWithDifferentImports(t *testing.T) {
-	a := parseNamed(t, "a.gone.go", `package demo
+	a := parseNamed(t, "a.gone", `package demo
 
 import "lazy"
 
@@ -186,7 +186,7 @@ type Demo struct{}
 
 func (d *Demo) lazy_A() int { return 1 }
 `)
-	b := parseNamed(t, "b.gone.go", `package demo
+	b := parseNamed(t, "b.gone", `package demo
 
 import (
 	"lazy"
@@ -205,7 +205,7 @@ func (d *Demo) lazy_B() *strings.Builder { return nil }
 		t.Fatalf("got %d outputs, want 0", len(outs))
 	}
 	if len(s.errs) != 1 || !strings.Contains(s.errs[0], "different imports") || !strings.HasPrefix(s.errs[0], "8: ") {
-		t.Fatalf("diagnostics = %q, want one different-imports error at b.gone.go:8", s.errs)
+		t.Fatalf("diagnostics = %q, want one different-imports error at b.gone:8", s.errs)
 	}
 	if embeds(a, "Demo", "lazy_data_Demo") {
 		t.Error("Demo embeds lazy_data_Demo although nothing was generated")
@@ -213,7 +213,7 @@ func (d *Demo) lazy_B() *strings.Builder { return nil }
 }
 
 func TestMethodsInFilesWithSameImports(t *testing.T) {
-	a := parseNamed(t, "a.gone.go", `package demo
+	a := parseNamed(t, "a.gone", `package demo
 
 import "lazy"
 
@@ -221,7 +221,7 @@ type Demo struct{}
 
 func (d *Demo) lazy_A() int { return 1 }
 `)
-	b := parseNamed(t, "b.gone.go", `package demo
+	b := parseNamed(t, "b.gone", `package demo
 
 import "lazy"
 
@@ -237,7 +237,7 @@ func (d *Demo) lazy_B() string { return "" }
 		t.Fatalf("unexpected diagnostics: %q", s.errs)
 	}
 	if len(outs) != 1 || outs[0].File != a {
-		t.Fatalf("got %d outputs, want 1 for a.gone.go", len(outs))
+		t.Fatalf("got %d outputs, want 1 for a.gone", len(outs))
 	}
 	names := strings.Join(declNames(outs[0].Decls), "\n")
 	for _, want := range []string{"func A", "func B"} {

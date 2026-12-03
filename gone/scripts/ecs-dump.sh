@@ -59,7 +59,7 @@ export PATH="$root/bin:$PATH"
 export GOCACHE
 mkdir -p "$GOCACHE"
 export GO111MODULE=on
-export GOFLAGS=-tags=gone
+# GONE sources are .gone files: no build tag is needed.
 export GOTOOLCHAIN=local
 export GOPROXY=off
 export GOSUMDB=off
@@ -83,7 +83,7 @@ while IFS='|' read -r pkg dir name; do
 	esac
 
 	has_gone=0
-	for f in "$dir"/*.gone.go; do
+	for f in "$dir"/*.gone; do
 		if [ -e "$f" ]; then
 			has_gone=1
 			break

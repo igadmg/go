@@ -9,8 +9,8 @@
 #   - go build writes them;
 #   - go test leaves them as go build wrote them (DF2): the test variant of
 #     a package sees the same GONE declarations, and an external p_test
-#     package declares none (cmd/go parses _test.go files with go/parser,
-#     so GONE syntax cannot appear there; a compile that would see such
+#     package declares none (GONE syntax is only in .gone files, and
+#     _test.gone files are rejected; a compile that would see such
 #     declarations does not write the files at all, see gone.Plan.Test);
 #   - go test bumps the versions after a component change, as go build;
 #   - with -overlay the files stay in the package directory, not next to
@@ -39,7 +39,7 @@ export PATH="$root/bin:$PATH"
 export GOCACHE
 mkdir -p "$GOCACHE"
 export GO111MODULE=on
-export GOFLAGS=-tags=gone
+# GONE sources are .gone files: no build tag is needed.
 export GOTOOLCHAIN=local
 export GOPROXY=off
 export GOSUMDB=off
@@ -51,9 +51,7 @@ module gone.test/state
 
 go 1.26
 EOF
-cat >"$mod/foo/foo.go" <<'EOF'
-//go:build gone
-
+cat >"$mod/foo/foo.gone" <<'EOF'
 package foo
 
 import "ecs"
@@ -69,8 +67,6 @@ type W world {
 }
 EOF
 cat >"$mod/foo/int_test.go" <<'EOF'
-//go:build gone
-
 package foo
 
 import "testing"
@@ -84,8 +80,6 @@ func TestInternal(t *testing.T) {
 }
 EOF
 cat >"$mod/foo/ext_test.go" <<'EOF'
-//go:build gone
-
 package foo_test
 
 import (
@@ -126,17 +120,17 @@ for f in 0.gone_schema.json 0.gone_meta.json; do
 done
 
 # A changed component bumps Pos and Thing to version 2 in go test too.
-sed 's/type Pos struct{ X, Y int }/type Pos struct{ X, Y, Z int }/' foo/foo.go >foo/foo.go.new
-mv foo/foo.go.new foo/foo.go
+sed 's/type Pos struct{ X, Y int }/type Pos struct{ X, Y, Z int }/' foo/foo.gone >foo/foo.gone.new
+mv foo/foo.gone.new foo/foo.gone
 "$gobin" test -count=1 -vet=off ./... >/dev/null
 grep -q '"version": 2' "$schema" || fail "go test did not bump the versions after a component change"
 
-# -overlay hands the compiler a copy of foo.go from another directory; the
+# -overlay hands the compiler a copy of foo.gone from another directory; the
 # state files must still be read and written in foo/.
 # The copy is outside the module, so ./... does not build it as a package.
 mkdir "$work/over"
-sed 's/type Pos struct{ X, Y, Z int }/type Pos struct{ X, Y, Z, W int }/' foo/foo.go >"$work/over/foo.go"
-printf '{"Replace": {"foo/foo.go": "../over/foo.go"}}
+sed 's/type Pos struct{ X, Y, Z int }/type Pos struct{ X, Y, Z, W int }/' foo/foo.gone >"$work/over/foo.gone"
+printf '{"Replace": {"foo/foo.gone": "../over/foo.gone"}}
 ' >overlay.json
 "$gobin" build -overlay overlay.json ./...
 [ ! -e "$work/over/0.gone_schema.json" ] || fail "-overlay: the manifest was written next to the overlay copy"

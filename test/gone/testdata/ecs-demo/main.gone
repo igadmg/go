@@ -1,5 +1,3 @@
-//go:build gone
-
 package main
 
 import (
@@ -73,11 +71,11 @@ func UpdateEnemies(w *MainWorld) {
 }
 
 func main() {
-	world := NewMainWorld()
+	w := NewMainWorld()
 
 	var enemyRefs []enemy.EnemyRef
 	for i := 1; i <= 2; i++ {
-		e := world.Soldier.Make()
+		e := w.Soldier.Make()
 		e.SetHP(50 + i)
 		e.SetX(i * 100)
 		enemyRefs = append(enemyRefs, e.Ref())
@@ -85,7 +83,7 @@ func main() {
 
 	var moverRefs []MoverRef
 	for i := 1; i <= 3; i++ {
-		e := world.Mover.Make()
+		e := w.Mover.Make()
 		e.SetValue(fmt.Sprintf("mover-%d", i))
 		e.SetX(i * 10)
 		e.SetDX(i)
@@ -95,20 +93,20 @@ func main() {
 	}
 
 	for i := 1; i <= 2; i++ {
-		e := world.Player.Make()
+		e := w.Player.Make()
 		e.SetName(fmt.Sprintf("player-%d", i))
 		e.SetHP(100 + i)
 		e.SetX(i * 5)
 	}
 
 	for frame := 1; frame <= 3; frame++ {
-		UpdateMovement(world)
-		UpdatePlayers(world)
-		UpdateEnemies(world)
+		UpdateMovement(w)
+		UpdatePlayers(w)
+		UpdateEnemies(w)
 
-		movers := slices.Collect(world.MoverQuery())
-		players := slices.Collect(world.PlayerQuery())
-		enemies := slices.Collect(world.EnemyQuery())
+		movers := slices.Collect(w.MoverQuery())
+		players := slices.Collect(w.PlayerQuery())
+		enemies := slices.Collect(w.EnemyQuery())
 
 		fmt.Printf("frame %d: movers=%d players=%d enemies=%d\n",
 			frame, len(movers), len(players), len(enemies))
@@ -140,12 +138,12 @@ func main() {
 			moverRefs[1].Release()
 			enemyRefs[1].Release()
 
-			newEnemy := world.Soldier.Make()
+			newEnemy := w.Soldier.Make()
 			newEnemy.SetHP(60)
 			newEnemy.SetX(300)
 			newEnemyRef := newEnemy.Ref()
 
-			newMover := world.Mover.Make()
+			newMover := w.Mover.Make()
 			newMover.SetValue("mover-4")
 			newMover.SetX(40)
 			newMover.SetDX(4)

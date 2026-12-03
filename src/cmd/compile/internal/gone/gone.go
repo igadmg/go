@@ -61,7 +61,8 @@ type Plan struct {
 	ReadOnly bool
 
 	// Test marks GONE declarations that go build does not see: one is in a
-	// _test.go file, or the package is an external p_test. Such a build
+	// test file, or the package is an external p_test. cmd/go rejects
+	// _test.gone files, so this guards direct compiler invocations. Such a build
 	// shares the directory, and so the schema and meta files, of the
 	// package proper, and must not rewrite them (DF2): they describe the
 	// package as go build sees it. The test variant of a package whose
@@ -106,7 +107,7 @@ func NewPlan(files []*syntax.File) *Plan {
 }
 
 // testOnly reports GONE declarations that go build does not compile: the
-// package is an external p_test, or a spec is in a _test.go file.
+// package is an external p_test, or a spec is in a test file.
 func testOnly(files []*syntax.File, specs []*Spec) bool {
 	for _, f := range files {
 		if f != nil && f.PkgName != nil && strings.HasSuffix(f.PkgName.Value, "_test") {
@@ -125,7 +126,8 @@ func isTestFile(f *syntax.File) bool {
 	if f == nil || f.Pos().Base() == nil {
 		return false
 	}
-	return strings.HasSuffix(f.Pos().Base().Filename(), "_test.go")
+	name := f.Pos().Base().Filename()
+	return strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_test"+GoneFileExt)
 }
 
 // SetPkgPath records the import path of the package being compiled.
