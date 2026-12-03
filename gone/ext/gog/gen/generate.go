@@ -6,6 +6,7 @@ package gen
 
 import (
 	"fmt"
+	"go/ast"
 	"go/format"
 	"go/types"
 	"sort"
@@ -70,9 +71,15 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 			return "", err
 		}
 	}
+	inputs := collectInputs(pkg, entities)
 	for _, e := range entities {
 		if err := generateEntity(p, &body, e, components); err != nil {
 			return "", err
+		}
+		if spec := inputs[e]; spec != nil {
+			if err := generateInput(p, &body, e, spec); err != nil {
+				return "", err
+			}
 		}
 	}
 	if body.Len() == 0 {
@@ -93,8 +100,10 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 // toolsPackage is a tiny alias so the generator does not leak the SDK's
 // package type into its model.
 type toolsPackage struct {
-	Name  string
-	Types *types.Package
+	Name      string
+	Types     *types.Package
+	TypesInfo *types.Info
+	Syntax    []*ast.File
 }
 
 func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {

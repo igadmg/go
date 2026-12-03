@@ -50,7 +50,12 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 		if len(entities) == 0 {
 			continue
 		}
-		src, err := generatePackage(&toolsPackage{Name: pkg.Name, Types: pkg.Types}, entities)
+		src, err := generatePackage(&toolsPackage{
+			Name:      pkg.Name,
+			Types:     pkg.Types,
+			TypesInfo: pkg.TypesInfo,
+			Syntax:    pkg.Syntax,
+		}, entities)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
 		}

@@ -89,3 +89,34 @@ func TestStrangeEntity(t *testing.T) {
 		t.Fatal("own DrawCall component was not initialized")
 	}
 }
+
+func TestInputSchemes(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	s := NewInputScreen(&w.InputScreen)
+	scheme := s.CreateInputScheme("desktop")
+	if _, ok := scheme.(*InputScreenInputScheme_Desktop); !ok {
+		t.Fatalf("desktop scheme = %T", scheme)
+	}
+	if _, ok := s.CreateInputScheme("phone").(*InputScreenInputScheme_Default); !ok {
+		t.Fatalf("fallback scheme = %T", s.CreateInputScheme("phone"))
+	}
+
+	s.SelectInputScheme("desktop")
+	if s.Input.Scheme() == nil {
+		t.Fatal("scheme was not selected")
+	}
+	s.EnableInputScheme()
+	d := s.Input.Scheme().(*InputScreenInputScheme_Desktop)
+	if d.Click.Name != "click" || d.Click.Kind != "KeyInputEntity" {
+		t.Fatalf("click item = %+v", d.Click)
+	}
+	if d.Click.Props["keyfn"] != "s.InputClickKey()" {
+		t.Fatalf("click props = %+v", d.Click.Props)
+	}
+	if d.Click.Fn == nil {
+		t.Fatal("click callback is nil")
+	}
+	s.DisableInputScheme()
+}

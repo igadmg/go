@@ -75,6 +75,7 @@ type Package struct {
 	GoFiles   []string
 	Types     *types.Package
 	TypesInfo *types.Info
+	Syntax    []*ast.File
 	Errors    []error
 }
 
@@ -342,6 +343,7 @@ func checkPackage(p *listPackage, replace, gone map[string]string, exports map[s
 		GoFiles:   p.GoFiles,
 		Types:     pkg,
 		TypesInfo: info,
+		Syntax:    files,
 		Errors:    typeErrors,
 	}, nil
 }

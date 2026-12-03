@@ -3,6 +3,7 @@ package gfx
 import (
 	"ecs"
 	"gamemath/rect2"
+	goginput "gone.ext/gog/input"
 )
 
 type LayerId int
@@ -87,6 +88,33 @@ type NestedEntity entity {
 	Nested *NestedComponent `gog:"new: drawCall"`
 }
 
+// ScreenInput is an input component; it embeds the runtime component that
+// the generated scheme methods call.
+type ScreenInput struct {
+	goginput.Component
+}
+
+type InputScreen entity {
+	Input *ScreenInput
+}
+
+func (s InputScreen) InputClickKey() int { return 0 }
+
+/*
+gog:"input: {
+	click: {
+		desktop: {
+			KeyInputEntity: {
+				keyfn: 's.InputClickKey()',
+			}
+		},
+		laptop: desktop,
+		default: desktop
+	}
+}"
+*/
+func (s InputScreen) InputClick() {}
+
 // GfxWorld owns the storages.
 type GfxWorld world {
 	DrawEntity
@@ -94,4 +122,5 @@ type GfxWorld world {
 	AnimatedSprite
 	AnimatedSpriteStrange
 	NestedEntity
+	InputScreen
 }

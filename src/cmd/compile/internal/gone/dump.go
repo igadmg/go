@@ -188,7 +188,7 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 		name := names[i]
 
 		var buf strings.Builder
-		if _, err := syntax.Fprint(&buf, f, 0); err != nil {
+		if err := writeMaterializedFile(&buf, f); err != nil {
 			return err
 		}
 		if !strings.HasSuffix(buf.String(), "\n") {
@@ -209,6 +209,58 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 	}
 	data = append(data, '\n')
 	return writeFileAtomic(filepath.Join(pkgDir, "materialize.json"), data)
+}
+
+// writeMaterializedFile prints a materialized file and preserves the doc
+// comments of top-level declarations. The syntax printer itself drops all
+// comments, but external generators such as gog:"input" read annotations from
+// doc comments, so those must survive materialization.
+func writeMaterializedFile(w io.Writer, f *syntax.File) error {
+	if f == nil {
+		return nil
+	}
+	if f.PkgName != nil {
+		if _, err := fmt.Fprintf(w, "package %s\n\n", f.PkgName.Value); err != nil {
+			return err
+		}
+	}
+	for _, d := range f.DeclList {
+		if doc := DocText(f, d.Pos()); doc != "" {
+			for _, line := range strings.Split(doc, "\n") {
+				if line == "" {
+					if _, err := fmt.Fprintln(w, "//"); err != nil {
+						return err
+					}
+					continue
+				}
+				if _, err := fmt.Fprintf(w, "// %s\n", line); err != nil {
+					return err
+				}
+			}
+		}
+		if imp, ok := d.(*syntax.ImportDecl); ok {
+			if imp.Path == nil {
+				continue
+			}
+			if imp.LocalPkgName != nil {
+				if _, err := fmt.Fprintf(w, "import %s %s\n", imp.LocalPkgName.Value, imp.Path.Value); err != nil {
+					return err
+				}
+			} else {
+				if _, err := fmt.Fprintf(w, "import %s\n", imp.Path.Value); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if _, err := syntax.Fprint(w, d, 0); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // materializedSourceName is the base name of the source file, or a synthetic
