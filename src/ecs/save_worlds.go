@@ -208,15 +208,22 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 //   - an id of an entity that is no longer alive becomes InvalidId.
 //
 // Null and remote ids are kept, and so are ids whose storage is not
-// registered (nothing to pack them against).
+// registered (nothing to pack them against) or, in a filter that packs
+// only bound storages, not bound.
 //
 // A nil *SaveFilter keeps every id. NewSaveFilter returns the filter a
-// storage uses when it is saved on its own: it packs, but drops no world.
+// storage uses when it is saved on its own: it drops no world and packs
+// only the storages bound to it.
 type SaveFilter struct {
 	saved   map[WorldT]bool // nil: every world is saved
 	dropped map[WorldT]int
 	stale   int
 	packs   map[storageKey][]packEntry // nil table: storage not registered
+
+	// onlyBound packs only the ids of bound storages (Bind) and keeps the
+	// others as they are, live ids: a save of one storage does not hold the
+	// storages it refers to, so their entities keep their numbers.
+	onlyBound bool
 
 	// The last table used: ids come in runs of one storage (a storage's own
 	// ids, a component's refs), so this skips most map lookups.
@@ -225,10 +232,14 @@ type SaveFilter struct {
 	hasLast bool
 }
 
-// NewSaveFilter returns a filter that packs ids of every world and drops
-// none. Generated storages use it for a Save of a single storage.
+// NewSaveFilter returns a filter that drops no world and packs only the
+// ids of the storages bound to it (Bind); ids of other storages are kept as
+// they are, live ids. Generated storages use it for a Save of a single
+// storage: the storages its refs point into are not in the save and keep
+// their entities where they are, so a packed ref would name another entity
+// after the load (13.save-format.md, section 7).
 func NewSaveFilter() *SaveFilter {
-	return &SaveFilter{packs: map[storageKey][]packEntry{}}
+	return &SaveFilter{packs: map[storageKey][]packEntry{}, onlyBound: true}
 }
 
 // packer is implemented by every storage through *BaseStorage.
@@ -238,7 +249,8 @@ type packer interface {
 
 // Bind makes s the storage that ids of its (world, type) are packed
 // against. Ids of storages that are not bound are packed against the
-// storage registered for their (world, type), if any. The first binding of
+// storage registered for their (world, type), if any, unless the filter
+// packs only bound storages (NewSaveFilter). The first binding of
 // a (world, type) wins; the storage must not change until the save is done.
 func (f *SaveFilter) Bind(s *BaseStorage) {
 	if f == nil || s == nil || f.packs == nil {
@@ -280,8 +292,10 @@ func (f *SaveFilter) pack(id Id) Id {
 		if !ok {
 			// The table is built once per storage and save: the storage
 			// must not change while it is being saved.
-			if s, ok := StorageFor(key.world, key.typ).(packer); ok {
-				tab = s.packTable()
+			if !f.onlyBound {
+				if s, ok := StorageFor(key.world, key.typ).(packer); ok {
+					tab = s.packTable()
+				}
 			}
 			f.packs[key] = tab
 		}
