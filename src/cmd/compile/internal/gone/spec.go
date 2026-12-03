@@ -24,6 +24,10 @@ type Spec struct {
 	// Bits is the layout of a bits declaration, set by lowering. It is nil
 	// for other kinds and for a bits declaration with layout errors.
 	Bits []BitField
+
+	// BitsSize is the size in bits of the storage word of a bits
+	// declaration (8, 16, 32 or 64), set with Bits.
+	BitsSize int
 }
 
 // WorldEntity is one entry of a world body. Field is the storage field name;

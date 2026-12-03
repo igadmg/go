@@ -17,6 +17,7 @@ test/gone/
     zz_gone_queries.go       # world.XQuery() методы от ecs-querygen.sh (коммитится)
     plain.go                 # обычный Go в том же пакете
     other/                   # подпакет gone.test/demo/other (свои entity/query/world)
+    packed/                  # bits: наименьшее слово, знаковые поля, проверка импортированных типов (D51)
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world
     player/                  # подпакет с Player
     enemy/                   # подпакет с Enemy

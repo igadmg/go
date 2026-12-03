@@ -58,9 +58,9 @@ func TestLowerBitsLayout(t *testing.T) {
 	}
 	for i, w := range wants {
 		got := spec.Bits[i]
-		if got.Name != w.name || got.Width != w.width || got.Shift != w.shift || got.Mask() != w.mask || got.Bool != w.bool {
+		if got.Name != w.name || got.Width != w.width || got.Shift != w.shift || got.Mask() != w.mask || (got.Kind == BitsBool) != w.bool {
 			t.Errorf("field %d = {%s w%d s%d %#x bool=%v}, want {%s w%d s%d %#x bool=%v}",
-				i, got.Name, got.Width, got.Shift, got.Mask(), got.Bool, w.name, w.width, w.shift, w.mask, w.bool)
+				i, got.Name, got.Width, got.Shift, got.Mask(), got.Kind == BitsBool, w.name, w.width, w.shift, w.mask, w.bool)
 		}
 	}
 
@@ -81,6 +81,35 @@ func TestLowerBitsLayout(t *testing.T) {
 	}
 }
 
+// The storage word is the smallest unsigned type that holds the fields.
+func TestLowerBitsWordSize(t *testing.T) {
+	for _, tc := range []struct {
+		body   string
+		word   string
+		shifts []int
+	}{
+		{"A uint8 : 4\n\tB uint16 : 12", "uint16", []int{12, 0}},
+		{"A bool : 1\n\tB uint8", "uint8", []int{7, 0}},
+		{"A uint8 : 4\n\t_ uint32", "uint32", []int{28, 0}},
+		{"A int8 : 3\n\tB uint8 : 5", "uint8", []int{5, 0}},
+		{"A uint64 : 40\n\t_ uint64", "uint64", []int{24, 0}},
+	} {
+		_, f, spec := lowerOne(t, "package p\n\ntype X bits {\n\t"+tc.body+"\n}\n")
+		st := f.DeclList[0].(*syntax.TypeDecl).Type.(*syntax.StructType)
+		if got := syntax.String(st.FieldList[0].Type); got != tc.word {
+			t.Errorf("%q: word = %s, want %s", tc.body, got, tc.word)
+		}
+		if want := tc.word[len("uint"):]; fmt.Sprint(spec.BitsSize) != want {
+			t.Errorf("%q: BitsSize = %d, want %s", tc.body, spec.BitsSize, want)
+		}
+		for i, sh := range tc.shifts {
+			if spec.Bits[i].Shift != sh {
+				t.Errorf("%q: field %d shift = %d, want %d", tc.body, i, spec.Bits[i].Shift, sh)
+			}
+		}
+	}
+}
+
 func TestLowerBitsFullWidthField(t *testing.T) {
 	_, _, spec := lowerOne(t, "package p\n\ntype W bits {\n\tAll uint64 : 64\n}\n")
 	if len(spec.Bits) != 1 || spec.Bits[0].Mask() != ^uint64(0) || spec.Bits[0].Shift != 0 {
@@ -97,13 +126,17 @@ func TestLowerBitsErrors(t *testing.T) {
 		{"A uint64 : 65", "width 65 must be an integer in 1..64"},
 		{"A uint8 : 9\n\t_ uint64", "9 bits do not fit in uint8"},
 		{"A bool : 2\n\t_ uint64", "bool field must be 1 bit wide"},
-		{"A int8 : 4\n\t_ uint64", "signed type int8 cannot be a bit field"},
+		{"A float32 : 4\n\t_ uint64", "floating-point type float32 cannot be a bit field"},
+		{"A int8 : 9\n\t_ uint64", "9 bits do not fit in int8"},
 		{"A uintptr : 4\n\t_ uint64", "platform-sized type uintptr"},
 		{"A *T : 4\n\t_ uint64", "type *T cannot be a bit field"},
 		{"A uint64\n\tB uint8 : 1", "only the last field may omit the width"},
 		{"A uint64 : 64\n\tB uint64", "no bits left"},
 		{"A uint64 : 40\n\tB uint64 : 40", "fields use 80 bits, more than 64"},
-		{"A uint64 : 40", "fields cover 40 of 64 bits"},
+		{"A uint64 : 40", "fields cover 40 bits; a bits type is 8, 16, 32 or 64 bits wide (add a trailing `_ uint64`"},
+		{"A uint8 : 4\n\tB uint8 : 6", "fields cover 10 bits; a bits type is 8, 16, 32 or 64 bits wide (add a trailing `_ uint16`"},
+		{"A uint16 : 12\n\t_ uint8", "no bits left in a 8-bit word"},
+		{"A uint8 : 4\n\tB Unknown", "the width may be omitted only for"},
 		{"A uint8 : 4\n\tA uint8 : 4\n\t_ uint64", "duplicate field A"},
 		{"", "no fields"},
 	} {
@@ -154,7 +187,8 @@ type Loop2 Loop1
 		{"A Color : 12\n\t_ uint64", "12 bits do not fit in Color"},
 		{"A Wide : 9\n\t_ uint64", "9 bits do not fit in Wide"},
 		{"A Alias : 17\n\t_ uint64", "17 bits do not fit in Alias"},
-		{"A S : 4\n\t_ uint64", "signed type S (defined as int8) cannot be a bit field"},
+		{"A S : 4\n\t_ uint64", ""}, // signed: sign-extended
+		{"A S : 9\n\t_ uint64", "9 bits do not fit in S"},
 		{"A F : 4\n\t_ uint64", "floating-point type F (defined as float32)"},
 		{"A P : 4\n\t_ uint64", "type P cannot be a bit field"},
 		{"A Loop1 : 4\n\t_ uint64", "type Loop1"},

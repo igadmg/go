@@ -123,6 +123,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	}
 
 	plan.Generate(oracle, sink)
+	goneSpecs = plan.Specs
 
 	for _, dir := range []string{base.Flag.GoneDumpGen, base.Flag.GoneWriteGen} {
 		if dir == "" {
@@ -317,4 +318,52 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 		out.Fields = append(out.Fields, field)
 	}
 	return out, true
+}
+
+// goneSpecs are the GONE declarations of the package being compiled, kept
+// for the checks that need the full type check (goneCheckTypes).
+var goneSpecs []*gone.Spec
+
+// goneCheckTypes runs the GONE checks that need types2 information, after
+// the full type check of the package. A bit field of an imported type is
+// known only here (gone.CheckBitsType).
+func goneCheckTypes(m *posMap) {
+	sink := goneSink{m: m}
+	sizes := types2.SizesFor("gc", buildcfg.GOARCH)
+	for _, spec := range goneSpecs {
+		if spec == nil || spec.Kind != syntax.GoneBits {
+			continue
+		}
+		for _, f := range spec.Bits {
+			if f.Result == nil {
+				continue
+			}
+			t := f.Result.GetTypeInfo().Type
+			if t == nil {
+				continue
+			}
+			info := gone.BitsTypeInfo{Type: t.String()}
+			switch u := t.Underlying().(type) {
+			case *types2.Basic:
+				switch {
+				case u.Kind() == types2.Uintptr:
+					info.Platform = true
+				case u.Info()&types2.IsInteger != 0:
+					info.Integer = true
+					info.Size = int(sizes.Sizeof(u)) * 8
+				case u.Info()&types2.IsFloat != 0:
+					info.What = "floating-point"
+				case u.Info()&types2.IsComplex != 0:
+					info.What = "complex"
+				case u.Info()&types2.IsBoolean != 0:
+					info.What = "boolean (only the predeclared bool)"
+				default:
+					info.What = u.String()
+				}
+			default:
+				info.What = "non-integer"
+			}
+			gone.CheckBitsType(spec, f, info, sink)
+		}
+	}
 }

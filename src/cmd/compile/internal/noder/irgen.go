@@ -102,6 +102,8 @@ recheck:
 	if err != nil {
 		base.FatalfAt(src.NoXPos, "conf.Check error: %v", err)
 	}
+	goneCheckTypes(&m) // GONE-HOOK: gone type checks
+	base.ExitIfErrors()
 
 	// Check for anonymous interface cycles (#56103).
 	// TODO(gri) move this code into the type checkers (types2 and go/types)
