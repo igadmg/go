@@ -211,3 +211,50 @@ func TestExtractTags(t *testing.T) {
 		}
 	}
 }
+
+func TestPackageArgs(t *testing.T) {
+	cases := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"./..."}, []string{"./..."}},
+		{[]string{"-tags", "headless", "-count=1", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-run", "TestX", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-o", "bin/app", "./cmd/app"}, []string{"./cmd/app"}},
+		{[]string{"-ldflags", "-s -w", "./cmd/app"}, []string{"./cmd/app"}},
+		{[]string{"-v", "-race", "./..."}, []string{"./..."}},
+		{[]string{"-args", "foo", "./ignored"}, nil},
+		{[]string{"-run=TestX", "./pkg"}, []string{"./pkg"}},
+	}
+	for _, c := range cases {
+		if got := packageArgs(c.args); !slices.Equal(got, c.want) {
+			t.Errorf("packageArgs(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+func TestRunTarget(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"./cmd/app", "-flag"}, "./cmd/app"},
+		{[]string{"-tags", "x", "./cmd/app", "arg"}, "./cmd/app"},
+		{[]string{"-o", "bin/app", "./cmd/app"}, "./cmd/app"},
+		{[]string{"-tags=x", "main.go", "arg"}, "main.go"},
+	}
+	for _, c := range cases {
+		if got := runTarget(c.args); got != c.want {
+			t.Errorf("runTarget(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+func TestPackagesOrCurrent(t *testing.T) {
+	if got := packagesOrCurrent(nil); !slices.Equal(got, []string{"."}) {
+		t.Fatalf("packagesOrCurrent(nil) = %q", got)
+	}
+	if got := packagesOrCurrent([]string{"./pkg"}); !slices.Equal(got, []string{"./pkg"}) {
+		t.Fatalf("packagesOrCurrent = %q", got)
+	}
+}
