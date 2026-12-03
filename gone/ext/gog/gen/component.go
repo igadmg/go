@@ -32,7 +32,10 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 	infos := map[*types.Named]*componentInfo{}
 	var add func(named *types.Named)
 	add = func(named *types.Named) {
-		if named == nil || infos[named] != nil {
+		if named == nil {
+			return
+		}
+		if _, ok := infos[named]; ok {
 			return
 		}
 		if named.Obj().Pkg() != pkg {
