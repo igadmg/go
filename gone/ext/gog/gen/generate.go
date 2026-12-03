@@ -63,9 +63,15 @@ func (p *printer) writeImports(b *strings.Builder) {
 // generatePackage renders the gog file for one package.
 func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	p := newPrinter(pkg.Types)
+	components := collectComponents(pkg.Types, entities)
 	var body strings.Builder
+	for _, ci := range sortedComponents(components) {
+		if err := generateComponent(p, &body, ci); err != nil {
+			return "", err
+		}
+	}
 	for _, e := range entities {
-		if err := generateEntity(p, &body, e); err != nil {
+		if err := generateEntity(p, &body, e, components); err != nil {
 			return "", err
 		}
 	}
@@ -91,22 +97,22 @@ type toolsPackage struct {
 	Types *types.Package
 }
 
-func generateEntity(p *printer, b *strings.Builder, e *entity) error {
+func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	// User methods win. The materialized view does not contain our previous
 	// output, so a method here is the user's.
-	hasInit, err := generateLifecycle(p, b, e)
+	hasInit, err := generateLifecycle(p, b, e, components)
 	if err != nil {
 		return err
 	}
 	if e.storage != nil {
-		if err := generateConstructor(p, b, e, hasInit); err != nil {
+		if err := generateConstructor(p, b, e, hasInit, components); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func generateLifecycle(p *printer, b *strings.Builder, e *entity) (hasInit bool, err error) {
+func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) (hasInit bool, err error) {
 	methods := []struct {
 		name, before, after string
 	}{
@@ -145,7 +151,7 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity) (hasInit bool,
 				// The declared base method owns its fields.
 				continue
 			}
-			call, ok := componentCall(p, e, f, m.name, "")
+			call, ok := componentCall(p, e, f, m.name, "", components)
 			if !ok {
 				continue
 			}
@@ -169,7 +175,7 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity) (hasInit bool,
 
 // componentCall renders a call to a component method. It returns false when
 // the field is not a component or has no such method.
-func componentCall(_ *printer, e *entity, f *field, method, override string) (string, bool) {
+func componentCall(_ *printer, e *entity, f *field, method, override string, components map[*types.Named]*componentInfo) (string, bool) {
 	c := component(f.typ)
 	if c == nil {
 		return "", false
@@ -185,16 +191,33 @@ func componentCall(_ *printer, e *entity, f *field, method, override string) (st
 	if override != "" {
 		name = override
 	}
-	if !hasMethod(c, name) {
-		return "", false
-	}
-	fn := methodOf(c, name)
-	if fn == nil {
-		return "", false
-	}
-	if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-		// Init(args) belongs to Construct, not to the no-argument pass.
-		return "", false
+	if ci := components[c]; ci != nil {
+		switch method {
+		case "Init":
+			if !ci.hasInit || len(ci.initParams) != 0 {
+				return "", false
+			}
+		case "Prepare":
+			if !ci.hasPrepare {
+				return "", false
+			}
+		case "Defer":
+			if !ci.hasDefer {
+				return "", false
+			}
+		}
+	} else {
+		if !hasMethod(c, name) {
+			return "", false
+		}
+		fn := methodOf(c, name)
+		if fn == nil {
+			return "", false
+		}
+		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
+			// Init(args) belongs to Construct, not to the no-argument pass.
+			return "", false
+		}
 	}
 	access := "e." + f.name
 	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
@@ -233,7 +256,7 @@ type param struct {
 }
 
 // generateConstructor renders Construct and NewX for a concrete entity.
-func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool) error {
+func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool, components map[*types.Named]*componentInfo) error {
 	var params []param
 	var construct strings.Builder
 	seen := map[string]types.Type{}
@@ -243,45 +266,74 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 		if !isNew {
 			continue
 		}
-		expr := newExpr(value)
+		expr, paramName := newSpec(value)
 
 		c := component(f.typ)
 		if c != nil {
-			fn := methodOf(c, "Init")
-			if fn == nil {
-				if expr != "" {
-					return fmt.Errorf("%s.%s: gog new expression requires %s.Init", e.name, f.name, c.Obj().Name())
-				}
-				// Make already allocates the component. A component without
-				// Init has nothing to construct; the tag is a no-op.
-				continue
-			}
-			sig, ok := fn.Type().(*types.Signature)
-			if !ok {
-				return fmt.Errorf("%s.%s: %s.Init is not a function", e.name, f.name, c.Obj().Name())
-			}
-			var args []string
-			for i := 0; i < sig.Params().Len(); i++ {
-				v := sig.Params().At(i)
-				name := safeParamName(v.Name(), i)
-				typ := v.Type()
-				if expr != "" {
-					if sig.Params().Len() != 1 {
-						return fmt.Errorf("%s.%s: gog new expression requires a one-parameter Init", e.name, f.name)
-					}
-					args = append(args, resolveExpr(expr))
+			ci := components[c]
+			var initParams []param
+			if ci != nil {
+				if !ci.hasInit {
+					// Make already allocates the component. A component with
+					// no Init has nothing to construct; the tag is a no-op.
 					continue
 				}
-				if old, ok := seen[name]; ok && !types.Identical(old, typ) {
-					return fmt.Errorf("%s: parameter %q has conflicting types", e.name, name)
+				initParams = ci.initParams
+			} else {
+				fn := methodOf(c, "Init")
+				if fn == nil {
+					if expr != "" {
+						return fmt.Errorf("%s.%s: gog new expression requires %s.Init", e.name, f.name, c.Obj().Name())
+					}
+					continue
 				}
-				seen[name] = typ
-				params = append(params, param{name: name, typ: typ})
-				arg := name
-				if sig.Variadic() && i == sig.Params().Len()-1 {
-					arg += "..."
+				sig, ok := fn.Type().(*types.Signature)
+				if !ok {
+					return fmt.Errorf("%s.%s: %s.Init is not a function", e.name, f.name, c.Obj().Name())
 				}
-				args = append(args, arg)
+				for i := 0; i < sig.Params().Len(); i++ {
+					v := sig.Params().At(i)
+					initParams = append(initParams, param{name: safeParamName(v.Name(), i), typ: v.Type()})
+				}
+			}
+			var args []string
+			if len(initParams) == 0 {
+				// Init() with no arguments.
+			} else if expr != "" {
+				if len(initParams) != 1 {
+					return fmt.Errorf("%s.%s: gog new expression requires a one-parameter Init", e.name, f.name)
+				}
+				args = append(args, resolveExpr(expr))
+			} else if paramName != "" && isSimpleParamName(paramName) && len(initParams) == 1 {
+				// `gog:"new: drawCall"` names the entity parameter.
+				pname := safeParamName(paramName, 0)
+				typ := initParams[0].typ
+				if old, ok := seen[pname]; ok {
+					if !types.Identical(old, typ) {
+						return fmt.Errorf("%s: parameter %q has conflicting types", e.name, pname)
+					}
+				} else {
+					seen[pname] = typ
+					params = append(params, param{name: pname, typ: typ})
+				}
+				args = append(args, pname)
+			} else {
+				for i, ip := range initParams {
+					name := ip.name
+					if old, ok := seen[name]; ok {
+						if !types.Identical(old, ip.typ) {
+							return fmt.Errorf("%s: parameter %q has conflicting types", e.name, name)
+						}
+					} else {
+						seen[name] = ip.typ
+						params = append(params, param{name: name, typ: ip.typ})
+					}
+					arg := name
+					if i == len(initParams)-1 && isVariadicInit(c, ci) {
+						arg += "..."
+					}
+					args = append(args, arg)
+				}
 			}
 			fmt.Fprintf(&construct, "\te.%s.Init(%s)\n", f.name, strings.Join(args, ", "))
 			continue
@@ -293,11 +345,14 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 			fmt.Fprintf(&construct, "\te.%s = %s\n", f.name, resolveExpr(expr))
 			continue
 		}
-		if old, ok := seen[name]; ok && !types.Identical(old, f.typ) {
-			return fmt.Errorf("%s: parameter %q has conflicting types", e.name, name)
+		if old, ok := seen[name]; ok {
+			if !types.Identical(old, f.typ) {
+				return fmt.Errorf("%s: parameter %q has conflicting types", e.name, name)
+			}
+		} else {
+			seen[name] = f.typ
+			params = append(params, param{name: name, typ: f.typ})
 		}
-		seen[name] = f.typ
-		params = append(params, param{name: name, typ: f.typ})
 		fmt.Fprintf(&construct, "\te.%s = %s\n", f.name, name)
 	}
 	// Construct is only meaningful when there is work to do.
@@ -381,6 +436,39 @@ func safeParamName(name string, i int) string {
 		return name + "_"
 	}
 	return name
+}
+
+// isSimpleParamName reports an identifier that can be used as a parameter
+// name in a gog tag (as opposed to an expression or @self reference).
+func isSimpleParamName(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i, r := range s {
+		if i == 0 {
+			if !unicode.IsLetter(r) && r != '_' {
+				return false
+			}
+			continue
+		}
+		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+func isVariadicInit(c *types.Named, ci *componentInfo) bool {
+	var fn *types.Func
+	if ci != nil && ci.initUser != nil {
+		fn = ci.initUser
+	} else if fn = methodOf(c, "Init"); fn != nil {
+		// user method
+	} else {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Variadic()
 }
 
 func lowerFirst(s string) string {

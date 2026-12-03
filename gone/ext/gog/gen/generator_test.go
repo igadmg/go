@@ -464,3 +464,80 @@ type EStorage struct{}
 		t.Errorf("NewE calls a missing Init:\n%s", out)
 	}
 }
+
+func TestComponentConstruct(t *testing.T) {
+	src := `package p
+` + marker + `
+type C struct {
+	N int ` + "`gog:\"new\"`" + `
+}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	C *C ` + "`gog:\"new: n\"`" + `
+	_store *EStorage
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	for _, want := range []string{
+		"func (e *C) Init(n int)",
+		"e.N = n",
+		"func (e E) Construct(n int) E",
+		"e.C.Init(n)",
+		"func NewE(s *EStorage, n int) E",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestComponentDeferWrapper(t *testing.T) {
+	src := `package p
+` + marker + `
+type C struct{}
+func (c *C) DeferPersistent() {}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	C *C
+	_store *EStorage
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	for _, want := range []string{
+		"func (e *C) Defer()",
+		"e.DeferPersistent()",
+		"func (e E) Defer()",
+		"e.C.Defer()",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestComponentParamDedup(t *testing.T) {
+	src := `package p
+` + marker + `
+type C struct{}
+func (c *C) Init(n int) {}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	A *C ` + "`gog:\"new\"`" + `
+	B *C ` + "`gog:\"new\"`" + `
+	_store *EStorage
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	if strings.Count(out, "n int") != 2 { // Construct and NewE
+		t.Errorf("unexpected parameter declaration count:\n%s", out)
+	}
+	if strings.Count(out, "e.A.Init(n)") != 1 || strings.Count(out, "e.B.Init(n)") != 1 {
+		t.Errorf("components are not both initialized:\n%s", out)
+	}
+}

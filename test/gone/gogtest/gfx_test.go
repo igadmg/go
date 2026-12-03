@@ -1,0 +1,45 @@
+package gfx
+
+import (
+	"testing"
+
+	"gamemath/rect2"
+)
+
+func call(source rect2.Float32) {}
+
+func TestComponents(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	d := NewDoubleDrawEntity(&w.DoubleDrawEntity, call)
+	if d.Draw == nil || d.DrawAgain == nil || d.Draw.DrawCall == nil || d.DrawAgain.DrawCall == nil {
+		t.Fatal("DoubleDrawEntity components were not constructed")
+	}
+	if d.Draw.DrawCall == nil || d.DrawAgain.DrawCall == nil {
+		t.Fatal("draw calls were not wired")
+	}
+
+	a := NewAnimatedSprite(&w.AnimatedSprite, call, rect2.Float32{})
+	if a.Draw == nil || a.Bound == nil || a.Draw.DrawCall == nil {
+		t.Fatal("AnimatedSprite components were not constructed")
+	}
+}
+
+func TestLayerLifecycle(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewDoubleDrawEntity(&w.DoubleDrawEntity, call)
+	e.Layer.Layer = &Layer{}
+	e.Prepare()
+	if e.Layer.Layer != nil {
+		t.Fatal("Prepare did not clear the layer")
+	}
+
+	e.Layer.Layer = &Layer{}
+	e.Defer()
+	if e.Layer.Layer != nil {
+		t.Fatal("Defer did not reach DeferPersistent")
+	}
+}

@@ -234,14 +234,15 @@ func isRef(t types.Type) bool {
 	return false
 }
 
-// component returns the named struct type of a component field (stripping a
-// pointer), or nil when the field is not a component.
+// component returns the named struct type of a component field. GONE entity
+// components are pointers (*T); a value field of a named struct type (for
+// example rect2.Float32) is a scalar, not a component.
 func component(t types.Type) *types.Named {
-	t = types.Unalias(t)
-	if p, ok := t.(*types.Pointer); ok {
-		t = types.Unalias(p.Elem())
+	p, ok := types.Unalias(t).(*types.Pointer)
+	if !ok {
+		return nil
 	}
-	named, ok := t.(*types.Named)
+	named, ok := types.Unalias(p.Elem()).(*types.Named)
 	if !ok {
 		return nil
 	}
@@ -308,33 +309,49 @@ func gogTag(tag string) (value string, isNew bool) {
 	return value, false
 }
 
-// newExpr extracts the expression from `new: 'expr'`, stopping at a
-// following comma option (`new: 'x', prepare: ...`). It returns "" for a
-// plain `new`.
-func newExpr(value string) string {
+// newSpec parses the part after `new:`:
+//
+//	new                -> no expression, no parameter name
+//	new: drawCall      -> parameter name drawCall
+//	new: '@.Draw', ... -> quoted expression @.Draw
+//	new: #Global       -> expression Global
+//
+// It returns either expr or param, never both.
+func newSpec(value string) (expr, param string) {
 	rest := strings.TrimSpace(value)
 	if !strings.HasPrefix(rest, "new") {
-		return ""
+		return "", ""
 	}
 	rest = strings.TrimSpace(rest[len("new"):])
 	if rest == "" || rest[0] != ':' {
-		return "" // `new` or `new, prepare: ...`
+		return "", ""
 	}
 	rest = strings.TrimSpace(rest[1:])
 	if rest == "" {
-		return ""
+		return "", ""
 	}
 	if rest[0] == '\'' || rest[0] == '"' {
 		quote := rest[0]
 		for i := 1; i < len(rest); i++ {
 			if rest[i] == quote {
-				return rest[1:i]
+				return rest[1:i], ""
 			}
 		}
-		return ""
+		return "", ""
 	}
 	if i := strings.IndexByte(rest, ','); i >= 0 {
 		rest = rest[:i]
 	}
-	return strings.TrimSpace(rest)
+	rest = strings.TrimSpace(rest)
+	if strings.HasPrefix(rest, "@") || strings.HasPrefix(rest, "#") {
+		return rest, ""
+	}
+	return "", rest
+}
+
+// newExpr extracts only a quoted/expression value; unquoted simple values
+// are parameter names.
+func newExpr(value string) string {
+	expr, _ := newSpec(value)
+	return expr
 }
