@@ -23,6 +23,7 @@ var (
 	errBadType  = errors.New("gob: unknown type id or corrupted data")
 	errRange    = errors.New("gob: bad data: field numbers out of bounds")
 	errOverflow = errors.New("gob: value overflow")
+	errNesting  = errors.New("gob: bad data: values nested too deeply")
 )
 
 type decHelper func(state *decoderState, v reflect.Value, length int) error
@@ -180,6 +181,17 @@ func (state *decoderState) getLength() (int, bool) {
 		return 0, false
 	}
 	return n, true
+}
+
+// getCount decodes an element count. Unlike getLength it does not compare
+// the count with the buffer: the elements of a slice of interfaces may
+// arrive in later messages. Callers check for input per element.
+func (state *decoderState) getCount() (int, bool) {
+	u := state.decodeUint()
+	if u >= tooBig {
+		return 0, false
+	}
+	return int(u), true
 }
 
 // decOp is the signature of a decoding operator for a given type.
@@ -531,6 +543,11 @@ func ignoreUint8Array(state *decoderState, value reflect.Value) {
 type decEngine struct {
 	instr    []decInstr
 	numInstr int // the number of active instructions
+	// compiling is set while the engine is being built. An engine met
+	// again while compiling belongs to a recursive type: only such a
+	// struct can nest as deep as the data says, so only its decoding
+	// counts the depth (Decoder.enter), and other structs pay nothing.
+	compiling, recursive bool
 }
 
 // compileSingle compiles the decoder engine for a non-struct top-level value, including
@@ -630,6 +647,9 @@ func (dec *Decoder) decodeSingle(engine *decEngine, value reflect.Value) {
 // This state cannot arise for decodeSingle, which is called directly
 // from the user's value, not from the innards of an engine.
 func (dec *Decoder) decodeStruct(engine *decEngine, value reflect.Value) {
+	if engine.recursive {
+		dec.enter()
+	}
 	state := dec.newDecoderState(&dec.buf)
 	state.fieldnum = -1
 	for state.b.Len() > 0 {
@@ -656,12 +676,16 @@ func (dec *Decoder) decodeStruct(engine *decEngine, value reflect.Value) {
 		instr.op(&state, field)
 		state.fieldnum = fieldnum
 	}
+	if engine.recursive {
+		dec.leave()
+	}
 }
 
 var noValue reflect.Value
 
 // ignoreStruct discards the data for a struct with no destination.
 func (dec *Decoder) ignoreStruct(engine *decEngine) {
+	dec.enter()
 	state := dec.newDecoderState(&dec.buf)
 	state.fieldnum = -1
 	for state.b.Len() > 0 {
@@ -680,6 +704,7 @@ func (dec *Decoder) ignoreStruct(engine *decEngine) {
 		instr.op(&state, noValue)
 		state.fieldnum = fieldnum
 	}
+	dec.leave()
 }
 
 // ignoreSingle discards the data for a top-level non-struct value with no
@@ -751,9 +776,19 @@ func decodeIntoValue(state *decoderState, op decOp, isPtr bool, value reflect.Va
 // Because the internals of maps are not visible to us, we must
 // use reflection rather than pointer magic.
 func (dec *Decoder) decodeMap(mtyp reflect.Type, state *decoderState, value reflect.Value, keyOp, elemOp decOp) {
-	n := int(state.decodeUint())
+	dec.enter()
+	n, ok := state.getCount()
+	if !ok {
+		errorf("bad %s map length", mtyp)
+	}
 	if value.IsNil() {
-		value.Set(reflect.MakeMapWithSize(mtyp, n))
+		// This is a map, not a slice, but capping the
+		// size works either way.
+		safe := saferio_SliceCapWithSize(uint64(mtyp.Elem().Size()), uint64(n))
+		if safe < 0 {
+			safe = 1
+		}
+		value.Set(reflect.MakeMapWithSize(mtyp, safe))
 	}
 	keyIsPtr := mtyp.Key().Kind() == reflect.Pointer
 	elemIsPtr := mtyp.Elem().Kind() == reflect.Pointer
@@ -762,12 +797,18 @@ func (dec *Decoder) decodeMap(mtyp reflect.Type, state *decoderState, value refl
 	keyP := reflect.New(mtyp.Key())
 	elemP := reflect.New(mtyp.Elem())
 	for i := 0; i < n; i++ {
+		// Every pair takes input; an empty key and element (struct{})
+		// would otherwise spin for a huge n without reading anything.
+		if state.b.Len() == 0 {
+			errorf("decoding map: length exceeds input size (%d elements)", n)
+		}
 		key := decodeIntoValue(state, keyOp, keyIsPtr, keyP.Elem(), keyInstr)
 		elem := decodeIntoValue(state, elemOp, elemIsPtr, elemP.Elem(), elemInstr)
 		value.SetMapIndex(key, elem)
 		keyP.Elem().SetZero()
 		elemP.Elem().SetZero()
 	}
+	dec.leave()
 }
 
 // ignoreArrayHelper does the work for discarding arrays and slices.
@@ -790,11 +831,19 @@ func (dec *Decoder) ignoreArray(state *decoderState, elemOp decOp, length int) {
 
 // ignoreMap discards the data for a map value with no destination.
 func (dec *Decoder) ignoreMap(state *decoderState, keyOp, elemOp decOp) {
-	n := int(state.decodeUint())
+	dec.enter()
+	n, ok := state.getCount()
+	if !ok {
+		errorf("bad map length")
+	}
 	for i := 0; i < n; i++ {
+		if state.b.Len() == 0 {
+			errorf("decoding map: length exceeds input size (%d elements)", n)
+		}
 		keyOp(state, noValue)
 		elemOp(state, noValue)
 	}
+	dec.leave()
 }
 
 // decodeSlice decodes a slice and stores it in value.
@@ -820,12 +869,20 @@ func (dec *Decoder) decodeSlice(state *decoderState, value reflect.Value, elemOp
 	} else {
 		value.SetLen(n)
 	}
+	dec.enter()
 	dec.decodeArrayHelper(state, value, elemOp, n, helper)
+	dec.leave()
 }
 
 // ignoreSlice skips over the data for a slice value with no destination.
 func (dec *Decoder) ignoreSlice(state *decoderState, elemOp decOp) {
-	dec.ignoreArrayHelper(state, elemOp, int(state.decodeUint()))
+	n, ok := state.getCount()
+	if !ok {
+		errorf("bad slice length")
+	}
+	dec.enter()
+	dec.ignoreArrayHelper(state, elemOp, n)
+	dec.leave()
 }
 
 // decodeInterface decodes an interface value and stores it in value.
@@ -854,6 +911,13 @@ func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, valu
 	//}
 
 	kind := (reflect.Kind)(state.decodeUint())
+	if kind == reflect.Invalid {
+		// A nil interface: no type and no value follow.
+		value.SetZero()
+		return
+	}
+	dec.enter()
+	defer dec.leave()
 
 	switch ityp.Kind() {
 	case reflect.Interface:
@@ -866,8 +930,7 @@ func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, valu
 		if concreteId.isBuiltin() {
 			name = concreteId.name()
 		} else {
-			wt := dec.wireType[concreteId]
-			name = wt.Name()
+			name = dec.wire(concreteId).Name()
 		}
 		if kind == reflect.Pointer {
 			name = "*" + name
@@ -904,15 +967,14 @@ func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, valu
 		// in case we want to ignore the value by skipping it completely).
 		state.decodeUint()
 
-		var v reflect.Value
 		wt := dec.wireType[concreteId]
-		if wt.StructT != nil {
-			anyStruct := dec.decodeAnyStruct(wt)
-			v = reflect.ValueOf(anyStruct)
+		if wt == nil || wt.StructT == nil {
+			errorf("%s can only be decoded from a struct, received %s", ityp, dec.typeString(concreteId))
 		}
-
 		// Copy the interface value to the target.
-		value.Set(v)
+		value.Set(reflect.ValueOf(dec.decodeAnyStruct(wt)))
+	default:
+		errorf("decode can't handle interface data in %s", ityp)
 	}
 }
 
@@ -930,8 +992,9 @@ func (dec *Decoder) ignoreInterface(state *decoderState) {
 		}
 		state.b.Drop(n)
 	*/
-	kind := (reflect.Kind)(state.decodeUint())
-	_ = kind
+	if kind := (reflect.Kind)(state.decodeUint()); kind == reflect.Invalid {
+		return // a nil interface
+	}
 
 	id := dec.decodeTypeSequence(true)
 	if id < 0 {
@@ -971,9 +1034,14 @@ func (dec *Decoder) decodeGobDecoder(ut *userTypeInfo, state *decoderState, valu
 		data_dec.decoderCache = dec.decoderCache
 		data_dec.ignorerCache = dec.ignorerCache
 		data_dec.TypeTransformFunctions = dec.TypeTransformFunctions
+		// A GobDecoderEx may decode a value holding another one: count
+		// the call as a level, and let the nested decoder go on from it.
+		dec.enter()
+		data_dec.baseDepth = dec.depth
 
 		gobDecoder, _ := reflect.TypeAssert[GobDecoderEx](value)
 		err = gobDecoder.GobDecodeEx(data_dec)
+		dec.leave()
 	case xBinary:
 		binaryUnmarshaler, _ := reflect.TypeAssert[encoding.BinaryUnmarshaler](value)
 		err = binaryUnmarshaler.UnmarshalBinary(b)
@@ -1065,7 +1133,7 @@ func (dec *Decoder) decOpFor(wireId typeId, rt reflect.Type, name string, inProg
 		switch t := typ; t.Kind() {
 		case reflect.Array:
 			name = "element of " + name
-			elemId := dec.wireType[wireId].ArrayT.Elem
+			elemId := dec.wire(wireId).ArrayT.Elem
 			elemOp := dec.decOpFor(elemId, t.Elem(), name, inProgress)
 			helper := decArrayHelper[t.Elem().Kind()]
 			op = func(state *decoderState, value reflect.Value) {
@@ -1078,8 +1146,8 @@ func (dec *Decoder) decOpFor(wireId typeId, rt reflect.Type, name string, inProg
 					state.dec.decodeInterface(t, state, value)
 				}
 			} else {
-				keyId := dec.wireType[wireId].MapT.Key
-				elemId := dec.wireType[wireId].MapT.Elem
+				keyId := dec.wire(wireId).MapT.Key
+				elemId := dec.wire(wireId).MapT.Elem
 				keyOp := dec.decOpFor(keyId, t.Key(), "key of "+name, inProgress)
 				elemOp := dec.decOpFor(elemId, t.Elem(), "element of "+name, inProgress)
 				op = func(state *decoderState, value reflect.Value) {
@@ -1093,12 +1161,7 @@ func (dec *Decoder) decOpFor(wireId typeId, rt reflect.Type, name string, inProg
 				op = decUint8Slice
 				break
 			}
-			var elemId typeId
-			if tt := builtinIdToType(wireId); tt != nil {
-				elemId = tt.(*sliceType).Elem
-			} else {
-				elemId = dec.wireType[wireId].SliceT.Elem
-			}
+			elemId := dec.sliceElem(wireId)
 			elemOp := dec.decOpFor(elemId, t.Elem(), name, inProgress)
 			helper := decSliceHelper[t.Elem().Kind()]
 			op = func(state *decoderState, value reflect.Value) {
@@ -1139,6 +1202,11 @@ func (dec *Decoder) decOpFor(wireId typeId, rt reflect.Type, name string, inProg
 }
 
 var maxIgnoreNestingDepth = 10000
+
+// maxNestingDepth bounds the nesting of decoded values (Decoder.enter).
+// A Go type nests as deep as it is written; deeper data comes only from
+// recursive types, so the bound is far above any real save.
+const maxNestingDepth = 10000
 
 // decIgnoreOpFor returns the decoding op for a field that has no destination.
 func (dec *Decoder) decIgnoreOpFor(wireId typeId, inProgress map[typeId]*decOp) *decOp {
@@ -1398,12 +1466,15 @@ func (dec *Decoder) getDecEnginePtr(remoteId typeId, ut *userTypeInfo) (engine *
 	}
 	if engine, ok = decoderMap[remoteId]; !ok {
 		// To handle recursive types, mark this engine as underway before compiling.
-		engine = new(decEngine)
+		engine = &decEngine{compiling: true}
 		decoderMap[remoteId] = engine
 		err = engine.compileDec(dec, remoteId, ut)
+		engine.compiling = false
 		if err != nil {
 			delete(decoderMap, remoteId)
 		}
+	} else if engine.compiling {
+		engine.recursive = true
 	}
 	return
 }

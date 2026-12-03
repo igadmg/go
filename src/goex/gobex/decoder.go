@@ -9,8 +9,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
-
-	"goex/unsafeex"
+	"sync"
 )
 
 // tooBig provides a sanity check for sizes; used in several places. Upper limit
@@ -22,11 +21,14 @@ const tooBig = (1 << 30) << (^uint(0) >> 62)
 // remote side of a connection.  It is safe for concurrent use by multiple
 // goroutines.
 //
-// The Decoder does only basic sanity checking on decoded input sizes,
-// and its limits are not configurable. Take caution when decoding gob data
-// from untrusted sources.
+// Broken or hostile input (a damaged save, data from another program) is
+// an error, never a panic or a hang: counts are checked against the input
+// before anything is sized by them, type ids must name a type the stream
+// defined, and values nested deeper than 10000 levels are rejected, so a
+// recursive type cannot exhaust the stack. The limits are not
+// configurable; a GobDecoder method gets its bytes and checks them itself.
 type Decoder struct {
-	//mutex        sync.Mutex                             // each item must be received atomically
+	mutex        sync.Mutex                             // each item must be received atomically
 	r            io.Reader                              // source of the data
 	buf          decBuffer                              // buffer for more efficient i/o from r
 	wireType     map[typeId]*wireType                   // map from remote ID to local description
@@ -36,7 +38,10 @@ type Decoder struct {
 	countBuf     []byte                                 // used for decoding integers while parsing messages
 	err          error
 	// ignoreDepth tracks the depth of recursively parsed ignored fields
-	ignoreDepth            int
+	ignoreDepth int
+	// depth tracks the nesting of decoded values (see enter); a Decoder
+	// made for a GobDecoderEx starts at the depth of its parent.
+	depth, baseDepth       int
 	TypeTransformFunctions map[int]func(any) any
 }
 
@@ -70,38 +75,55 @@ func (dec *Decoder) SetTypeTransform(typeid int, fn func(any) any) {
 	dec.TypeTransformFunctions[typeid] = fn
 }
 
-func (dec *Decoder) typeSize(id typeId) uint32 {
-	if id.isBuiltin() {
-		t := builtinIdToType(id).(*CommonType)
-		return t.Size
-	} else {
-		w := dec.wireType[id]
-		switch w.Kind() {
-		case reflect.Array:
-			return 0
-		case reflect.Slice:
-			return uint32(unsafeex.Sizeof[[]any]())
-		case reflect.Struct:
-			var size uint32
-			for _, f := range w.StructT.Field {
-				size += dec.typeSize(f.Id)
-			}
-			return size
-		case reflect.Map:
-			return uint32(unsafeex.Sizeof[map[any]any]())
-		}
+// wire returns the definition of a type received on the stream, or fails
+// with errBadType: ids in the data are not trusted.
+func (dec *Decoder) wire(id typeId) *wireType {
+	w := dec.wireType[id]
+	if w == nil {
+		error_(errBadType)
 	}
-
-	return 0
+	return w
 }
 
+// typeKind returns the kind of a builtin or received type. A builtin id
+// that is not a value type (the ids of the wire type descriptions) and an
+// unknown id fail with errBadType.
 func (dec *Decoder) typeKind(id typeId) reflect.Kind {
 	if id.isBuiltin() {
-		t := builtinIdToType(id).(*CommonType)
-		return t.Kind
+		if t, ok := builtinIdToType(id).(*CommonType); ok {
+			return t.Kind
+		}
+		error_(errBadType)
 	}
+	return dec.wire(id).Kind()
+}
 
-	return dec.wireType[id].Kind()
+// enter counts one more level of nested values; leave undoes it. A value
+// nested deeper than maxNestingDepth is an error: the decoder recurses once
+// per level and must not run out of stack on hostile input. The count is
+// reset by every top-level Decode, so a level left by a panic does not leak.
+func (dec *Decoder) enter() {
+	dec.depth++
+	if dec.depth > maxNestingDepth {
+		error_(errNesting)
+	}
+}
+
+func (dec *Decoder) leave() { dec.depth-- }
+
+// sliceElem returns the element type of a builtin or received slice type.
+func (dec *Decoder) sliceElem(id typeId) typeId {
+	if t := builtinIdToType(id); t != nil {
+		if st, ok := t.(*sliceType); ok {
+			return st.Elem
+		}
+		error_(errBadType)
+	}
+	if st := dec.wire(id).SliceT; st != nil {
+		return st.Elem
+	}
+	error_(errBadType)
+	return 0
 }
 
 // recvType loads the definition of a type.
@@ -267,11 +289,12 @@ func (dec *Decoder) DecodeValue(v reflect.Value) error {
 		}
 	}
 	// Make sure we're single-threaded through here.
-	//dec.mutex.Lock()
-	//defer dec.mutex.Unlock()
+	dec.mutex.Lock()
+	defer dec.mutex.Unlock()
 
 	dec.buf.Reset() // In case data lingers from previous invocation.
 	dec.err = nil
+	dec.depth = dec.baseDepth
 	id := dec.decodeTypeSequence(false)
 	if dec.err == nil {
 		dec.decodeValue(id, v)
@@ -287,14 +310,15 @@ func (dec *Decoder) DecodeValue(v reflect.Value) error {
 // does not modify v.
 func (dec *Decoder) DecodeJson() (v any, err error) {
 	// Make sure we're single-threaded through here.
-	//dec.mutex.Lock()
-	//defer dec.mutex.Unlock()
+	dec.mutex.Lock()
+	defer dec.mutex.Unlock()
 
 	dec.buf.Reset() // In case data lingers from previous invocation.
 	dec.err = nil
+	dec.depth = dec.baseDepth
 	id := dec.decodeTypeSequence(false)
 	if dec.err == nil {
-		v = dec.decodeJsonAnyValue(id)
+		v = dec.decodeAny(id)
 	}
 	return v, dec.err
 }
@@ -306,6 +330,9 @@ func (dec *Decoder) DecodeJson() (v any, err error) {
 // If the input is at EOF, DecodeValue returns [io.EOF] and
 // does not modify v.
 func (dec *Decoder) DecodeType() (int, error) {
+	dec.mutex.Lock()
+	defer dec.mutex.Unlock()
+
 	dec.buf.Reset() // In case data lingers from previous invocation.
 	dec.err = nil
 	id := dec.decodeTypeSequence(false)
