@@ -541,3 +541,22 @@ type EStorage struct{}
 		t.Errorf("components are not both initialized:\n%s", out)
 	}
 }
+
+func TestCyclicComponents(t *testing.T) {
+	src := `package p
+` + marker + `
+type A struct{ B *B }
+type B struct{ A *A }
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	A *A
+	_store *EStorage
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	if !strings.Contains(out, "func NewE(s *EStorage) E") {
+		t.Fatalf("cyclic components broke generation:\n%s", out)
+	}
+}
