@@ -38,6 +38,11 @@ func (staleThing) EcsLoad(id Id) (staleThing, bool) {
 	return staleThing{n: id.GetIndex() + 1}, true
 }
 
+func (staleThing) EcsHeldBy(s any) bool {
+	_, ok := s.(staleStorage)
+	return ok
+}
+
 func (staleThing) EcsRelease(id Id) bool {
 	s, ok := StorageFor(id.GetWorld(), id.GetType()).(staleStorage)
 	if !ok || !s.IsCurrent(id) {

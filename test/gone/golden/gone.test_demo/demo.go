@@ -742,6 +742,11 @@ func (Alpha) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (Alpha) EcsHeldBy(s any) bool {
+	_, ok := s.(AlphaStorageI)
+	return ok
+}
+
 func (s *AlphaStorage) AsAlpha(id ecs.Id) (Alpha, bool) {
 	return s.load(id)
 }
@@ -1048,6 +1053,11 @@ func (Beta) EcsRelease(id ecs.Id) bool {
 	return BetaRef{
 		Id: id,
 	}.Release()
+}
+
+func (Beta) EcsHeldBy(s any) bool {
+	_, ok := s.(BetaStorageI)
+	return ok
 }
 
 func (s *BetaStorage) AsBeta(id ecs.Id) (Beta, bool) {
@@ -1366,6 +1376,11 @@ func (Button) EcsRelease(id ecs.Id) bool {
 	return ButtonRef{
 		Id: id,
 	}.Release()
+}
+
+func (Button) EcsHeldBy(s any) bool {
+	_, ok := s.(ButtonStorageI)
+	return ok
 }
 
 func ButtonRefOf(id ecs.Id) (ButtonRef, bool) {
@@ -1778,6 +1793,11 @@ func (DeepScreen) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (DeepScreen) EcsHeldBy(s any) bool {
+	_, ok := s.(DeepScreenStorageI)
+	return ok
+}
+
 func DeepScreenRefOf(id ecs.Id) (DeepScreenRef, bool) {
 	if id.IsNull() || id.GetType() != _DeepScreenType.Id {
 		return DeepScreenRef{}, false
@@ -2160,6 +2180,11 @@ func (DemoEntity) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (DemoEntity) EcsHeldBy(s any) bool {
+	_, ok := s.(DemoEntityStorageI)
+	return ok
+}
+
 func (s *DemoEntityStorage) AsDemoEntity(id ecs.Id) (DemoEntity, bool) {
 	return s.load(id)
 }
@@ -2503,6 +2528,11 @@ func (Knob) EcsRelease(id ecs.Id) bool {
 	return KnobRef{
 		Id: id,
 	}.Release()
+}
+
+func (Knob) EcsHeldBy(s any) bool {
+	_, ok := s.(KnobStorageI)
+	return ok
 }
 
 func KnobRefOf(id ecs.Id) (KnobRef, bool) {
@@ -2878,6 +2908,11 @@ func (Linker) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (Linker) EcsHeldBy(s any) bool {
+	_, ok := s.(LinkerStorageI)
+	return ok
+}
+
 func (s *LinkerStorage) AsLinker(id ecs.Id) (Linker, bool) {
 	return s.load(id)
 }
@@ -3185,6 +3220,11 @@ func (Overlay) EcsRelease(id ecs.Id) bool {
 	return OverlayRef{
 		Id: id,
 	}.Release()
+}
+
+func (Overlay) EcsHeldBy(s any) bool {
+	_, ok := s.(OverlayStorageI)
+	return ok
 }
 
 func (s *OverlayStorage) AsOverlay(id ecs.Id) (Overlay, bool) {
@@ -3527,6 +3567,11 @@ func (PlainScreen) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (PlainScreen) EcsHeldBy(s any) bool {
+	_, ok := s.(PlainScreenStorageI)
+	return ok
+}
+
 func PlainScreenRefOf(id ecs.Id) (PlainScreenRef, bool) {
 	if id.IsNull() || id.GetType() != _PlainScreenType.Id {
 		return PlainScreenRef{}, false
@@ -3769,6 +3814,11 @@ func (Screen) EcsRelease(id ecs.Id) bool {
 	}.Release()
 }
 
+func (Screen) EcsHeldBy(s any) bool {
+	_, ok := s.(ScreenStorageI)
+	return ok
+}
+
 var _SubScreenType = ecs.TypeId{
 	Name:    "gone.test/demo.SubScreen",
 	Version: 2,
@@ -3983,6 +4033,11 @@ func (SubScreen) EcsRelease(id ecs.Id) bool {
 	return SubScreenRef{
 		Id: id,
 	}.Release()
+}
+
+func (SubScreen) EcsHeldBy(s any) bool {
+	_, ok := s.(SubScreenStorageI)
+	return ok
 }
 
 func SubScreenRefOf(id ecs.Id) (SubScreenRef, bool) {

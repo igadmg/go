@@ -203,6 +203,7 @@ func asReserved() map[string]bool {
 		"EcsFields":  true,
 		"EcsLoad":    true, // ecs.Entity[T] (D40)
 		"EcsRelease": true,
+		"EcsHeldBy":  true,
 		"_store":     true, // added by lowering
 	}
 }

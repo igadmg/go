@@ -95,13 +95,15 @@ type IsEntity[T any] interface {
 // names. The GONE generator implements it on every entity type (D40), so
 // Ref[T] of anything that is not an entity does not compile.
 //
-// Both methods ignore their receiver: T's zero value is enough to call them.
+// The methods ignore their receiver: T's zero value is enough to call them.
 // EcsLoad returns false for a stale or unknown Id; EcsRelease frees the
 // entity (a whole block through its first entity) and reports whether it
-// did.
+// did. EcsHeldBy reports whether the storage s (as StorageFor returns it)
+// holds T values: its entity is T or derived from T.
 type Entity[T any] interface {
 	EcsLoad(id Id) (T, bool)
 	EcsRelease(id Id) bool
+	EcsHeldBy(s any) bool
 }
 
 // Ref is the generic id-only reference to an entity. The generation lives
@@ -149,11 +151,36 @@ func isCurrentId(id Id) bool {
 	return true
 }
 
-// IsValid reports whether r refers to a live entity: the id is allocated and,
-// when its storage is registered, its generation is still current. A ref to a
-// freed entity is invalid even after its slot is reused by another entity.
+// IsValid reports whether r refers to a live T: the id is allocated and,
+// when its storage is registered, Load finds a T there (that storage's
+// entity is a T or derived from T) and its generation is still current. A
+// ref to a freed entity is invalid even after its slot is reused by another
+// entity, and so is a ref holding the id of an entity of another type. A
+// remote ref is valid; a ref whose storage is not registered is checked
+// only for the Allocated bit.
 func (r Ref[T]) IsValid() bool {
-	return isCurrentId(r.Id)
+	id := r.Id
+	if id.IsNull() {
+		return false
+	}
+	if id.IsRemote() {
+		return true
+	}
+	if !id.IsAllocated() {
+		return false
+	}
+	s := StorageFor(id.GetWorld(), id.GetType())
+	if s == nil {
+		return true
+	}
+	// A live entity of another type is not a T: Load would fail on it.
+	var t T
+	if !t.EcsHeldBy(s) {
+		return false
+	}
+	c, ok := s.(currentChecker)
+	// Stored is a flag of the ref (Ref.Store), not of the entity.
+	return !ok || c.IsCurrent(id.Restore())
 }
 
 func (r Ref[T]) GetId() Id {
