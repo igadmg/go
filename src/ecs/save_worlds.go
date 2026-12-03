@@ -101,7 +101,9 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 }
 
 // Load reads a stream written by Save into the given worlds, which must be
-// exactly the saved ones, in any order.
+// exactly the saved ones, in any order, each the live instance of its world
+// (not destroyed or replaced). A save that names a world twice is
+// ErrInvalidSave.
 //
 // Load is atomic up to the load hooks (DF6): the whole stream is read and
 // checked before any world is changed, so after an error from reading (a
@@ -133,13 +135,32 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 		if byName[name] != nil {
 			return fmt.Errorf("ecs: load: world %s passed twice", name)
 		}
+		// A destroyed instance (or one replaced by a newer New<World>) no
+		// longer owns the registered storages: refs decoded from the save
+		// would resolve in the live instance, not in the loaded one (D48).
+		if WorldInstance(w.EcsWorldId()) != any(w) {
+			return fmt.Errorf("ecs: load: world %s is not the live instance (destroyed or replaced)", name)
+		}
 		byName[name] = w
 	}
 	if len(header.Worlds) != len(worlds) {
 		return fmt.Errorf("%w: the save has %d worlds, %d passed to Load", ErrInvalidSave, len(header.Worlds), len(worlds))
 	}
+	// Every saved world once, under one id: a repeated world would be read
+	// twice while a passed world is left as it was, and a repeated id would
+	// map the refs of two worlds onto one.
+	seenName := make(map[string]bool, len(header.Worlds))
+	seenId := make(map[WorldT]string, len(header.Worlds))
 	order := make([]SavableWorld, len(header.Worlds))
 	for i, hw := range header.Worlds {
+		if seenName[hw.Name] {
+			return fmt.Errorf("%w: world %s saved twice", ErrInvalidSave, hw.Name)
+		}
+		seenName[hw.Name] = true
+		if other, ok := seenId[hw.Id]; ok {
+			return fmt.Errorf("%w: worlds %s and %s saved under one id %d", ErrInvalidSave, other, hw.Name, hw.Id)
+		}
+		seenId[hw.Id] = hw.Name
 		w := byName[hw.Name]
 		if w == nil {
 			return fmt.Errorf("%w: saved world %s not passed to Load", ErrInvalidSave, hw.Name)

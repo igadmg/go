@@ -80,3 +80,75 @@ func TestLoadRejectsHugeEntityNumber(t *testing.T) {
 		t.Fatal("a rejected storage load changed the storage")
 	}
 }
+
+// A save whose header names a world twice, or two worlds under one id, is
+// ErrInvalidSave before any world is read: the duplicate would be loaded
+// twice and the other passed world left as it was.
+func TestLoadRejectsRepeatedWorld(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d, l := NewDemoWorld(), NewLinkWorld()
+	d.DemoEntity.Make()
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	var header ecs.SaveHeader
+	if err := gobex.NewDecoder(bytes.NewReader(buf.Bytes())).Decode(&header); err != nil {
+		t.Fatalf("Decode header: %v", err)
+	}
+	if len(header.Worlds) != 2 {
+		t.Fatalf("header has %d worlds, want 2", len(header.Worlds))
+	}
+
+	sameName := header
+	sameName.Worlds = []ecs.SaveWorld{header.Worlds[0], header.Worlds[0]}
+	sameId := header
+	sameId.Worlds = []ecs.SaveWorld{header.Worlds[0], header.Worlds[1]}
+	sameId.Worlds[1].Id = sameId.Worlds[0].Id
+	for name, h := range map[string]ecs.SaveHeader{"same name": sameName, "same id": sameId} {
+		var bad bytes.Buffer
+		if err := gobex.NewEncoder(&bad).Encode(h); err != nil {
+			t.Fatalf("Encode: %v", err)
+		}
+		before := d.DemoEntity.EntitiesCount()
+		if err := ecs.Load(gobex.NewDecoder(&bad), d, l); !errors.Is(err, ecs.ErrInvalidSave) {
+			t.Errorf("%s: Load = %v, want ErrInvalidSave", name, err)
+		}
+		if n := d.DemoEntity.EntitiesCount(); n != before {
+			t.Errorf("%s: demo world changed by a rejected load: %d entities, want %d", name, n, before)
+		}
+	}
+}
+
+// Load into a destroyed or replaced world instance is an error: the
+// storages registered for the world belong to the live instance, so refs
+// read from the save would resolve there.
+func TestLoadRejectsDeadWorld(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d := NewOverlayWorld()
+	d.Overlay.Make()
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved := buf.Bytes()
+
+	d.Destroy()
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), d); err == nil {
+		t.Error("Load into a destroyed world succeeded")
+	}
+	live := NewOverlayWorld()
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), d); err == nil {
+		t.Error("Load into a replaced world succeeded")
+	}
+	if n := live.Overlay.EntitiesCount(); n != 0 {
+		t.Errorf("live world has %d entities after a load into the old one, want 0", n)
+	}
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), live); err != nil {
+		t.Fatalf("Load into the live world: %v", err)
+	}
+	if n := live.Overlay.EntitiesCount(); n != 1 {
+		t.Errorf("live world has %d entities after the load, want 1", n)
+	}
+}
