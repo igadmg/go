@@ -159,3 +159,66 @@ func TestCutBlocksSaveRestore(t *testing.T) {
 		t.Fatalf("EntitiesCount = %d, want 6", got)
 	}
 }
+
+// The stale mask of a window only grows: reusing a window kept it and
+// freeing it again overwrote it, so an id two block cycles old became
+// current again (instead of after 16 generations).
+func TestBlockStaleMaskAccumulates(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	a := s.ForgeBlock(4)
+	b := s.ForgeBlock(4)
+	for range 2 { // b to generation 3
+		s.FreeEntity(b)
+		b = s.ForgeBlock(4)
+	}
+	refB := b
+	s.FreeEntity(b)
+	s.FreeEntity(a)
+	// Generations 1-3 are stale in the merged window; the other 13 are
+	// free. Only then does the 4-bit generation wrap, as for ordinary ids.
+	var seen []Id
+	for range 13 {
+		c := s.ForgeBlock(8)
+		seen = append(seen, c)
+		if s.IsCurrent(refB) || s.IsCurrent(a) {
+			t.Fatalf("after %d reuses a stale id is current again (block %v)", len(seen), c)
+		}
+		s.FreeEntity(c)
+	}
+}
+
+// FreeAll keeps numbers and generations: no id issued before it is current
+// for the entities made after it.
+func TestFreeAllKeepsIdsStale(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	var old []Id
+	for range 5 {
+		old = append(old, s.ForgeId())
+	}
+	blk := s.ForgeBlock(4)
+	old = append(old, blk, blk.Next())
+	age := s.Age()
+	s.FreeAll()
+	if s.Age() == age {
+		t.Fatal("FreeAll did not change Age")
+	}
+	if n := s.EntitiesCount(); n != 0 {
+		t.Fatalf("EntitiesCount after FreeAll = %d, want 0", n)
+	}
+	for _, id := range old {
+		if s.IsCurrent(id) {
+			t.Fatalf("id %v is current after FreeAll", id)
+		}
+	}
+	for range 5 {
+		s.ForgeId()
+	}
+	s.ForgeBlock(4)
+	for _, id := range old {
+		if s.IsCurrent(id) {
+			t.Fatalf("old id %v is current for a new entity", id)
+		}
+	}
+}

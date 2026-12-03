@@ -589,8 +589,10 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	// declarations go build does not see (DF2): from _test.go files or an
 	// external p_test package, it would overwrite the manifest of the
 	// package proper. It still reads the manifest, so the package's own
-	// types keep their versions.
-	if !ctx.DumpOnly && !ctx.Test {
+	// types keep their versions. Nor may a package outside the main modules
+	// (ReadOnly): the module cache and vendor/ are not the user's to change,
+	// and go mod verify would fail.
+	if !ctx.DumpOnly && !ctx.Test && !ctx.ReadOnly {
 		if schema != nil {
 			schema.write()
 		}
@@ -786,10 +788,11 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "\tif s.BaseStorage == nil {\n")
 	fmt.Fprintf(&b, "\t\tb := %s.MakeBaseStorageWorld(_%sType.Id, s.world)\n", alias, name)
 	b.WriteString("\t\ts.BaseStorage = &b\n")
-	// Register once, on creation: RegisterStorage goes through sync.Map and
-	// allocates, so calling it from every Make made entity spawn several
-	// times more expensive.
-	fmt.Fprintf(&b, "\t\t%s.RegisterStorage(s.world, s)\n", alias)
+	// No registration here: New<X>Storage() makes a storage outside any
+	// world, and registering it under world 0 would take over the binding of
+	// the real world 0 (store-less refs would resolve into it). A world binds
+	// its storages through SetWorld, once, on creation: RegisterStorage goes
+	// through sync.Map and allocates, so it must stay off the Make path.
 	// A rare entity (D41) gets pages sized for its expected count, set
 	// before any component is reserved.
 	if em.rare > 0 {
@@ -801,8 +804,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) SetWorld(world %s.WorldT) {\n", storage, alias)
+	// Moving a bound storage to another world drops its old binding (a
+	// tombstone, D48); for a storage that was never bound it does nothing.
+	// RegisterStorage hands a new instance of a destroyed world the id state
+	// of the old one, so refs into the old instance stay stale.
+	b.WriteString("\tif s.BaseStorage != nil && s.world != world {\n")
+	fmt.Fprintf(&b, "\t\t%s.UnregisterStorage(s.world, s.TypeId(), s)\n\t}\n", alias)
 	b.WriteString("\ts.world = world\n")
-	b.WriteString("\tif s.BaseStorage == nil {\n\t\ts.initBase()\n\t\treturn\n\t}\n")
+	b.WriteString("\ts.initBase()\n")
 	b.WriteString("\ts.BaseStorage.SetWorld(world)\n")
 	fmt.Fprintf(&b, "\t%s.RegisterStorage(world, s)\n}\n\n", alias)
 	fmt.Fprintf(&b, "func (s *%s) Version() int {\n\treturn _%sDesc.Version\n}\n\n", storage, name)

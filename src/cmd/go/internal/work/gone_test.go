@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"cmd/go/internal/load"
+	"cmd/go/internal/modinfo"
 )
 
 // DF3: one go command compiles p and then p [p.test], and the first
@@ -61,6 +62,37 @@ func TestGoneDumps(t *testing.T) {
 	} {
 		if got := goneDumps(tc.flags); got != tc.want {
 			t.Errorf("goneDumps(%q) = %v, want %v", tc.flags, got, tc.want)
+		}
+	}
+}
+
+// The compiler may write the state files only for packages of the main
+// modules: never into the module cache, vendor/ or GOROOT.
+func TestGoneStateWritable(t *testing.T) {
+	main := &modinfo.ModulePublic{Path: "example.com/app", Main: true}
+	dep := &modinfo.ModulePublic{Path: "example.com/dep"}
+	tests := []struct {
+		name string
+		p    func(*load.Package)
+		want bool
+	}{
+		{"main module", func(p *load.Package) { p.Module = main }, true},
+		{"dependency", func(p *load.Package) { p.Module = dep }, false},
+		{"std", func(p *load.Package) { p.Standard, p.Goroot = true, true }, false},
+		{"GOPATH", func(p *load.Package) {}, true},
+		{"GOPATH vendor", func(p *load.Package) { p.Dir = filepath.Join(p.Dir, "vendor", "x") }, false},
+	}
+	for _, tc := range tests {
+		p := &load.Package{}
+		p.Dir = filepath.Join(t.TempDir(), "src", "app")
+		tc.p(p)
+		if got := goneStateWritable(p); got != tc.want {
+			t.Errorf("%s: goneStateWritable = %v, want %v", tc.name, got, tc.want)
+		}
+		args := goneCompileArgs(p)
+		ro := len(args) == 3 && args[2] == "-gone-state-readonly"
+		if ro == tc.want {
+			t.Errorf("%s: compile args %v", tc.name, args)
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"ecs"
 )
@@ -64,5 +65,58 @@ func TestWorldSingleInstance(t *testing.T) {
 	}
 	if _, ok := (DemoEntityRef{Id: e.Id}).Get(); ok {
 		t.Fatal("a ref to the old world resolves in the new one")
+	}
+}
+
+// D48: a new instance of a destroyed world inherits the id state of the old
+// one, so a ref into the old instance does not resolve to the first entity
+// of the new one, with or without a free delay.
+func TestWorldRecreateKeepsOldRefsStale(t *testing.T) {
+	defer func(d time.Duration) { ecs.DefaultFreeDelay = d }(ecs.DefaultFreeDelay)
+	for _, delay := range []time.Duration{5 * time.Second, 0} {
+		ecs.DefaultFreeDelay = delay
+		func() {
+			t.Cleanup(ecs.DestroyAllWorlds)
+			w := NewDemoWorld()
+			e := w.DemoEntity.Make()
+			old := ecs.MakeRef[DemoEntity](e.Id)
+			w.Destroy()
+
+			for range 3 {
+				w = NewDemoWorld()
+				n := w.DemoEntity.Make()
+				n.Data.Gold = 99
+				if old.IsValid() {
+					t.Fatalf("delay %v: a Ref into the destroyed world is valid again (new id %v, old %v)", delay, n.Id, e.Id)
+				}
+				if got, ok := (DemoEntityRef{Id: e.Id}).Get(); ok {
+					t.Fatalf("delay %v: an old ref resolves to a new entity: %+v", delay, got)
+				}
+				w.Destroy()
+			}
+		}()
+	}
+}
+
+// A storage made outside any world (New<X>Storage) is not registered: it
+// must not take over the binding of a live world (world 0 is a real world).
+func TestStandaloneStorageDoesNotTakeOverWorld(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	w := NewDemoWorld()
+	e := w.DemoEntity.Make()
+	e.Data.Gold = 7
+	ref := ecs.MakeRef[DemoEntity](e.Id)
+
+	tmp := NewDemoEntityStorage()
+	tmp.Make()
+	if !ref.IsValid() {
+		t.Fatal("a standalone storage made a ref into the live world invalid")
+	}
+	if got, ok := (DemoEntityRef{Id: e.Id}).Get(); !ok || got.Data.Gold != 7 {
+		t.Fatalf("a store-less ref resolved outside the live world: %+v, %v", got, ok)
+	}
+	w.Destroy()
+	if ref.IsValid() {
+		t.Fatal("a ref into the destroyed world is valid")
 	}
 }

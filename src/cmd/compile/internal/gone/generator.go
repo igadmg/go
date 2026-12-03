@@ -93,6 +93,10 @@ type Context struct {
 	// leave the tree as it found it.
 	DumpOnly bool
 
+	// ReadOnly is set for packages outside the main modules (Plan.ReadOnly).
+	// Generators must not write source-tree artifacts then.
+	ReadOnly bool
+
 	// Test is set when some GONE declaration is not seen by go build (see
 	// Plan.Test). Generators must not write source-tree artifacts then.
 	Test bool

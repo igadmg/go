@@ -83,6 +83,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	plan.SetPkgPath(base.Ctxt.Pkgpath)
 	plan.PkgDir = base.Flag.GonePkgDir
 	plan.DumpOnly = base.Flag.GoneDumpGen != ""
+	plan.ReadOnly = base.Flag.GoneStateRO
 	if plan.Empty() {
 		return
 	}

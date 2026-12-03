@@ -561,6 +561,7 @@ func (check *Checker) goneBinary(x, y *operand, e ast.Expr, lhs, rhs ast.Expr, o
 		return true
 	}
 	if e != nil {
+		check.goneRecordOp(e)
 		x.expr = e
 	} else {
 		x.expr = lhs
@@ -594,6 +595,7 @@ func (check *Checker) goneUnary(x *operand, e *ast.UnaryExpr) bool {
 	if !x.isValid() {
 		return true
 	}
+	check.goneRecordOp(e)
 	x.expr = e
 	x.mode_ = value
 	x.typ_ = sig.Results().At(0).Type()
@@ -604,14 +606,23 @@ func (check *Checker) goneUnary(x *operand, e *ast.UnaryExpr) bool {
 
 // goneHasCall reports whether e contains a function call, a receive or an
 // overloaded operation, which is a method call too (DF1); it mirrors
-// types2. Conversions are not calls.
+// types2. Conversions and the built-ins without side effects (len, cap, min,
+// max, ...) are not calls; their arguments are inspected.
 func (check *Checker) goneHasCall(e ast.Expr) bool {
 	found := false
 	ast.Inspect(e, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.CallExpr:
-			if tv, ok := check.Types[n.Fun]; ok && tv.IsType() {
-				return true
+			if check.goneCallIsPure(n) {
+				// Skip Fun: a type or built-in name contains no call,
+				// and (*T) must not be taken for a dereference.
+				for _, a := range n.Args {
+					if check.goneHasCall(a) {
+						found = true
+						break
+					}
+				}
+				return false
 			}
 			found = true
 		case *ast.UnaryExpr:
@@ -630,23 +641,78 @@ func (check *Checker) goneHasCall(e ast.Expr) bool {
 	return found
 }
 
-// goneTypeOf returns the recorded type of x, or nil.
-func (check *Checker) goneTypeOf(x ast.Expr) Type {
-	if tv, ok := check.Types[x]; ok {
-		return tv.Type
+// goneRecordOp records that the operation e resolved to an operator method.
+func (check *Checker) goneRecordOp(e ast.Expr) {
+	if check.goneOps == nil {
+		check.goneOps = make(map[ast.Expr]bool)
+	}
+	check.goneOps[e] = true
+}
+
+// goneOverloadedUnary and goneOverloadedBinary report whether the already
+// checked operation e resolved to an operator method. They read the
+// checker's own record, not Info.Types, so the answer does not depend on
+// what the client asked to record and matches types2 (DF1).
+func (check *Checker) goneOverloadedUnary(e *ast.UnaryExpr) bool {
+	return check.goneOps[e]
+}
+
+func (check *Checker) goneOverloadedBinary(e *ast.BinaryExpr) bool {
+	return check.goneOps[e]
+}
+
+// goneBuiltinPure lists the built-ins without side effects: evaluating a
+// call of one of them twice is safe in the left operand of x op= y.
+var goneBuiltinPure = map[string]bool{
+	"len": true, "cap": true, "min": true, "max": true,
+	"real": true, "imag": true, "complex": true,
+	"Sizeof": true, "Alignof": true, "Offsetof": true, // unsafe
+}
+
+// goneObjectOf resolves a (possibly qualified or instantiated) name in the
+// current scope; it returns nil for any other expression.
+func (check *Checker) goneObjectOf(e ast.Expr) Object {
+	e = ast.Unparen(e)
+	switch ix := e.(type) { // generic type or function instance
+	case *ast.IndexExpr:
+		e = ast.Unparen(ix.X)
+	case *ast.IndexListExpr:
+		e = ast.Unparen(ix.X)
+	}
+	switch e := e.(type) {
+	case *ast.Ident:
+		return check.lookup(e.Name)
+	case *ast.SelectorExpr:
+		if x, ok := ast.Unparen(e.X).(*ast.Ident); ok {
+			if pkg, ok := check.lookup(x.Name).(*PkgName); ok {
+				return pkg.imported.Scope().Lookup(e.Sel.Name)
+			}
+		}
 	}
 	return nil
 }
 
-// goneOverloadedUnary and goneOverloadedBinary report whether the checked
-// operation e resolved to an operator method: an operand type declares the
-// operator, which is the condition goneUnary and goneBinary dispatch on.
-func (check *Checker) goneOverloadedUnary(e *ast.UnaryExpr) bool {
-	m, ok := goneUnaryMnemonic[e.Op]
-	return ok && len(check.goneCandidates(check.goneTypeOf(e.X), m, 'u')) > 0
+// goneIsTypeExpr reports whether e denotes a type, judged by syntax and scope
+// alone, so that it does not depend on recorded type information.
+func (check *Checker) goneIsTypeExpr(e ast.Expr) bool {
+	e = ast.Unparen(e)
+	switch e := e.(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType,
+		*ast.StructType, *ast.InterfaceType:
+		return true
+	case *ast.StarExpr: // *T is a pointer type only if T is a type
+		return check.goneIsTypeExpr(e.X)
+	}
+	_, ok := check.goneObjectOf(e).(*TypeName)
+	return ok
 }
 
-func (check *Checker) goneOverloadedBinary(e *ast.BinaryExpr) bool {
-	m, ok := goneBinaryMnemonic[e.Op]
-	return ok && (len(check.goneCandidates(check.goneTypeOf(e.X), m, 'l')) > 0 || len(check.goneCandidates(check.goneTypeOf(e.Y), m, 'r')) > 0)
+// goneCallIsPure reports whether call is a conversion or a call of a built-in
+// without side effects.
+func (check *Checker) goneCallIsPure(call *ast.CallExpr) bool {
+	if check.goneIsTypeExpr(call.Fun) {
+		return true
+	}
+	b, ok := check.goneObjectOf(call.Fun).(*Builtin)
+	return ok && goneBuiltinPure[b.name]
 }

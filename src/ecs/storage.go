@@ -500,13 +500,101 @@ func (s *BaseStorage) FinishRestore() {
 	}
 }
 
+// FreeAll frees every live entity, as Free of each ordinary id and of the
+// first id of each block would. Id numbers and generations are kept, so an
+// id issued before the reset stays stale: the next Make of its number gets
+// the next generation, after the free delay. (Starting over from number 1
+// and generation 1 made every old id current again for the first entities
+// made after the reset.)
 func (s *BaseStorage) FreeAll() {
-	s.id_last = 0
-	s.id_pool = []Id{}
-	s.delayed = nil
-	s.States = []Id{}
-	s.blocks = []block{}
-	s.freedBlockLen = 0
+	var now time.Time
+	if s.freeDelay > 0 {
+		now = time.Now()
+	}
+	// PopId takes from the end: push high indexes first so that the lowest
+	// free index is reused first.
+	for i := len(s.States) - 1; i >= 0; i-- {
+		id := s.States[i]
+		if !id.IsAllocated() {
+			continue
+		}
+		id = id.Free()
+		s.States[i] = id
+		if s.freeDelay > 0 {
+			s.delayed = append(s.delayed, delayedId{id: id, at: now})
+		} else {
+			s.id_pool = append(s.id_pool, id)
+		}
+	}
+	for i := range s.blocks {
+		b := &s.blocks[i]
+		if b.free {
+			continue
+		}
+		b.free = true
+		b.stale |= 1 << b.gen
+		b.freedAt = now
+		s.freedBlockLen += b.length
+	}
+	for i := 0; i+1 < len(s.blocks); {
+		if s.adjacentFree(i, i+1) {
+			s.absorb(i, i+1)
+			continue
+		}
+		i++
+	}
+	s.age++
+}
+
+// EcsBase returns s. Generated storages embed *BaseStorage, so the runtime
+// reaches the id state of any storage through this promoted method.
+func (s *BaseStorage) EcsBase() *BaseStorage { return s }
+
+// freedCopy returns a copy of the id state of s with every entity freed
+// (FreeAll) and every free number ready for reuse at once, lowest first;
+// the copy shares nothing with s.
+//
+// No free delay here: a new instance reuses the numbers with the next
+// generation, which already makes every ref into the old instance stale, and
+// stays as dense as the old one. (Honouring the delay would give the new
+// instance fresh numbers after the old id_last for its first entities.)
+func (s *BaseStorage) freedCopy() *BaseStorage {
+	c := &BaseStorage{
+		id_last:       s.id_last,
+		id_pool:       slices.Clone(s.id_pool),
+		typeId:        s.typeId,
+		world:         s.world,
+		States:        slices.Clone(s.States),
+		blocks:        slices.Clone(s.blocks),
+		freedBlockLen: s.freedBlockLen,
+	}
+	c.FreeAll() // freeDelay 0: straight to the pool
+	for _, d := range s.delayed {
+		c.id_pool = append(c.id_pool, d.id)
+	}
+	// PopId takes from the end: highest numbers first.
+	slices.SortFunc(c.id_pool, func(a, b Id) int { return cmp.Compare(b.GetId(), a.GetId()) })
+	for i := range c.blocks {
+		c.blocks[i].freedAt = time.Time{}
+	}
+	return c
+}
+
+// inheritIds gives the empty storage s the (freed) id state of the
+// destroyed instance old of the same world and type, so that refs into the
+// old instance stay stale in s (D48). A storage that already has ids keeps
+// its own.
+func (s *BaseStorage) inheritIds(old *BaseStorage) {
+	if s.id_last != 0 || len(s.blocks) != 0 || old == nil {
+		return
+	}
+	s.id_last = old.id_last
+	s.id_pool = slices.Clone(old.id_pool)
+	s.delayed = slices.Clone(old.delayed)
+	s.States = slices.Clone(old.States)
+	s.blocks = slices.Clone(old.blocks)
+	s.freedBlockLen = old.freedBlockLen
+	s.age++
 }
 
 // IsCurrent reports whether id, including its generation, is still the id

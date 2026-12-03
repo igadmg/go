@@ -161,6 +161,8 @@ type Checker struct {
 	objPathIdx map[Object]int        // map of object to object path index during type-checking (for cycle reporting)
 	cleaners   []cleaner             // list of types that may need a final cleanup at the end of type-checking
 
+	goneOps map[ast.Expr]bool // GONE-HOOK: operator overloading (state): operations resolved to operator methods
+
 	// environment within which the current object is type-checked (valid only
 	// for the duration of type-checking a specific object)
 	environment

@@ -258,3 +258,38 @@ var q = -p
 		t.Errorf("type %s", got)
 	}
 }
+
+// DF1: the left-operand check of x op= y must not depend on what the client
+// records (vet and gopls pass Info.Types, other tools nothing), and must
+// match types2 under the compiler.
+func TestGoneOperatorAssignInfoIndependent(t *testing.T) {
+	tests := []struct {
+		body string
+		ok   bool
+	}{
+		{"func f() { m := map[V]V{}; a, b := V{}, V{}; m[a+b] += V{} }", false},
+		{"func f() { m := map[V]V{}; a := V{}; m[-a] += V{} }", false},
+		{"func g() int { return 0 }\nfunc f() { a := []V{{}}; a[g()] += V{} }", false},
+		{"func g() []int { return nil }\nfunc f() { a := []V{{}}; a[len(g())] += V{} }", false},
+		{"type I int\nfunc f() { a := []V{{}}; i := 0; a[int(i)] += V{}; a[I(i)] += V{} }", true},
+		{"func f() { a := []V{{}}; a[len(a)-1] += V{}; a[min(len(a), 0)] += V{} }", true},
+		{"func f() { a := [][]V{{{}}}; a[0][cap(a[0])-1] += V{} }", true},
+		{"func f() { var p *[1]V; (*[1]V)(p)[0] += V{} }", true},
+	}
+	for _, tc := range tests {
+		for _, withTypes := range []bool{true, false} {
+			fset := token.NewFileSet()
+			f := goneOpParse(t, fset, "p.go", goneOpVec+"\n"+tc.body+"\n")
+			var errs []string
+			conf := Config{Error: func(err error) { errs = append(errs, err.Error()) }}
+			var info *Info
+			if withTypes {
+				info = &Info{Types: make(map[ast.Expr]TypeAndValue)}
+			}
+			conf.Check(f.Name.Name, fset, []*ast.File{f}, info)
+			if ok := len(errs) == 0; ok != tc.ok {
+				t.Errorf("Info.Types=%v: %q: errors = %q, want ok=%v", withTypes, tc.body, errs, tc.ok)
+			}
+		}
+	}
+}

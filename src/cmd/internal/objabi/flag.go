@@ -229,7 +229,20 @@ func (versionFlag) Set(s string) error {
 	// build ID of the binary, so that if the compiler is changed and
 	// rebuilt, we notice and rebuild all packages.
 	if s == "full" {
-		if strings.Contains(buildcfg.Version, "devel") {
+		// GONE-HOOK: tool build ID in the cache key
+		// The GONE compiler changes under the same release version, so
+		// always include the build ID: cmd/go uses the whole line as the
+		// tool ID for a release, and a rebuilt compiler must miss the
+		// build cache (and never share entries with a stock toolchain).
+		// Only the content ID part, as cmd/go takes for devel builds: the
+		// action ID part differs between dist's toolchain2 and toolchain3,
+		// which must agree for the bootstrap staleness check.
+		if id := buildID; id != "" && !strings.Contains(buildcfg.Version, "devel") {
+			if i := strings.LastIndex(id, "/"); i >= 0 {
+				id = id[i+1:]
+			}
+			p += " gone-content=" + id
+		} else if strings.Contains(buildcfg.Version, "devel") {
 			p += " buildID=" + buildID
 		}
 	}

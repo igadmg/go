@@ -339,22 +339,66 @@ func (check *Checker) goneUnary(x *operand, e *syntax.Operation) bool {
 	return true
 }
 
-// goneOverloaded reports whether the checked operation e resolved to an
-// operator method: an operand type declares the operator, which is the
-// condition goneBinary and goneUnary dispatch on.
+// goneOverloaded reports whether the already checked operation e resolved to
+// an operator method. It reads the checker's own record of rewritten
+// operations, not Info.Types: the compiler does not fill Info.Types
+// (StoreTypesInSyntax), and the answer must not depend on what the client
+// asked to record.
 func (check *Checker) goneOverloaded(e *syntax.Operation) bool {
-	typeOf := func(x syntax.Expr) Type {
-		if tv, ok := check.Types[x]; ok {
-			return tv.Type
+	return GoneOperatorCall(e) != nil
+}
+
+// goneBuiltinPure lists the built-ins without side effects: evaluating a
+// call of one of them twice is safe in the left operand of x op= y.
+var goneBuiltinPure = map[string]bool{
+	"len": true, "cap": true, "min": true, "max": true,
+	"real": true, "imag": true, "complex": true,
+	"Sizeof": true, "Alignof": true, "Offsetof": true, // unsafe
+}
+
+// goneObjectOf resolves a (possibly qualified or instantiated) name in the
+// current scope; it returns nil for any other expression.
+func (check *Checker) goneObjectOf(e syntax.Expr) Object {
+	e = syntax.Unparen(e)
+	if ix, ok := e.(*syntax.IndexExpr); ok { // generic type or function instance
+		e = syntax.Unparen(ix.X)
+	}
+	switch e := e.(type) {
+	case *syntax.Name:
+		return check.lookup(e.Value)
+	case *syntax.SelectorExpr:
+		if x, ok := syntax.Unparen(e.X).(*syntax.Name); ok {
+			if pkg, ok := check.lookup(x.Value).(*PkgName); ok {
+				return pkg.imported.Scope().Lookup(e.Sel.Value)
+			}
 		}
-		return nil
 	}
-	if e.Y == nil {
-		m, ok := goneUnaryMnemonic[e.Op]
-		return ok && len(check.goneCandidates(typeOf(e.X), m, 'u')) > 0
+	return nil
+}
+
+// goneIsTypeExpr reports whether e denotes a type, judged by syntax and scope
+// alone, so that it does not depend on recorded type information.
+func (check *Checker) goneIsTypeExpr(e syntax.Expr) bool {
+	e = syntax.Unparen(e)
+	switch e := e.(type) {
+	case *syntax.ArrayType, *syntax.SliceType, *syntax.MapType, *syntax.ChanType,
+		*syntax.FuncType, *syntax.StructType, *syntax.InterfaceType:
+		return true
+	case *syntax.Operation: // *T is a pointer type only if T is a type
+		return e.Op == syntax.Mul && e.Y == nil && check.goneIsTypeExpr(e.X)
 	}
-	m, ok := goneBinaryMnemonic[e.Op]
-	return ok && (len(check.goneCandidates(typeOf(e.X), m, 'l')) > 0 || len(check.goneCandidates(typeOf(e.Y), m, 'r')) > 0)
+	_, ok := check.goneObjectOf(e).(*TypeName)
+	return ok
+}
+
+// goneCallIsPure reports whether call is a conversion or a call of a built-in
+// without side effects.
+func (check *Checker) goneCallIsPure(call *syntax.CallExpr) bool {
+	if check.goneIsTypeExpr(call.Fun) {
+		return true
+	}
+	b, ok := check.goneObjectOf(call.Fun).(*Builtin)
+	return ok && goneBuiltinPure[b.name]
 }
 
 // goneCall builds (*T).helper(nil, args...) and records type information for
@@ -400,15 +444,24 @@ func (check *Checker) goneCall(pos syntax.Pos, fn *Func, args ...syntax.Expr) *s
 
 // goneHasCall reports whether e contains a function call, a receive or an
 // overloaded operation, which is a method call too (DF1): m[a+b] += v with
-// an overloaded + on the key would call it twice. Conversions are not
-// calls.
+// an overloaded + on the key would call it twice. Conversions and the
+// built-ins without side effects (len, cap, min, max, ...) are not calls;
+// their arguments are inspected.
 func (check *Checker) goneHasCall(e syntax.Expr) bool {
 	found := false
 	syntax.Inspect(e, func(n syntax.Node) bool {
 		switch n := n.(type) {
 		case *syntax.CallExpr:
-			if tv, ok := check.Types[n.Fun]; ok && tv.IsType() {
-				return true
+			if check.goneCallIsPure(n) {
+				// Skip Fun: a type or built-in name contains no call,
+				// and (*T) must not be taken for a dereference.
+				for _, a := range n.ArgList {
+					if check.goneHasCall(a) {
+						found = true
+						break
+					}
+				}
+				return false
 			}
 			found = true
 		case *syntax.Operation:

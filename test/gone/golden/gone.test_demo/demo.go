@@ -595,7 +595,6 @@ func (s *AlphaStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_AlphaType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -604,11 +603,11 @@ func (s *AlphaStorage) TypeName() string {
 }
 
 func (s *AlphaStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -904,7 +903,6 @@ func (s *BetaStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_BetaType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -913,11 +911,11 @@ func (s *BetaStorage) TypeName() string {
 }
 
 func (s *BetaStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -1207,7 +1205,6 @@ func (s *ButtonStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_ButtonType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -1216,11 +1213,11 @@ func (s *ButtonStorage) TypeName() string {
 }
 
 func (s *ButtonStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -1600,7 +1597,6 @@ func (s *DeepScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -1609,11 +1605,11 @@ func (s *DeepScreenStorage) TypeName() string {
 }
 
 func (s *DeepScreenStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -2013,7 +2009,6 @@ func (s *DemoEntityStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_DemoEntityType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -2022,11 +2017,11 @@ func (s *DemoEntityStorage) TypeName() string {
 }
 
 func (s *DemoEntityStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -2340,7 +2335,6 @@ func (s *KnobStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_KnobType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -2349,11 +2343,11 @@ func (s *KnobStorage) TypeName() string {
 }
 
 func (s *KnobStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -2737,7 +2731,6 @@ func (s *LinkerStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_LinkerType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -2746,11 +2739,11 @@ func (s *LinkerStorage) TypeName() string {
 }
 
 func (s *LinkerStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -3046,7 +3039,6 @@ func (s *OverlayStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_OverlayType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 		s.compDemoComponent.SetRare(2)
 	}
 }
@@ -3056,11 +3048,11 @@ func (s *OverlayStorage) TypeName() string {
 }
 
 func (s *OverlayStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -3367,7 +3359,6 @@ func (s *PlainScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -3376,11 +3367,11 @@ func (s *PlainScreenStorage) TypeName() string {
 }
 
 func (s *PlainScreenStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }
@@ -3831,7 +3822,6 @@ func (s *SubScreenStorage) initBase() {
 	if s.BaseStorage == nil {
 		b := ecs.MakeBaseStorageWorld(_SubScreenType.Id, s.world)
 		s.BaseStorage = &b
-		ecs.RegisterStorage(s.world, s)
 	}
 }
 
@@ -3840,11 +3830,11 @@ func (s *SubScreenStorage) TypeName() string {
 }
 
 func (s *SubScreenStorage) SetWorld(world ecs.WorldT) {
-	s.world = world
-	if s.BaseStorage == nil {
-		s.initBase()
-		return
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
 	}
+	s.world = world
+	s.initBase()
 	s.BaseStorage.SetWorld(world)
 	ecs.RegisterStorage(world, s)
 }

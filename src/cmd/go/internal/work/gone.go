@@ -13,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"cmd/go/internal/cfg"
 	"cmd/go/internal/load"
+	"cmd/go/internal/str"
 )
 
 // goneStateFiles are files the GONE ECS generator keeps next to the package
@@ -75,9 +77,48 @@ func goneDumps(gcflags []string) bool {
 // package source directory, where the ECS generator keeps its state files.
 // The compiler cannot take it from the file names: cgo and -overlay hand it
 // copies in the work directory (DF14).
+//
+// Only packages of the main modules (or, in GOPATH mode, outside vendor/)
+// may have their state files written; for any other package the compiler
+// reads them but never writes (-gone-state-readonly): the module cache and
+// vendor/ are not the user's to change, go mod verify would fail, and on
+// a read-only module cache the write would fail silently.
 func goneCompileArgs(p *load.Package) []any {
 	if p.Dir == "" {
 		return nil
 	}
-	return []any{"-gone-pkgdir", p.Dir}
+	args := []any{"-gone-pkgdir", p.Dir}
+	if !goneStateWritable(p) {
+		args = append(args, "-gone-state-readonly")
+	}
+	return args
+}
+
+// goneStateWritable reports whether the compiler may rewrite the GONE state
+// files in the source directory of p.
+func goneStateWritable(p *load.Package) bool {
+	if p.Standard || p.Goroot {
+		return false
+	}
+	if p.Module != nil {
+		if !p.Module.Main {
+			return false // a dependency, from the module cache or vendor/
+		}
+	} else if goneInVendor(p.Dir) {
+		return false // GOPATH mode vendor/
+	}
+	if modcache := cfg.GOMODCACHE; modcache != "" && str.HasFilePathPrefix(p.Dir, modcache) {
+		return false
+	}
+	return true
+}
+
+// goneInVendor reports whether dir is inside a vendor directory.
+func goneInVendor(dir string) bool {
+	for _, elem := range strings.Split(filepath.ToSlash(dir), "/") {
+		if elem == "vendor" {
+			return true
+		}
+	}
+	return false
 }
