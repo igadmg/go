@@ -54,6 +54,12 @@ type Plan struct {
 	// Such a build must not rewrite the source-tree schema and meta files.
 	DumpOnly bool
 
+	// ReadOnly marks a package whose source tree is not the user's to
+	// change (-gone-state-readonly, set by cmd/go for packages outside the
+	// main modules: dependencies, vendor, the module cache). The state
+	// files are read, never written.
+	ReadOnly bool
+
 	// Test marks GONE declarations that go build does not see: one is in a
 	// _test.go file, or the package is an external p_test. Such a build
 	// shares the directory, and so the schema and meta files, of the
@@ -190,6 +196,7 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 		PkgPath:  p.PkgPath,
 		PkgDir:   p.PkgDir,
 		DumpOnly: p.DumpOnly,
+		ReadOnly: p.ReadOnly,
 		Test:     p.Test,
 		Imports:  p.Imports,
 	}

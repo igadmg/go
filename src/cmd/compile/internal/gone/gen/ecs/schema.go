@@ -144,7 +144,19 @@ func (s *schemaState) write() {
 	if s.dir == "" || len(s.next) == 0 {
 		return
 	}
-	data, err := json.MarshalIndent(schemaManifest{Types: s.next}, "", "  ")
+	// Keep the entries of types this build does not see: a type behind a
+	// build tag or a GOOS file, or one removed for a while, must come back
+	// with its next version, not with version 1 and another hash, which old
+	// saves of version 1 would be read as. The manifest is a history of
+	// versions, not a list of the current types.
+	types := make(map[string]schemaEntry, len(s.loaded)+len(s.next))
+	for name, e := range s.loaded {
+		types[name] = e
+	}
+	for name, e := range s.next {
+		types[name] = e
+	}
+	data, err := json.MarshalIndent(schemaManifest{Types: types}, "", "  ")
 	if err != nil {
 		return
 	}

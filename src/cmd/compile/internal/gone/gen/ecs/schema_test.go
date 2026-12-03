@@ -86,3 +86,34 @@ func TestSchemaStatePkgDir(t *testing.T) {
 		t.Fatal("stateDir without PkgDir returned the package directory")
 	}
 }
+
+// A type this build does not see (behind a build tag, a GOOS file, or
+// removed for a while) keeps its manifest entry: when it comes back, it
+// gets its next version, not version 1 with another hash.
+func TestSchemaKeepsUnseenTypes(t *testing.T) {
+	dir := t.TempDir()
+	f := parse(t, "package x\n")
+	other := []descField{{name: "X", typ: "int"}}
+
+	s := newSchemaState(dir, f)
+	s.add("x.Comp", kindComponent, []descField{{name: "A", typ: "int"}}, nil)
+	s.add("x.Other", kindComponent, other, nil)
+	s.write()
+	s = newSchemaState(dir, f)
+	s.add("x.Comp", kindComponent, []descField{{name: "A", typ: "int"}}, nil)
+	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Y", typ: "int"}}, nil); v != 2 {
+		t.Fatalf("changed x.Other version = %d, want 2", v)
+	}
+	s.write()
+
+	// A build without x.Other (a build tag) must not drop it.
+	s = newSchemaState(dir, f)
+	s.add("x.Comp", kindComponent, []descField{{name: "A", typ: "int"}}, nil)
+	s.write()
+
+	// x.Other comes back changed once more: version 3, not 1.
+	s = newSchemaState(dir, f)
+	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Z", typ: "int"}}, nil); v != 3 {
+		t.Fatalf("x.Other after a build without it: version %d, want 3", v)
+	}
+}

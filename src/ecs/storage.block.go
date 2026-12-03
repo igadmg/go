@@ -28,7 +28,7 @@ type block struct {
 	gen     uint8     // generation of every id in the block (4 bits used)
 	free    bool      // freed through its first entity; ids are not current
 	freedAt time.Time // when it was freed, for SetFreeDelay; the latest one for a merged window
-	stale   uint16    // free window: generations that stale ids into it may have
+	stale   uint16    // generations that stale ids into these numbers may have; only grows (16 set bits: wrap, as for ordinary ids)
 }
 
 func (b block) contain(i int) bool {
@@ -95,8 +95,9 @@ func (s *BaseStorage) reuseBlock(length int) *block {
 	}
 	b := &s.blocks[best]
 	b.free = false
+	// stale is kept: ids from every earlier generation of these numbers
+	// stay stale while the block is live and after it is freed again.
 	b.gen = nextBlockGen(b.gen, b.stale)
-	b.stale = 0
 	s.freedBlockLen -= length
 	return b
 }
@@ -153,7 +154,7 @@ func (s *BaseStorage) freeBlock(id Id) int {
 	}
 	length := b.length
 	b.free = true
-	b.stale = 1 << b.gen
+	b.stale |= 1 << b.gen // accumulate: a reset lets a 2-cycle-old id become current again
 	if s.freeDelay > 0 {
 		b.freedAt = time.Now()
 	}

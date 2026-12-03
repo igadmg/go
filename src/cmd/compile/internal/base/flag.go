@@ -134,6 +134,7 @@ type CmdFlags struct {
 	GoneDumpSchema string `flag:"gone-dump-schema" help:"write the GONE declaration schema to directory"`
 	GoneWriteGen   string `flag:"gone-write-gen" help:"write the generated GONE package to directory for tooling"`
 	GonePkgDir     string `flag:"gone-pkgdir" help:"source directory of the package, where GONE state files are kept"`
+	GoneStateRO    bool   `flag:"gone-state-readonly" help:"read the GONE state files of the package but never write them (dependency, vendor, module cache)"`
 
 	// Configuration derived from flags; not a flag itself.
 	Cfg struct {

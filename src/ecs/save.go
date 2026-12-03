@@ -75,7 +75,11 @@ var (
 // deadStorage is the tombstone of a (world, type) whose world was destroyed.
 // It must stay registered: isCurrentId would otherwise treat a store-less
 // reference to the destroyed world as a hand-made id and accept it.
-type deadStorage struct{}
+//
+// It also keeps the id state of the destroyed storage, every entity freed:
+// a new instance of the world inherits it (RegisterStorage), so its first
+// entities do not get the numbers and generations of refs into the old one.
+type deadStorage struct{ ids *BaseStorage }
 
 func (deadStorage) IsCurrent(Id) bool { return false }
 
@@ -99,7 +103,15 @@ func RegisterStorage(world WorldT, v any) {
 	if !ok {
 		return
 	}
-	storageByWorldType.Store(storageKey{world: world, typ: s.TypeId()}, v)
+	key := storageKey{world: world, typ: s.TypeId()}
+	if prev, ok := storageByWorldType.Load(key); ok {
+		if dead, ok := prev.(deadStorage); ok && dead.ids != nil {
+			if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok {
+				b.EcsBase().inheritIds(dead.ids)
+			}
+		}
+	}
+	storageByWorldType.Store(key, v)
 	storageByType.Store(s.TypeId(), v)
 }
 
@@ -115,7 +127,11 @@ func StorageFor(world WorldT, typ TypeT) any {
 func UnregisterStorage(world WorldT, typ TypeT, v any) {
 	key := storageKey{world: world, typ: typ}
 	if cur, ok := storageByWorldType.Load(key); ok && sameStorage(cur, v) {
-		storageByWorldType.Store(key, deadStorage{})
+		dead := deadStorage{}
+		if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok && b.EcsBase() != nil {
+			dead.ids = b.EcsBase().freedCopy()
+		}
+		storageByWorldType.Store(key, dead)
 	}
 	if cur, ok := storageByType.Load(typ); ok && sameStorage(cur, v) {
 		storageByType.Store(typ, deadStorage{})

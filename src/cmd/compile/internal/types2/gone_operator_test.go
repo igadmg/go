@@ -221,3 +221,45 @@ var b = v * 'x' // rune is int32: fits float64, float32 and int, default rune ma
 		t.Errorf("errors = %q, want one ambiguity for 'x'", errs)
 	}
 }
+
+// DF1: the left-operand check of x op= y must not depend on what the client
+// records. The compiler checks with StoreTypesInSyntax and no Info.Types;
+// gopls and vet pass Info.Types; other clients pass nothing.
+func TestGoneOperatorAssignInfoIndependent(t *testing.T) {
+	tests := []struct {
+		body string
+		ok   bool
+	}{
+		{"func f() { m := map[V]V{}; a, b := V{}, V{}; m[a+b] += V{} }", false},
+		{"func f() { m := map[V]V{}; a := V{}; m[-a] += V{} }", false},
+		{"func g() int { return 0 }\nfunc f() { a := []V{{}}; a[g()] += V{} }", false},
+		{"func g() []int { return nil }\nfunc f() { a := []V{{}}; a[len(g())] += V{} }", false},
+		{"type I int\nfunc f() { a := []V{{}}; i := 0; a[int(i)] += V{}; a[I(i)] += V{} }", true},
+		{"func f() { a := []V{{}}; a[len(a)-1] += V{}; a[min(len(a), 0)] += V{} }", true},
+		{"func f() { a := [][]V{{{}}}; a[0][cap(a[0])-1] += V{} }", true},
+		{"func f() { var p *[1]V; (*[1]V)(p)[0] += V{} }", true},
+	}
+	infos := []struct {
+		name string
+		info func() *Info
+	}{
+		{"Types", func() *Info { return &Info{Types: make(map[syntax.Expr]TypeAndValue)} }},
+		{"StoreTypesInSyntax", func() *Info { return &Info{StoreTypesInSyntax: true} }},
+		{"nil", func() *Info { return nil }},
+	}
+	for _, tc := range tests {
+		for _, in := range infos {
+			src := "package p\n" + goneOpHelpers + tc.body
+			f, err := syntax.Parse(syntax.NewFileBase("p.go"), strings.NewReader(src), nil, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var errs []string
+			conf := Config{Error: func(err error) { errs = append(errs, err.Error()) }}
+			conf.Check("p", []*syntax.File{f}, in.info())
+			if ok := len(errs) == 0; ok != tc.ok {
+				t.Errorf("%s: %q: errors = %q, want ok=%v", in.name, tc.body, errs, tc.ok)
+			}
+		}
+	}
+}
