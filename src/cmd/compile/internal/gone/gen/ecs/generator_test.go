@@ -109,3 +109,88 @@ type MainWorld world {
 		}
 	}
 }
+
+// Generated code is positioned at the declaration it comes from: every
+// node in the source file is on the line of an entity, query or world
+// declaration. The lines of a chunk used to count on from its directive.
+func TestGeneratedPositions(t *testing.T) {
+	src := `package demo
+
+import "ecs"
+
+type Position struct {
+	X int
+}
+
+type Demo entity {
+	Pos *Position
+}
+
+type DemoQuery query {
+	Pos *Position
+}
+
+type MainWorld world {
+	Demo
+}
+`
+	f := parse(t, src)
+	decls := map[uint]bool{9: true, 13: true, 17: true}
+	plan := gone.NewPlan([]*syntax.File{f})
+	plan.Lower(new(testSink))
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, new(testSink))
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	inSource := 0
+	for _, out := range outs {
+		for _, d := range out.Decls {
+			syntax.Inspect(d, func(n syntax.Node) bool {
+				if n == nil {
+					return false
+				}
+				pos := n.Pos()
+				if filepath.Base(pos.RelFilename()) != "demo.gone" {
+					return true
+				}
+				inSource++
+				if !decls[pos.RelLine()] {
+					t.Errorf("%T at demo.gone:%d, not on a declaration line (9, 13, 17)", n, pos.RelLine())
+					return false
+				}
+				return true
+			})
+		}
+	}
+	if inSource == 0 {
+		t.Fatal("no generated node is positioned in demo.gone")
+	}
+}
+
+type posSink struct{ lines []uint }
+
+func (s *posSink) Errorf(pos syntax.Pos, format string, args ...any) {
+	s.lines = append(s.lines, pos.RelLine())
+}
+
+// Errors about one field of an entity or one entry of a world are reported
+// at that field, not at the declaration.
+func TestErrorsAtField(t *testing.T) {
+	for _, tc := range []struct {
+		src  string
+		line uint
+	}{
+		{"package demo\n\nimport \"ecs\"\n\ntype Plain int\n\ntype E entity {\n\tA *Plain2\n\tB Plain\n}\n\ntype Plain2 struct{}\n", 9},
+		{"package demo\n\nimport \"ecs\"\n\ntype C struct{}\n\ntype E entity {\n\tA *C\n\tB C\n}\n", 9},
+		{"package demo\n\nimport \"ecs\"\n\ntype C struct{}\n\ntype E entity {\n\tA *C\n}\n\ntype W world {\n\tE\n\tMissing\n}\n", 13},
+	} {
+		f := parse(t, tc.src)
+		plan := gone.NewPlan([]*syntax.File{f})
+		plan.Lower(new(testSink))
+		sink := &posSink{}
+		New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
+		if len(sink.lines) == 0 || sink.lines[0] != tc.line {
+			t.Errorf("error lines = %v, want first at line %d for\n%s", sink.lines, tc.line, tc.src)
+		}
+	}
+}

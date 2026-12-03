@@ -82,11 +82,16 @@ func IsGoneSource(f *syntax.File) bool {
 // return the declarations. No file is written and no source is re-read from
 // disk. Generated text may contain //line directives to map positions back to
 // the original declarations.
+//
+// A //line directive positions all the lines after it, up to the next
+// directive, at its own line: generated code has no lines of its own in
+// the source, so a stack trace or a debugger shows the declaration it
+// comes from (see pinLines).
 func ParseGenerated(src string) ([]syntax.Decl, error) {
 	var firstErr error
 	f, err := syntax.Parse(
 		syntax.NewFileBase(GeneratedFileName),
-		strings.NewReader(src),
+		strings.NewReader(pinLines(src)),
 		func(err error) {
 			if firstErr == nil {
 				firstErr = err
@@ -105,6 +110,76 @@ func ParseGenerated(src string) ([]syntax.Decl, error) {
 		return nil, nil
 	}
 	return f.DeclList, nil
+}
+
+// pinLines repeats every //line directive of src before each following
+// line, up to the next directive. A //line directive positions only the
+// line after it; the lines below are numbered on from there, so a chunk of
+// generated code anchored at a declaration ran on into unrelated source
+// lines and past the end of the file. Lines inside a raw string literal
+// are left alone: a directive there would become part of the string.
+func pinLines(src string) string {
+	if !strings.Contains(src, "//line ") {
+		return src
+	}
+	var b strings.Builder
+	b.Grow(len(src) * 2)
+	directive := ""
+	inRaw := false
+	for len(src) > 0 {
+		line, rest, _ := strings.Cut(src, "\n")
+		src = rest
+		switch {
+		case !inRaw && strings.HasPrefix(line, "//line "):
+			directive = line
+		case !inRaw && directive != "" && strings.TrimSpace(line) != "":
+			b.WriteString(directive)
+			b.WriteByte('\n')
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+		inRaw = endsInRawString(line, inRaw)
+	}
+	return b.String()
+}
+
+// endsInRawString reports whether a raw string literal is still open at the
+// end of line, given whether one was open at its start. It skips
+// interpreted strings, rune literals and comments.
+func endsInRawString(line string, inRaw bool) bool {
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		if inRaw {
+			if c == '`' {
+				inRaw = false
+			}
+			continue
+		}
+		switch c {
+		case '`':
+			inRaw = true
+		case '"', '\'':
+			for i++; i < len(line) && line[i] != c; i++ {
+				if line[i] == '\\' {
+					i++
+				}
+			}
+		case '/':
+			if i+1 < len(line) {
+				switch line[i+1] {
+				case '/':
+					return false
+				case '*':
+					end := strings.Index(line[i+2:], "*/")
+					if end < 0 {
+						return false
+					}
+					i += 2 + end + 1
+				}
+			}
+		}
+	}
+	return inRaw
 }
 
 // TODO(M2+): add an AST builder backend here.

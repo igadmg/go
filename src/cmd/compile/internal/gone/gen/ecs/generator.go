@@ -216,11 +216,11 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 					component = true
 				}
 				if !component {
-					sink.Errorf(spec.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
 					continue
 				}
 				if !pointer {
-					sink.Errorf(spec.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
 					continue
 				}
 				if !strings.Contains(key, ".") {
@@ -306,9 +306,9 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 				continue
 			}
 			if byName[we.Name] == nil {
-				sink.Errorf(spec.Pos(), "ecs: world %s lists unknown entity %s", spec.Name(), we.Type)
+				sink.Errorf(we.Pos, "ecs: world %s lists unknown entity %s", spec.Name(), we.Type)
 			} else if byName[we.Name].abstract {
-				sink.Errorf(spec.Pos(), "ecs: world %s lists abstract entity %s; an abstract entity cannot be created (D35)", spec.Name(), we.Type)
+				sink.Errorf(we.Pos, "ecs: world %s lists abstract entity %s; an abstract entity cannot be created (D35)", spec.Name(), we.Type)
 			}
 		}
 	}
