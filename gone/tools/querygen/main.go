@@ -77,9 +77,16 @@ type metaWorldEntity struct {
 func main() {
 	root := flag.String("root", ".", "module root to scan")
 	flag.Parse()
+	if err := run(*root); err != nil {
+		fmt.Fprintln(os.Stderr, "querygen:", err)
+		os.Exit(1)
+	}
+}
 
+// run generates the query methods of every package under root.
+func run(root string) error {
 	var files []*meta
-	err := filepath.WalkDir(*root, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -102,12 +109,12 @@ func main() {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		m.Dir = filepath.Dir(path)
+		separateMain(&m)
 		files = append(files, &m)
 		return nil
 	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "querygen:", err)
-		os.Exit(1)
+		return err
 	}
 
 	entities := map[string]metaEnt{}
@@ -279,8 +286,7 @@ func main() {
 			// Nothing to generate any more: drop a file left by an earlier
 			// run, it refers to queries that are gone.
 			if err := os.Remove(filepath.Join(dir, "zz_gone_queries.go")); err != nil && !os.IsNotExist(err) {
-				fmt.Fprintln(os.Stderr, "querygen:", err)
-				os.Exit(1)
+				return err
 			}
 			continue
 		}
@@ -304,12 +310,60 @@ func main() {
 
 		src, err := format.Source([]byte(out.String()))
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "querygen: %s: %v\n%s\n", dir, err, out.String())
-			os.Exit(1)
+			return fmt.Errorf("%s: %v\n%s", dir, err, out.String())
 		}
 		if err := os.WriteFile(filepath.Join(dir, "zz_gone_queries.go"), src, 0o644); err != nil {
-			fmt.Fprintln(os.Stderr, "querygen:", err)
-			os.Exit(1)
+			return err
+		}
+	}
+	return nil
+}
+
+// separateMain gives a main package an identity of its own. cmd/go compiles
+// every main package with the path "main", so the metadata of all programs
+// of a module says package "main" and names their types main.T; read as is,
+// the entities, components and queries of one program would be taken for
+// those of another, and its world would get methods for queries it does not
+// have. The package becomes "main@<dir>", and so do the "main." prefixes of
+// its names and keys. Nothing outside a main package can refer to it, so no
+// other metadata names "main".
+func separateMain(m *meta) {
+	if m.Package != "main" {
+		return
+	}
+	id := "main@" + filepath.ToSlash(m.Dir)
+	fix := func(s string) string {
+		if s == "main" {
+			return id
+		}
+		if rest, ok := strings.CutPrefix(s, "main."); ok {
+			return id + "." + rest
+		}
+		return s
+	}
+	m.Package = id
+	for i := range m.Entities {
+		e := &m.Entities[i]
+		e.Name = fix(e.Name)
+		for j := range e.Components {
+			c := &e.Components[j]
+			c.Key = fix(c.Key)
+			for k := range c.Supers {
+				c.Supers[k].Key = fix(c.Supers[k].Key)
+			}
+		}
+	}
+	for i := range m.Queries {
+		q := &m.Queries[i]
+		q.Package = fix(q.Package)
+		for j := range q.Fields {
+			q.Fields[j].Key = fix(q.Fields[j].Key)
+		}
+	}
+	for i := range m.Worlds {
+		for j := range m.Worlds[i].Entities {
+			we := &m.Worlds[i].Entities[j]
+			we.Package = fix(we.Package)
 		}
 	}
 }
