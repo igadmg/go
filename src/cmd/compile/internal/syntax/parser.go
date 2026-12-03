@@ -27,7 +27,7 @@ type parser struct {
 	first     error           // first error encountered
 	errcnt    int             // number of errors encountered
 	pragma    Pragma          // pragmas
-	comments  []SourceComment // GONE-HOOK: parser.comments - all comments with SaveComments, //gone: directives always
+	comments  []SourceComment // GONE-HOOK: parser.comments - all comments with SaveComments, //gone: directives in Gone mode
 	goneNext  int             // GONE-HOOK: parser.goneNext - comments from here are not yet attached (goneAttach)
 	goVersion string          // Go version from //go:build line
 
@@ -84,9 +84,10 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 			}
 
 			// GONE-HOOK: save comments
-			// //gone: directives are kept in every file, all comments only
-			// with SaveComments.
-			if p.mode&SaveComments != 0 || IsGoneDirective(text) {
+			// //gone: directives are kept in .gone files (mode Gone), all
+			// comments with SaveComments; in .go files //gone: is an
+			// ordinary comment.
+			if p.mode&SaveComments != 0 || p.mode&Gone != 0 && IsGoneDirective(text) {
 				p.comments = append(p.comments, SourceComment{Pos: p.posAt(line, col), Text: text, Blank: p.scanner.blank})
 			}
 
@@ -684,7 +685,9 @@ func (p *parser) typeDecl(group *Group) Decl {
 				// d.Name "[" pname ptype "," ...
 				d.TParamList = p.paramList(pname, ptype, _Rbrack, true, false) // ptype may be nil
 				d.Alias = p.gotAssign()
-				d.Type = p.typeOrNil()
+				if !p.goneTypeDecl(d) { // GONE-HOOK: goneTypeDecl
+					d.Type = p.typeOrNil()
+				}
 			} else {
 				// d.Name "[" pname "]" ...
 				// d.Name "[" x ...
@@ -700,11 +703,10 @@ func (p *parser) typeDecl(group *Group) Decl {
 		}
 	} else {
 		d.Alias = p.gotAssign()
-		d.Type = p.typeOrNil()
+		if !p.goneTypeDecl(d) { // GONE-HOOK: goneTypeDecl
+			d.Type = p.typeOrNil()
+		}
 	}
-
-	// GONE-HOOK: goneTypeDecl
-	p.goneTypeDecl(d)
 
 	if d.Type == nil {
 		d.Type = p.badExpr()
@@ -2788,6 +2790,7 @@ func (p *parser) name() *Name {
 	// no tracing to avoid overly verbose output
 
 	if p.tok == _Name {
+		p.goneKeyword() // GONE-HOOK: gone keywords
 		n := NewName(p.pos(), p.lit)
 		p.next()
 		return n

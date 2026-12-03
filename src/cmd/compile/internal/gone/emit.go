@@ -6,6 +6,7 @@ package gone
 
 import (
 	"strings"
+	"sync"
 
 	"cmd/compile/internal/syntax"
 )
@@ -34,6 +35,44 @@ func (g *Generated) AppendTo(dst []syntax.Decl) []syntax.Decl {
 // name: the compiler makes it absolute, and a debugger or IDE given a path
 // with <> in it fails on Windows (DF14).
 const GeneratedFileName = "zz_gone_generated.go"
+
+// GoneFileExt is the extension of GONE source files. A .gone file is GONE
+// source (syntax.Gone); a .go file is plain Go.
+const GoneFileExt = ".gone"
+
+// IsGoneFile reports whether the file name is a GONE source file.
+func IsGoneFile(name string) bool {
+	return strings.HasSuffix(name, GoneFileExt)
+}
+
+// goneSources holds the names of the files the compiler parsed as GONE
+// source. Under -overlay cmd/go hands the compiler a replacement file whose
+// name need not end in .gone; the noder decides by the name the file has in
+// the package (the -trimpath rewrite) and records the name it parsed here.
+var goneSources sync.Map // string -> struct{}
+
+// MarkGoneSource records that the file named name was parsed as GONE source.
+func MarkGoneSource(name string) {
+	goneSources.Store(name, struct{}{})
+}
+
+// IsGoneSource reports whether f was parsed as GONE source: its name ends
+// in .gone or the noder marked it (MarkGoneSource).
+func IsGoneSource(f *syntax.File) bool {
+	if f == nil {
+		return false
+	}
+	pos := f.Pos()
+	if !pos.IsKnown() || pos.Base() == nil {
+		return false
+	}
+	name := pos.Base().Filename()
+	if IsGoneFile(name) {
+		return true
+	}
+	_, ok := goneSources.Load(name)
+	return ok
+}
 
 // ParseGenerated parses a complete Go file produced by a generator and
 // returns its declarations.

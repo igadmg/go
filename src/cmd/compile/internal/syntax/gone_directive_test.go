@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// //gone: directives reach File.Comments in every file, without
+// //gone: directives reach File.Comments in Gone mode (.gone files), without
 // SaveComments; other comments and //go: directives do not.
 func TestGoneDirectiveComments(t *testing.T) {
 	const src = `package p
@@ -26,11 +26,11 @@ func (v V) Add(o V) V { return v } //gone:operator - (trailing)
 func f() {}
 `
 	var pragmas []string
-	f, err := Parse(NewFileBase("p.go"), strings.NewReader(src), func(err error) { t.Error(err) },
+	f, err := Parse(NewFileBase("p.gone"), strings.NewReader(src), func(err error) { t.Error(err) },
 		func(pos Pos, blank bool, text string, old Pragma) Pragma {
 			pragmas = append(pragmas, text)
 			return old
-		}, 0)
+		}, Gone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,5 +63,30 @@ func TestGoneDirectiveNoComments(t *testing.T) {
 	}
 	if f.Comments != nil {
 		t.Errorf("File.Comments = %v, want nil", f.Comments)
+	}
+}
+
+// In a plain .go file a //gone: line is an ordinary comment: it reaches
+// neither File.Comments nor the pragma handler.
+func TestGoneDirectivePlainGo(t *testing.T) {
+	const src = `package p
+
+//gone:operator +
+func (v V) Add(o V) V { return v }
+`
+	var pragmas []string
+	f, err := Parse(NewFileBase("p.go"), strings.NewReader(src), func(err error) { t.Error(err) },
+		func(pos Pos, blank bool, text string, old Pragma) Pragma {
+			pragmas = append(pragmas, text)
+			return old
+		}, CheckBranches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Comments != nil {
+		t.Errorf("File.Comments = %v, want nil", f.Comments)
+	}
+	if pragmas != nil {
+		t.Errorf("pragmas = %q, want none", pragmas)
 	}
 }

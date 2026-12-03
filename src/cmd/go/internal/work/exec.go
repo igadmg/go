@@ -424,6 +424,7 @@ func (b *Builder) buildActionID(a *Action) cache.ActionID {
 		p.SwigFiles,
 		p.SwigCXXFiles,
 		p.EmbedFiles,
+		p.GoneFiles, // GONE-HOOK: gone files
 	)
 	for _, file := range inputFiles {
 		fmt.Fprintf(h, "file %s %s\n", file, b.fileHash(filepath.Join(p.Dir, file)))
@@ -839,7 +840,7 @@ func (b *Builder) build(ctx context.Context, a *Action) (err error) {
 	b.cacheSrcFiles(a, srcfiles)
 
 	// Sanity check only, since Package.load already checked as well.
-	if len(gofiles) == 0 {
+	if len(gofiles)+len(p.GoneFiles) == 0 { // GONE-HOOK: gone files
 		return &load.NoGoError{Package: p}
 	}
 
@@ -928,6 +929,10 @@ func (b *Builder) build(ctx context.Context, a *Action) (err error) {
 			gofiles = append(gofiles, objdir+"_gomod_.go")
 		}
 	}
+
+	// GONE-HOOK: gone files
+	// .gone files go to the compiler only: not to cgo, cover or vet.
+	gofiles = append(gofiles, p.GoneFiles...)
 
 	// Compile Go.
 	objpkg := objdir + "_pkg_.a"
@@ -1334,6 +1339,10 @@ func (b *Builder) vet(ctx context.Context, a *Action) error {
 		// The build of the package has failed. Skip vet check.
 		// Vet could return export data for non-typecheck errors,
 		// but we ignore it because the package cannot be compiled.
+		return nil
+	}
+
+	if goneSkipVet(a.Package) { // GONE-HOOK: gone files
 		return nil
 	}
 

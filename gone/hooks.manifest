@@ -14,16 +14,16 @@
 applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: TypeDecl.Gone|TypeDecl carries the GONE declaration kind (zero for plain Go)
 applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: File.Comments|File carries comments for GONE annotation generators and //gone: directives
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneProcess|run the GONE front-end on the parsed syntax tree before type checking
-applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneParseMode|retain comments for *.gone.go files
-applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|contextual parsing of `type X entity|query|world|bits { ... }`
-applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|retain comments in File.Comments for GONE files, //gone: directives in every file
+applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneParseMode|parse .gone files in syntax.Gone mode (GONE keywords, declarations, //gone: directives) and retain their comments (D50)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|parse `type X entity|query|world|bits { ... }` in .gone files (D50)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|retain //gone: directives in File.Comments in .gone files (Gone mode) (D50)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|attach //gone: directives to the next function declaration where //go: pragmas are taken or cleared (D44)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.goneNext|first //gone: directive not yet attached (D44)
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
 applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|compiler flags -gone-dump-gen, -gone-dump-schema, -gone-write-gen
 applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
 applied|src/cmd/api/main_test.go|GONE-HOOK: skip gone std packages|keep GONE std packages out of the Go 1 API check (see src/cmd/api/gone_test.go)
-applied|src/go/types/stdlib_test.go|GONE-HOOK: skip GONE syntax packages|go/parser cannot read GONE declarations in std ecs (ecs.Id is a bits type)
+applied|src/go/types/stdlib_test.go|GONE-HOOK: skip GONE syntax packages|std ecs declares Id in id.gone, which go/parser does not read
 applied|src/cmd/compile/internal/types2/stdlib_test.go|GONE-HOOK: skip GONE syntax packages|TestStdlib type-checks raw syntax trees without GONE lowering
 applied|src/cmd/compile/internal/syntax/scanner.go|GONE-HOOK: gone directives|report //gone: comments as directives, like //go: (D33)
 applied|src/cmd/compile/internal/types2/expr.go|GONE-HOOK: operator overloading (binary)|resolve //gone:operator methods for x op y and x op= y (D33)
@@ -37,3 +37,15 @@ applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone package dir|pass -gone-pk
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone state files|hash 0.gone_schema.json/0.gone_meta.json of the package into the compile action ID (see cmd/go/internal/work/gone.go)
 applied|src/cmd/internal/objabi/flag.go|GONE-HOOK: tool build ID in the cache key|-V=full always prints the build ID, so a rebuilt GONE compiler misses the build cache (the release version does not change)
 applied|src/go/types/check.go|GONE-HOOK: operator overloading (state)|per-checker record of operations resolved to operator methods, for the op= left-operand check (DF1)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone keywords|entity, query, world, bits are keywords in .gone files: report them used as names (D50)
+applied|src/go/build/build.go|GONE-HOOK: gone files|list .gone files in Package.GoneFiles, reject _test.gone and cgo in them (D50)
+applied|src/cmd/api/main_test.go|GONE-HOOK: gone std API|accept the GONE additions to the go/build API (Package.GoneFiles, see src/cmd/api/gone_test.go)
+applied|src/cmd/go/internal/modindex/build.go|GONE-HOOK: gone files|module index: list .gone files like go/build (D50)
+applied|src/cmd/go/internal/modindex/read.go|GONE-HOOK: gone files|module index: read GoneFiles like go/build (D50)
+applied|src/cmd/go/internal/modindex/scan.go|GONE-HOOK: gone files|module index: scan .gone file headers (D50)
+applied|src/cmd/go/internal/modindex/write.go|GONE-HOOK: gone files|module index version distinct from the stock toolchain's (D50)
+applied|src/cmd/go/internal/imports/scan.go|GONE-HOOK: gone files|ScanDir reads imports of .gone files (go mod tidy, vendor) (D50)
+applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone files|Package.GoneFiles: copied from go/build, part of AllFiles, the test-only check and exe naming (D50)
+applied|src/cmd/go/internal/work/build.go|GONE-HOOK: gone files|a package of .gone files is not test-only (D50)
+applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone files|compile .gone files with the package's Go files; skip vet for packages with .gone files (D50)
+applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone overlay rewrite|-trimpath rewrite for an overlaid .gone file, so the compiler sees its package name (D50)

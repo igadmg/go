@@ -86,25 +86,31 @@ func goneKindByKeyword(s string) (GoneKind, bool) {
 	return GoneNone, false
 }
 
-// goneTypeDecl rewrites `type X entity { ... }` into a TypeDecl whose Type is
-// a regular StructType and whose Gone field records the declaration kind.
+// goneTypeDecl parses `type X entity { ... }` (and query, world, bits) into
+// a TypeDecl whose Type is a regular StructType and whose Gone field records
+// the declaration kind, and reports whether it did.
 //
-// The check is contextual and cannot change the meaning of valid Go:
-// `type X entity` (a defined type) and `type X = entity` are left alone, and
-// `{` after a type in a type declaration is a syntax error in Go.
+// It is called in typeDecl where the type would be parsed, and only in .gone
+// files (mode Gone): there entity, query, world and bits are keywords, so the
+// declaration is recognized by the keyword, before any type is parsed. In .go
+// files nothing changes: `type X entity { }` is the usual syntax error.
 //
-// The call site is marked in typeDecl (see hooks.manifest).
-func (p *parser) goneTypeDecl(d *TypeDecl) {
-	if d == nil || d.Alias || d.Type == nil || p.tok != _Lbrace {
-		return
+// The call sites are marked in typeDecl (see hooks.manifest).
+func (p *parser) goneTypeDecl(d *TypeDecl) bool {
+	if p.mode&Gone == 0 || d.Alias || p.tok != _Name {
+		return false
 	}
-	name, ok := d.Type.(*Name)
+	kind, ok := goneKindByKeyword(p.lit)
 	if !ok {
-		return
+		return false
 	}
-	kind, ok := goneKindByKeyword(name.Value)
-	if !ok {
-		return
+	name := NewName(p.pos(), p.lit)
+	p.next() // consume the keyword
+	if p.tok != _Lbrace {
+		p.syntaxError(fmt.Sprintf("expected { after %s", kind))
+		d.Type = p.badExpr()
+		p.advance(_Semi, _Rparen)
+		return true
 	}
 
 	// The body is parsed in every case so that error recovery stays in sync;
@@ -131,6 +137,21 @@ func (p *parser) goneTypeDecl(d *TypeDecl) {
 
 	d.Gone = kind
 	d.Type = st
+	return true
+}
+
+// goneKeyword reports, in .gone files (mode Gone), the use of a GONE keyword
+// (entity, query, world, bits) where a name is expected. The parser still
+// takes it as a name, so error recovery stays in sync.
+//
+// The call site is marked in name (see hooks.manifest).
+func (p *parser) goneKeyword() {
+	if p.mode&Gone == 0 {
+		return
+	}
+	if _, ok := goneKindByKeyword(p.lit); ok {
+		p.syntaxError(fmt.Sprintf("%s is a keyword in .gone files and cannot be used as a name", p.lit))
+	}
 }
 
 // goneBitsField parses one field of a bits declaration:
@@ -269,6 +290,12 @@ func NewField(pos Pos, name *Name, typ Expr) *Field {
 // It is used for GONE files so annotation generators can read doc tags
 // without re-reading or re-parsing the source.
 const SaveComments Mode = 1 << 1
+
+// Gone marks a GONE source file (.gone): entity, query, world and bits are
+// keywords, type declarations may use them, and //gone: directives are
+// recognized. Without it the parser accepts plain Go only, and a //gone:
+// comment is an ordinary comment.
+const Gone Mode = 1 << 2
 
 // SourceComment is a source comment retained in File.Comments when
 // SaveComments is set. Text does not include the // or /* */ delimiters.

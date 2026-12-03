@@ -1,5 +1,3 @@
-//go:build gone
-
 // Package ops exercises //gone:operator end to end: a local type with
 // overloaded operators, and the operators of gamemath/vector2 that come from
 // export data.

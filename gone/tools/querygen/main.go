@@ -138,7 +138,7 @@ func main() {
 	for _, dir := range dirs {
 		f := byDir[dir]
 		var out strings.Builder
-		fmt.Fprintf(&out, "//go:build gone\n\npackage %s\n\n", f.PackageName)
+		fmt.Fprintf(&out, "package %s\n\n", f.PackageName)
 		imports := map[string]string{}
 		var body strings.Builder
 		for _, w := range f.Worlds {
@@ -338,7 +338,9 @@ func packageImports(dir string) map[string]bool {
 	fset := token.NewFileSet()
 	for _, e := range entries {
 		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") || name == "zz_gone_queries.go" {
+		// .gone files have a plain Go package clause and imports, so
+		// ImportsOnly parses them too.
+		if e.IsDir() || !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".gone") || strings.HasSuffix(name, "_test.go") || name == "zz_gone_queries.go" {
 			continue
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)

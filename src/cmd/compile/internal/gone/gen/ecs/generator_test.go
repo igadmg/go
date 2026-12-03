@@ -32,7 +32,7 @@ func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
 	f, err := syntax.Parse(
-		syntax.NewFileBase(filepath.Join(t.TempDir(), "demo.gone.go")),
+		syntax.NewFileBase(filepath.Join(t.TempDir(), "demo.gone")),
 		strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {
@@ -40,7 +40,7 @@ func parse(t *testing.T, src string) *syntax.File {
 			}
 		},
 		nil,
-		syntax.SaveComments,
+		syntax.SaveComments|syntax.Gone,
 	)
 	if err != nil {
 		t.Fatalf("parse: %v", err)

@@ -141,7 +141,7 @@ func WritePackage(files []*syntax.File, dir, pkgPath string) error {
 
 // dumpFileNames returns the dump file name for every non-nil file.
 //
-// The dump is plain Go, so the .gone suffix is dropped (a.gone.go -> a.go) so
+// The dump is plain Go, so a .gone file is dumped as .go (a.gone -> a.go) so
 // tools (and humans) do not mistake it for GONE source. That can collide with
 // another file of the package (a.go), and so can the fallback names. Names
 // taken verbatim from the source are reserved first; a derived name that
@@ -163,8 +163,8 @@ func dumpFileNames(files []*syntax.File) []string {
 			name = fmt.Sprintf("file%d.go", i)
 			derived[i] = true
 		}
-		if strings.HasSuffix(name, ".gone.go") {
-			name = strings.TrimSuffix(name, ".gone.go") + ".go"
+		if strings.HasSuffix(name, GoneFileExt) {
+			name = strings.TrimSuffix(name, GoneFileExt) + ".go"
 			derived[i] = true
 		}
 		if !strings.HasSuffix(name, ".go") {

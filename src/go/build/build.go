@@ -457,6 +457,7 @@ type Package struct {
 	IgnoredGoFiles    []string // .go source files ignored for this build (including ignored _test.go files)
 	InvalidGoFiles    []string // .go source files with detected problems (parse error, wrong package name, and so on)
 	IgnoredOtherFiles []string // non-.go source files ignored for this build
+	GoneFiles         []string // .gone source files (GONE-HOOK: gone files)
 	CFiles            []string // .c source files
 	CXXFiles          []string // .cc, .cpp and .cxx source files
 	MFiles            []string // .m (Objective-C) source files
@@ -898,7 +899,7 @@ Found:
 		ext := nameExt(name)
 
 		info, err := ctxt.matchFile(p.Dir, name, allTags, &p.BinaryOnly, fset)
-		if err != nil && strings.HasSuffix(name, ".go") {
+		if err != nil && (strings.HasSuffix(name, ".go") || ext == goneExt) { // GONE-HOOK: gone files
 			badGoFile(name, err)
 			continue
 		}
@@ -907,7 +908,7 @@ Found:
 				// not due to build constraints - don't report
 			} else if ext == ".go" {
 				p.IgnoredGoFiles = append(p.IgnoredGoFiles, name)
-			} else if fileListForExt(p, ext) != nil {
+			} else if fileListForExt(p, ext) != nil || ext == goneExt { // GONE-HOOK: gone files
 				p.IgnoredOtherFiles = append(p.IgnoredOtherFiles, name)
 			}
 			continue
@@ -915,7 +916,7 @@ Found:
 
 		// Going to save the file. For non-Go files, can stop here.
 		switch ext {
-		case ".go":
+		case ".go", goneExt: // GONE-HOOK: gone files
 			// keep going
 		case ".S", ".sx":
 			// special case for cgo, handled at end
@@ -1006,6 +1007,15 @@ Found:
 		var importMap, embedMap map[string][]token.Position
 		var directives *[]Directive
 		switch {
+		case ext == goneExt: // GONE-HOOK: gone files
+			if err := goneFileError(name, isTest, isCgo); err != nil {
+				badGoFile(name, err)
+				continue
+			}
+			fileList = &p.GoneFiles
+			importMap = importPos
+			embedMap = embedPos
+			directives = &p.Directives
 		case isCgo:
 			allTags["cgo"] = true
 			if ctxt.CgoEnabled {
@@ -1076,7 +1086,7 @@ Found:
 	if badGoError != nil {
 		return p, badGoError
 	}
-	if len(p.GoFiles)+len(p.CgoFiles)+len(p.TestGoFiles)+len(p.XTestGoFiles) == 0 {
+	if len(p.GoFiles)+len(p.CgoFiles)+len(p.TestGoFiles)+len(p.XTestGoFiles)+len(p.GoneFiles) == 0 { // GONE-HOOK: gone files
 		return p, &NoGoError{p.Dir}
 	}
 	return p, pkgerr
@@ -1459,7 +1469,7 @@ func (ctxt *Context) matchFile(dir, name string, allTags map[string]bool, binary
 	}
 	ext := name[i:]
 
-	if ext != ".go" && fileListForExt(&dummyPkg, ext) == nil {
+	if ext != ".go" && ext != goneExt && fileListForExt(&dummyPkg, ext) == nil { // GONE-HOOK: gone files
 		// skip
 		return nil, nil
 	}
@@ -1479,7 +1489,7 @@ func (ctxt *Context) matchFile(dir, name string, allTags map[string]bool, binary
 		return nil, err
 	}
 
-	if strings.HasSuffix(name, ".go") {
+	if strings.HasSuffix(name, ".go") || ext == goneExt { // GONE-HOOK: gone files
 		err = readGoInfo(f, info)
 		if strings.HasSuffix(name, "_test.go") {
 			binaryOnly = nil // ignore //go:binary-only-package comments in _test.go files

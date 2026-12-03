@@ -101,6 +101,7 @@ type PackagePublic struct {
 	IgnoredGoFiles    []string `json:",omitempty"` // .go source files ignored due to build constraints
 	InvalidGoFiles    []string `json:",omitempty"` // .go source files with detected problems (parse error, wrong package name, and so on)
 	IgnoredOtherFiles []string `json:",omitempty"` // non-.go source files ignored due to build constraints
+	GoneFiles         []string `json:",omitempty"` // .gone source files (GONE-HOOK: gone files)
 	CFiles            []string `json:",omitempty"` // .c source files
 	CXXFiles          []string `json:",omitempty"` // .cc, .cpp and .cxx source files
 	MFiles            []string `json:",omitempty"` // .m source files
@@ -159,6 +160,7 @@ func (p *Package) AllFiles() []string {
 		p.IgnoredGoFiles,
 		// no p.InvalidGoFiles, because they are from GoFiles
 		p.IgnoredOtherFiles,
+		p.GoneFiles, // GONE-HOOK: gone files
 		p.CFiles,
 		p.CXXFiles,
 		p.MFiles,
@@ -214,7 +216,7 @@ func (p *Package) Desc() string {
 func (p *Package) IsTestOnly() bool {
 	return p.ForTest != "" ||
 		p.Internal.TestmainGo != nil ||
-		len(p.TestGoFiles)+len(p.XTestGoFiles) > 0 && len(p.GoFiles)+len(p.CgoFiles) == 0
+		len(p.TestGoFiles)+len(p.XTestGoFiles) > 0 && len(p.GoFiles)+len(p.CgoFiles)+len(p.GoneFiles) == 0 // GONE-HOOK: gone files
 }
 
 type PackageInternal struct {
@@ -410,6 +412,7 @@ func (p *Package) copyBuild(opts PackageOpts, pp *build.Package) {
 	p.IgnoredGoFiles = pp.IgnoredGoFiles
 	p.InvalidGoFiles = pp.InvalidGoFiles
 	p.IgnoredOtherFiles = pp.IgnoredOtherFiles
+	p.GoneFiles = pp.GoneFiles // GONE-HOOK: gone files
 	p.CFiles = pp.CFiles
 	p.CXXFiles = pp.CXXFiles
 	p.MFiles = pp.MFiles
@@ -1772,11 +1775,13 @@ func (p *Package) exeFromFiles() string {
 		src = p.GoFiles[0]
 	} else if len(p.CgoFiles) > 0 {
 		src = p.CgoFiles[0]
+	} else if len(p.GoneFiles) > 0 { // GONE-HOOK: gone files
+		src = p.GoneFiles[0]
 	} else {
 		return ""
 	}
 	_, elem := filepath.Split(src)
-	return elem[:len(elem)-len(".go")]
+	return elem[:strings.LastIndex(elem, ".")] // GONE-HOOK: gone files (.go or .gone)
 }
 
 // DefaultExecName returns the default executable name for a package

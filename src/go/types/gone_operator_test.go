@@ -75,7 +75,7 @@ func goneOpParse(t *testing.T, fset *token.FileSet, name, src string) *ast.File 
 
 func goneOpCheck(t *testing.T, fset *token.FileSet, imp Importer, src string) (*Package, *Info, []string) {
 	t.Helper()
-	f := goneOpParse(t, fset, "p.go", src)
+	f := goneOpParse(t, fset, "p.gone", src)
 	var errs []string
 	conf := Config{Importer: imp, Error: func(err error) { errs = append(errs, err.Error()) }}
 	info := &Info{Types: make(map[ast.Expr]TypeAndValue)}
@@ -201,7 +201,7 @@ func (imp *goneSourceImporter) Import(path string) (*Package, error) {
 	if !ok {
 		return nil, fmt.Errorf("no package %q", path)
 	}
-	f, err := parser.ParseFile(imp.fset, path+".go", src, parser.ParseComments)
+	f, err := parser.ParseFile(imp.fset, path+".gone", src, parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +279,7 @@ func TestGoneOperatorAssignInfoIndependent(t *testing.T) {
 	for _, tc := range tests {
 		for _, withTypes := range []bool{true, false} {
 			fset := token.NewFileSet()
-			f := goneOpParse(t, fset, "p.go", goneOpVec+"\n"+tc.body+"\n")
+			f := goneOpParse(t, fset, "p.gone", goneOpVec+"\n"+tc.body+"\n")
 			var errs []string
 			conf := Config{Error: func(err error) { errs = append(errs, err.Error()) }}
 			var info *Info

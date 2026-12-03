@@ -130,9 +130,9 @@ ECS-структуры (`ecs:"archetype"`) `gen/ecs` не принимает: о
 
 ## Пример GONE-файла
 
-```go
-//go:build gone
+`demo.gone`:
 
+```go
 package demo
 
 import "ecs"
@@ -185,8 +185,22 @@ for e := range w.Player.Enum() {
 }
 ```
 
-Имя файла — `*.gone.go`, импорт runtime — явный (D12 в
-[`doc/04.decisions.md`](doc/04.decisions.md)).
+GONE — отдельный язык поверх Go (D50 в
+[`doc/04.decisions.md`](doc/04.decisions.md)):
+
+- GONE-исходники лежат в файлах `*.gone`, рядом с обычными `*.go` того же
+  пакета; `go build`/`go test` компилируют их вместе.
+- `entity`, `query`, `world`, `bits` — ключевые слова в `.gone`: как имена
+  (переменных, параметров, пакетов) их там использовать нельзя. `math/bits`
+  в `.gone` импортируется под другим именем.
+- `//gone:operator` действует только в `.gone`; в `.go` это обычный
+  комментарий. Операторы, объявленные в `.gone`, работают и из `.go` того же
+  пакета, и из других пакетов.
+- В `.go` GONE-синтаксиса нет: это обычный Go.
+- Тесты пишутся в `_test.go`; `_test.gone` и `import "C"` в `.gone` — ошибка.
+- `gopls`, `go vet`, `gofmt`, `-cover` файлы `.gone` пока не видят; vet для
+  пакетов с `.gone` пропускается.
+- Импорт runtime (`ecs`) — явный (D12).
 
 ## Синхронизация с upstream
 

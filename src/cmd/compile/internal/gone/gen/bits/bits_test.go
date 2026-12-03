@@ -28,12 +28,12 @@ func (s *sink) Errorf(pos syntax.Pos, format string, args ...any) {
 func plan(t *testing.T, src string) (*gone.Plan, *syntax.File, *sink) {
 	t.Helper()
 	var firstErr error
-	f, err := syntax.Parse(syntax.NewFileBase("bits.go"), strings.NewReader(src),
+	f, err := syntax.Parse(syntax.NewFileBase("bits.gone"), strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {
 				firstErr = err
 			}
-		}, nil, 0)
+		}, nil, syntax.Gone)
 	if err == nil {
 		err = firstErr
 	}

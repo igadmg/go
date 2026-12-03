@@ -734,7 +734,7 @@ func runInstall(ctx context.Context, cmd *base.Command, args []string) {
 func omitTestOnly(pkgs []*load.Package) []*load.Package {
 	var list []*load.Package
 	for _, p := range pkgs {
-		if len(p.GoFiles)+len(p.CgoFiles) == 0 && !p.Internal.CmdlinePkgLiteral {
+		if len(p.GoFiles)+len(p.CgoFiles)+len(p.GoneFiles) == 0 && !p.Internal.CmdlinePkgLiteral { // GONE-HOOK: gone files
 			// Package has no source files,
 			// perhaps due to build tags or perhaps due to only having *_test.go files.
 			// Also, it is only being processed as the result of a wildcard match

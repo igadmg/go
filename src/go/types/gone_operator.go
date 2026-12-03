@@ -89,6 +89,11 @@ type goneHelper struct {
 // compiler reports those; here they are skipped. File.Comments is empty
 // unless the file was parsed with comments, and so is FuncDecl.Doc.
 func (check *Checker) goneDirectiveTargets(file *ast.File) map[*ast.FuncDecl][]*ast.Comment {
+	// As in the compiler, //gone: directives exist only in .gone files; in a
+	// .go file they are ordinary comments.
+	if !strings.HasSuffix(check.fset.Position(file.Package).Filename, ".gone") {
+		return nil
+	}
 	var out map[*ast.FuncDecl][]*ast.Comment
 	decls := file.Decls
 	i := 0

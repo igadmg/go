@@ -22,12 +22,12 @@ func (s *sink) Errorf(pos syntax.Pos, format string, args ...any) {
 func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
-	f, err := syntax.Parse(syntax.NewFileBase("v.go"), strings.NewReader(src),
+	f, err := syntax.Parse(syntax.NewFileBase("v.gone"), strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {
 				firstErr = err
 			}
-		}, nil, 0)
+		}, nil, syntax.Gone)
 	if err == nil {
 		err = firstErr
 	}
@@ -198,7 +198,7 @@ func TestHelperOnDirectiveLine(t *testing.T) {
 	if err != nil || len(outs) != 1 || len(outs[0].Decls) != 1 {
 		t.Fatalf("outputs = %v, err = %v", outs, err)
 	}
-	if pos := outs[0].Decls[0].Pos(); pos.RelLine() != 5 || pos.RelFilename() != "v.go" {
-		t.Fatalf("helper at %v, want v.go:5 (the directive)", pos)
+	if pos := outs[0].Decls[0].Pos(); pos.RelLine() != 5 || pos.RelFilename() != "v.gone" {
+		t.Fatalf("helper at %v, want v.gone:5 (the directive)", pos)
 	}
 }

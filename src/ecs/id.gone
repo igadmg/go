@@ -77,8 +77,8 @@ func MakeId(id int, typ TypeT, fs int) Id {
 }
 
 // MakeIdWorld builds an Id in a specific world with generation 0.
-func MakeIdWorld(id int, typ TypeT, world WorldT, fs int) Id {
-	return MakeIdGenWorld(id, typ, world, 0, fs)
+func MakeIdWorld(id int, typ TypeT, w WorldT, fs int) Id {
+	return MakeIdGenWorld(id, typ, w, 0, fs)
 }
 
 // MakeIdGen builds an Id with an explicit 4-bit generation in world 0.
@@ -89,8 +89,8 @@ func MakeIdGen(id int, typ TypeT, generation uint8, fs int) Id {
 // MakeIdGenWorld builds an Id with an explicit world and generation.
 //
 // Every part is truncated to its field width.
-func MakeIdGenWorld(id int, typ TypeT, world WorldT, generation uint8, fs int) Id {
-	return Id{}.SetId(uint64(id)).SetType(typ).SetWorld(world).SetGeneration(generation).setFlags(fs)
+func MakeIdGenWorld(id int, typ TypeT, w WorldT, generation uint8, fs int) Id {
+	return Id{}.SetId(uint64(id)).SetType(typ).SetWorld(w).SetGeneration(generation).setFlags(fs)
 }
 
 func (id Id) String() string {

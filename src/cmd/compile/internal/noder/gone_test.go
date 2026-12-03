@@ -76,7 +76,7 @@ type E entity {
 
 func f() { x := ; _ = x }
 `
-	f, _ := syntax.Parse(syntax.NewFileBase("p.gone.go"), strings.NewReader(src), func(error) {}, nil, syntax.CheckBranches)
+	f, _ := syntax.Parse(syntax.NewFileBase("p.gone"), strings.NewReader(src), func(error) {}, nil, syntax.CheckBranches|syntax.Gone)
 	if f == nil {
 		t.Fatal("parse: nil file")
 	}

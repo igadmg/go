@@ -27,11 +27,11 @@ func mustParse(t *testing.T, src string) *syntax.File {
 		}
 	}
 	f, err := syntax.Parse(
-		syntax.NewFileBase("gone_test.go"),
+		syntax.NewFileBase("gone_test.gone"),
 		strings.NewReader(src),
 		errh,
 		nil,
-		syntax.CheckBranches|syntax.SaveComments,
+		syntax.CheckBranches|syntax.SaveComments|syntax.Gone,
 	)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
@@ -710,7 +710,7 @@ type W world {
 	}
 }
 
-// a.gone.go and a.go would both be dumped as a.go.
+// a.gone and a.go would both be dumped as a.go.
 func TestWritePackageUniqueNames(t *testing.T) {
 	parseAs := func(name, src string) *syntax.File {
 		f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, 0)
@@ -720,10 +720,10 @@ func TestWritePackageUniqueNames(t *testing.T) {
 		return f
 	}
 	files := []*syntax.File{
-		parseAs("a.gone.go", "package p\n\nvar FromGone = 1\n"),
+		parseAs("a.gone", "package p\n\nvar FromGone = 1\n"),
 		parseAs("a.go", "package p\n\nvar FromPlain = 1\n"),
 		parseAs("A_1.go", "package p\n\nvar FromUpper = 1\n"),
-		parseAs("b.gone.go", "package p\n\nvar FromB = 1\n"),
+		parseAs("b.gone", "package p\n\nvar FromB = 1\n"),
 	}
 
 	got := dumpFileNames(files)

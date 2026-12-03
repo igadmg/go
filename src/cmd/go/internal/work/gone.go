@@ -122,3 +122,12 @@ func goneInVendor(dir string) bool {
 	}
 	return false
 }
+
+// goneSkipVet reports whether vet must skip p: vet type-checks the package
+// from source with go/types, which does not read .gone files, so a package
+// with GONE source would only produce spurious "undefined" errors. The
+// package itself is still compiled; packages that import it are vetted
+// against its export data as usual.
+func goneSkipVet(p *load.Package) bool {
+	return p != nil && len(p.GoneFiles) > 0
+}

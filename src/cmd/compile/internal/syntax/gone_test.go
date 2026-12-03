@@ -11,7 +11,7 @@ import (
 
 func parseGone(t *testing.T, src string) *File {
 	t.Helper()
-	f, err := Parse(NewFileBase("gone_test.go"), strings.NewReader(src), nil, nil, CheckBranches)
+	f, err := Parse(NewFileBase("gone_test.gone"), strings.NewReader(src), nil, nil, CheckBranches|Gone)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -73,34 +73,24 @@ type X `+tc.keyword+` {
 	}
 }
 
+// In a .go file entity is a plain name: type X entity defines a type from
+// it, and type X = entity is an alias. In a .gone file both are errors.
 func TestGoneTypeDeclKeepsDefinedType(t *testing.T) {
-	f := parseGone(t, `package p
-
-type X entity
-`)
-
-	d := f.DeclList[0].(*TypeDecl)
-	if d.Gone != GoneNone {
-		t.Errorf("Gone = %v, want GoneNone", d.Gone)
-	}
-	n, ok := d.Type.(*Name)
-	if !ok || n.Value != "entity" {
-		t.Errorf("Type = %v, want the name entity", d.Type)
-	}
-}
-
-func TestGoneTypeDeclAliasStaysGo(t *testing.T) {
-	f := parseGone(t, `package p
-
-type X = entity
-`)
-
-	d := f.DeclList[0].(*TypeDecl)
-	if d.Gone != GoneNone {
-		t.Errorf("Gone = %v, want GoneNone", d.Gone)
-	}
-	if !d.Alias {
-		t.Error("Alias = false, want true")
+	for _, src := range []string{"package p\n\ntype X entity\n", "package p\n\ntype X = entity\n"} {
+		f, err := Parse(NewFileBase("plain.go"), strings.NewReader(src), nil, nil, CheckBranches)
+		if err != nil {
+			t.Fatalf("parse: %v", err)
+		}
+		d := f.DeclList[0].(*TypeDecl)
+		if d.Gone != GoneNone {
+			t.Errorf("Gone = %v, want GoneNone", d.Gone)
+		}
+		if n, ok := d.Type.(*Name); !ok || n.Value != "entity" {
+			t.Errorf("Type = %v, want the name entity", d.Type)
+		}
+		if errs := goneParseErrors(t, src); len(errs) == 0 {
+			t.Errorf("no error in a .gone file for:\n%s", src)
+		}
 	}
 }
 
@@ -147,7 +137,7 @@ func goneParseErrors(t *testing.T, src string) []Error {
 	t.Helper()
 	var errs []Error
 	errh := func(err error) { errs = append(errs, err.(Error)) }
-	if _, err := Parse(NewFileBase("gone_test.go"), strings.NewReader(src), errh, nil, CheckBranches); err != nil && len(errs) == 0 {
+	if _, err := Parse(NewFileBase("gone_test.gone"), strings.NewReader(src), errh, nil, CheckBranches|Gone); err != nil && len(errs) == 0 {
 		t.Fatalf("parse: %v", err)
 	}
 	return errs
@@ -170,9 +160,63 @@ func TestGoneTypeDeclRejectedInFunction(t *testing.T) {
 		}
 	}
 
-	// A plain local definition of a type named entity is still valid Go.
-	if errs := goneParseErrors(t, "package p\n\nfunc f() {\n\ttype T entity\n}\n"); len(errs) != 0 {
-		t.Errorf("unexpected errors: %v", errs)
+	// In a .gone file entity is a keyword: a type cannot be defined from a
+	// type named entity. In a .go file it is a plain identifier.
+	const local = "package p\n\nfunc f() {\n\ttype T entity\n}\n"
+	if errs := goneParseErrors(t, local); len(errs) == 0 {
+		t.Errorf("type T entity without a body: no error in a .gone file")
+	}
+	if errs := plainParseErrors(t, local); len(errs) != 0 {
+		t.Errorf("unexpected errors in a .go file: %v", errs)
+	}
+}
+
+// plainParseErrors parses src as a plain .go file and returns all reported
+// errors.
+func plainParseErrors(t *testing.T, src string) []Error {
+	t.Helper()
+	var errs []Error
+	errh := func(err error) { errs = append(errs, err.(Error)) }
+	if _, err := Parse(NewFileBase("plain.go"), strings.NewReader(src), errh, nil, CheckBranches); err != nil && len(errs) == 0 {
+		t.Fatalf("parse: %v", err)
+	}
+	return errs
+}
+
+// entity, query, world and bits are keywords in .gone files and plain
+// identifiers in .go files.
+func TestGoneKeywords(t *testing.T) {
+	for _, kw := range []string{"entity", "query", "world", "bits"} {
+		for _, src := range []string{
+			"package p\n\nvar " + kw + " int\n",
+			"package p\n\nfunc " + kw + "() {}\n",
+			"package p\n\nfunc f(" + kw + " int) {}\n",
+			"package p\n\nvar _ = " + kw + ".X\n",
+		} {
+			errs := goneParseErrors(t, src)
+			if len(errs) == 0 {
+				t.Errorf(".gone: no error for:\n%s", src)
+			} else if !strings.Contains(errs[0].Msg, kw+" is a keyword in .gone files") {
+				t.Errorf(".gone: error = %q, want a keyword error for:\n%s", errs[0].Msg, src)
+			}
+			if errs := plainParseErrors(t, src); len(errs) != 0 {
+				t.Errorf(".go: unexpected errors %v for:\n%s", errs, src)
+			}
+		}
+	}
+}
+
+// GONE declarations are not Go: in a .go file they are syntax errors.
+func TestGoneDeclInPlainGo(t *testing.T) {
+	for _, src := range []string{
+		"package p\n\ntype E entity {\n\tA *int\n}\n",
+		"package p\n\ntype W world {\n\tE\n}\n",
+		"package p\n\ntype Q query { A *int }\n",
+		"package p\n\ntype B bits {\n\tA uint8 : 3\n}\n",
+	} {
+		if errs := plainParseErrors(t, src); len(errs) == 0 {
+			t.Errorf("no error for a GONE declaration in a .go file:\n%s", src)
+		}
 	}
 }
 
@@ -255,8 +299,12 @@ func TestGoneBitsParseErrors(t *testing.T) {
 		}
 	}
 
-	// `type X bits` without a body is a plain defined type.
-	if errs := goneParseErrors(t, "package p\n\ntype X bits\n"); len(errs) != 0 {
+	// `type X bits` without a body is a plain defined type in a .go file
+	// and an error in a .gone file.
+	if errs := plainParseErrors(t, "package p\n\ntype X bits\n"); len(errs) != 0 {
 		t.Errorf("unexpected errors: %v", errs)
+	}
+	if errs := goneParseErrors(t, "package p\n\ntype X bits\n"); len(errs) == 0 {
+		t.Errorf("type X bits without a body: no error in a .gone file")
 	}
 }
