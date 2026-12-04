@@ -49,8 +49,10 @@ type overlay struct {
 	Gone map[string]string `json:"Gone"`
 }
 
-// materialize writes every package with .gone files to the cache and builds
-// the overlay that maps its virtual .go files to the materialized ones.
+// materialize writes every package with .gone files that patterns match to
+// the cache and builds the overlay that maps its virtual .go files to the
+// materialized ones. Imports are not materialized: a generator reads them
+// from export data.
 //
 // The materialize build may fail in the final type check (user code can
 // already refer to a symbol an external generator has not produced yet). That
@@ -61,6 +63,16 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	if err != nil {
 		return nil, "", err
 	}
+
+	var own []*listPackage
+	for _, p := range pkgs {
+		if !p.DepOnly {
+			own = append(own, p)
+		}
+	}
+	// One generate run materializes round by round (generationRounds): each
+	// set of patterns has its own cache entry.
+	key := hashBytes([]byte(strings.Join(patterns, "\n")))[:16]
 
 	matRoot := filepath.Join(d.cache, "mat")
 	objRoot := filepath.Join(d.cache, "obj")
@@ -75,22 +87,22 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	if err != nil {
 		return nil, "", err
 	}
-	hashName := filepath.Join(d.cache, "materialize.hash")
+	hashName := filepath.Join(d.cache, "materialize-"+key+".hash")
+	overlayName := filepath.Join(d.cache, "overlay-"+key+".json")
 	if old, err := os.ReadFile(hashName); err == nil && strings.TrimSpace(string(old)) == hash {
-		if mat, overlayPath, err := d.reuseMaterialized(pkgs); err == nil {
-			return mat, overlayPath, nil
+		if mat, err := d.reuseMaterialized(own); err == nil {
+			if err := d.writeOverlay(overlayName, mat, pkgs); err != nil {
+				return nil, "", err
+			}
+			return mat, overlayName, nil
 		}
-		// A missing artifact falls through to a full rebuild.
-		if err := os.RemoveAll(matRoot); err != nil {
-			return nil, "", err
-		}
-	} else if err := os.RemoveAll(matRoot); err != nil {
-		return nil, "", err
+		// A missing artifact falls through to a rebuild; materializePackage
+		// replaces each package's artifacts.
 	}
 
 	var mat []*materializedPackage
 	var todo []*listPackage
-	for _, p := range pkgs {
+	for _, p := range own {
 		if len(p.GoneFiles) == 0 {
 			continue
 		}
@@ -147,23 +159,26 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 		}
 	}
 
-	ov, err := d.buildOverlay(mat, pkgs)
-	if err != nil {
-		return nil, "", err
-	}
-	name := filepath.Join(d.cache, "overlay.json")
-	data, err := json.MarshalIndent(ov, "", "  ")
-	if err != nil {
-		return nil, "", err
-	}
-	data = append(data, '\n')
-	if err := writeAtomic(name, data); err != nil {
+	if err := d.writeOverlay(overlayName, mat, pkgs); err != nil {
 		return nil, "", err
 	}
 	if err := writeAtomic(hashName, []byte(hash+"\n")); err != nil {
 		return nil, "", err
 	}
-	return mat, name, nil
+	return mat, overlayName, nil
+}
+
+// writeOverlay writes the overlay of the materialized packages (buildOverlay).
+func (d *driver) writeOverlay(name string, mat []*materializedPackage, pkgs []*listPackage) error {
+	ov, err := d.buildOverlay(mat, pkgs)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(ov, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(name, append(data, '\n'))
 }
 
 // materializePackage builds one package with -gone-materialize and reads
@@ -223,7 +238,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 
 // reuseMaterialized rebuilds the in-memory package list and the overlay from
 // a previous successful materialization. It fails if any manifest is missing.
-func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage, string, error) {
+func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage, error) {
 	matRoot := filepath.Join(d.cache, "mat")
 	var mat []*materializedPackage
 	for _, p := range pkgs {
@@ -233,31 +248,18 @@ func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage,
 		dir := filepath.Join(matRoot, sanitize(p.ImportPath))
 		data, err := os.ReadFile(filepath.Join(dir, "materialize.json"))
 		if err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		var m materializedManifest
 		if err := json.Unmarshal(data, &m); err != nil {
-			return nil, "", err
+			return nil, err
 		}
 		if m.Format != 1 {
-			return nil, "", fmt.Errorf("%s: unsupported materialize format %d", dir, m.Format)
+			return nil, fmt.Errorf("%s: unsupported materialize format %d", dir, m.Format)
 		}
 		mat = append(mat, &materializedPackage{pkg: p, dir: dir, manifest: m})
 	}
-	ov, err := d.buildOverlay(mat, pkgs)
-	if err != nil {
-		return nil, "", err
-	}
-	name := filepath.Join(d.cache, "overlay.json")
-	data, err := json.MarshalIndent(ov, "", "  ")
-	if err != nil {
-		return nil, "", err
-	}
-	data = append(data, '\n')
-	if err := writeAtomic(name, data); err != nil {
-		return nil, "", err
-	}
-	return mat, name, nil
+	return mat, nil
 }
 
 // sourceHash hashes every input that can change a materialized package: the

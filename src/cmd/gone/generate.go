@@ -63,14 +63,6 @@ func (d *driver) generate(patterns []string) error {
 	}
 	known, genPatterns := generationScope(listed, patterns)
 
-	mat, overlayPath, err := d.materialize(genPatterns)
-	if err != nil {
-		return err
-	}
-	if len(mat) == 0 {
-		fmt.Fprintln(os.Stderr, "gone: no .gone packages to materialize")
-	}
-
 	prev, err := d.loadState()
 	if err != nil {
 		return err
@@ -84,11 +76,18 @@ func (d *driver) generate(patterns []string) error {
 			return err
 		}
 	}
-	// A generator reads imported packages from export data built from the
-	// files on disk, generated ones included. Generate in dependency order,
-	// so that a package sees the output this run made for its imports, not
-	// a stale or missing one.
+	// Materializing a package builds its imports, and a generator reads
+	// them from export data: both from the files on disk, generated ones
+	// included. Materialize and generate in dependency order, so that a
+	// package sees the output this run made for its imports, not a stale or
+	// missing one (an import may use its own generated code).
+	materialized := 0
 	for _, round := range generationRounds(known, genPatterns) {
+		mat, overlayPath, err := d.materialize(round.patterns)
+		if err != nil {
+			return err
+		}
+		materialized += len(mat)
 		for i, g := range d.cfg.Generators {
 			files, err := d.runGenerator(g, bins[i], overlayPath, round.patterns)
 			if err != nil {
@@ -136,6 +135,9 @@ func (d *driver) generate(patterns []string) error {
 		}
 	}
 
+	if materialized == 0 {
+		fmt.Fprintln(os.Stderr, "gone: no .gone packages to materialize")
+	}
 	if err := d.removeStale(prev, next, known); err != nil {
 		return err
 	}
