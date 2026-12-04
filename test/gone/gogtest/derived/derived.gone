@@ -23,6 +23,15 @@ var Rendered int
 
 func (l LabelSprite) Render(source rect2.Float32) { Rendered++ }
 
+// Screen overrides the abstract Model of an imported abstract base: the
+// base's passes are generated in gfx (it has no constructors), so Screen
+// calls them.
+type Screen entity {
+	gfx.ScreenEntity `gog:"new: w"`
+	Model            *gfx.ScreenModel `gog:"new: value"`
+}
+
 type DerivedWorld world {
 	LabelSprite
+	Screen
 }

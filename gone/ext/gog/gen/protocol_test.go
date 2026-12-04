@@ -78,3 +78,35 @@ type C struct{ N int ` + "`gog:\"new\"`" + ` }
 		t.Errorf("a declared constructor was generated again:\n%s", out)
 	}
 }
+
+// Prepare is BeforePrepare + GeneratedPrepare + AfterPrepare; GeneratedPrepare
+// prepares the members and is generated even when the user writes Prepare,
+// so that Prepare can call it. A user GeneratedPrepare replaces it.
+func TestGeneratedPrepare(t *testing.T) {
+	src := `package p
+import "ecs"
+type Layer struct{}
+func (l *Layer) Prepare() {}
+type View struct{ Layer *Layer }
+` + ecsEntity("Unit", "\tView *View `gog:\"new\"`") + `
+func (Unit) BeforePrepare() {}
+func (Unit) AfterPrepare()  {}
+`
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e *View) GeneratedPrepare() {\n\tif e.Layer != nil {\n\t\te.Layer.Prepare()\n\t}\n}",
+		"func (e *View) Prepare() {\n\te.GeneratedPrepare()\n}",
+		"func (e Unit) GeneratedPrepare() {\n\tif e.View != nil {\n\t\te.View.Prepare()\n\t}\n}",
+		"func (e Unit) Prepare() {\n\te.BeforePrepare()\n\te.GeneratedPrepare()\n\te.AfterPrepare()\n}",
+	)
+
+	out = generate(t, src+"func (e Unit) Prepare() {}\n")
+	if !strings.Contains(out, "func (e Unit) GeneratedPrepare()") || strings.Contains(out, "func (e Unit) Prepare()") {
+		t.Errorf("a user Prepare: want GeneratedPrepare only:\n%s", out)
+	}
+
+	out = generate(t, src+"func (e *View) GeneratedPrepare() {}\n")
+	if strings.Contains(out, "func (e *View) GeneratedPrepare()") || !strings.Contains(out, "func (e *View) Prepare() {\n\te.GeneratedPrepare()\n}") {
+		t.Errorf("a user GeneratedPrepare: want it called, not generated:\n%s", out)
+	}
+}

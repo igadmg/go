@@ -317,3 +317,46 @@ func TestPoolAndBlock(t *testing.T) {
 		}
 	}
 }
+
+// A component owns the entities of a slice of refs: Prepare prepares each
+// (MarkEntity's own Prepare, which calls GeneratedPrepare), Defer releases
+// them all and clears the slice.
+func TestRefSlice(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	a, b := NewMarkEntity(&w.MarkEntity), NewMarkEntity(&w.MarkEntity)
+	e := NewMarksEntity(&w.MarksEntity)
+	e.Marks.Marks = append(e.Marks.Marks, a.Ref(), b.Ref())
+
+	markPrepared, markEntityPrepared = 0, 0
+	e.Prepare()
+	if markEntityPrepared != 2 || markPrepared != 2 {
+		t.Fatalf("Prepare: %d entity Prepare, %d component Prepare; want 2 and 2", markEntityPrepared, markPrepared)
+	}
+
+	e.Defer()
+	if e.Marks.Marks != nil {
+		t.Fatal("Defer did not clear the slice")
+	}
+	if _, ok := a.Ref().Get(); ok {
+		t.Fatal("Defer did not release the owned entities")
+	}
+}
+
+// An abstract base has its passes and Init but no constructors; the
+// subclass initializes the base's members through them and its override of
+// the abstract field itself.
+func TestAbstractBase(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewPlainScreen(&w.PlainScreen, 3, 7)
+	if e.Layout.W != 3 || e.Model.Value != 7 {
+		t.Fatalf("NewPlainScreen: layout %d, model %d; want 3, 7", e.Layout.W, e.Model.Value)
+	}
+	e.ScreenEntity.Init(ecs.ReentrySet{}, 5)
+	if e.Layout.W != 5 || e.Model.Value != 7 {
+		t.Fatalf("ScreenEntity.Init: layout %d, model %d; want 5, the model untouched", e.Layout.W, e.Model.Value)
+	}
+}

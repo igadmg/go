@@ -32,3 +32,15 @@ func TestImportedBase(t *testing.T) {
 		t.Fatal("Init did not initialize the derived entity again")
 	}
 }
+
+// A subclass of an imported abstract base calls the base's generated passes
+// and initializes its override of the abstract field itself.
+func TestImportedAbstractBase(t *testing.T) {
+	w := NewDerivedWorld()
+	defer w.Destroy()
+
+	e := NewScreen(&w.Screen, 3, 7)
+	if e.Layout.W != 3 || e.Model.Value != 7 {
+		t.Fatalf("NewScreen: layout %d, model %d; want 3, 7", e.Layout.W, e.Model.Value)
+	}
+}

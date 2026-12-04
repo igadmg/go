@@ -47,6 +47,13 @@ features that bunnymark does not:
 - `AnimatedSpriteStrange` adapted to pointer components;
 - base `DrawEntity` gets `NewDrawEntity` even though its `_store` is the
   storage interface: the concrete `DrawEntityStorage` is looked up by name;
+- `MarksComponent` owns a slice of entity refs: gog does not make them, but
+  `Prepare` prepares each and `Defer` releases them all; `MarkEntity` writes
+  its own `Prepare` and calls `GeneratedPrepare` from it (gfx uses its own
+  generated code, which gone generates before `derived` reads gfx);
+- abstract `ScreenEntity` (its `Model` is `ecs:"abstract"`) gets its passes
+  and `Init` but no constructors; `PlainScreen` and `derived.Screen`
+  override `Model`, and `derived.Screen` calls the imported base's passes;
 - no empty lifecycle methods.
 
 Run:

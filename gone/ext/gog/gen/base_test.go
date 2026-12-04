@@ -28,7 +28,8 @@ type SubScreenView struct {
 	wantAll(t, out,
 		// The base is always initialized and its parameters are exposed.
 		"func (e *SubScreenView) InitPersistent(rs ecs.ReentrySet, bound int, extra int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.ScreenView.InitPersistent(rs, bound)\n\te.Extra = extra\n}",
-		"func (e *SubScreenView) Prepare() {\n\te.ScreenView.Prepare()\n}",
+		"func (e *SubScreenView) GeneratedPrepare() {\n\te.ScreenView.Prepare()\n}",
+		"func (e *SubScreenView) Prepare() {\n\te.GeneratedPrepare()\n}",
 		"func (e *SubScreenView) Defer() {\n\te.ScreenView.Defer()\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, bound int, extra int) {\n\te.View.InitPersistent(rs, bound, extra)\n}",
 		"e.View.Prepare()",
