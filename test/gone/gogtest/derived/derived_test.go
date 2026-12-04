@@ -60,3 +60,21 @@ func TestImportedComponentAndQualifiedExpr(t *testing.T) {
 		t.Fatalf("subtitle = %q, want gfx.DefaultTitle", e.Subtitle.Text)
 	}
 }
+
+// A component overridden in a subclass of an imported base is prepared and
+// released once, though both the base's passes and the subclass's reach it.
+func TestOverrideOfImportedBasePassesOnce(t *testing.T) {
+	w := NewDerivedWorld()
+	defer w.Destroy()
+
+	e := NewSubScreen(&w.SubScreen)
+	gfx.ViewPrepared, gfx.ViewDeferred, OwnPrepared, OwnDeferred = 0, 0, 0, 0
+	e.Prepare()
+	if gfx.ViewPrepared != 1 || OwnPrepared != 1 {
+		t.Errorf("prepared: base part %d, own part %d times; want 1, 1", gfx.ViewPrepared, OwnPrepared)
+	}
+	e.Defer()
+	if gfx.ViewDeferred != 1 || OwnDeferred != 1 {
+		t.Errorf("deferred: base part %d, own part %d times; want 1, 1", gfx.ViewDeferred, OwnDeferred)
+	}
+}

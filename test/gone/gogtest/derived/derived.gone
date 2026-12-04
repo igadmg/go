@@ -45,8 +45,35 @@ type Titled entity {
 	Subtitle *SubtitleComponent  `gog:"new: '#gfx.DefaultTitle'"`
 }
 
+// OwnView is SubView's own base component: no base entity reaches it.
+type OwnView struct {
+	K int
+}
+
+var OwnPrepared, OwnDeferred int
+
+func (o *OwnView) Prepare() { OwnPrepared++ }
+func (o *OwnView) Defer()   { OwnDeferred++ }
+
+// SubView is a subclass component of gfx.VirtualView: its passes chain to
+// the base component's and to OwnView's.
+type SubView struct {
+	gfx.VirtualView
+	OwnView
+	M int
+}
+
+// SubScreen overrides the virtual View of an imported base whose passes it
+// calls: the base's Prepare and Defer reach View through the base part of
+// SubView, and SubScreen's own reach it again through SubView.
+type SubScreen entity {
+	gfx.VirtualScreen
+	View *SubView `ecs:"virtual"`
+}
+
 type DerivedWorld world {
 	LabelSprite
 	Screen
 	Titled
+	SubScreen
 }

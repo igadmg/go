@@ -260,3 +260,18 @@ const DefaultTitle = "untitled"
 // MarkEntity's GeneratedPrepare is used here before gog has written it: the
 // pass that materializes this package for gog must not stop on the error.
 var _ interface{ GeneratedPrepare() } = MarkEntity{}
+
+// VirtualView counts its Prepare and Defer calls; VirtualScreen's View is
+// virtual, derived.SubScreen overrides it with a subclass component.
+type VirtualView struct {
+	N int
+}
+
+var ViewPrepared, ViewDeferred int
+
+func (v *VirtualView) Prepare() { ViewPrepared++ }
+func (v *VirtualView) Defer()   { ViewDeferred++ }
+
+type VirtualScreen entity {
+	View *VirtualView `ecs:"virtual"`
+}

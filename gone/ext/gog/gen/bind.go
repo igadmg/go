@@ -146,6 +146,7 @@ const (
 	callMethod                       // e.F.<method>(args): a lifecycle method of a member
 	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
+	callRaw                          // expr: steps rendered already (override.go)
 )
 
 // call is one lifecycle step of an entity or component.
@@ -188,8 +189,13 @@ func (c call) render(p *printer, b *strings.Builder) {
 	case callAllocOwned:
 		fmt.Fprintf(b, "\tif e.%s.Id.IsNull() {\n\t\te.%s = %s\n\t}\n", c.field, c.field, c.owned.allocExpr(p, c.expr))
 	case callReleaseOwned:
-		s, _ := ownedRefDefer(p, c.owned.field)
+		// c.field may be a path into a component (ownPart).
+		f := *c.owned.field
+		f.name = c.field
+		s, _ := ownedRefDefer(p, &f)
 		b.WriteString(s)
+	case callRaw:
+		b.WriteString(c.expr)
 	}
 }
 
