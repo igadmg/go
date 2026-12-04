@@ -5,6 +5,7 @@ import (
 
 	"ecs"
 	"gamemath/rect2"
+	gfx "gone.test/gogtest"
 )
 
 // The imported base's passes are in gfx's export data, so LabelSprite calls
@@ -42,5 +43,20 @@ func TestImportedAbstractBase(t *testing.T) {
 	e := NewScreen(&w.Screen, 3, 7)
 	if e.Layout.W != 3 || e.Model.Value != 7 {
 		t.Fatalf("NewScreen: layout %d, model %d; want 3, 7", e.Layout.W, e.Model.Value)
+	}
+}
+
+// A component declared in gfx and used only here was generated in gfx; an
+// expression qualified by gfx makes the generated file import gfx.
+func TestImportedComponentAndQualifiedExpr(t *testing.T) {
+	w := NewDerivedWorld()
+	defer w.Destroy()
+
+	e := NewTitled(&w.Titled, "main")
+	if e.Title.Title != "main" {
+		t.Fatalf("title = %q: gfx.TitleComponent.InitPersistent was not generated or called", e.Title.Title)
+	}
+	if e.Subtitle.Text != gfx.DefaultTitle {
+		t.Fatalf("subtitle = %q, want gfx.DefaultTitle", e.Subtitle.Text)
 	}
 }

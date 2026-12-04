@@ -415,7 +415,20 @@ func generateInputScheme(p *printer, b *strings.Builder, e *entity, scheme *inpu
 	fmt.Fprintf(b, "\nfunc (o *%s) Layout(area any) {}\n", name)
 	fmt.Fprintf(b, "\nfunc (o *%s) Defer() {}\n", name)
 	fmt.Fprintf(b, "\nfunc (o *%s) Rebuild() { o.Build() }\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Build() {\n\ts := o.Screen()\n", name)
+	// s is the screen: item callbacks and the condition use it. A scheme
+	// with no items (main's `desktop: {}`) has nothing to bind.
+	usesScreen := false
+	for _, item := range scheme.Items {
+		usesScreen = usesScreen || item.Fn != ""
+	}
+	fmt.Fprintf(b, "\nfunc (o *%s) Build() {\n", name)
+	switch {
+	case usesScreen:
+		b.WriteString("\ts := o.Screen()\n")
+	case condition != "":
+		// The condition (.enabled) may or may not refer to s.
+		b.WriteString("\ts := o.Screen()\n\t_ = s\n")
+	}
 	indent := "\t"
 	if condition != "" {
 		fmt.Fprintf(b, "\tif %s {\n", condition)

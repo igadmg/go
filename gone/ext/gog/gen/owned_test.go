@@ -105,9 +105,11 @@ type Sprite struct {
 	All  []ecs.Ref[Draw]
 }
 `
-	out := generate(t, src) // Sprite is not reachable from an entity
-	if strings.Contains(out, "Sprite") {
-		t.Fatalf("unreachable component generated:\n%s", out)
+	// No local entity has a Sprite, but it has gog fields: entities of other
+	// packages use it (as ui.LayoutComponent), so it is generated here.
+	out := generate(t, src)
+	if !strings.Contains(out, "func (e *Sprite) InitPersistent(rs ecs.ReentrySet, px int) {") {
+		t.Fatalf("a component with gog fields used by no local entity is not generated:\n%s", out)
 	}
 
 	src += ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")

@@ -247,3 +247,16 @@ type GfxWorld world {
 	MarksEntity
 	PlainScreen
 }
+
+// TitleComponent is used by no entity of this package, only by derived:
+// gog generates its InitPersistent here all the same.
+type TitleComponent struct {
+	Title string `gog:"new"`
+}
+
+// DefaultTitle is named by an expression in derived ('#gfx.DefaultTitle').
+const DefaultTitle = "untitled"
+
+// MarkEntity's GeneratedPrepare is used here before gog has written it: the
+// pass that materializes this package for gog must not stop on the error.
+var _ interface{ GeneratedPrepare() } = MarkEntity{}
