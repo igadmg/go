@@ -58,6 +58,10 @@ features that bunnymark does not:
   gog generates its `InitPersistent` in gfx all the same; `Titled`'s
   `'#gfx.DefaultTitle'` makes derived's generated file import gfx, though
   no generated type names it;
+- `derived.SubScreen` overrides `gfx.VirtualScreen`'s virtual `View` with
+  `SubView` (embeds `gfx.VirtualView` and `OwnView`): the imported base's
+  `Prepare`/`Defer` run the `VirtualView` part, `SubScreen` runs only
+  `e.View.OwnView`'s, so each user pass runs once;
 - `var _ interface{ GeneratedPrepare() } = MarkEntity{}` uses gog output
   before gog has written it: materialization still passes (clean checkout);
 - no empty lifecycle methods.

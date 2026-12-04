@@ -259,6 +259,15 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 		if isAbstractField(f) {
 			continue
 		}
+		if base := overriddenBase(e, f); baseHandled && base != nil && prepares[f.name] == "" {
+			// The base's Prepare ran the base part of the override.
+			s, err := overrideCall(p, components, e, f, base, "Prepare")
+			if err != nil {
+				return err
+			}
+			gen.WriteString(s)
+			continue
+		}
 		if prepares[f.name] != "" {
 			if call, ok := componentPrepareCall(prepares[f.name], f, components); ok {
 				gen.WriteString(call)
@@ -321,7 +330,16 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 			continue
 		}
 		inherited := f.owner != e.typ
+		base := overriddenBase(e, f)
 		for _, cl := range memberDeferCalls(f, memberModeOf(transient, f), components, false) {
+			if baseHandled && base != nil && cl.kind == callMethod {
+				// The base's Defer ran the base part of the override.
+				s, err := overrideCall(p, components, e, f, base, cl.method)
+				if err != nil {
+					return err
+				}
+				cl = call{kind: callRaw, expr: s, transient: cl.transient}
+			}
 			switch {
 			case !cl.transient:
 				if !(baseHandled && inherited) { // the declared base method owns its fields
@@ -333,7 +351,8 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		}
 	}
 
-	hasDT := hasOwnMethod(e.typ, "DeferTransient")
+	userDT := hasOwnMethod(e.typ, "DeferTransient")
+	hasDT := userDT
 	if !hasDT && (len(deferT) != 0 || baseT || baseWholeT) {
 		hasDT = true
 		fmt.Fprintf(b, "\nfunc (e %s) DeferTransient() {\n", e.name)
@@ -353,10 +372,18 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	if hasOwnMethod(e.typ, "BeforeDefer") {
 		body.WriteString("\te.BeforeDefer()\n")
 	}
-	if baseHandled && !baseWholeT {
+	switch {
+	case baseHandled && !baseWholeT:
+		// The base's Defer runs the base's transient part too; the
+		// generated DeferTransient would run it again (e.Base.DeferTransient),
+		// so only this entity's own transient steps follow.
 		fmt.Fprintf(&body, "\te.%s.Defer()\n", e.baseField)
-	}
-	if hasDT {
+		if userDT {
+			body.WriteString("\te.DeferTransient()\n")
+		} else {
+			renderCalls(p, &body, deferT)
+		}
+	case hasDT:
 		body.WriteString("\te.DeferTransient()\n")
 	}
 	renderCalls(p, &body, deferP)
