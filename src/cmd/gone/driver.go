@@ -42,6 +42,9 @@ type driver struct {
 	// materialization and the generator, not only the final go build.
 	tags string
 
+	// toolID identifies the go command and compiler; see toolchainID.
+	toolID string
+
 	cfg *Config
 }
 
@@ -57,7 +60,7 @@ func newDriver() (*driver, error) {
 		cache: os.Getenv("GONE_CACHE"),
 	}
 	if d.goCmd == "" {
-		d.goCmd = filepath.Join(runtime.GOROOT(), "bin", "go")
+		d.goCmd = filepath.Join(runtime.GOROOT(), "bin", "go"+exeSuffix())
 		if _, err := os.Stat(d.goCmd); err != nil {
 			path, err := exec.LookPath("go")
 			if err != nil {

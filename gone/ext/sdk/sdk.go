@@ -192,7 +192,11 @@ func goCommand() string {
 	if cmd := os.Getenv("GONE_GO"); cmd != "" {
 		return cmd
 	}
-	name := filepath.Join(runtime.GOROOT(), "bin", "go")
+	exe := ""
+	if runtime.GOOS == "windows" {
+		exe = ".exe"
+	}
+	name := filepath.Join(runtime.GOROOT(), "bin", "go"+exe)
 	if _, err := os.Stat(name); err == nil {
 		return name
 	}

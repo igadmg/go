@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -81,11 +82,21 @@ func (g GeneratorConfig) toolPath(root string) string {
 	return g.Tool
 }
 
-// toolName is the binary base name of the generator.
+// toolName is the binary base name of the generator. On Windows it carries
+// the .exe suffix: go build -o writes exactly the name it is given, and
+// os/exec does not find an executable without an extension there.
 func (g GeneratorConfig) toolName() string {
 	name := g.Name
 	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
 		name = name[i+1:]
 	}
-	return name
+	return name + exeSuffix()
+}
+
+// exeSuffix is the executable file suffix of the host.
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
 }

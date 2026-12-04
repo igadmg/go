@@ -79,9 +79,9 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `usage:
   gone generate [packages]   materialize .gone packages and run external generators
-  gone build  [arguments]    generate ./... and run go build
-  gone test   [arguments]    generate ./... and run go test
-  gone run    [arguments]    generate ./... and run go run
+  gone build  [arguments]    generate the named packages and run go build
+  gone test   [arguments]    generate the named packages and run go test
+  gone run    [arguments]    generate the named package and run go run
   gone clean                 remove the GONE cache and generated files
   gone list                  show the active generators and packages
 
