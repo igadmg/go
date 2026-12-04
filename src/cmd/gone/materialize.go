@@ -106,6 +106,10 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	// passes: a package unblocks its importers once its manifest exists.
 	// A real syntax error makes no progress and is reported after the last
 	// pass.
+	blank, err := d.blankOverlay(pkgs)
+	if err != nil {
+		return nil, "", err
+	}
 	done := make(map[string]bool, len(todo))
 	errs := make(map[string]error, len(todo))
 	for pass := 0; pass <= len(todo); pass++ {
@@ -114,7 +118,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 			if done[p.ImportPath] {
 				continue
 			}
-			m, err := d.materializePackage(p, matRoot, objRoot)
+			m, err := d.materializePackage(p, matRoot, objRoot, blank)
 			if err != nil {
 				errs[p.ImportPath] = err
 				continue
@@ -165,28 +169,45 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 // materializePackage builds one package with -gone-materialize and reads
 // its manifest. A type-check error after the artifact was written is fine:
 // the compiler writes materialize.json before the full check.
-func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string) (materializedManifest, error) {
+//
+// The build sees the generated files as they are: a package may use what a
+// generator made. When that fails, it is tried again with the generated
+// files blanked (blank, an overlay), as the generators see them: a stale
+// generated file of a dependency must not block its own regeneration.
+func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank string) (materializedManifest, error) {
 	dst := filepath.Join(matRoot, sanitize(p.ImportPath))
-	if err := os.RemoveAll(dst); err != nil {
-		return materializedManifest{}, err
-	}
-	args := []string{
-		"build",
-		"-o", filepath.Join(objRoot, sanitize(p.ImportPath)+".a"),
-		"-gcflags=" + p.ImportPath + "=-gone-materialize=" + matRoot + " -gone-pkgpath=" + p.ImportPath,
-		p.ImportPath,
-	}
-	cmd := d.command(args...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	runErr := cmd.Run()
-
 	manifestName := filepath.Join(dst, "materialize.json")
+	build := func(overlay string) (string, error) {
+		if err := os.RemoveAll(dst); err != nil {
+			return "", err
+		}
+		args := []string{"build"}
+		if overlay != "" {
+			args = append(args, "-overlay="+overlay)
+		}
+		args = append(args,
+			"-o", filepath.Join(objRoot, sanitize(p.ImportPath)+".a"),
+			"-gcflags="+p.ImportPath+"=-gone-materialize="+matRoot+" -gone-pkgpath="+p.ImportPath,
+			p.ImportPath,
+		)
+		cmd := d.command(args...)
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		err := cmd.Run()
+		return out.String(), err
+	}
+	out, runErr := build("")
 	data, err := os.ReadFile(manifestName)
+	if err != nil && blank != "" {
+		// Report the first failure if this one fails too: it is the
+		// build of the tree as it is.
+		build(blank)
+		data, err = os.ReadFile(manifestName)
+	}
 	if err != nil {
 		if runErr != nil {
-			return materializedManifest{}, fmt.Errorf("materializing %s: %v\n%s", p.ImportPath, runErr, strings.TrimSpace(out.String()))
+			return materializedManifest{}, fmt.Errorf("materializing %s: %v\n%s", p.ImportPath, runErr, strings.TrimSpace(out))
 		}
 		return materializedManifest{}, fmt.Errorf("materializing %s: %v", p.ImportPath, err)
 	}
@@ -327,31 +348,16 @@ func (d *driver) toolchainID() string {
 // go/packages see the file at all; the .gone source stays in place and is
 // ignored by stock tooling.
 func (d *driver) buildOverlay(mat []*materializedPackage, pkgs []*listPackage) (*overlay, error) {
-	ov := &overlay{Replace: map[string]string{}, Gone: map[string]string{}}
-
 	// External generators must never see their own previous output: it would
 	// either duplicate declarations or hide a type that the next run has to
 	// recompute. Replace every generated file in the analysis view with an
 	// empty package clause. This covers materialized packages and plain .go
 	// packages that only carry annotations.
-	emptyDir := filepath.Join(d.cache, "empty")
-	for _, p := range pkgs {
-		for _, name := range p.GoFiles {
-			real := filepath.Join(p.Dir, name)
-			data, err := os.ReadFile(real)
-			if err != nil || !strings.HasPrefix(string(data), generatedHeader) {
-				continue
-			}
-			if err := os.MkdirAll(emptyDir, 0o777); err != nil {
-				return nil, err
-			}
-			empty := filepath.Join(emptyDir, sanitize(p.ImportPath)+"_"+name)
-			if err := writeAtomic(empty, []byte("package "+p.Name+"\n")); err != nil {
-				return nil, err
-			}
-			ov.Replace[real] = empty
-		}
+	replace, err := d.blankGenerated(pkgs)
+	if err != nil {
+		return nil, err
 	}
+	ov := &overlay{Replace: replace, Gone: map[string]string{}}
 
 	for _, mp := range mat {
 		for i, f := range mp.manifest.Files {
@@ -373,6 +379,49 @@ func (d *driver) buildOverlay(mat []*materializedPackage, pkgs []*listPackage) (
 		}
 	}
 	return ov, nil
+}
+
+// blankOverlay writes a go build overlay that blanks the generated files of
+// pkgs and returns its path; "" when there are none.
+func (d *driver) blankOverlay(pkgs []*listPackage) (string, error) {
+	replace, err := d.blankGenerated(pkgs)
+	if err != nil || len(replace) == 0 {
+		return "", err
+	}
+	data, err := json.MarshalIndent(overlay{Replace: replace}, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	name := filepath.Join(d.cache, "blank-overlay.json")
+	if err := writeAtomic(name, append(data, '\n')); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// blankGenerated maps every generated file of pkgs to an empty package
+// clause.
+func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) {
+	replace := map[string]string{}
+	emptyDir := filepath.Join(d.cache, "empty")
+	for _, p := range pkgs {
+		for _, name := range p.GoFiles {
+			real := filepath.Join(p.Dir, name)
+			data, err := os.ReadFile(real)
+			if err != nil || !strings.HasPrefix(string(data), generatedHeader) {
+				continue
+			}
+			if err := os.MkdirAll(emptyDir, 0o777); err != nil {
+				return nil, err
+			}
+			empty := filepath.Join(emptyDir, sanitize(p.ImportPath)+"_"+name)
+			if err := writeAtomic(empty, []byte("package "+p.Name+"\n")); err != nil {
+				return nil, err
+			}
+			replace[real] = empty
+		}
+	}
+	return replace, nil
 }
 
 func writeAtomic(name string, data []byte) error {

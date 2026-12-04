@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -335,5 +336,74 @@ func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
 	}
 	if !fileExists(genB) {
 		t.Error("generated file of a package outside the scope was removed")
+	}
+}
+
+// The materialization fallback overlay blanks generated files only, and is
+// not written when there are none.
+func TestBlankOverlay(t *testing.T) {
+	cache := t.TempDir()
+	pkgDir := t.TempDir()
+	for name, data := range map[string]string{
+		"0.gen_tool.go": generatedHeader + "tool\n\npackage p\n\nbroken(\n",
+		"p.go":          "package p\n",
+	} {
+		if err := os.WriteFile(filepath.Join(pkgDir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := &driver{cache: cache}
+	p := &listPackage{Dir: pkgDir, ImportPath: "example.com/p", Name: "p", GoFiles: []string{"0.gen_tool.go", "p.go"}}
+
+	name, err := d.blankOverlay([]*listPackage{p})
+	if err != nil || name == "" {
+		t.Fatalf("blankOverlay = %q, %v", name, err)
+	}
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ov overlay
+	if err := json.Unmarshal(data, &ov); err != nil {
+		t.Fatal(err)
+	}
+	if len(ov.Replace) != 1 {
+		t.Fatalf("Replace = %v, want the generated file only", ov.Replace)
+	}
+	empty := ov.Replace[filepath.Join(pkgDir, "0.gen_tool.go")]
+	if data, err := os.ReadFile(empty); err != nil || string(data) != "package p\n" {
+		t.Fatalf("blanked file = %q, %v", data, err)
+	}
+
+	p.GoFiles = []string{"p.go"}
+	if name, err := d.blankOverlay([]*listPackage{p}); name != "" || err != nil {
+		t.Fatalf("blankOverlay without generated files = %q, %v; want none", name, err)
+	}
+}
+
+// Packages are generated after the packages of the run they import; imports
+// outside the run do not order anything, and file mode is one round.
+func TestGenerationRounds(t *testing.T) {
+	known := map[string]*listPackage{
+		"m/a": {ImportPath: "m/a", Imports: []string{"fmt", "ecs"}},
+		"m/b": {ImportPath: "m/b", Imports: []string{"m/a"}},
+		"m/c": {ImportPath: "m/c", Imports: []string{"m/a", "m/b"}},
+		"m/d": {ImportPath: "m/d"},
+	}
+	var got [][]string
+	for _, r := range generationRounds(known, []string{"./..."}) {
+		if len(r.pkgs) != len(r.patterns) {
+			t.Fatalf("round %v has packages %v", r.patterns, r.pkgs)
+		}
+		got = append(got, r.patterns)
+	}
+	want := [][]string{{"m/a", "m/d"}, {"m/b"}, {"m/c"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("rounds = %v, want %v", got, want)
+	}
+
+	files := []string{"main.go"}
+	if r := generationRounds(known, files); len(r) != 1 || !reflect.DeepEqual(r[0].patterns, files) {
+		t.Fatalf("file mode rounds = %+v, want one round of %v", r, files)
 	}
 }
