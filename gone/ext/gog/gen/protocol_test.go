@@ -53,3 +53,28 @@ func (e Unit) InitPersistent(rs ecs.ReentrySet, label string) {}
 		t.Errorf("the user's InitPersistent was replaced:\n%s", out)
 	}
 }
+
+// NewFromPoolX initializes a pooled X again, else makes one as NewX does;
+// NewXBlock allocates without initializing, as in gogen-gog.
+func TestPoolAndBlock(t *testing.T) {
+	src := `package p
+import "ecs"
+type C struct{ N int ` + "`gog:\"new\"`" + ` }
+` + ecsEntity("Unit", "\tC *C `gog:\"new\"`")
+	out := generate(t, src)
+	wantAll(t, out,
+		"func NewFromPoolUnit(s *UnitStorage, pool *ecs.RefPool, n int) Unit {\n"+
+			"\tif r, ok := ecs.GetFromPoolOf[Unit](pool, _UnitType.Id); ok {\n"+
+			"\t\tif e, ok := r.Load(); ok {\n"+
+			"\t\t\te.Init(ecs.ReentrySet{}, n)\n"+
+			"\t\t\treturn e\n\t\t}\n\t}\n"+
+			"\te := s.Make()\n\te.Init(ecs.ReentrySet{}, n)\n\treturn e\n}",
+		"func NewUnitBlock(s *UnitStorage, length int) ecs.Ref[Unit] {\n\treturn ecs.MakeRef[Unit](s.Make(length).Id)\n}",
+	)
+
+	// A declared constructor wins.
+	out = generate(t, src+"func NewFromPoolUnit() {}\nfunc NewUnitBlock() {}\n")
+	if strings.Contains(out, "func NewFromPoolUnit") || strings.Contains(out, "func NewUnitBlock") {
+		t.Errorf("a declared constructor was generated again:\n%s", out)
+	}
+}

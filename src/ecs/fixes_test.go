@@ -318,3 +318,20 @@ func TestRestoreIDsRejectsBadBlocks(t *testing.T) {
 		}
 	}
 }
+
+// GetFromPoolOf takes ids of the given type in order, without a TypeId
+// method on T (GONE entities have none).
+func TestGetFromPoolOf(t *testing.T) {
+	a := MakeIdGen(1, poolEntType, 1, 0).Allocate()
+	b := MakeIdGen(2, poolEntType, 1, 0).Allocate()
+	p := MakeRefPool().Store(a).Store(b)
+	for _, want := range []Id{a, b} {
+		r, ok := GetFromPoolOf[poolEnt](&p, poolEntType)
+		if !ok || r.Id != want {
+			t.Fatalf("GetFromPoolOf = %v, %v; want %v, true", r.Id, ok, want)
+		}
+	}
+	if _, ok := GetFromPoolOf[poolEnt](&p, poolEntType); ok {
+		t.Fatal("GetFromPoolOf reported a hit for an empty pool")
+	}
+}

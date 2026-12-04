@@ -476,28 +476,67 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	// GogAllocate lets a component own an X (owned.go).
 	generateEntityOwnership(p, b, e, constructExists)
 
-	newName := "New" + e.name
-	if p.pkg.Scope().Lookup(newName) != nil {
-		return nil
-	}
-	if len(params) > 0 {
-		fmt.Fprintf(b, "\nfunc %s(s *%s, %s) %s {\n\te := s.Make()\n",
-			newName, p.typeString(e.storage), paramList(p, params), e.name)
-	} else {
-		fmt.Fprintf(b, "\nfunc %s(s *%s) %s {\n\te := s.Make()\n",
-			newName, p.typeString(e.storage), e.name)
-	}
-	if constructExists {
-		b.WriteString("\te = e.Construct()\n")
-	}
+	initCall := ""
 	if initExists {
 		iargs := q + ".ReentrySet{}"
 		if len(args) != 0 {
 			iargs += ", " + strings.Join(args, ", ")
 		}
-		fmt.Fprintf(b, "\te.Init(%s)\n", iargs)
+		initCall = "e.Init(" + iargs + ")\n"
 	}
-	b.WriteString("\treturn e\n}\n")
+	sig := "s *" + p.typeString(e.storage)
+	if len(params) > 0 {
+		sig += ", " + paramList(p, params)
+	}
+	// create makes, constructs and initializes a new X in s.
+	create := func(indent string) string {
+		var c strings.Builder
+		c.WriteString(indent + "e := s.Make()\n")
+		if constructExists {
+			c.WriteString(indent + "e = e.Construct()\n")
+		}
+		if initCall != "" {
+			c.WriteString(indent + initCall)
+		}
+		return c.String()
+	}
+
+	if newName := "New" + e.name; p.pkg.Scope().Lookup(newName) == nil {
+		fmt.Fprintf(b, "\nfunc %s(%s) %s {\n%s\treturn e\n}\n", newName, sig, e.name, create("\t"))
+	}
+
+	// The pool and block constructors of gogen-gog need the ECS runtime.
+	if storageEcsPkg(e) == nil {
+		return nil
+	}
+	typeVar := "_" + e.name + "Type" // the lowered type id: the pool key
+	if _, ok := p.pkg.Scope().Lookup(typeVar).(*types.Var); !ok {
+		typeVar = ""
+	}
+	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil {
+		// A pooled entity is alive and constructed: it is only initialized
+		// again. A stale id or an empty pool makes a new one in s.
+		fmt.Fprintf(b, "\n// %s initializes again an %s taken from pool, or makes a new one in s.\n", poolName, e.name)
+		poolSig := "s *" + p.typeString(e.storage) + ", pool *" + q + ".RefPool"
+		if len(params) > 0 {
+			poolSig += ", " + paramList(p, params)
+		}
+		fmt.Fprintf(b, "func %s(%s) %s {\n", poolName, poolSig, e.name)
+		fmt.Fprintf(b, "\tif r, ok := %s.GetFromPoolOf[%s](pool, %s.Id); ok {\n", q, e.name, typeVar)
+		b.WriteString("\t\tif e, ok := r.Load(); ok {\n")
+		if initCall != "" {
+			b.WriteString("\t\t\t" + initCall)
+		}
+		b.WriteString("\t\t\treturn e\n\t\t}\n\t}\n")
+		fmt.Fprintf(b, "%s\treturn e\n}\n", create("\t"))
+	}
+	if blockName := "New" + e.name + "Block"; p.pkg.Scope().Lookup(blockName) == nil {
+		// As in gogen-gog, the entities of a block are allocated, not
+		// constructed or initialized.
+		fmt.Fprintf(b, "\n// %s allocates length contiguous %s entities in s and returns the first.\n", blockName, e.name)
+		fmt.Fprintf(b, "func %s(s *%s, length int) %s.Ref[%s] {\n", blockName, p.typeString(e.storage), q, e.name)
+		fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(length).Id)\n}\n", q, e.name)
+	}
 	return nil
 }
 
