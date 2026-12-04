@@ -26,6 +26,10 @@ type componentInfo struct {
 	hasPrepare bool
 	hasDefer   bool
 
+	// constructOwned: the component creates owned entities (gog:"new" on an
+	// entity ref, itself or in a nested component) in ConstructOwned.
+	constructOwned bool
+
 	filled    bool
 	lifecycle bool
 }
@@ -163,7 +167,15 @@ func computeComponentLifecycle(ci *componentInfo, infos map[*types.Named]*compon
 		ownMethod(ci.typ, "BeforeDefer") != nil ||
 		ownMethod(ci.typ, "AfterDefer") != nil
 
+	ci.constructOwned = needsConstructOwned(ci.typ, map[*types.Named]bool{})
 	for _, f := range ci.fields {
+		if _, ok := ownedRefOf(f); ok {
+			// Owned entities are prepared and released by the component;
+			// whether the entity has Prepare is checked when it runs.
+			ci.hasPrepare = true
+			ci.hasDefer = true
+			continue
+		}
 		c := component(f.typ)
 		if c == nil {
 			continue
@@ -192,9 +204,37 @@ func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos 
 	if err := generateComponentInit(p, b, ci, infos); err != nil {
 		return err
 	}
-	generateComponentPrepare(b, ci, infos)
-	generateComponentDefer(b, ci, infos)
+	generateConstructOwned(p, b, ci)
+	generateComponentPrepare(p, b, ci, infos)
+	generateComponentDefer(p, b, ci, infos)
 	return nil
+}
+
+// ownedRefPrepare prepares the entities f owns.
+func ownedRefPrepare(f *field) (string, bool) {
+	o, ok := ownedRefOf(f)
+	if !ok {
+		return "", false
+	}
+	if o.slice {
+		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t%s\t}\n", f.name, o.prepareStmt("r")), true
+	}
+	return "\t" + o.prepareStmt("e."+f.name), true
+}
+
+// ownedRefDefer releases the entities f owns and clears the field.
+func ownedRefDefer(p *printer, f *field) (string, bool) {
+	o, ok := ownedRefOf(f)
+	if !ok {
+		return "", false
+	}
+	if o.slice {
+		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t\t%s\n\t}\n\te.%s = nil\n", f.name, o.deferStmt(p, "r"), f.name), true
+	}
+	if o.generic {
+		return fmt.Sprintf("\te.%s = %s\n", f.name, o.deferStmt(p, "e."+f.name)), true
+	}
+	return fmt.Sprintf("\t%s\n\te.%s = %s{}\n", o.deferStmt(p, "e."+f.name), f.name, p.typeString(f.typ)), true
 }
 
 func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) error {
@@ -235,7 +275,7 @@ func fieldType(ci *componentInfo, name string) types.Type {
 	return nil
 }
 
-func generateComponentPrepare(b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
+func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	if ownMethod(ci.typ, "Prepare") != nil {
 		return
 	}
@@ -244,6 +284,10 @@ func generateComponentPrepare(b *strings.Builder, ci *componentInfo, infos map[*
 		body.WriteString("\te.BeforePrepare()\n")
 	}
 	for _, f := range ci.fields {
+		if s, ok := ownedRefPrepare(f); ok {
+			body.WriteString(s)
+			continue
+		}
 		if call, ok := componentLifecycleCall(infos, f, "Prepare"); ok {
 			body.WriteString(call)
 		}
@@ -257,7 +301,7 @@ func generateComponentPrepare(b *strings.Builder, ci *componentInfo, infos map[*
 	fmt.Fprintf(b, "\nfunc (e *%s) Prepare() {\n%s}\n", ci.name, body.String())
 }
 
-func generateComponentDefer(b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
+func generateComponentDefer(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	if ownMethod(ci.typ, "Defer") != nil {
 		return
 	}
@@ -273,6 +317,10 @@ func generateComponentDefer(b *strings.Builder, ci *componentInfo, infos map[*ty
 			body.WriteString("\te.BeforeDefer()\n")
 		}
 		for _, f := range ci.fields {
+			if s, ok := ownedRefDefer(p, f); ok {
+				body.WriteString(s)
+				continue
+			}
 			if call, ok := componentLifecycleCall(infos, f, "Defer"); ok {
 				body.WriteString(call)
 			}

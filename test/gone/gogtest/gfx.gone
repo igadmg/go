@@ -96,6 +96,18 @@ type NestedEntity entity {
 	Nested *NestedComponent `gog:"new: drawCall"`
 }
 
+// TrailComponent owns the DrawEntity it creates: gog:"new" on an entity ref
+// allocates it in the world of the TrailEntity and initializes it with the
+// drawCall value. Peer is only a reference: it is neither created nor released.
+type TrailComponent struct {
+	Segment DrawEntityRef `gog:"new: drawCall"`
+	Peer    DrawEntityRef `ecs:"reference"`
+}
+
+type TrailEntity entity {
+	Trail *TrailComponent `gog:"new"`
+}
+
 // ScreenInput is an input component; it embeds the runtime component that
 // the generated scheme methods call.
 type ScreenInput struct {
@@ -131,4 +143,5 @@ type GfxWorld world {
 	AnimatedSpriteStrange
 	NestedEntity
 	InputScreen
+	TrailEntity
 }

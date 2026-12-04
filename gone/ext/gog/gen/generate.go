@@ -329,13 +329,25 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 			e.name, paramList(p, params), e.name, construct.String())
 	}
 
-	// NewX(storage, params...) mirrors mengine's gog: Make, Construct, Init.
-	// A user Init with parameters is a different lifecycle contract; do not
-	// generate a constructor that would call it without arguments.
+	// A user Init with parameters is a different lifecycle contract: neither
+	// NewX nor GogInit calls it.
+	userInitArgs := false
 	if fn := ownMethod(e.typ, "Init"); fn != nil {
 		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-			return nil
+			userInitArgs = true
 		}
+	}
+
+	// GogAllocate/GogInit let a component own an X (owned.go).
+	ctorParams := params
+	if fn := ownMethod(e.typ, "Construct"); fn != nil {
+		ctorParams = signatureParams(fn)
+	}
+	generateEntityOwnership(p, b, e, ctorParams, constructExists, hasInit && !userInitArgs)
+
+	// NewX(storage, params...) mirrors mengine's gog: Make, Construct, Init.
+	if userInitArgs {
+		return nil
 	}
 	newName := "New" + e.name
 	if p.pkg.Scope().Lookup(newName) != nil {
