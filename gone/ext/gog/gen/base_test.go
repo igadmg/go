@@ -78,7 +78,7 @@ func (Unit) Render() {}
 		// A transient base goes wholly into the transient part.
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
 		"func (e *Sprite) InitTransient(rs ecs.ReentrySet, call DrawFn) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Draw.InitPersistent(rs, call)\n}",
-		"func (e *Sprite) DeferTransient() {\n\te.Draw.Defer()\n}",
+		"func (e *Sprite) DeferTransient() {\n\te.Draw.Defer()\n\te.Draw = Draw{}\n}",
 		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs, e.Render)\n}",
 	)

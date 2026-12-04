@@ -105,7 +105,7 @@ func (Base) DeferTransient() {}
 ` + ecsEntity("Sub", "\tBase\n\tTr *Tr `ecs:\"transient\"`")
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Sub) DeferTransient() {\n\te.Base.DeferTransient()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t}\n}",
-		"func (e Sub) Defer() {\n\te.Base.Defer()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t}\n}",
+		"func (e Sub) DeferTransient() {\n\te.Base.DeferTransient()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t\t*e.Tr = Tr{}\n\t}\n}",
+		"func (e Sub) Defer() {\n\te.Base.Defer()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t\t*e.Tr = Tr{}\n\t}\n}",
 	)
 }

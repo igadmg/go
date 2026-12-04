@@ -28,9 +28,13 @@ func (Unit) Render() {}
 		"func (e Unit) Init(rs ecs.ReentrySet, bound int) {\n\te.InitPersistent(ecs.ReentrySet{}, bound)\n\te.InitTransient(rs)\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.View.InitTransient(rs, e.Render)\n}",
 		"func NewUnit(s *UnitStorage, bound int) Unit",
+		// Store clears the transient field; Restore's InitTransient sets it
+		// again.
+		"func (e *View) DeferTransient() {\n\te.Draw = nil\n}",
+		"func (e Unit) DeferTransient() {\n\tif e.View != nil {\n\t\te.View.DeferTransient()\n\t}\n}",
 	)
-	if strings.Contains(out, "ConstructTransient") || strings.Contains(out, "DeferTransient") {
-		t.Errorf("a scalar has nothing to construct or release:\n%s", out)
+	if strings.Contains(out, "ConstructTransient") {
+		t.Errorf("a scalar has nothing to construct:\n%s", out)
 	}
 }
 
@@ -100,8 +104,9 @@ type Panel struct {
 		"func (e *Panel) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Panel.InitPersistent(rs, 7)\n}",
 		"func (e Unit) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
-		// A transient field is released by DeferTransient.
-		"func (e Unit) DeferTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Defer()\n\t}\n}",
+		// A transient field is released by DeferTransient, and a transient
+		// component cleared whole: InitTransient sets it again.
+		"func (e Unit) DeferTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Defer()\n\t\t*e.Layer = Layer{}\n\t}\n\tif e.Panel != nil {\n\t\t*e.Panel = Panel{}\n\t}\n}",
 		"func (e Unit) Defer() {\n\te.DeferTransient()\n}",
 	)
 }
@@ -140,7 +145,7 @@ func (Sprite) Render() {}
 		// The derived entity builds and releases it in its transient part.
 		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.InitPersistent(rs, e.Render)\n}",
 		"func (e Sprite) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
-		"func (e Sprite) DeferTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
+		"func (e Sprite) DeferTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t\t*e.Draw = DrawC{}\n\t}\n}",
 		"func (e Sprite) Defer() {\n\te.DeferTransient()\n}",
 	)
 	if strings.Contains(out, "func (e Base) DeferTransient") {
@@ -169,4 +174,30 @@ func (Draw) Defer() {}
 		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n}",
 		"func (e Bunny) Defer() {\n\te.DeferTransient()\n}",
 	)
+}
+
+// An owned ref to a transient entity is a transient member without the tag:
+// the entity is not stored, its owner's Store releases it and Restore makes
+// and initializes it again.
+func TestOwnedTransientEntity(t *testing.T) {
+	draw := strings.Replace(ecsEntity("Draw", "\tN *N `gog:\"new\"`"), "ecs:\"archetype\"", "ecs:\"archetype, transient\"", 1)
+	src := `package p
+import "ecs"
+type N struct{ X int }
+func (c *N) Init(x int) { c.X = x }
+` + draw + `
+type View struct {
+	Back ecs.Ref[Draw] ` + "`gog:\"new: '#1'\"`" + `
+}
+` + ecsEntity("Unit", "\tView *View `gog:\"new\"`")
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e *View) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Back.Id.IsNull() {",
+		"func (e *View) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Back.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
+		"func (e *View) DeferTransient() {\n\te.Back = e.Back.Defer()\n}",
+		"func (e Unit) DeferTransient() {\n\tif e.View != nil {\n\t\te.View.DeferTransient()\n\t}\n}",
+	)
+	if strings.Contains(out, "func (e *View) ConstructPersistent") {
+		t.Errorf("the transient entity is made with the persistent part:\n%s", out)
+	}
 }
