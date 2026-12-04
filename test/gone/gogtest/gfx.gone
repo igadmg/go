@@ -63,20 +63,28 @@ type BoundComponent struct {
 	Bound rect2.Float32 `gog:"new"`
 }
 
-// AnimatedSprite inherits DrawEntity and adds BoundComponent.
+// AnimatedSprite inherits DrawEntity and adds BoundComponent. The base tag
+// binds the base's drawCall parameter to the sprite's own Render method, as
+// gogen-gog binds `new` values to the base's Init parameters.
 type AnimatedSprite entity {
-	DrawEntity `gog:"new: '@.Draw.DrawCall', prepare: { Layer: 'Named(LayerUI)' }"`
+	DrawEntity `gog:"new: '@.Render', prepare: { Layer: 'Named(LayerUI)' }"`
 	Bound      *BoundComponent `gog:"new"`
 }
+
+var rendered int
+
+func (a AnimatedSprite) Render(source rect2.Float32) { rendered++ }
 
 // AnimatedSpriteStrange is the gfx shape adapted to GONE: the original used
 // value components (DrawCall DrawComponent), which GONE entity fields do not
 // support, so they are pointers here.
 type AnimatedSpriteStrange entity {
-	DrawEntity `gog:"new: '@.Draw.DrawCall', prepare: { Layer: 'Named(LayerUI)' }"`
+	DrawEntity `gog:"new: '@.Render', prepare: { Layer: 'Named(LayerUI)' }"`
 	DrawCall   *DrawComponent  `gog:"new: drawCall"`
 	Bound      *BoundComponent `gog:"new"`
 }
+
+func (a AnimatedSpriteStrange) Render(source rect2.Float32) { rendered++ }
 
 // NestedComponent contains another generated component and a LayerComponent.
 type NestedComponent struct {

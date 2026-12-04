@@ -26,8 +26,13 @@ func TestComponents(t *testing.T) {
 	}
 
 	a := NewAnimatedSprite(&w.AnimatedSprite, rect2.Float32{})
-	if a.Draw == nil || a.Bound == nil {
+	if a.Draw == nil || a.Bound == nil || a.Draw.DrawCall == nil {
 		t.Fatal("AnimatedSprite components were not constructed")
+	}
+	rendered = 0
+	a.Draw.DrawCall(rect2.Float32{})
+	if rendered != 1 {
+		t.Fatal("the base draw call is not bound to AnimatedSprite.Render")
 	}
 	a.Layer.Layer = &Layer{}
 	preparedNamed = 0

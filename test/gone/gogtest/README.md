@@ -12,8 +12,10 @@ features that bunnymark does not:
   `Defer` wrapper and the entity calls it;
 - `prepare: { Layer: 'Named(LayerUI)' }` on an embedded base, rendered as
   `e.Layer.PrepareNamed(LayerUI)`;
-- `gog:"new: '@.Draw.DrawCall'"` on an embedded base, rendered as a call to
-  the base constructor;
+- `gog:"new: '@.Render'"` on an embedded base: the value binds the base's
+  `drawCall` parameter, so the base's `Draw` component calls the sprite's own
+  `Render` (gogen-gog's `'@.Draw'` with the method renamed, since a GONE
+  entity cannot have a `Draw` field and a `Draw` method);
 - a nested component (`NestedComponent.Child`) with generated `Init`;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
   per-platform scheme types, aliases (`laptop: desktop`) and `default`;
@@ -33,9 +35,6 @@ Not covered yet (adaptations from the original gfx):
 
 - value component fields (`DrawCall DrawComponent`) are not supported by
   GONE entity fields; `AnimatedSpriteStrange` uses pointers instead;
-- the original `@.Draw` expression is not type-correct for the gfx test
-  shape (`DrawComponent.Init` wants `DrawCallFn`), so the conformance uses
-  `@.Draw.DrawCall`;
 - the input conformance uses the generic `gone.ext/gog/input` contract: it
   records item kind/props/callback and scheme selection, but does not create
   real engine key/mouse/gesture entities yet.
