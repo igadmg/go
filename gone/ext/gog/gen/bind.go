@@ -41,7 +41,8 @@ func joinArgs(args []arg) string {
 }
 
 // bindNew applies a `new` spec to the parameters of a target (a component's
-// Init, a base entity's Construct). It returns the arguments of the call and
+// InitPersistent then InitTransient, an owned entity's Init, a base entity's
+// InitPersistent). It returns the arguments of the call and
 // the parameters the caller must expose in its own signature.
 //
 // A parameter is bound by its target field (the map form), else by the next
@@ -139,10 +140,9 @@ func signatureParams(fn *types.Func) []param {
 type callKind int
 
 const (
-	callInit         callKind = iota // e.F.Init(args)
+	callInit         callKind = iota // e.F.Init(args): a user Init of a component
 	callAssign                       // e.F = arg
-	callConstruct                    // e.Base.Construct(args)
-	callOwnedInit                    // x, ok := e.F.<expr>(); x.GogInit(args)
+	callOwnedInit                    // x, ok := e.F.<expr>(); x.Init(ecs.ReentrySet{}, args)
 	callMethod                       // e.F.<method>(args): a lifecycle method of a member
 	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
@@ -159,9 +159,8 @@ type call struct {
 	alloc    *types.Named // component to allocate when the field is a nil pointer
 	nilCheck bool         // call only when the field is not nil
 
-	transient   bool // a step of the transient part
-	cons        bool // the construction pass (ConstructOwned, ConstructTransient)
-	restoreOnly bool // only in ConstructTransient/InitTransient: the base's Construct covers creation
+	transient bool // a step of the transient part
+	cons      bool // the construction pass (ConstructPersistent, ConstructTransient)
 }
 
 func (c call) render(p *printer, b *strings.Builder) {
@@ -173,10 +172,13 @@ func (c call) render(p *printer, b *strings.Builder) {
 		fmt.Fprintf(b, "\te.%s.Init(%s)\n", c.field, joinArgs(c.args))
 	case callAssign:
 		fmt.Fprintf(b, "\te.%s = %s\n", c.field, joinArgs(c.args))
-	case callConstruct:
-		fmt.Fprintf(b, "\te.%s.Construct(%s)\n", c.field, joinArgs(c.args))
 	case callOwnedInit:
-		fmt.Fprintf(b, "\tif x, ok := e.%s.%s(); ok {\n\t\tx.GogInit(%s)\n\t}\n", c.field, c.expr, joinArgs(c.args))
+		// An owned entity starts a pass of its own, as in gogen-gog.
+		args := c.owned.ecsName(p, "ReentrySet") + "{}"
+		if len(c.args) != 0 {
+			args += ", " + joinArgs(c.args)
+		}
+		fmt.Fprintf(b, "\tif x, ok := e.%s.%s(); ok {\n\t\tx.Init(%s)\n\t}\n", c.field, c.expr, args)
 	case callMethod:
 		if c.nilCheck {
 			fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t}\n", c.field, c.field, c.method, joinArgs(c.args))
@@ -198,35 +200,35 @@ func renderCalls(p *printer, b *strings.Builder, calls []call) {
 }
 
 // memberInitCalls plans the initialization of one gog:"new" member of an
-// entity or a component: Init (and InitTransient) of a component, GogInit
-// of an owned entity, or an assignment. The steps are marked transient by
-// the member's mode. It returns the parameters the steps expose.
+// entity or a component: InitPersistent (and InitTransient) of a component,
+// Init of an owned entity, or an assignment. The steps are marked transient
+// by the member's mode. It returns the parameters the steps expose.
 func memberInitCalls(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, mode memberMode, allocNested bool) ([]call, []param, error) {
 	if o, ok := ownedRefOf(f); ok && !o.slice {
-		cl, exposed, err := ownedInitCall(p, where, o, components)
-		if err != nil {
+		cl, exposed, ok, err := ownedInitCall(p, where, o, components)
+		if err != nil || !ok {
 			return nil, nil, err
 		}
 		cl.transient = mode == modeFullT
 		return []call{cl}, exposed, nil
 	}
-	if c := component(f.typ); c != nil {
+	if c := memberComponent(f); c != nil {
 		cp := partsOf(c, components)
 		if cp.err != nil {
 			return nil, nil, cp.err
 		}
-		if !cp.hasInit && !cp.hasInitT {
+		if cp.initPCall == "" && !cp.hasInitT {
 			if components[c] == nil && (len(spec.positional) > 0 || len(spec.keys) > 0) {
-				return nil, nil, fmt.Errorf("%s: gog new values need %s.Init", where, c.Obj().Name())
+				return nil, nil, fmt.Errorf("%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
 			}
 			// Make (or the parent) allocates the component; a component
-			// without Init has nothing to construct.
+			// without Init has nothing to initialize.
 			return nil, nil, nil
 		}
-		// The values bind Init's parameters, then InitTransient's.
+		// The values bind InitPersistent's parameters, then InitTransient's.
 		var target []param
 		np := 0
-		if cp.hasInit {
+		if cp.initPCall != "" {
 			target = append(target, cp.initParams...)
 			np = len(cp.initParams)
 		}
@@ -238,7 +240,11 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 			return nil, nil, err
 		}
 		var calls []call
-		if cp.hasInit {
+		switch cp.initPCall {
+		case "InitPersistent":
+			pargs := append([]arg{{rs: true}}, args[:np]...)
+			calls = append(calls, call{kind: callMethod, field: f.name, method: "InitPersistent", args: pargs, transient: mode == modeFullT})
+		case "Init":
 			calls = append(calls, call{kind: callInit, field: f.name, args: args[:np], transient: mode == modeFullT})
 		}
 		if cp.hasInitT {
@@ -262,13 +268,13 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 // its base first, then its own fields. A step is marked transient when its
 // member is (transient.go); the caller renders the passes in order.
 //
-// The embedded base is constructed through its Construct when one is visible
-// (a user method, or the generated one of a base in another package, which
-// is in the export data); its parameters are bound by the base's `new` tag.
-// Otherwise the base's fields are constructed inline (the generated
-// Construct of a base in this package is not in the materialized view), and
+// The passes of the embedded base are called when the base declares them (a
+// user method, or the generated one of a base in another package, which is
+// in the export data); the base's `new` tag binds InitPersistent's
+// parameters. Otherwise the base's fields are handled inline (the generated
+// methods of a base in this package are not in the materialized view), and
 // the tag binds the parameters the base itself would expose. A field the
-// entity overrides is constructed by the entity, not by the base.
+// entity overrides is handled by the entity, not by the base.
 func entityPlan(p *printer, named *types.Named, components map[*types.Named]*componentInfo, seen map[*types.Named]bool) ([]call, []param, error) {
 	if seen[named] {
 		return nil, nil, fmt.Errorf("%s: cyclic entity inheritance", named.Obj().Name())
@@ -305,54 +311,70 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			base := f.Type().(*types.Named)
 			// A transient base is built whole in the transient part.
 			baseT := !entTransient && (ecsTagHas(st.Tag(i), "transient") || isTransientType(base))
-			if fn := ownMethod(base, "Construct"); fn != nil {
-				args, exposed, err := bindNew(where, spec, signatureParams(fn), f.Name())
-				if err != nil {
-					return nil, nil, err
+			// The base's passes, in the base's own frame. A pass the base
+			// declares (a user method, or the generated one of a base in
+			// another package) is called; the others are inlined.
+			declared := map[string]*types.Func{}
+			for _, pass := range entityPasses {
+				if fn := ownMethod(base, pass); fn != nil {
+					declared[pass] = fn
 				}
-				calls = append(calls, call{kind: callConstruct, field: f.Name(), args: args, transient: baseT})
-				if !entTransient && !baseT {
-					// Construct builds the base's transient part; Restore
-					// needs the base's own transient passes.
-					if ownMethod(base, "ConstructTransient") != nil {
-						calls = append(calls, call{kind: callMethod, field: f.Name(), method: "ConstructTransient",
-							args: []arg{{rs: true}}, transient: true, cons: true, restoreOnly: true})
-					}
-					if ownMethod(base, "InitTransient") != nil {
-						calls = append(calls, call{kind: callMethod, field: f.Name(), method: "InitTransient",
-							args: []arg{{rs: true}}, transient: true, restoreOnly: true})
-					}
-				}
-				if err := mergeParams(name, &params, exposed); err != nil {
-					return nil, nil, err
-				}
-				continue
 			}
-			bcalls, bparams, err := entityPlan(p, base, components, seen)
+			inline, bparams, err := entityPlan(p, base, components, seen)
 			if err != nil {
 				return nil, nil, err
 			}
-			args, exposed, err := bindNew(where, spec, bparams, f.Name())
+			var bcalls []call
+			for _, bc := range inline {
+				if declared[passOf(bc)] == nil && !own[bc.field] { // an own field overrides the base's
+					bcalls = append(bcalls, bc)
+				}
+			}
+			target := bparams
+			if fn := declared["InitPersistent"]; fn != nil {
+				target = nil
+				if ps := signatureParams(fn); len(ps) > 0 {
+					target = ps[1:]
+				}
+			}
+			args, exposed, err := bindNew(where, spec, target, f.Name())
 			if err != nil {
 				return nil, nil, err
+			}
+			rsArg := []arg{{rs: true}}
+			for _, pass := range entityPasses {
+				if declared[pass] == nil {
+					continue
+				}
+				cl := call{kind: callMethod, field: f.Name(), method: pass, args: rsArg,
+					cons: strings.HasPrefix(pass, "Construct"), transient: strings.HasSuffix(pass, "Transient")}
+				if pass == "InitPersistent" {
+					cl.args = append(append([]arg(nil), rsArg...), args...)
+				}
+				bcalls = append(bcalls, cl)
 			}
 			sub := map[string]arg{}
-			for j, bp := range bparams {
-				sub[bp.name] = args[j]
+			if declared["InitPersistent"] == nil {
+				for j, bp := range bparams {
+					sub[bp.name] = args[j]
+				}
 			}
 			used := map[string]bool{}
-			for _, bc := range bcalls {
-				if own[bc.field] {
-					continue // overridden by this entity
+			for _, a := range args {
+				if declared["InitPersistent"] != nil && a.param != "" {
+					used[a.param] = true
 				}
+			}
+			for _, bc := range bcalls {
 				switch {
 				case entTransient:
-					if bc.restoreOnly {
-						continue
-					}
 					bc.transient = false
 				case baseT:
 					bc.transient = true
+				}
+				if bc.field == f.Name() {
+					calls = append(calls, bc)
+					continue
 				}
 				for k, a := range bc.args {
 					if a.param == "" {
@@ -408,6 +430,24 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		calls[i].args = append([]arg(nil), calls[i].args...)
 	}
 	return calls, params, nil
+}
+
+// entityPasses are the lifecycle passes of an entity, as in gogen-gog:
+// Construct() runs the construction ones, Init(rs, params) the others, and
+// ecs.Ref.Restore the transient ones.
+var entityPasses = []string{"ConstructPersistent", "ConstructTransient", "InitPersistent", "InitTransient"}
+
+// passOf returns the pass a step belongs to.
+func passOf(c call) string {
+	switch {
+	case c.cons && c.transient:
+		return "ConstructTransient"
+	case c.cons:
+		return "ConstructPersistent"
+	case c.transient:
+		return "InitTransient"
+	}
+	return "InitPersistent"
 }
 
 // isEntityType reports an embedded base entity.

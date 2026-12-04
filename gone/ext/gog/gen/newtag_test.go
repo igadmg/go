@@ -57,9 +57,8 @@ func (e E) Draw() {}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e *DrawComponent) Init(layer LayerId, drawCall DrawCallFn)",
-		"e.D.Init(LayerGoods, e.Draw)",
-		"func (e E) Construct() E",
+		"func (e *DrawComponent) InitPersistent(rs ecs.ReentrySet, layer LayerId, drawCall DrawCallFn)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet) {\n\te.D.InitPersistent(rs, LayerGoods, e.Draw)\n}",
 		"func NewE(s *EStorage) E",
 	)
 }
@@ -81,8 +80,7 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e E) Construct(background_drawCall DrawCallFn) E",
-		"e.D.Init(gfx.LayerAuto, background_drawCall)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, background_drawCall DrawCallFn) {\n\te.D.InitPersistent(rs, gfx.LayerAuto, background_drawCall)\n}",
 		"func NewE(s *EStorage, background_drawCall DrawCallFn) E",
 	)
 }
@@ -121,10 +119,8 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e *ScreenModel) Init(world World, player Player)",
-		"func (e E) Construct(w World, p Player, colony Colony) E",
-		"e.Model.Init(w, p)",
-		"e.Colony.Init(w, colony)",
+		"func (e *ScreenModel) InitPersistent(rs ecs.ReentrySet, world World, player Player)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, w World, p Player, colony Colony) {\n\te.Model.InitPersistent(rs, w, p)\n\te.Colony.InitPersistent(rs, w, colony)\n}",
 	)
 }
 
@@ -149,9 +145,8 @@ func (e E) Draw() {}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e *ViewModel) Init(title string, panel_drawCall DrawCallFn)",
-		"e.VM.Init(title, e.Draw)",
-		"func (e E) Construct(title string) E",
+		"func (e *ViewModel) InitPersistent(rs ecs.ReentrySet, title string, panel_drawCall DrawCallFn)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, title string) {\n\te.VM.InitPersistent(rs, title, e.Draw)\n}",
 	)
 }
 
@@ -183,10 +178,8 @@ type Bound struct {
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Base) Construct(layer LayerId, drawCall DrawCallFn) Base",
-		"func (e Derived) Construct(rect [4]float32) Derived",
-		"e.Draw.Init(0, e.Render)",
-		"e.Bound.Init(rect)",
+		"func (e Base) InitPersistent(rs ecs.ReentrySet, layer LayerId, drawCall DrawCallFn)",
+		"func (e Derived) InitPersistent(rs ecs.ReentrySet, rect [4]float32) {\n\te.Draw.InitPersistent(rs, 0, e.Render)\n\te.Bound.InitPersistent(rs, rect)\n}",
 		"func NewDerived(s *DerivedStorage, rect [4]float32) Derived",
 	)
 }
@@ -210,15 +203,15 @@ type DerivedStorage struct{}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Derived) Construct(l LayerId, fn DrawCallFn) Derived",
-		"e.Draw.Init(l, fn)",
+		"func (e Derived) InitPersistent(rs ecs.ReentrySet, l LayerId, fn DrawCallFn) {\n\te.Draw.InitPersistent(rs, l, fn)\n}",
 	)
 }
 
-// A base with a visible Construct (a user method, or a generated one from
-// another package) is constructed through it.
-func TestNewBaseConstructMethod(t *testing.T) {
+// A base that declares InitPersistent (a user method, or a generated one
+// from another package) is initialized through it.
+func TestNewBaseInitMethod(t *testing.T) {
 	src := `package p
+import "ecs"
 ` + marker + `
 type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
@@ -226,7 +219,7 @@ type Base struct {
 	_store *BaseStorage
 }
 type BaseStorage struct{}
-func (e Base) Construct(layer int, name string) Base { return e }
+func (e Base) InitPersistent(rs ecs.ReentrySet, layer int, name string) {}
 type Derived struct {
 	Base ` + "`gog:\"new: '#7'\"`" + `
 	_store *DerivedStorage
@@ -235,13 +228,13 @@ type DerivedStorage struct{}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Derived) Construct(name string) Derived",
-		"e.Base.Construct(7, name)",
+		"func (e Derived) InitPersistent(rs ecs.ReentrySet, name string) {\n\te.Base.InitPersistent(rs, 7, name)\n}",
+		"func NewDerived(s *DerivedStorage, name string) Derived {\n\te := s.Make()\n\te.Init(ecs.ReentrySet{}, name)\n",
 	)
 }
 
 // A component with a nested component: the tag of the nested field binds
-// the child's parameters inside the parent's Init.
+// the child's parameters inside the parent's InitPersistent.
 func TestNewNestedComponentBinding(t *testing.T) {
 	src := `package p
 ` + marker + drawSrc + `
@@ -258,11 +251,10 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e *View) Init(drawCall DrawCallFn)",
+		"func (e *View) InitPersistent(rs ecs.ReentrySet, drawCall DrawCallFn)",
 		"e.Draw = new(DrawComponent)",
-		"e.Draw.Init(LayerGoods, drawCall)",
-		"e.View.Init(background_drawCall)",
-		"func (e E) Construct(background_drawCall DrawCallFn) E",
+		"e.Draw.InitPersistent(rs, LayerGoods, drawCall)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, background_drawCall DrawCallFn) {\n\te.View.InitPersistent(rs, background_drawCall)\n}",
 	)
 }
 

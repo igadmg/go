@@ -1,0 +1,28 @@
+// Package derived inherits an entity of another package: the base's
+// generated passes are in its export data, so gog calls them.
+package derived
+
+import (
+	"ecs"
+	"gamemath/rect2"
+	gfx "gone.test/gogtest"
+)
+
+// TextComponent is a local component of the derived entity.
+type TextComponent struct {
+	Text string `gog:"new"`
+}
+
+// LabelSprite binds the base's drawCall to its own Render.
+type LabelSprite entity {
+	gfx.DrawEntity `gog:"new: '@.Render'"`
+	Text           *TextComponent `gog:"new"`
+}
+
+var Rendered int
+
+func (l LabelSprite) Render(source rect2.Float32) { Rendered++ }
+
+type DerivedWorld world {
+	LabelSprite
+}

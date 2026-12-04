@@ -9,17 +9,16 @@
 // are recognized by the ecs.MetaTag archetype marker that GONE lowering adds;
 // components are ordinary structs referenced by entity fields.
 //
-// The generated lifecycle is:
+// The generated lifecycle is gogen-gog's (generateConstructor):
 //
-//	NewX(storage, params...)  // storage.Make + Construct + Init
-//	Construct(params...)      // initialize components and refs
-//	Init()                    // component Init methods, BeforeInit/AfterInit
-//	Prepare()                 // component Prepare methods, Before/AfterPrepare
-//	Defer()                   // component Defer methods, Before/AfterDefer
+//	NewX(storage, params...)   // storage.Make + Construct() + Init(ecs.ReentrySet{}, params...)
+//	Construct()                // ConstructPersistent + ConstructTransient
+//	Init(rs, params...)        // InitPersistent + InitTransient, BeforeInit/AfterInit
+//	Prepare()                  // component Prepare methods, Before/AfterPrepare
+//	Defer()                    // component Defer methods, Before/AfterDefer
 //
-// plus the transient passes ecs.Ref.Store/Restore call (transient.go):
-//
-//	ConstructTransient(rs)    // InitTransient(rs), DeferTransient()
+// The transient passes are what ecs.Ref.Store/Restore call (transient.go):
+// DeferTransient(), ConstructTransient(rs), InitTransient(rs).
 //
 // A method the user declared wins: gog does not generate it.
 package gen
@@ -98,6 +97,10 @@ type field struct {
 	// viaTransient: inherited from a transient base entity, so transient in
 	// this entity (transient.go).
 	viaTransient bool
+
+	// embedded: an embedded field of a component; a struct there is a
+	// base component (memberComponent).
+	embedded bool
 }
 
 func collectEntities(pkg *types.Package) []*entity {

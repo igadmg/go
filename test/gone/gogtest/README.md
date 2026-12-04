@@ -3,10 +3,14 @@
 A GONE-adapted subset of `mengine/pkg/gogen-test/gfx`. It exercises the gog
 features that bunnymark does not:
 
-- component `Init` generated from scalar `gog:"new"` fields
+- gogen-gog's protocol: `NewX` = `Make`, `Construct()`, `Init(rs, params)`;
+  construction and initialization are apart, so a live entity can be
+  initialized again without allocating its owned entities again, and made
+  dormant (`Store`) without being released (`TestConstructInitProtocol`);
+- component `InitPersistent` generated from scalar `gog:"new"` fields
   (`DrawComponent.DrawCall`, `BoundComponent.Bound`);
-- entity constructors calling component `Init` with named parameters
-  (`gog:"new: drawCall"`);
+- entity `InitPersistent` calling component `InitPersistent` with named
+  parameters (`gog:"new: drawCall"`);
 - inheritance (`DoubleDrawEntity`, `AnimatedSprite`) with component parameters;
 - a user `Prepare` and `DeferPersistent` on `LayerComponent`; gog generates the
   `Defer` wrapper and the entity calls it;
@@ -16,15 +20,24 @@ features that bunnymark does not:
   `drawCall` parameter, so the base's `Draw` component calls the sprite's own
   `Render` (gogen-gog's `'@.Draw'` with the method renamed, since a GONE
   entity cannot have a `Draw` field and a `Draw` method);
-- a nested component (`NestedComponent.Child`) with generated `Init`;
+- a nested component (`NestedComponent.Child`) with generated `InitPersistent`;
 - an owned entity (`TrailComponent.Segment DrawEntityRef \`gog:"new"\``):
-  `ConstructOwned` allocates it in the owner's world, `Init` calls
-  `DrawEntity.GogInit`, `Defer` releases it; `ecs:"reference"` (`Peer`) is
-  left alone;
+  `ConstructPersistent` allocates and constructs it in the owner's world
+  (`GogAllocate`), `InitPersistent` calls `DrawEntity.Init(ecs.ReentrySet{},
+  drawCall)`, `Defer` releases it; `ecs:"reference"` (`Peer`) is left alone;
 - persistent/transient (`ViewComponent`): `ecs:"transient"` fields go to
   `InitTransient`/`ConstructTransient`/`DeferTransient`; `ecs.Ref.Store`
   releases the transient owned entity, `Restore` rebuilds it and the draw
   call; one `ecs.ReentrySet` runs a component's pass once;
+- a base component (`LabelComponent` embeds `PanelComponent` by value, with
+  no tag): `LabelComponent.InitPersistent`/`InitTransient` expose the base's
+  parameters and call the base's, and its construction, `Prepare` and
+  `DeferTransient` chain to the base's, including the base's transient
+  owned entity across `Store`/`Restore`;
+- an imported base (`derived.LabelSprite` embeds `gfx.DrawEntity`): the
+  base's passes are in gfx's export data, so the derived entity calls them
+  (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
+  of handling the base's fields itself;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
   per-platform scheme types, aliases (`laptop: desktop`) and `default`;
 - `AnimatedSpriteStrange` adapted to pointer components;
