@@ -1,0 +1,46 @@
+{
+  "package": "gone.test/demo/events",
+  "package_name": "events",
+  "entities": [
+    {
+      "name": "gone.test/demo/events.Counter",
+      "local": "Counter",
+      "storage": "CounterStorage",
+      "components": [
+        {
+          "field": "Count",
+          "key": "gone.test/demo/events.Count",
+          "type": "*Count",
+          "flags": 4
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": [
+    {
+      "name": "EventWorld",
+      "entities": [
+        {
+          "field": "Counter",
+          "name": "Counter",
+          "storage_pkg": "",
+          "storage_name": "CounterStorage"
+        },
+        {
+          "field": "Ping",
+          "name": "Ping",
+          "storage_pkg": "",
+          "storage_name": "PingStorage"
+        },
+        {
+          "field": "Tick",
+          "name": "Tick",
+          "package": "gone.test/demo/signal",
+          "storage_pkg": "signal",
+          "storage_name": "TickStorage"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+// Package signal declares an event and nothing else: the ecs generator
+// runs on the ecs:"event" annotation and declares its queue type.
+package signal
+
+import "ecs"
+
+// Tick is an event of another package for demo's EventWorld.
+type Tick struct {
+	ecs.MetaTag `ecs:"event"`
+
+	N int
+}
