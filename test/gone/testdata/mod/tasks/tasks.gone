@@ -1,0 +1,20 @@
+// Package tasks checks the exported type ids of components and entities
+// (D54): task barriers name them as X_Type, of this package and of others.
+package tasks
+
+import "ecs"
+
+type Speed struct {
+	V int
+}
+
+type Heat struct {
+	T int
+}
+
+type Engine entity {
+	Speed *Speed
+	Heat  *Heat
+}
+
+var _ = ecs.MetaTag{}

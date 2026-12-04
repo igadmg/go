@@ -255,6 +255,10 @@ var _ClicksDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var Clicks_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Clicks",
+	Version: 2,
+}
 var _DeepViewDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DeepView",
 	Kind:    ecs.KindComponent,
@@ -269,6 +273,10 @@ var _DeepViewDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var DeepView_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.DeepView",
+	Version: 2,
+}
 var _DemoComponentDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoComponent",
 	Kind:    ecs.KindComponent,
@@ -282,6 +290,10 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 		Type:  "string",
 		Flags: 0,
 	}},
+}
+var DemoComponent_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.DemoComponent",
+	Version: 4,
 }
 var _DemoLinkDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoLink",
@@ -301,6 +313,10 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 		Flags: 1,
 	}},
 }
+var DemoLink_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.DemoLink",
+	Version: 3,
+}
 var _FancyLabelDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.FancyLabel",
 	Kind:    ecs.KindComponent,
@@ -315,6 +331,10 @@ var _FancyLabelDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var FancyLabel_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.FancyLabel",
+	Version: 2,
+}
 var _ScreenLayoutDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.ScreenLayout",
 	Kind:    ecs.KindComponent,
@@ -324,6 +344,10 @@ var _ScreenLayoutDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+}
+var ScreenLayout_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.ScreenLayout",
+	Version: 2,
 }
 var _ScreenModelDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.ScreenModel",
@@ -335,6 +359,10 @@ var _ScreenModelDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var ScreenModel_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.ScreenModel",
+	Version: 2,
+}
 var _ScreenViewDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.ScreenView",
 	Kind:    ecs.KindComponent,
@@ -345,6 +373,10 @@ var _ScreenViewDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var ScreenView_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.ScreenView",
+	Version: 2,
+}
 var _SharedPosDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SharedPos",
 	Kind:    ecs.KindComponent,
@@ -354,6 +386,10 @@ var _SharedPosDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+}
+var SharedPos_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.SharedPos",
+	Version: 2,
 }
 var _SubScreenModelDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SubScreenModel",
@@ -369,6 +405,10 @@ var _SubScreenModelDesc = &ecs.TypeDesc{
 		Flags: 2,
 	}},
 }
+var SubScreenModel_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.SubScreenModel",
+	Version: 2,
+}
 var _SubScreenViewDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SubScreenView",
 	Kind:    ecs.KindComponent,
@@ -382,6 +422,10 @@ var _SubScreenViewDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+}
+var SubScreenView_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.SubScreenView",
+	Version: 2,
 }
 
 type ClicksDto struct {
@@ -557,6 +601,7 @@ var _AlphaType = ecs.TypeId{
 	Name:    "gone.test/demo.Alpha",
 	Version: 4,
 }
+var Alpha_Type = &_AlphaType
 var _AlphaDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Alpha",
 	Kind:    ecs.KindArchetype,
@@ -870,6 +915,7 @@ var _BetaType = ecs.TypeId{
 	Name:    "gone.test/demo.Beta",
 	Version: 4,
 }
+var Beta_Type = &_BetaType
 var _BetaDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Beta",
 	Kind:    ecs.KindArchetype,
@@ -1166,6 +1212,7 @@ var _ButtonType = ecs.TypeId{
 	Name:    "gone.test/demo.Button",
 	Version: 2,
 }
+var Button_Type = &_ButtonType
 var _ButtonDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Button",
 	Kind:    ecs.KindArchetype,
@@ -1563,6 +1610,7 @@ var _DeepScreenType = ecs.TypeId{
 	Name:    "gone.test/demo.DeepScreen",
 	Version: 2,
 }
+var DeepScreen_Type = &_DeepScreenType
 var _DeepScreenDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DeepScreen",
 	Kind:    ecs.KindArchetype,
@@ -1986,6 +2034,7 @@ var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
 	Version: 5,
 }
+var DemoEntity_Type = &_DemoEntityType
 var _DemoEntityDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoEntity",
 	Kind:    ecs.KindArchetype,
@@ -2311,6 +2360,7 @@ var _KnobType = ecs.TypeId{
 	Name:    "gone.test/demo.Knob",
 	Version: 2,
 }
+var Knob_Type = &_KnobType
 var _KnobDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Knob",
 	Kind:    ecs.KindArchetype,
@@ -2723,6 +2773,7 @@ var _LinkerType = ecs.TypeId{
 	Name:    "gone.test/demo.Linker",
 	Version: 3,
 }
+var Linker_Type = &_LinkerType
 var _LinkerDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Linker",
 	Kind:    ecs.KindArchetype,
@@ -3036,6 +3087,7 @@ var _OverlayType = ecs.TypeId{
 	Name:    "gone.test/demo.Overlay",
 	Version: 1,
 }
+var Overlay_Type = &_OverlayType
 var _OverlayDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Overlay",
 	Kind:    ecs.KindArchetype,
@@ -3350,6 +3402,7 @@ var _PlainScreenType = ecs.TypeId{
 	Name:    "gone.test/demo.PlainScreen",
 	Version: 2,
 }
+var PlainScreen_Type = &_PlainScreenType
 var _PlainScreenDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.PlainScreen",
 	Kind:    ecs.KindArchetype,
@@ -3823,6 +3876,7 @@ var _SubScreenType = ecs.TypeId{
 	Name:    "gone.test/demo.SubScreen",
 	Version: 2,
 }
+var SubScreen_Type = &_SubScreenType
 var _SubScreenDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SubScreen",
 	Kind:    ecs.KindArchetype,
@@ -4440,6 +4494,7 @@ var EcsPackage *ecs.Package
 
 func RegisterWorld() {
 	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_KnobType, &_LinkerType, &_OverlayType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")

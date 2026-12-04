@@ -52,6 +52,9 @@ func (p *Package) GetTypeIdByName(name string) TypeT {
 	if t, ok := p.EntitiesByName[name]; ok {
 		return t.TypeId()
 	}
+	if t, ok := p.ComponentsByName[name]; ok {
+		return t.TypeId()
+	}
 	return InvalidType
 }
 
