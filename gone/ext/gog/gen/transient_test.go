@@ -1,0 +1,146 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gen
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestTransientScalar(t *testing.T) {
+	src := `package p
+import "ecs"
+type DrawFn func()
+type View struct {
+	Bound int    ` + "`gog:\"new\"`" + `
+	Draw  DrawFn ` + "`ecs:\"transient\" gog:\"new\"`" + `
+}
+` + ecsEntity("Unit", "\tView *View `gog:\"new: 'bound, @.Render'\"`") + `
+func (Unit) Render() {}
+`
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e *View) Init(bound int) {\n\te.Bound = bound\n}",
+		"func (e *View) InitTransient(rs ecs.ReentrySet, draw DrawFn) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Draw = draw\n}",
+		"func (e Unit) Construct(bound int) Unit {\n\trs := ecs.ReentrySet{}\n\te.View.Init(bound)\n\te.View.InitTransient(rs, e.Render)\n\treturn e\n}",
+		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.View.InitTransient(rs, e.Render)\n}",
+		"func NewUnit(s *UnitStorage, bound int) Unit",
+	)
+	if strings.Contains(out, "ConstructTransient") || strings.Contains(out, "DeferTransient") {
+		t.Errorf("a scalar has nothing to construct or release:\n%s", out)
+	}
+}
+
+func TestTransientNeedsExpression(t *testing.T) {
+	src := `package p
+import "ecs"
+type View struct {
+	Draw func() ` + "`ecs:\"transient\" gog:\"new\"`" + `
+}
+` + ecsEntity("Unit", "\tView *View `gog:\"new\"`")
+	pkg := check(t, src)
+	_, err := generatePackage(&toolsPackage{Name: pkg.Name(), Types: pkg}, collectEntities(pkg))
+	if err == nil || !strings.Contains(err.Error(), "transient value draw") {
+		t.Fatalf("a transient parameter of an entity is accepted: %v", err)
+	}
+}
+
+func TestTransientOwnedRef(t *testing.T) {
+	src := `package p
+import "ecs"
+` + ecsEntity("Draw", "") + `
+type Sprite struct {
+	Call DrawRef ` + "`ecs:\"transient\" gog:\"new\"`" + `
+	Keep DrawRef ` + "`gog:\"new\"`" + `
+}
+` + ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")
+	out := generate(t, src)
+	wantAll(t, out,
+		// Each part is created in its own pass.
+		"func (e *Sprite) ConstructOwned(world ecs.WorldT) {\n\tif e.Keep.Id.IsNull() {",
+		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
+		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.GogInit()\n\t}\n}",
+		// and released in its own part; Defer releases both.
+		"func (e *Sprite) DeferPersistent() {\n\tecs.Ref[Draw]{Id: e.Keep.Id}.Defer()\n",
+		"func (e *Sprite) DeferTransient() {\n\tecs.Ref[Draw]{Id: e.Call.Id}.Defer()\n",
+		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
+		// The entity: the construction pass, then a fresh set for Init.
+		"func (e Unit) Construct() Unit {\n\trs := ecs.ReentrySet{}\n\te.Sprite.ConstructOwned(e.Id.GetWorld())\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n\trs = ecs.ReentrySet{}\n\te.Sprite.Init()\n\te.Sprite.InitTransient(rs)\n\treturn e\n}",
+		"func (e Unit) ConstructTransient(rs ecs.ReentrySet) {\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n}",
+		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs)\n}",
+		"func (e Unit) DeferTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferTransient()\n\t}\n}",
+		"func (e Unit) Defer() {\n\te.DeferTransient()\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferPersistent()\n\t}\n}",
+	)
+}
+
+func TestTransientMembers(t *testing.T) {
+	src := `package p
+import "ecs"
+type Layer struct{ n int }
+func (l *Layer) Defer() {}
+type Panel struct {
+	ecs.MetaTag ` + "`ecs:\"component, transient\"`" + `
+	N int ` + "`gog:\"new\"`" + `
+}
+` + ecsEntity("Unit", "\tLayer *Layer `ecs:\"transient\"`\n\tPanel *Panel `gog:\"new: '#7'\"`")
+	out := generate(t, src)
+	wantAll(t, out,
+		// A transient component type is built and released whole.
+		"func (e *Panel) Init(n int) {\n\te.N = n\n}",
+		"func (e Unit) Construct() Unit {\n\te.Panel.Init(7)\n\treturn e\n}",
+		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Panel.Init(7)\n}",
+		// A transient field is released by DeferTransient.
+		"func (e Unit) DeferTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Defer()\n\t}\n}",
+		"func (e Unit) Defer() {\n\te.DeferTransient()\n}",
+	)
+}
+
+func TestTransientBase(t *testing.T) {
+	src := `package p
+import "ecs"
+type DrawFn func()
+type DrawC struct {
+	Call DrawFn ` + "`gog:\"new\"`" + `
+}
+func (c *DrawC) Defer() {}
+type Base struct {
+	ecs.MetaTag ` + "`ecs:\"archetype, transient\"`" + `
+	ecs.Archetype
+	Draw *DrawC ` + "`gog:\"new: drawCall\"`" + `
+	_store *BaseStorage
+}
+var _BaseType = ecs.TypeId{}
+type BaseStorage struct{}
+func (s *BaseStorage) Make(size ...int) Base { return Base{} }
+type Sprite struct {
+	Base ` + "`gog:\"new: '@.Render'\"`" + `
+	_store *SpriteStorage
+}
+var _SpriteType = ecs.TypeId{}
+type SpriteStorage struct{}
+func (s *SpriteStorage) Make(size ...int) Sprite { return Sprite{} }
+func (Sprite) Render() {}
+`
+	out := generate(t, src)
+	wantAll(t, out,
+		// The transient base itself is not split.
+		"func (e Base) Construct(drawCall DrawFn) Base {\n\te.Draw.Init(drawCall)\n\treturn e\n}",
+		"func (e Base) Defer() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
+		// The derived entity builds and releases it in its transient part.
+		"func (e Sprite) Construct() Sprite {\n\te.Draw.Init(e.Render)\n\treturn e\n}",
+		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.Init(e.Render)\n}",
+		"func (e Sprite) DeferTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
+		"func (e Sprite) Defer() {\n\te.DeferTransient()\n}",
+	)
+	if strings.Contains(out, "func (e Base) DeferTransient") {
+		t.Errorf("a transient entity has no transient part of its own:\n%s", out)
+	}
+}
+
+func TestTransientParamNotReserved(t *testing.T) {
+	if got := safeParamName("rs", 0); got != "rs_" {
+		t.Fatalf("safeParamName(rs) = %q", got)
+	}
+}

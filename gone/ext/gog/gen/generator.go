@@ -17,6 +17,10 @@
 //	Prepare()                 // component Prepare methods, Before/AfterPrepare
 //	Defer()                   // component Defer methods, Before/AfterDefer
 //
+// plus the transient passes ecs.Ref.Store/Restore call (transient.go):
+//
+//	ConstructTransient(rs)    // InitTransient(rs), DeferTransient()
+//
 // A method the user declared wins: gog does not generate it.
 package gen
 
@@ -90,6 +94,10 @@ type field struct {
 	typ   types.Type
 	tag   string
 	owner *types.Named // entity that declared the field
+
+	// viaTransient: inherited from a transient base entity, so transient in
+	// this entity (transient.go).
+	viaTransient bool
 }
 
 func collectEntities(pkg *types.Package) []*entity {
@@ -235,7 +243,11 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 						baseField = f.Name()
 					}
 					baseFields, _, _ := flattenFields(b, bst)
+					baseT := ecsTagHas(st.Tag(i), "transient") || isTransientType(b)
 					for _, bf := range baseFields {
+						if baseT {
+							bf.viaTransient = true
+						}
 						add(bf)
 					}
 					continue

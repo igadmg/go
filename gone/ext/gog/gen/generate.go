@@ -127,7 +127,6 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 	}{
 		{"Init", "BeforeInit", "AfterInit"},
 		{"Prepare", "BeforePrepare", "AfterPrepare"},
-		{"Defer", "BeforeDefer", "AfterDefer"},
 	}
 	for _, m := range methods {
 		if hasOwnMethod(e.typ, m.name) {
@@ -199,7 +198,69 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 			hasInit = true
 		}
 	}
-	return hasInit, nil
+	return hasInit, generateEntityDefer(p, b, e, components)
+}
+
+// generateEntityDefer emits Defer and, when the entity has a transient part,
+// DeferTransient: Store releases the transient part, Defer everything.
+func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
+	baseHandled, baseT := false, false
+	if e.base != nil {
+		if fn := ownMethod(e.base, "Defer"); fn != nil {
+			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
+				return fmt.Errorf("%s: base %s.Defer has parameters; call it explicitly", e.name, e.base.Obj().Name())
+			}
+			baseHandled = true
+		}
+		baseT = ownMethod(e.base, "DeferTransient") != nil
+	}
+	transient := isTransientType(e.typ)
+	var deferP, deferT []call
+	for _, f := range e.fields {
+		inherited := f.owner != e.typ
+		for _, cl := range memberDeferCalls(f, memberModeOf(transient, f), components, false) {
+			switch {
+			case !cl.transient:
+				if !(baseHandled && inherited) { // the declared base method owns its fields
+					deferP = append(deferP, cl)
+				}
+			case !(inherited && (baseT || baseHandled)):
+				deferT = append(deferT, cl)
+			}
+		}
+	}
+
+	hasDT := hasOwnMethod(e.typ, "DeferTransient")
+	if !hasDT && (len(deferT) != 0 || baseT) {
+		hasDT = true
+		fmt.Fprintf(b, "\nfunc (e %s) DeferTransient() {\n", e.name)
+		if baseT {
+			fmt.Fprintf(b, "\te.%s.DeferTransient()\n", e.baseField)
+		}
+		renderCalls(p, b, deferT)
+		b.WriteString("}\n")
+	}
+	if hasOwnMethod(e.typ, "Defer") {
+		return nil
+	}
+	var body strings.Builder
+	if hasOwnMethod(e.typ, "BeforeDefer") {
+		body.WriteString("\te.BeforeDefer()\n")
+	}
+	if baseHandled {
+		fmt.Fprintf(&body, "\te.%s.Defer()\n", e.baseField)
+	}
+	if hasDT {
+		body.WriteString("\te.DeferTransient()\n")
+	}
+	renderCalls(p, &body, deferP)
+	if hasOwnMethod(e.typ, "AfterDefer") {
+		body.WriteString("\te.AfterDefer()\n")
+	}
+	if body.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e %s) Defer() {\n%s}\n", e.name, body.String())
+	}
+	return nil
 }
 
 // componentCall renders a call to a component method. It returns false when
@@ -223,15 +284,11 @@ func componentCall(_ *printer, e *entity, f *field, method, override string, com
 	if ci := components[c]; ci != nil {
 		switch method {
 		case "Init":
-			if !ci.hasInit || len(ci.initParams) != 0 {
+			if !ci.parts.hasInit || len(ci.parts.initParams) != 0 {
 				return "", false
 			}
 		case "Prepare":
-			if !ci.hasPrepare {
-				return "", false
-			}
-		case "Defer":
-			if !ci.hasDefer {
+			if !ci.parts.hasPrepare {
 				return "", false
 			}
 		}
@@ -317,16 +374,80 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 	if err != nil {
 		return err
 	}
-	var construct strings.Builder
+	// The passes: construction then initialization, each persistent then
+	// transient. Restore runs the transient ones alone, without parameters.
+	var consP, consT, initP, initT []call
 	for _, cl := range calls {
-		cl.render(&construct)
+		if cl.transient {
+			for _, a := range cl.args {
+				if a.param != "" {
+					return fmt.Errorf("%s.%s: transient value %s needs a gog new expression ('@...' or '#...'): InitTransient runs on Restore, without parameters", e.name, cl.field, a.param)
+				}
+			}
+		}
+		switch {
+		case cl.cons && cl.transient:
+			consT = append(consT, cl)
+		case cl.cons:
+			consP = append(consP, cl)
+		case cl.transient:
+			initT = append(initT, cl)
+		default:
+			initP = append(initP, cl)
+		}
 	}
+	creation := func(calls []call) []call {
+		var out []call
+		for _, cl := range calls {
+			if !cl.restoreOnly {
+				out = append(out, cl)
+			}
+		}
+		return out
+	}
+	hook := func(body *strings.Builder, name string) {
+		if hasOwnMethod(e.typ, name) {
+			fmt.Fprintf(body, "\te.%s()\n", name)
+		}
+	}
+
+	var construct strings.Builder
+	rs := &rsPasses{ecs: ecsQual(p)}
+	cons := append(append([]call(nil), consP...), creation(consT)...)
+	rs.start(&construct, cons)
+	renderCalls(p, &construct, consP)
+	hook(&construct, "AfterConstructPersistent")
+	renderCalls(p, &construct, creation(consT))
+	hook(&construct, "AfterConstructTransient")
+	inits := append(append([]call(nil), initP...), creation(initT)...)
+	rs.start(&construct, inits)
+	renderCalls(p, &construct, initP)
+	hook(&construct, "AfterInitPersistent")
+	renderCalls(p, &construct, creation(initT))
+	hook(&construct, "AfterInitTransient")
 
 	// Construct is only meaningful when there is work to do.
 	constructExists := hasOwnMethod(e.typ, "Construct") || construct.Len() > 0
 	if construct.Len() > 0 && !hasOwnMethod(e.typ, "Construct") {
 		fmt.Fprintf(b, "\nfunc (e %s) Construct(%s) %s {\n%s\treturn e\n}\n",
 			e.name, paramList(p, params), e.name, construct.String())
+	}
+
+	// The transient passes ecs.Ref.Restore calls.
+	for _, pass := range []struct {
+		name, hook string
+		calls      []call
+	}{
+		{"ConstructTransient", "AfterConstructTransient", consT},
+		{"InitTransient", "AfterInitTransient", initT},
+	} {
+		if hasOwnMethod(e.typ, pass.name) || (len(pass.calls) == 0 && !hasOwnMethod(e.typ, pass.hook)) {
+			continue
+		}
+		fmt.Fprintf(b, "\nfunc (e %s) %s(rs %s.ReentrySet) {\n", e.name, pass.name, ecsQual(p))
+		renderCalls(p, b, pass.calls)
+		hook(b, pass.hook)
+		b.WriteString("}\n")
 	}
 
 	// A user Init with parameters is a different lifecycle contract: neither
@@ -412,7 +533,7 @@ func safeParamName(name string, i int) string {
 		return fmt.Sprintf("arg%d", i)
 	}
 	switch name {
-	case "e", "s":
+	case "e", "s", "rs":
 		return name + "_"
 	}
 	return name

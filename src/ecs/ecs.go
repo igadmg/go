@@ -14,15 +14,19 @@ import (
 
 type MetaTag struct{} // Used to add tags to structs
 
-type ReentrySet map[TypeT]struct{}
+// ReentrySet makes a lifecycle pass (ConstructTransient, InitTransient) run
+// once per key. The key is anything comparable: gog keys a component pass
+// by the component's address, so a component reached twice in one pass (a
+// base and a derived entity both naming it) is handled once.
+type ReentrySet map[any]struct{}
 
-func (s ReentrySet) Once(id TypeT) bool {
-	_, ok := s[id]
+func (s ReentrySet) Once(key any) bool {
+	_, ok := s[key]
 	if ok {
 		return false
 	}
 
-	s[id] = struct{}{}
+	s[key] = struct{}{}
 	return true
 }
 

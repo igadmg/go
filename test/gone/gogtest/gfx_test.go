@@ -1,6 +1,7 @@
 package gfx
 
 import (
+	"ecs"
 	"testing"
 
 	"gamemath/rect2"
@@ -121,6 +122,52 @@ func TestOwnedEntity(t *testing.T) {
 	}
 	if _, ok := peer.Ref().Get(); !ok {
 		t.Fatal("Defer released a referenced entity")
+	}
+}
+
+func TestTransientRestore(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewViewEntity(&w.ViewEntity, rect2.Float32{}.SetWidth(2))
+	if e.View.Bound.Size.X != 2 || e.View.Draw == nil {
+		t.Fatal("ViewComponent was not initialized")
+	}
+	shadow := e.View.Shadow
+	if d, ok := shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+		t.Fatal("the transient owned entity was not created")
+	}
+	rendered = 0
+	e.View.Draw(rect2.Float32{})
+	if rendered != 1 {
+		t.Fatal("the transient draw call is not bound to ViewEntity.Render")
+	}
+
+	r := ecs.MakeRef[ViewEntity](e.Id)
+	r.Store()
+	if _, ok := shadow.Get(); ok || !e.View.Shadow.Id.IsNull() {
+		t.Fatal("Store did not release the transient owned entity")
+	}
+
+	e.View.Draw = nil
+	r.Restore()
+	if e.View.Draw == nil {
+		t.Fatal("Restore did not initialize the transient draw call")
+	}
+	if d, ok := e.View.Shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+		t.Fatal("Restore did not create the transient owned entity")
+	}
+	if e.View.Bound.Size.X != 2 {
+		t.Fatal("Restore changed the persistent part")
+	}
+
+	// One reentry set runs a component's pass once.
+	rs := ecs.ReentrySet{}
+	e.InitTransient(rs)
+	e.View.Draw = nil
+	e.InitTransient(rs)
+	if e.View.Draw != nil {
+		t.Fatal("InitTransient ran twice for one reentry set")
 	}
 }
 

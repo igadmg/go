@@ -21,6 +21,10 @@ features that bunnymark does not:
   `ConstructOwned` allocates it in the owner's world, `Init` calls
   `DrawEntity.GogInit`, `Defer` releases it; `ecs:"reference"` (`Peer`) is
   left alone;
+- persistent/transient (`ViewComponent`): `ecs:"transient"` fields go to
+  `InitTransient`/`ConstructTransient`/`DeferTransient`; `ecs.Ref.Store`
+  releases the transient owned entity, `Restore` rebuilds it and the draw
+  call; one `ecs.ReentrySet` runs a component's pass once;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
   per-platform scheme types, aliases (`laptop: desktop`) and `default`;
 - `AnimatedSpriteStrange` adapted to pointer components;
