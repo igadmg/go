@@ -144,6 +144,13 @@ func goneProcess(m *posMap, noders []*noder) {
 		}
 	}
 	if dir := base.Flag.GoneMaterialize; dir != "" {
+		if goneErrorCount() != 0 {
+			// Lowering or a generator failed: the trees still hold GONE
+			// declarations, and external generators would read the view as
+			// broken Go. Write no manifest, so the driver reports these
+			// errors instead of a parse error in the view.
+			return
+		}
 		if err := gone.WriteMaterialized(plan.Files, dir, materializePkgPath()); err != nil {
 			sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
 		}
