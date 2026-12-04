@@ -75,6 +75,18 @@ func (x X) Get() int { return x.A }
 EOF
 "$root/bin/gonefmt" "$tmp/x.go" >/dev/null
 
+echo "== go list -export of a package of .gone files only"
+# External generators type-check against this export data; a package with
+# no .go file used to get none, and its importers saw invalid types.
+mkdir -p "$tmp/goneonly/g"
+printf 'module m\n\ngo 1.27\n' >"$tmp/goneonly/go.mod"
+printf 'package g\n\nfunc F() int { return 1 }\n' >"$tmp/goneonly/g/g.gone"
+export_file=$(cd "$tmp/goneonly" && GO111MODULE=on GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+	"$gobin" list -export -f '{{.Export}}' ./g)
+if [ -z "$export_file" ]; then
+	echo "test.sh: go list -export gave no export data for a .gone-only package" >&2
+	exit 1
+fi
 echo "== go build cmd/gone and driver unit tests"
 "$gobin" test -count=1 cmd/gone
 "$gobin" build -o "$root/bin/gone" cmd/gone

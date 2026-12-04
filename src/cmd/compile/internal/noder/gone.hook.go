@@ -209,7 +209,13 @@ func goneShallowCheck(m *posMap, files []*syntax.File) gone.Oracle {
 
 	pkg, err := conf.Check(base.Ctxt.Pkgpath, files, info)
 	if err != nil || firstErr != nil {
-		return nil
+		// Materializing is the pass before the external generators: the
+		// source may use what they are about to write (var _ ui.Screen =
+		// MainScreen{} needs gog's Prepare), so an error here is expected.
+		// The view is still written; the real build reports what remains.
+		if base.Flag.GoneMaterialize == "" || pkg == nil {
+			return nil
+		}
 	}
 
 	return &goneOracle{info: info, pkg: pkg}
