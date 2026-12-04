@@ -1,0 +1,325 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gen
+
+import (
+	"fmt"
+	"go/types"
+	"strings"
+)
+
+// Persistent and transient parts, as in gogen-gog.
+//
+// A member of an entity or a component (a field, an embedded base entity) is
+// transient when its ecs tag says `transient` or its type is transient: a
+// struct whose own ecs.MetaTag says `transient`. A transient member is not
+// stored: ecs.Ref.Store releases it (DeferTransient), Restore builds it again
+// (ConstructTransient, then InitTransient). Everything else is persistent.
+//
+// A transient type is never stored itself, so its members are not split: the
+// container that holds it builds and releases it whole.
+//
+// The transient passes take an ecs.ReentrySet. A component runs each pass
+// once per set (keyed by its address), so a component reached twice in one
+// pass is handled once.
+
+// memberMode says where the parts of a member go in its container.
+type memberMode int
+
+const (
+	modeSplit memberMode = iota // persistent member: its persistent parts with the container's, transient with transient
+	modeFullT                   // transient member: all of it in the container's transient parts
+	modeFullP                   // member of a transient container: all of it in the container's (unsplit) methods
+)
+
+// memberModeOf returns the mode of field f in a container.
+func memberModeOf(containerTransient bool, f *field) memberMode {
+	if containerTransient {
+		return modeFullP
+	}
+	if fieldTransient(f) {
+		return modeFullT
+	}
+	return modeSplit
+}
+
+// ecsTagHas reports word in the ecs tag of a struct tag, which may be a list
+// (`ecs:"archetype, transient"`) or a flow map (`ecs:"component: { transient }"`).
+func ecsTagHas(tag, word string) bool {
+	v, ok := lookupStructTag(tag, "ecs")
+	if !ok {
+		return false
+	}
+	for _, w := range strings.FieldsFunc(v, func(r rune) bool {
+		return r == ',' || r == ':' || r == '{' || r == '}' || r == ' ' || r == '\t' || r == '\n'
+	}) {
+		if w == word {
+			return true
+		}
+	}
+	return false
+}
+
+// isTransientType reports a struct marked transient on its own ecs.MetaTag.
+// The mark is not inherited: an entity derived from a transient base is not
+// transient unless it says so.
+func isTransientType(t types.Type) bool {
+	named, ok := types.Unalias(t).(*types.Named)
+	if !ok {
+		return false
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if !f.Embedded() {
+			continue
+		}
+		if n, ok := types.Unalias(f.Type()).(*types.Named); ok && n.Obj().Name() == "MetaTag" && ecsTagHas(st.Tag(i), "transient") {
+			return true
+		}
+	}
+	return false
+}
+
+// fieldTransient reports a transient member: by its tag, its component type,
+// or the transient base entity it was inherited from.
+func fieldTransient(f *field) bool {
+	if f.viaTransient || ecsTagHas(f.tag, "transient") {
+		return true
+	}
+	c := component(f.typ)
+	return c != nil && isTransientType(c)
+}
+
+// compParts is what a component's lifecycle methods are, as its container
+// sees them: planned for a local component, declared (export data) for an
+// imported one.
+type compParts struct {
+	hasInit     bool
+	initParams  []param // Init(params)
+	hasInitT    bool
+	initTParams []param // InitTransient(rs, params)
+
+	consP bool // ConstructOwned(world)
+	consT bool // ConstructTransient(rs, world)
+
+	hasDefer   bool   // Defer: everything
+	deferPCall string // what the persistent part of a container calls: Defer, DeferPersistent or ""
+	deferTCall string // DeferTransient or ""
+
+	hasPrepare bool
+	err        error
+}
+
+// partsOf returns the parts of component c.
+func partsOf(c *types.Named, infos map[*types.Named]*componentInfo) compParts {
+	if ci := infos[c]; ci != nil {
+		planComponent(ci, infos)
+		return ci.parts
+	}
+	return importedParts(c)
+}
+
+func importedParts(c *types.Named) compParts {
+	var cp compParts
+	if fn := methodOf(c, "Init"); fn != nil {
+		cp.hasInit, cp.initParams = true, signatureParams(fn)
+	}
+	if fn := methodOf(c, "InitTransient"); fn != nil {
+		if ps := signatureParams(fn); len(ps) > 0 {
+			cp.hasInitT, cp.initTParams = true, ps[1:]
+		}
+	}
+	cp.consP = methodOf(c, "ConstructOwned") != nil
+	cp.consT = methodOf(c, "ConstructTransient") != nil
+	hasD := noArgMethod(c, "Defer")
+	hasDP := noArgMethod(c, "DeferPersistent")
+	hasDT := noArgMethod(c, "DeferTransient")
+	cp.hasDefer = hasD
+	switch {
+	case hasDT:
+		cp.deferTCall = "DeferTransient"
+		if hasDP {
+			cp.deferPCall = "DeferPersistent"
+		}
+	case hasD:
+		cp.deferPCall = "Defer"
+	}
+	cp.hasPrepare = ownMethod(c, "Prepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil
+	return cp
+}
+
+// noArgMethod reports a method of t (or *t) without parameters.
+func noArgMethod(t types.Type, name string) bool {
+	fn := methodOf(t, name)
+	if fn == nil {
+		return false
+	}
+	sig, ok := fn.Type().(*types.Signature)
+	return ok && sig.Params().Len() == 0
+}
+
+// setAlloc allocates the nested component c before the first call of each
+// pass: a nested component is not allocated by the ECS storage.
+func setAlloc(calls []call, c *types.Named) {
+	seen := map[bool]bool{}
+	for i := range calls {
+		if !seen[calls[i].transient] {
+			seen[calls[i].transient] = true
+			calls[i].alloc = c
+		}
+	}
+}
+
+// memberConsCalls returns the construction steps of member f: the owned
+// entity it creates (refs: components only), or the ConstructOwned and
+// ConstructTransient of a component.
+func memberConsCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, world string, refs, allocNested bool) []call {
+	if o, ok := ownedRefOf(f); ok {
+		if !refs || o.slice || !o.spec.present {
+			return nil
+		}
+		return []call{{kind: callAllocOwned, field: f.name, owned: o, expr: world, transient: mode == modeFullT, cons: true}}
+	}
+	c := component(f.typ)
+	if c == nil {
+		return nil
+	}
+	cp := partsOf(c, infos)
+	var out []call
+	if cp.consP {
+		out = append(out, call{kind: callMethod, field: f.name, method: "ConstructOwned",
+			args: []arg{{expr: world}}, transient: mode == modeFullT, cons: true})
+	}
+	if cp.consT {
+		out = append(out, call{kind: callMethod, field: f.name, method: "ConstructTransient",
+			args: []arg{{rs: true}, {expr: world}}, transient: mode != modeFullP, cons: true})
+	}
+	if allocNested {
+		setAlloc(out, c)
+	}
+	return out
+}
+
+// memberDeferCalls returns the release steps of member f: the entities it
+// owns (refs: components only), or the Defer methods of a component.
+func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, refs bool) []call {
+	if o, ok := ownedRefOf(f); ok {
+		if !refs {
+			return nil
+		}
+		return []call{{kind: callReleaseOwned, field: f.name, owned: o, transient: mode == modeFullT}}
+	}
+	c := component(f.typ)
+	if c == nil {
+		return nil
+	}
+	cp := partsOf(c, infos)
+	_, isPtr := types.Unalias(f.typ).(*types.Pointer)
+	mk := func(method string, transient bool) call {
+		return call{kind: callMethod, field: f.name, method: method, nilCheck: isPtr, transient: transient}
+	}
+	var out []call
+	if mode == modeSplit {
+		if cp.deferPCall != "" {
+			out = append(out, mk(cp.deferPCall, false))
+		}
+		if cp.deferTCall != "" {
+			out = append(out, mk(cp.deferTCall, true))
+		}
+		return out
+	}
+	if cp.hasDefer {
+		out = append(out, mk("Defer", mode == modeFullT))
+	}
+	return out
+}
+
+// splitParams sorts the exposed parameters of calls into those a persistent
+// step uses and those a transient step uses. A parameter can be in both.
+func splitParams(calls []call, exposed []param) (pp, tp []param) {
+	inP, inT := map[string]bool{}, map[string]bool{}
+	for _, c := range calls {
+		for _, a := range c.args {
+			if a.param == "" {
+				continue
+			}
+			if c.transient {
+				inT[a.param] = true
+			} else {
+				inP[a.param] = true
+			}
+		}
+	}
+	for _, e := range exposed {
+		if inP[e.name] {
+			pp = append(pp, e)
+		}
+		if inT[e.name] {
+			tp = append(tp, e)
+		}
+	}
+	return pp, tp
+}
+
+// usesRS reports a call that passes the reentry set on.
+func usesRS(calls []call) bool {
+	for _, c := range calls {
+		for _, a := range c.args {
+			if a.rs {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rsPasses declares the reentry set of a method without an rs parameter:
+// one fresh set per pass (construction, initialization).
+type rsPasses struct {
+	ecs      string
+	declared bool
+}
+
+func (r *rsPasses) start(b *strings.Builder, calls []call) {
+	if !usesRS(calls) {
+		return
+	}
+	if r.declared {
+		fmt.Fprintf(b, "\trs = %s.ReentrySet{}\n", r.ecs)
+		return
+	}
+	r.declared = true
+	fmt.Fprintf(b, "\trs := %s.ReentrySet{}\n", r.ecs)
+}
+
+// ecsQual returns the qualifier of package ecs in p's file.
+func ecsQual(p *printer) string {
+	if pkg := findEcs(p.pkg); pkg != nil {
+		return p.qualify(pkg)
+	}
+	return "ecs"
+}
+
+func findEcs(pkg *types.Package) *types.Package {
+	seen := map[*types.Package]bool{}
+	queue := []*types.Package{pkg}
+	for len(queue) > 0 {
+		q := queue[0]
+		queue = queue[1:]
+		if q == nil || seen[q] {
+			continue
+		}
+		seen[q] = true
+		if q.Path() == "ecs" {
+			return q
+		}
+		queue = append(queue, q.Imports()...)
+	}
+	return nil
+}

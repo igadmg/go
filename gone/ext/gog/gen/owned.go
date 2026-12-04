@@ -62,20 +62,7 @@ func ownedRefOf(f *field) (ownedRef, bool) {
 
 // isReferenceTag reports `reference` in the ecs tag: the ref does not own
 // its entity.
-func isReferenceTag(tag string) bool {
-	v, ok := lookupStructTag(tag, "ecs")
-	if !ok {
-		return false
-	}
-	for _, w := range strings.FieldsFunc(v, func(r rune) bool {
-		return r == ',' || r == ':' || r == '{' || r == '}' || r == ' ' || r == '\t' || r == '\n'
-	}) {
-		if w == "reference" {
-			return true
-		}
-	}
-	return false
-}
+func isReferenceTag(tag string) bool { return ecsTagHas(tag, "reference") }
 
 // refEntity returns the entity a ref type refers to: ecs.Ref[X], or a typed
 // XRef (a struct with an ecs.Id field Id whose Get returns (X, bool)).
@@ -115,29 +102,6 @@ func refEntity(t types.Type) (x *types.Named, generic bool, ecsPkg *types.Packag
 		return nil, false, nil, false
 	}
 	return x, false, ecsPkg, ecsPkg != nil
-}
-
-// needsConstructOwned reports whether a component creates owned entities,
-// itself or through a nested component. It reads only the struct, so it
-// works for an imported component too.
-func needsConstructOwned(c *types.Named, seen map[*types.Named]bool) bool {
-	if seen[c] {
-		return false
-	}
-	seen[c] = true
-	st, ok := c.Underlying().(*types.Struct)
-	if !ok {
-		return false
-	}
-	for _, f := range componentFields(st) {
-		if o, ok := ownedRefOf(f); ok && o.spec.present {
-			return true
-		}
-		if n := component(f.typ); n != nil && needsConstructOwned(n, seen) {
-			return true
-		}
-	}
-	return false
 }
 
 // entityCtorParams returns the parameters of X.GogInit: from the method when
@@ -218,69 +182,6 @@ func (o ownedRef) prepareStmt(r string) string {
 		get = "Load"
 	}
 	return fmt.Sprintf("if x, ok := %s.%s(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {\n\t\t\tp.Prepare()\n\t\t}\n\t}\n", r, get)
-}
-
-// generateConstructOwned emits ConstructOwned for a component that creates
-// owned entities.
-func generateConstructOwned(p *printer, b *strings.Builder, ci *componentInfo) {
-	if !ci.constructOwned || ownMethod(ci.typ, "ConstructOwned") != nil {
-		return
-	}
-	var ecsPkg *types.Package
-	var body strings.Builder
-	for _, f := range ci.fields {
-		if o, ok := ownedRefOf(f); ok {
-			if !o.spec.present {
-				continue
-			}
-			ecsPkg = o.ecsPkg
-			fmt.Fprintf(&body, "\tif e.%s.Id.IsNull() {\n\t\te.%s = %s\n\t}\n", f.name, f.name, o.allocExpr(p, "world"))
-			continue
-		}
-		c := component(f.typ)
-		if c == nil || !needsConstructOwned(c, map[*types.Named]bool{}) {
-			continue
-		}
-		fmt.Fprintf(&body, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n\te.%s.ConstructOwned(world)\n", f.name, f.name, p.typeString(c), f.name)
-	}
-	if body.Len() == 0 {
-		return
-	}
-	world := "ecs.WorldT"
-	if ecsPkg != nil {
-		world = p.qualify(ecsPkg) + ".WorldT"
-	} else if pkg := worldPkg(ci); pkg != nil {
-		world = p.qualify(pkg) + ".WorldT"
-	}
-	fmt.Fprintf(b, "\nfunc (e *%s) ConstructOwned(world %s) {\n%s}\n", ci.name, world, body.String())
-}
-
-// worldPkg finds package ecs through a nested component's ConstructOwned or
-// an owned ref anywhere below ci.
-func worldPkg(ci *componentInfo) *types.Package {
-	var find func(c *types.Named, seen map[*types.Named]bool) *types.Package
-	find = func(c *types.Named, seen map[*types.Named]bool) *types.Package {
-		if seen[c] {
-			return nil
-		}
-		seen[c] = true
-		st, ok := c.Underlying().(*types.Struct)
-		if !ok {
-			return nil
-		}
-		for _, f := range componentFields(st) {
-			if o, ok := ownedRefOf(f); ok {
-				return o.ecsPkg
-			}
-			if n := component(f.typ); n != nil {
-				if pkg := find(n, seen); pkg != nil {
-					return pkg
-				}
-			}
-		}
-		return nil
-	}
-	return find(ci.typ, map[*types.Named]bool{})
 }
 
 // generateEntityOwnership emits GogAllocate and GogInit for a concrete

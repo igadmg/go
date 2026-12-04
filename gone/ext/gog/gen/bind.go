@@ -16,9 +16,13 @@ type arg struct {
 	param    string // parameter name, or ""
 	expr     string // Go expression when param is ""
 	variadic bool   // the parameter is passed on as name...
+	rs       bool   // the reentry set of the pass
 }
 
 func (a arg) String() string {
+	if a.rs {
+		return "rs"
+	}
 	if a.param == "" {
 		return a.expr
 	}
@@ -135,25 +139,34 @@ func signatureParams(fn *types.Func) []param {
 type callKind int
 
 const (
-	callInit           callKind = iota // e.F.Init(args)
-	callAssign                         // e.F = arg
-	callConstruct                      // e.Base.Construct(args)
-	callConstructOwned                 // e.F.ConstructOwned(expr)
-	callOwnedInit                      // x, ok := e.F.<expr>(); x.GogInit(args)
+	callInit         callKind = iota // e.F.Init(args)
+	callAssign                       // e.F = arg
+	callConstruct                    // e.Base.Construct(args)
+	callOwnedInit                    // x, ok := e.F.<expr>(); x.GogInit(args)
+	callMethod                       // e.F.<method>(args): a lifecycle method of a member
+	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
+	callReleaseOwned                 // release the entities e.F owns
 )
 
-// call is one construction step of an entity or component.
+// call is one lifecycle step of an entity or component.
 type call struct {
-	kind  callKind
-	field string
-	args  []arg
-	alloc string // type to allocate when the field is a nil pointer
-	expr  string // world (callConstructOwned), getter (callOwnedInit)
+	kind     callKind
+	field    string
+	method   string // callMethod
+	args     []arg
+	expr     string       // getter (callOwnedInit), world (callAllocOwned)
+	owned    ownedRef     // callAllocOwned, callReleaseOwned
+	alloc    *types.Named // component to allocate when the field is a nil pointer
+	nilCheck bool         // call only when the field is not nil
+
+	transient   bool // a step of the transient part
+	cons        bool // the construction pass (ConstructOwned, ConstructTransient)
+	restoreOnly bool // only in ConstructTransient/InitTransient: the base's Construct covers creation
 }
 
-func (c call) render(b *strings.Builder) {
-	if c.alloc != "" {
-		fmt.Fprintf(b, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", c.field, c.field, c.alloc)
+func (c call) render(p *printer, b *strings.Builder) {
+	if c.alloc != nil {
+		fmt.Fprintf(b, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", c.field, c.field, p.typeString(c.alloc))
 	}
 	switch c.kind {
 	case callInit:
@@ -162,67 +175,92 @@ func (c call) render(b *strings.Builder) {
 		fmt.Fprintf(b, "\te.%s = %s\n", c.field, joinArgs(c.args))
 	case callConstruct:
 		fmt.Fprintf(b, "\te.%s.Construct(%s)\n", c.field, joinArgs(c.args))
-	case callConstructOwned:
-		fmt.Fprintf(b, "\te.%s.ConstructOwned(%s)\n", c.field, c.expr)
 	case callOwnedInit:
 		fmt.Fprintf(b, "\tif x, ok := e.%s.%s(); ok {\n\t\tx.GogInit(%s)\n\t}\n", c.field, c.expr, joinArgs(c.args))
+	case callMethod:
+		if c.nilCheck {
+			fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t}\n", c.field, c.field, c.method, joinArgs(c.args))
+		} else {
+			fmt.Fprintf(b, "\te.%s.%s(%s)\n", c.field, c.method, joinArgs(c.args))
+		}
+	case callAllocOwned:
+		fmt.Fprintf(b, "\tif e.%s.Id.IsNull() {\n\t\te.%s = %s\n\t}\n", c.field, c.field, c.owned.allocExpr(p, c.expr))
+	case callReleaseOwned:
+		s, _ := ownedRefDefer(p, c.owned.field)
+		b.WriteString(s)
 	}
 }
 
-// fieldCall plans the construction of one gog:"new" field of an entity or a
-// component: Init of a component field, or an assignment of anything else.
-// It returns ok=false for a component that has nothing to initialize.
-func fieldCall(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, allocNested bool) (call, []param, bool, error) {
+func renderCalls(p *printer, b *strings.Builder, calls []call) {
+	for _, c := range calls {
+		c.render(p, b)
+	}
+}
+
+// memberInitCalls plans the initialization of one gog:"new" member of an
+// entity or a component: Init (and InitTransient) of a component, GogInit
+// of an owned entity, or an assignment. The steps are marked transient by
+// the member's mode. It returns the parameters the steps expose.
+func memberInitCalls(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, mode memberMode, allocNested bool) ([]call, []param, error) {
 	if o, ok := ownedRefOf(f); ok && !o.slice {
 		cl, exposed, err := ownedInitCall(p, where, o, components)
 		if err != nil {
-			return call{}, nil, false, err
+			return nil, nil, err
 		}
-		return cl, exposed, true, nil
+		cl.transient = mode == modeFullT
+		return []call{cl}, exposed, nil
 	}
 	if c := component(f.typ); c != nil {
+		cp := partsOf(c, components)
+		if cp.err != nil {
+			return nil, nil, cp.err
+		}
+		if !cp.hasInit && !cp.hasInitT {
+			if components[c] == nil && (len(spec.positional) > 0 || len(spec.keys) > 0) {
+				return nil, nil, fmt.Errorf("%s: gog new values need %s.Init", where, c.Obj().Name())
+			}
+			// Make (or the parent) allocates the component; a component
+			// without Init has nothing to construct.
+			return nil, nil, nil
+		}
+		// The values bind Init's parameters, then InitTransient's.
 		var target []param
-		if ci := components[c]; ci != nil {
-			fillComponentInit(ci, components)
-			if ci.err != nil {
-				return call{}, nil, false, ci.err
-			}
-			if !ci.hasInit {
-				// Make (or the parent) allocates the component; a component
-				// without Init has nothing to construct.
-				return call{}, nil, false, nil
-			}
-			target = ci.initParams
-		} else {
-			fn := methodOf(c, "Init")
-			if fn == nil {
-				if len(spec.positional) > 0 || len(spec.keys) > 0 {
-					return call{}, nil, false, fmt.Errorf("%s: gog new values need %s.Init", where, c.Obj().Name())
-				}
-				return call{}, nil, false, nil
-			}
-			target = signatureParams(fn)
+		np := 0
+		if cp.hasInit {
+			target = append(target, cp.initParams...)
+			np = len(cp.initParams)
+		}
+		if cp.hasInitT {
+			target = append(target, cp.initTParams...)
 		}
 		args, exposed, err := bindNew(where, spec, target, f.name)
 		if err != nil {
-			return call{}, nil, false, err
+			return nil, nil, err
 		}
-		cl := call{kind: callInit, field: f.name, args: args}
+		var calls []call
+		if cp.hasInit {
+			calls = append(calls, call{kind: callInit, field: f.name, args: args[:np], transient: mode == modeFullT})
+		}
+		if cp.hasInitT {
+			targs := append([]arg{{rs: true}}, args[np:]...)
+			calls = append(calls, call{kind: callMethod, field: f.name, method: "InitTransient", args: targs, transient: mode != modeFullP})
+		}
 		if allocNested {
-			cl.alloc = p.typeString(c)
+			setAlloc(calls, c)
 		}
-		return cl, exposed, true, nil
+		return calls, exposed, nil
 	}
 	target := []param{{name: safeParamName(lowerFirst(f.name), 0), typ: f.typ, field: f.name}}
 	args, exposed, err := bindNew(where, spec, target, f.name)
 	if err != nil {
-		return call{}, nil, false, err
+		return nil, nil, err
 	}
-	return call{kind: callAssign, field: f.name, args: args}, exposed, true, nil
+	return []call{{kind: callAssign, field: f.name, args: args, transient: mode == modeFullT}}, exposed, nil
 }
 
 // entityPlan returns the construction steps and parameters of an entity:
-// its base first, then its own gog:"new" fields.
+// its base first, then its own fields. A step is marked transient when its
+// member is (transient.go); the caller renders the passes in order.
 //
 // The embedded base is constructed through its Construct when one is visible
 // (a user method, or the generated one of a base in another package, which
@@ -247,8 +285,9 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		}
 	}
 
+	entTransient := isTransientType(named)
 	var calls []call       // the base
-	var cons, inits []call // own fields: owned entities first, then Init
+	var cons, inits []call // own fields
 	var params []param
 	baseDone := false
 	for i := 0; i < st.NumFields(); i++ {
@@ -264,12 +303,26 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			}
 			baseDone = true
 			base := f.Type().(*types.Named)
+			// A transient base is built whole in the transient part.
+			baseT := !entTransient && (ecsTagHas(st.Tag(i), "transient") || isTransientType(base))
 			if fn := ownMethod(base, "Construct"); fn != nil {
 				args, exposed, err := bindNew(where, spec, signatureParams(fn), f.Name())
 				if err != nil {
 					return nil, nil, err
 				}
-				calls = append(calls, call{kind: callConstruct, field: f.Name(), args: args})
+				calls = append(calls, call{kind: callConstruct, field: f.Name(), args: args, transient: baseT})
+				if !entTransient && !baseT {
+					// Construct builds the base's transient part; Restore
+					// needs the base's own transient passes.
+					if ownMethod(base, "ConstructTransient") != nil {
+						calls = append(calls, call{kind: callMethod, field: f.Name(), method: "ConstructTransient",
+							args: []arg{{rs: true}}, transient: true, cons: true, restoreOnly: true})
+					}
+					if ownMethod(base, "InitTransient") != nil {
+						calls = append(calls, call{kind: callMethod, field: f.Name(), method: "InitTransient",
+							args: []arg{{rs: true}}, transient: true, restoreOnly: true})
+					}
+				}
 				if err := mergeParams(name, &params, exposed); err != nil {
 					return nil, nil, err
 				}
@@ -291,6 +344,15 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			for _, bc := range bcalls {
 				if own[bc.field] {
 					continue // overridden by this entity
+				}
+				switch {
+				case entTransient:
+					if bc.restoreOnly {
+						continue
+					}
+					bc.transient = false
+				case baseT:
+					bc.transient = true
 				}
 				for k, a := range bc.args {
 					if a.param == "" {
@@ -321,23 +383,19 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		case "MetaTag", "Archetype", "_store", "":
 			continue
 		}
-		if c := component(f.Type()); c != nil && needsConstructOwned(c, map[*types.Named]bool{}) {
-			// Owned entities live in the world of this entity; they are
-			// allocated before any Init runs.
-			cons = append(cons, call{kind: callConstructOwned, field: f.Name(), expr: "e.Id.GetWorld()"})
-		}
+		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}
+		mode := memberModeOf(entTransient, fd)
+		// Owned entities live in the world of this entity. Entity fields
+		// are allocated by the storage.
+		cons = append(cons, memberConsCalls(fd, mode, components, "e.Id.GetWorld()", false, false)...)
 		if !spec.present {
 			continue
 		}
-		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}
-		cl, exposed, ok, err := fieldCall(p, where, fd, spec, components, false)
+		cl, exposed, err := memberInitCalls(p, where, fd, spec, components, mode, false)
 		if err != nil {
 			return nil, nil, err
 		}
-		if !ok {
-			continue
-		}
-		inits = append(inits, cl)
+		inits = append(inits, cl...)
 		if err := mergeParams(name, &params, exposed); err != nil {
 			return nil, nil, err
 		}

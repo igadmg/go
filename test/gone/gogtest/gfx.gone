@@ -108,6 +108,24 @@ type TrailEntity entity {
 	Trail *TrailComponent `gog:"new"`
 }
 
+// ViewComponent has a persistent part (Bound) and a transient one: the draw
+// call and the shadow entity it owns are not stored. ecs.Ref.Store releases
+// the shadow (DeferTransient); Restore creates and initializes both again
+// (ConstructTransient, InitTransient).
+type ViewComponent struct {
+	Bound  rect2.Float32 `gog:"new"`
+	Draw   DrawCallFn    `ecs:"transient" gog:"new"`
+	Shadow DrawEntityRef `ecs:"transient" gog:"new: '@.Draw'"`
+}
+
+// ViewEntity binds the transient draw call to an expression: Restore has no
+// parameters to pass.
+type ViewEntity entity {
+	View *ViewComponent `gog:"new: 'bound, @.Render'"`
+}
+
+func (v ViewEntity) Render(source rect2.Float32) { rendered++ }
+
 // ScreenInput is an input component; it embeds the runtime component that
 // the generated scheme methods call.
 type ScreenInput struct {
@@ -144,4 +162,5 @@ type GfxWorld world {
 	NestedEntity
 	InputScreen
 	TrailEntity
+	ViewEntity
 }
