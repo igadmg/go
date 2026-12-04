@@ -22,9 +22,10 @@ func (Unit) Render() {}
 `
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e *View) Init(bound int) {\n\te.Bound = bound\n}",
+		"func (e *View) InitPersistent(rs ecs.ReentrySet, bound int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Bound = bound\n}",
 		"func (e *View) InitTransient(rs ecs.ReentrySet, draw DrawFn) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Draw = draw\n}",
-		"func (e Unit) Construct(bound int) Unit {\n\trs := ecs.ReentrySet{}\n\te.View.Init(bound)\n\te.View.InitTransient(rs, e.Render)\n\treturn e\n}",
+		"func (e Unit) InitPersistent(rs ecs.ReentrySet, bound int) {\n\te.View.InitPersistent(rs, bound)\n}",
+		"func (e Unit) Init(rs ecs.ReentrySet, bound int) {\n\te.InitPersistent(ecs.ReentrySet{}, bound)\n\te.InitTransient(rs)\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.View.InitTransient(rs, e.Render)\n}",
 		"func NewUnit(s *UnitStorage, bound int) Unit",
 	)
@@ -50,24 +51,32 @@ type View struct {
 func TestTransientOwnedRef(t *testing.T) {
 	src := `package p
 import "ecs"
-` + ecsEntity("Draw", "") + `
+type Pos struct{ X int }
+func (c *Pos) Init(x int) { c.X = x }
+` + ecsEntity("Draw", "\tPos *Pos `gog:\"new\"`") + `
 type Sprite struct {
-	Call DrawRef ` + "`ecs:\"transient\" gog:\"new\"`" + `
+	Call DrawRef ` + "`ecs:\"transient\" gog:\"new: '#1'\"`" + `
 	Keep DrawRef ` + "`gog:\"new\"`" + `
 }
 ` + ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")
 	out := generate(t, src)
 	wantAll(t, out,
-		// Each part is created in its own pass.
-		"func (e *Sprite) ConstructOwned(world ecs.WorldT) {\n\tif e.Keep.Id.IsNull() {",
+		// Each part is created in its own pass,
+		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Keep.Id.IsNull() {",
 		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
-		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.GogInit()\n\t}\n}",
+		// initialized in its own pass, each owned entity with a set of its own,
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Keep.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
+		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
 		// and released in its own part; Defer releases both.
 		"func (e *Sprite) DeferPersistent() {\n\tecs.Ref[Draw]{Id: e.Keep.Id}.Defer()\n",
 		"func (e *Sprite) DeferTransient() {\n\tecs.Ref[Draw]{Id: e.Call.Id}.Defer()\n",
 		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
-		// The entity: the construction pass, then a fresh set for Init.
-		"func (e Unit) Construct() Unit {\n\trs := ecs.ReentrySet{}\n\te.Sprite.ConstructOwned(e.Id.GetWorld())\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n\trs = ecs.ReentrySet{}\n\te.Sprite.Init()\n\te.Sprite.InitTransient(rs)\n\treturn e\n}",
+		// The entity: Construct runs both construction passes, Init both
+		// initialization passes, each persistent pass with a set of its own.
+		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
+		"func (e Unit) Construct() Unit {\n\te.ConstructPersistent(ecs.ReentrySet{})\n\te.ConstructTransient(ecs.ReentrySet{})\n\treturn e\n}",
+		"func (e Unit) Init(rs ecs.ReentrySet, keep_x int) {\n\te.InitPersistent(ecs.ReentrySet{}, keep_x)\n\te.InitTransient(rs)\n}",
+		"func NewUnit(s *UnitStorage, keep_x int) Unit {\n\te := s.Make()\n\te = e.Construct()\n\te.Init(ecs.ReentrySet{}, keep_x)\n\treturn e\n}",
 		"func (e Unit) ConstructTransient(rs ecs.ReentrySet) {\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs)\n}",
 		"func (e Unit) DeferTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferTransient()\n\t}\n}",
@@ -88,9 +97,9 @@ type Panel struct {
 	out := generate(t, src)
 	wantAll(t, out,
 		// A transient component type is built and released whole.
-		"func (e *Panel) Init(n int) {\n\te.N = n\n}",
-		"func (e Unit) Construct() Unit {\n\te.Panel.Init(7)\n\treturn e\n}",
-		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Panel.Init(7)\n}",
+		"func (e *Panel) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
+		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Panel.InitPersistent(rs, 7)\n}",
+		"func (e Unit) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
 		// A transient field is released by DeferTransient.
 		"func (e Unit) DeferTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Defer()\n\t}\n}",
 		"func (e Unit) Defer() {\n\te.DeferTransient()\n}",
@@ -126,11 +135,11 @@ func (Sprite) Render() {}
 	out := generate(t, src)
 	wantAll(t, out,
 		// The transient base itself is not split.
-		"func (e Base) Construct(drawCall DrawFn) Base {\n\te.Draw.Init(drawCall)\n\treturn e\n}",
+		"func (e Base) InitPersistent(rs ecs.ReentrySet, drawCall DrawFn) {\n\te.Draw.InitPersistent(rs, drawCall)\n}",
 		"func (e Base) Defer() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
 		// The derived entity builds and releases it in its transient part.
-		"func (e Sprite) Construct() Sprite {\n\te.Draw.Init(e.Render)\n\treturn e\n}",
-		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.Init(e.Render)\n}",
+		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.InitPersistent(rs, e.Render)\n}",
+		"func (e Sprite) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
 		"func (e Sprite) DeferTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
 		"func (e Sprite) Defer() {\n\te.DeferTransient()\n}",
 	)

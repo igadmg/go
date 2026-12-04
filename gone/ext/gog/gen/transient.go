@@ -5,7 +5,6 @@
 package gen
 
 import (
-	"fmt"
 	"go/types"
 	"strings"
 )
@@ -92,7 +91,7 @@ func fieldTransient(f *field) bool {
 	if f.viaTransient || ecsTagHas(f.tag, "transient") {
 		return true
 	}
-	c := component(f.typ)
+	c := memberComponent(f)
 	return c != nil && isTransientType(c)
 }
 
@@ -100,12 +99,12 @@ func fieldTransient(f *field) bool {
 // sees them: planned for a local component, declared (export data) for an
 // imported one.
 type compParts struct {
-	hasInit     bool
-	initParams  []param // Init(params)
+	initPCall   string  // InitPersistent(rs, params), a user Init(params), or ""
+	initParams  []param // the parameters after rs
 	hasInitT    bool
 	initTParams []param // InitTransient(rs, params)
 
-	consP bool // ConstructOwned(world)
+	consP bool // ConstructPersistent(rs, world)
 	consT bool // ConstructTransient(rs, world)
 
 	hasDefer   bool   // Defer: everything
@@ -127,15 +126,19 @@ func partsOf(c *types.Named, infos map[*types.Named]*componentInfo) compParts {
 
 func importedParts(c *types.Named) compParts {
 	var cp compParts
-	if fn := methodOf(c, "Init"); fn != nil {
-		cp.hasInit, cp.initParams = true, signatureParams(fn)
+	if fn := methodOf(c, "InitPersistent"); fn != nil {
+		if ps := signatureParams(fn); len(ps) > 0 {
+			cp.initPCall, cp.initParams = "InitPersistent", ps[1:]
+		}
+	} else if fn := methodOf(c, "Init"); fn != nil {
+		cp.initPCall, cp.initParams = "Init", signatureParams(fn)
 	}
 	if fn := methodOf(c, "InitTransient"); fn != nil {
 		if ps := signatureParams(fn); len(ps) > 0 {
 			cp.hasInitT, cp.initTParams = true, ps[1:]
 		}
 	}
-	cp.consP = methodOf(c, "ConstructOwned") != nil
+	cp.consP = methodOf(c, "ConstructPersistent") != nil
 	cp.consT = methodOf(c, "ConstructTransient") != nil
 	hasD := noArgMethod(c, "Defer")
 	hasDP := noArgMethod(c, "DeferPersistent")
@@ -177,7 +180,7 @@ func setAlloc(calls []call, c *types.Named) {
 }
 
 // memberConsCalls returns the construction steps of member f: the owned
-// entity it creates (refs: components only), or the ConstructOwned and
+// entity it creates (refs: components only), or the ConstructPersistent and
 // ConstructTransient of a component.
 func memberConsCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, world string, refs, allocNested bool) []call {
 	if o, ok := ownedRefOf(f); ok {
@@ -186,15 +189,15 @@ func memberConsCalls(f *field, mode memberMode, infos map[*types.Named]*componen
 		}
 		return []call{{kind: callAllocOwned, field: f.name, owned: o, expr: world, transient: mode == modeFullT, cons: true}}
 	}
-	c := component(f.typ)
+	c := memberComponent(f)
 	if c == nil {
 		return nil
 	}
 	cp := partsOf(c, infos)
 	var out []call
 	if cp.consP {
-		out = append(out, call{kind: callMethod, field: f.name, method: "ConstructOwned",
-			args: []arg{{expr: world}}, transient: mode == modeFullT, cons: true})
+		out = append(out, call{kind: callMethod, field: f.name, method: "ConstructPersistent",
+			args: []arg{{rs: true}, {expr: world}}, transient: mode == modeFullT, cons: true})
 	}
 	if cp.consT {
 		out = append(out, call{kind: callMethod, field: f.name, method: "ConstructTransient",
@@ -215,7 +218,7 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 		}
 		return []call{{kind: callReleaseOwned, field: f.name, owned: o, transient: mode == modeFullT}}
 	}
-	c := component(f.typ)
+	c := memberComponent(f)
 	if c == nil {
 		return nil
 	}
@@ -267,37 +270,6 @@ func splitParams(calls []call, exposed []param) (pp, tp []param) {
 	return pp, tp
 }
 
-// usesRS reports a call that passes the reentry set on.
-func usesRS(calls []call) bool {
-	for _, c := range calls {
-		for _, a := range c.args {
-			if a.rs {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// rsPasses declares the reentry set of a method without an rs parameter:
-// one fresh set per pass (construction, initialization).
-type rsPasses struct {
-	ecs      string
-	declared bool
-}
-
-func (r *rsPasses) start(b *strings.Builder, calls []call) {
-	if !usesRS(calls) {
-		return
-	}
-	if r.declared {
-		fmt.Fprintf(b, "\trs = %s.ReentrySet{}\n", r.ecs)
-		return
-	}
-	r.declared = true
-	fmt.Fprintf(b, "\trs := %s.ReentrySet{}\n", r.ecs)
-}
-
 // ecsQual returns the qualifier of package ecs in p's file.
 func ecsQual(p *printer) string {
 	if pkg := findEcs(p.pkg); pkg != nil {
@@ -322,4 +294,29 @@ func findEcs(pkg *types.Package) *types.Package {
 		queue = append(queue, q.Imports()...)
 	}
 	return nil
+}
+
+// memberComponent returns the component type of member f: a pointer to a
+// component struct, or, for an embedded field of a component, the struct
+// itself (a base component, as in gogen-gog). A base component is always
+// initialized, and its parts are chained into the derived component's:
+// InitPersistent and InitTransient expose its parameters, ConstructPersistent,
+// ConstructTransient, Prepare and
+// the Defer methods call its own. Entity bases (embedded entities) are not
+// base components.
+func memberComponent(f *field) *types.Named {
+	if c := component(f.typ); c != nil {
+		return c
+	}
+	if !f.embedded {
+		return nil
+	}
+	named, ok := types.Unalias(f.typ).(*types.Named)
+	if !ok || isRef(named) || isEntityType(named) {
+		return nil
+	}
+	if _, ok := named.Underlying().(*types.Struct); !ok {
+		return nil
+	}
+	return named
 }

@@ -109,30 +109,27 @@ type toolsPackage struct {
 func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	// User methods win. The materialized view does not contain our previous
 	// output, so a method here is the user's.
-	hasInit, err := generateLifecycle(p, b, e, components)
-	if err != nil {
+	if err := generateLifecycle(p, b, e, components); err != nil {
 		return err
 	}
 	if e.storage != nil {
-		if err := generateConstructor(p, b, e, hasInit, components); err != nil {
+		if err := generateConstructor(p, b, e, components); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) (hasInit bool, err error) {
+// generateLifecycle emits Prepare and the Defer methods. Construction and
+// initialization are generateConstructor's.
+func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	methods := []struct {
 		name, before, after string
 	}{
-		{"Init", "BeforeInit", "AfterInit"},
 		{"Prepare", "BeforePrepare", "AfterPrepare"},
 	}
 	for _, m := range methods {
 		if hasOwnMethod(e.typ, m.name) {
-			if m.name == "Init" {
-				hasInit = true
-			}
 			continue
 		}
 		var body strings.Builder
@@ -160,7 +157,7 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 		if e.base != nil {
 			if fn := ownMethod(e.base, m.name); fn != nil {
 				if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-					return false, fmt.Errorf("%s: base %s.%s has parameters; call it explicitly", e.name, e.base.Obj().Name(), m.name)
+					return fmt.Errorf("%s: base %s.%s has parameters; call it explicitly", e.name, e.base.Obj().Name(), m.name)
 				}
 				fmt.Fprintf(&body, "\te.%s.%s()\n", e.baseField, m.name)
 				baseHandled = true
@@ -194,11 +191,8 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 			continue
 		}
 		fmt.Fprintf(b, "\nfunc (e %s) %s() {\n%s}\n", e.name, m.name, body.String())
-		if m.name == "Init" {
-			hasInit = true
-		}
 	}
-	return hasInit, generateEntityDefer(p, b, e, components)
+	return generateEntityDefer(p, b, e, components)
 }
 
 // generateEntityDefer emits Defer and, when the entity has a transient part,
@@ -270,27 +264,13 @@ func componentCall(_ *printer, e *entity, f *field, method, override string, com
 	if c == nil {
 		return "", false
 	}
-	if method == "Init" {
-		if spec, _ := newSpecOf(f.tag); spec.present {
-			// Construct owns a gog:"new" component; calling Init here too
-			// would initialize it twice.
-			return "", false
-		}
-	}
 	name := method
 	if override != "" {
 		name = override
 	}
 	if ci := components[c]; ci != nil {
-		switch method {
-		case "Init":
-			if !ci.parts.hasInit || len(ci.parts.initParams) != 0 {
-				return "", false
-			}
-		case "Prepare":
-			if !ci.parts.hasPrepare {
-				return "", false
-			}
+		if method == "Prepare" && !ci.parts.hasPrepare {
+			return "", false
 		}
 	} else {
 		if !hasMethod(c, name) {
@@ -301,7 +281,6 @@ func componentCall(_ *printer, e *entity, f *field, method, override string, com
 			return "", false
 		}
 		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-			// Init(args) belongs to Construct, not to the no-argument pass.
 			return "", false
 		}
 	}
@@ -360,7 +339,7 @@ func methodOf(t types.Type, name string) *types.Func {
 	return nil
 }
 
-// param is one parameter of a generated Construct/New/Init.
+// param is one parameter of a generated pass, Init or NewX.
 type param struct {
 	name     string
 	typ      types.Type
@@ -368,15 +347,27 @@ type param struct {
 	variadic bool   // the last parameter of a variadic Init
 }
 
-// generateConstructor renders Construct and NewX for a concrete entity.
-func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool, components map[*types.Named]*componentInfo) error {
+// generateConstructor renders the construction and initialization of a
+// concrete entity, in gogen-gog's protocol:
+//
+//	NewX(s, params)               e := s.Make(); e = e.Construct(); e.Init(ecs.ReentrySet{}, params)
+//	Construct() X                 ConstructPersistent(ecs.ReentrySet{}); ConstructTransient(ecs.ReentrySet{})
+//	Init(rs, params)              BeforeInit; InitPersistent(ecs.ReentrySet{}, params); InitTransient(rs); AfterInit
+//	ConstructPersistent(rs)       owned entities, components; AfterConstructPersistent
+//	ConstructTransient(rs)        the transient ones; AfterConstructTransient
+//	InitPersistent(rs, params)    gog:"new" members; AfterInitPersistent
+//	InitTransient(rs)             the transient ones; AfterInitTransient
+//
+// Construction and initialization are apart, so an entity can be made
+// dormant without being released: ecs.Ref.Store releases the transient part
+// (DeferTransient), Restore builds it again (ConstructTransient, then
+// InitTransient). A method the user declared is not generated.
+func generateConstructor(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	calls, params, err := entityPlan(p, e.typ, components, map[*types.Named]bool{})
 	if err != nil {
 		return err
 	}
-	// The passes: construction then initialization, each persistent then
-	// transient. Restore runs the transient ones alone, without parameters.
-	var consP, consT, initP, initT []call
+	passes := map[string][]call{}
 	for _, cl := range calls {
 		if cl.transient {
 			for _, a := range cl.args {
@@ -385,101 +376,109 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 				}
 			}
 		}
-		switch {
-		case cl.cons && cl.transient:
-			consT = append(consT, cl)
-		case cl.cons:
-			consP = append(consP, cl)
-		case cl.transient:
-			initT = append(initT, cl)
-		default:
-			initP = append(initP, cl)
-		}
+		passes[passOf(cl)] = append(passes[passOf(cl)], cl)
 	}
-	creation := func(calls []call) []call {
-		var out []call
-		for _, cl := range calls {
-			if !cl.restoreOnly {
-				out = append(out, cl)
-			}
-		}
-		return out
-	}
+	q := ecsQual(p)
 	hook := func(body *strings.Builder, name string) {
 		if hasOwnMethod(e.typ, name) {
 			fmt.Fprintf(body, "\te.%s()\n", name)
 		}
 	}
 
-	var construct strings.Builder
-	rs := &rsPasses{ecs: ecsQual(p)}
-	cons := append(append([]call(nil), consP...), creation(consT)...)
-	rs.start(&construct, cons)
-	renderCalls(p, &construct, consP)
-	hook(&construct, "AfterConstructPersistent")
-	renderCalls(p, &construct, creation(consT))
-	hook(&construct, "AfterConstructTransient")
-	inits := append(append([]call(nil), initP...), creation(initT)...)
-	rs.start(&construct, inits)
-	renderCalls(p, &construct, initP)
-	hook(&construct, "AfterInitPersistent")
-	renderCalls(p, &construct, creation(initT))
-	hook(&construct, "AfterInitTransient")
-
-	// Construct is only meaningful when there is work to do.
-	constructExists := hasOwnMethod(e.typ, "Construct") || construct.Len() > 0
-	if construct.Len() > 0 && !hasOwnMethod(e.typ, "Construct") {
-		fmt.Fprintf(b, "\nfunc (e %s) Construct(%s) %s {\n%s\treturn e\n}\n",
-			e.name, paramList(p, params), e.name, construct.String())
-	}
-
-	// The transient passes ecs.Ref.Restore calls.
-	for _, pass := range []struct {
-		name, hook string
-		calls      []call
-	}{
-		{"ConstructTransient", "AfterConstructTransient", consT},
-		{"InitTransient", "AfterInitTransient", initT},
-	} {
-		if hasOwnMethod(e.typ, pass.name) || (len(pass.calls) == 0 && !hasOwnMethod(e.typ, pass.hook)) {
+	has := map[string]bool{}
+	for _, pass := range entityPasses {
+		after := "After" + pass
+		if fn := ownMethod(e.typ, pass); fn != nil {
+			has[pass] = true
+			if pass == "InitPersistent" {
+				if ps := signatureParams(fn); len(ps) > 0 {
+					params = ps[1:]
+				}
+			}
 			continue
 		}
-		fmt.Fprintf(b, "\nfunc (e %s) %s(rs %s.ReentrySet) {\n", e.name, pass.name, ecsQual(p))
-		renderCalls(p, b, pass.calls)
-		hook(b, pass.hook)
+		if len(passes[pass]) == 0 && !hasOwnMethod(e.typ, after) {
+			continue
+		}
+		has[pass] = true
+		sig := "rs " + q + ".ReentrySet"
+		if pass == "InitPersistent" && len(params) != 0 {
+			sig += ", " + paramList(p, params)
+		}
+		fmt.Fprintf(b, "\nfunc (e %s) %s(%s) {\n", e.name, pass, sig)
+		renderCalls(p, b, passes[pass])
+		hook(b, after)
 		b.WriteString("}\n")
 	}
 
-	// A user Init with parameters is a different lifecycle contract: neither
-	// NewX nor GogInit calls it.
-	userInitArgs := false
-	if fn := ownMethod(e.typ, "Init"); fn != nil {
-		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-			userInitArgs = true
+	// Construct: both construction passes, each with a set of its own.
+	constructExists := hasOwnMethod(e.typ, "Construct")
+	if !constructExists && (has["ConstructPersistent"] || has["ConstructTransient"]) {
+		constructExists = true
+		fmt.Fprintf(b, "\nfunc (e %s) Construct() %s {\n", e.name, e.name)
+		for _, pass := range []string{"ConstructPersistent", "ConstructTransient"} {
+			if has[pass] {
+				fmt.Fprintf(b, "\te.%s(%s.ReentrySet{})\n", pass, q)
+			}
 		}
+		b.WriteString("\treturn e\n}\n")
 	}
 
-	// GogAllocate/GogInit let a component own an X (owned.go).
-	ctorParams := params
-	if fn := ownMethod(e.typ, "Construct"); fn != nil {
-		ctorParams = signatureParams(fn)
-	}
-	generateEntityOwnership(p, b, e, ctorParams, constructExists, hasInit && !userInitArgs)
-
-	// NewX(storage, params...) mirrors mengine's gog: Make, Construct, Init.
-	if userInitArgs {
-		return nil
-	}
-	newName := "New" + e.name
-	if p.pkg.Scope().Lookup(newName) != nil {
-		return nil
-	}
+	// Init: the persistent pass with a set of its own, the transient one
+	// with the caller's.
 	args := make([]string, len(params))
 	for i, prm := range params {
 		args[i] = prm.name
 		if prm.variadic {
 			args[i] += "..."
 		}
+	}
+	initExists := false
+	if fn := ownMethod(e.typ, "Init"); fn != nil {
+		ps := signatureParams(fn)
+		if len(ps) == 0 || !isReentrySet(ps[0].typ) {
+			// Not the gog contract: NewX cannot call it.
+			generateEntityOwnership(p, b, e, constructExists)
+			return nil
+		}
+		initExists = true
+		params = ps[1:]
+		args = args[:0]
+		for _, prm := range params {
+			a := prm.name
+			if prm.variadic {
+				a += "..."
+			}
+			args = append(args, a)
+		}
+	} else if has["InitPersistent"] || has["InitTransient"] || hasOwnMethod(e.typ, "BeforeInit") || hasOwnMethod(e.typ, "AfterInit") {
+		initExists = true
+		sig := "rs " + q + ".ReentrySet"
+		if len(params) != 0 {
+			sig += ", " + paramList(p, params)
+		}
+		fmt.Fprintf(b, "\nfunc (e %s) Init(%s) {\n", e.name, sig)
+		hook(b, "BeforeInit")
+		if has["InitPersistent"] {
+			pargs := q + ".ReentrySet{}"
+			if len(args) != 0 {
+				pargs += ", " + strings.Join(args, ", ")
+			}
+			fmt.Fprintf(b, "\te.InitPersistent(%s)\n", pargs)
+		}
+		if has["InitTransient"] {
+			b.WriteString("\te.InitTransient(rs)\n")
+		}
+		hook(b, "AfterInit")
+		b.WriteString("}\n")
+	}
+
+	// GogAllocate lets a component own an X (owned.go).
+	generateEntityOwnership(p, b, e, constructExists)
+
+	newName := "New" + e.name
+	if p.pkg.Scope().Lookup(newName) != nil {
+		return nil
 	}
 	if len(params) > 0 {
 		fmt.Fprintf(b, "\nfunc %s(s *%s, %s) %s {\n\te := s.Make()\n",
@@ -489,13 +488,27 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, hasInit bool
 			newName, p.typeString(e.storage), e.name)
 	}
 	if constructExists {
-		fmt.Fprintf(b, "\te = e.Construct(%s)\n", strings.Join(args, ", "))
+		b.WriteString("\te = e.Construct()\n")
 	}
-	if hasInit {
-		b.WriteString("\te.Init()\n")
+	if initExists {
+		iargs := q + ".ReentrySet{}"
+		if len(args) != 0 {
+			iargs += ", " + strings.Join(args, ", ")
+		}
+		fmt.Fprintf(b, "\te.Init(%s)\n", iargs)
 	}
 	b.WriteString("\treturn e\n}\n")
 	return nil
+}
+
+// entityInitHooks reports initialization hooks declared on an entity.
+func entityInitHooks(named *types.Named) bool {
+	for _, h := range []string{"BeforeInit", "AfterInit", "AfterInitPersistent", "AfterInitTransient"} {
+		if hasOwnMethod(named, h) {
+			return true
+		}
+	}
+	return false
 }
 
 func paramList(p *printer, params []param) string {

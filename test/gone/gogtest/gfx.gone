@@ -126,6 +126,31 @@ type ViewEntity entity {
 
 func (v ViewEntity) Render(source rect2.Float32) { rendered++ }
 
+// PanelComponent is a base component: LabelComponent embeds it by value, so
+// its Init and InitTransient parameters, its owned entity and its Prepare and
+// Defer are chained into LabelComponent's, as gogen-gog does for a base.
+type PanelComponent struct {
+	Bound  rect2.Float32 `gog:"new"`
+	Draw   DrawCallFn    `ecs:"transient" gog:"new"`
+	Shadow DrawEntityRef `ecs:"transient" gog:"new: '@.Draw'"`
+}
+
+var panelPrepared int
+
+func (p *PanelComponent) Prepare() { panelPrepared++ }
+
+// LabelComponent has no gog tag on its base: a base is always initialized.
+type LabelComponent struct {
+	PanelComponent
+	Text string `gog:"new"`
+}
+
+type LabelEntity entity {
+	Label *LabelComponent `gog:"new: 'bound, text, @.Render'"`
+}
+
+func (l LabelEntity) Render(source rect2.Float32) { rendered++ }
+
 // ScreenInput is an input component; it embeds the runtime component that
 // the generated scheme methods call.
 type ScreenInput struct {
@@ -163,4 +188,5 @@ type GfxWorld world {
 	InputScreen
 	TrailEntity
 	ViewEntity
+	LabelEntity
 }

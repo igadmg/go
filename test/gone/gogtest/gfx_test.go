@@ -201,3 +201,81 @@ func TestInputSchemes(t *testing.T) {
 	}
 	s.DisableInputScheme()
 }
+
+func TestBaseComponent(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewLabelEntity(&w.LabelEntity, rect2.Float32{}.SetWidth(3), "hi")
+	if e.Label.Text != "hi" || e.Label.Bound.Size.X != 3 || e.Label.Draw == nil {
+		t.Fatal("the base component was not initialized through LabelComponent.Init")
+	}
+	shadow := e.Label.Shadow
+	if d, ok := shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+		t.Fatal("the base component's owned entity was not created")
+	}
+
+	r := ecs.MakeRef[LabelEntity](e.Id)
+	r.Store()
+	if _, ok := shadow.Get(); ok {
+		t.Fatal("Store did not release the base component's transient entity")
+	}
+	e.Label.Draw = nil
+	r.Restore()
+	if e.Label.Draw == nil {
+		t.Fatal("Restore did not initialize the base component")
+	}
+	if _, ok := e.Label.Shadow.Get(); !ok {
+		t.Fatal("Restore did not create the base component's transient entity")
+	}
+
+	panelPrepared = 0
+	e.Prepare()
+	if panelPrepared != 1 {
+		t.Fatalf("base Prepare ran %d times", panelPrepared)
+	}
+	shadow = e.Label.Shadow
+	e.Defer()
+	if _, ok := shadow.Get(); ok {
+		t.Fatal("Defer did not release the base component's entity")
+	}
+}
+
+// gogen-gog's protocol: construction and initialization are apart. A live
+// entity can be initialized again (as NewFromPool does) without allocating
+// its owned entities again, and made dormant (Store) without being released.
+func TestConstructInitProtocol(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := w.ViewEntity.Make().Construct()
+	shadow := e.View.Shadow
+	if _, ok := shadow.Get(); !ok {
+		t.Fatal("Construct did not create the transient owned entity")
+	}
+	if e.View.Draw != nil {
+		t.Fatal("Construct initialized the entity")
+	}
+
+	e.Init(ecs.ReentrySet{}, rect2.Float32{}.SetWidth(1))
+	if e.View.Bound.Size.X != 1 || e.View.Draw == nil {
+		t.Fatal("Init did not initialize the entity")
+	}
+	e.Init(ecs.ReentrySet{}, rect2.Float32{}.SetWidth(5))
+	if e.View.Bound.Size.X != 5 {
+		t.Fatal("a second Init did not initialize the entity again")
+	}
+	if e.View.Shadow != shadow {
+		t.Fatal("a second Init allocated the owned entity again")
+	}
+
+	r := ecs.MakeRef[ViewEntity](e.Id)
+	r.Store()
+	if _, ok := r.Load(); !ok {
+		t.Fatal("Store released the entity")
+	}
+	r.Restore()
+	if e.View.Bound.Size.X != 5 || e.View.Draw == nil {
+		t.Fatal("the entity did not come back from the dormant state")
+	}
+}

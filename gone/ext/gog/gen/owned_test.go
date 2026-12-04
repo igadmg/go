@@ -44,11 +44,16 @@ func (c *Pos) Init(x int) { c.X = x }
 	for _, want := range []string{
 		"func (Draw) GogAllocate(world ecs.WorldT) Draw {",
 		"ecs.StorageFor(world, _DrawType.Id).(*DrawStorage)",
-		"func (e Draw) GogInit(x int) {\n\te.Construct(x)\n}",
+		// Draw has nothing to construct: GogAllocate only makes it.
+		"\treturn s.Make()\n}",
+		"func (e Draw) Init(rs ecs.ReentrySet, x int) {\n\te.InitPersistent(ecs.ReentrySet{}, x)\n}",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "GogInit") {
+		t.Errorf("GogInit is gone: the owner calls Init:\n%s", out)
 	}
 }
 
@@ -66,15 +71,19 @@ type Sprite struct {
 	out := generate(t, src)
 	for _, want := range []string{
 		// Sprite creates its Draw in the world of the unit.
-		"func (e *Sprite) ConstructOwned(world ecs.WorldT) {\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
+		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
 		// and initializes it with the field-prefixed parameter.
-		"func (e *Sprite) Init(call_x int) {\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.GogInit(call_x)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
 		// releases what it owns, not the reference.
 		"\tecs.Ref[Draw]{Id: e.Call.Id}.Defer()\n\te.Call = DrawRef{}\n",
 		"if x, ok := e.Call.Get(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
-		// The unit allocates owned entities before Init.
-		"\te.Sprite.ConstructOwned(e.Id.GetWorld())\n\te.Sprite.Init(call_x)\n",
-		"func NewUnit(s *UnitStorage, call_x int) Unit",
+		// The unit allocates owned entities in Construct, initializes them in Init.
+		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
+		"func (e Unit) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\te.Sprite.InitPersistent(rs, call_x)\n}",
+		"func (e Unit) Construct() Unit {\n\te.ConstructPersistent(ecs.ReentrySet{})\n\treturn e\n}",
+		"func (Unit) GogAllocate(world ecs.WorldT) Unit {",
+		"\treturn s.Make().Construct()\n}",
+		"func NewUnit(s *UnitStorage, call_x int) Unit {\n\te := s.Make()\n\te = e.Construct()\n\te.Init(ecs.ReentrySet{}, call_x)\n\treturn e\n}",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)
@@ -105,7 +114,7 @@ type Sprite struct {
 	out = generate(t, src)
 	for _, want := range []string{
 		"e.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)",
-		"func (e *Sprite) Init(px int) {\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.GogInit(px)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, px int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, px)\n\t}\n}",
 		"\te.Call = e.Call.Defer()\n",
 		"\tfor _, r := range e.All {\n\t\tr.Defer()\n\t}\n\te.All = nil\n",
 	} {
@@ -115,7 +124,7 @@ type Sprite struct {
 	}
 }
 
-func TestOwnedNestedConstructOwned(t *testing.T) {
+func TestOwnedNestedConstruct(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Draw", "") + `
@@ -128,9 +137,8 @@ type Outer struct {
 ` + ecsEntity("Unit", "\tOuter *Outer")
 	out := generate(t, src)
 	for _, want := range []string{
-		"func (e *Outer) ConstructOwned(world ecs.WorldT) {\n\tif e.In == nil {\n\t\te.In = new(Inner)\n\t}\n\te.In.ConstructOwned(world)\n}",
-		"\te.Outer.ConstructOwned(e.Id.GetWorld())\n",
-		"func (e Draw) GogInit() {\n}",
+		"func (e *Outer) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.In == nil {\n\t\te.In = new(Inner)\n\t}\n\te.In.ConstructPersistent(rs, world)\n}",
+		"\te.Outer.ConstructPersistent(rs, e.Id.GetWorld())\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)

@@ -67,10 +67,10 @@ type EStorage struct{}
 	for _, want := range []string{
 		"func (e E) Prepare()",
 		"func (e E) Defer()",
-		"func (e E) Construct(a int) E",
-		"e.C.Init(a)",
-		"func NewE(s *EStorage, a int) E",
-		"s.Make()",
+		// gogen-gog's protocol: the values go to Init, not to Construct.
+		"func (e E) InitPersistent(rs ecs.ReentrySet, a int) {\n\te.C.Init(a)\n}",
+		"func (e E) Init(rs ecs.ReentrySet, a int) {\n\te.InitPersistent(ecs.ReentrySet{}, a)\n}",
+		"func NewE(s *EStorage, a int) E {\n\te := s.Make()\n\te.Init(ecs.ReentrySet{}, a)\n\treturn e\n}",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
@@ -80,25 +80,18 @@ type EStorage struct{}
 
 func TestUserMethodWins(t *testing.T) {
 	src := `package p
-` + marker + `
+import "ecs"
 type C struct{}
 func (c *C) Init() {}
-
-type E struct {
-	MetaTag ` + "`ecs:\"archetype\"`" + `
-	Archetype
-	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
-}
-type EStorage struct{}
-func (e E) Init() {}
+` + ecsEntity("E", "\tC *C `gog:\"new\"`") + `
+func (e E) Init(rs ecs.ReentrySet) {}
 `
 	out := generate(t, src)
-	if strings.Contains(out, "func (e E) Init()") {
+	if strings.Contains(out, "func (e E) Init(") {
 		t.Errorf("generated Init overrides the user's method:\n%s", out)
 	}
-	if !strings.Contains(out, "func NewE") {
-		t.Errorf("NewE was not generated:\n%s", out)
+	if !strings.Contains(out, "func NewE(s *EStorage) E {\n\te := s.Make()\n\te.Init(ecs.ReentrySet{})\n") {
+		t.Errorf("NewE does not call the user's Init:\n%s", out)
 	}
 }
 
@@ -149,16 +142,14 @@ type Derived struct {
 type DerivedStorage struct{}
 `
 	out := generate(t, src)
-	if strings.Contains(out, "e.Base.Init()") {
-		t.Errorf("derived entity calls the generated base Init:\n%s", out)
+	if strings.Contains(out, "e.Base.") {
+		t.Errorf("derived entity calls the generated base methods:\n%s", out)
 	}
-	if !strings.Contains(out, "func (e Derived) Construct() Derived") {
-		t.Errorf("derived Construct was not generated:\n%s", out)
-	}
-	if !strings.Contains(out, "func NewDerived(s *DerivedStorage) Derived") ||
-		!strings.Contains(out, "e = e.Construct()") {
-		t.Errorf("NewDerived does not call Construct:\n%s", out)
-	}
+	wantAll(t, out,
+		// The derived C (a *C2) is initialized, not the base's.
+		"func (e Derived) InitPersistent(rs ecs.ReentrySet) {\n\te.C.Init()\n}",
+		"func NewDerived(s *DerivedStorage) Derived {\n\te := s.Make()\n\te.Init(ecs.ReentrySet{})\n",
+	)
 }
 
 // The effective field list must keep the most derived declaration, not the
@@ -241,11 +232,8 @@ func (e E) AfterInit() {}
 `
 	out := generate(t, src)
 	for _, want := range []string{
-		"func (e E) Init()",
-		"e.BeforeInit()",
-		"e.AfterInit()",
-		"func (e E) Construct(e_ int, s_ string) E",
-		"e.C.Init(e_, s_)",
+		"func (e E) Init(rs ecs.ReentrySet, e_ int, s_ string) {\n\te.BeforeInit()\n\te.InitPersistent(ecs.ReentrySet{}, e_, s_)\n\te.AfterInit()\n}",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, e_ int, s_ string) {\n\te.C.Init(e_, s_)\n}",
 		"func NewE(s *EStorage, e_ int, s_ string) E",
 	} {
 		if !strings.Contains(out, want) {
@@ -326,7 +314,7 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	if !strings.Contains(out, "e.C.Init(xs...)") || !strings.Contains(out, "xs ...int") || !strings.Contains(out, "e.Construct(xs...)") {
+	if !strings.Contains(out, "e.C.Init(xs...)") || !strings.Contains(out, "xs ...int") || !strings.Contains(out, "e.Init(ecs.ReentrySet{}, xs...)") {
 		t.Errorf("variadic Init was not spread:\n%s", out)
 	}
 }
@@ -345,11 +333,11 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	if !strings.Contains(out, "func (e E) Construct() E {") || !strings.Contains(out, "e.C.Init()") {
-		t.Errorf("Construct does not initialize the gog:new component:\n%s", out)
+	if !strings.Contains(out, "func (e E) InitPersistent(rs ecs.ReentrySet) {\n\te.C.Init()\n}") {
+		t.Errorf("InitPersistent does not initialize the gog:new component:\n%s", out)
 	}
-	if strings.Contains(out, "func (e E) Init()") {
-		t.Errorf("an empty Init was generated:\n%s", out)
+	if strings.Contains(out, "Construct") {
+		t.Errorf("an empty Construct was generated:\n%s", out)
 	}
 	if strings.Count(out, "e.C.Init()") != 1 {
 		t.Errorf("component Init called %d times:\n%s", strings.Count(out, "e.C.Init()"), out)
@@ -377,9 +365,12 @@ type EStorage struct{}
 	}
 }
 
+// A pass the base declares is called; its fields are not handled again.
 func TestBaseLifecycleIsCalled(t *testing.T) {
 	src := `package p
-` + marker + `
+import "ecs"
+type MetaTag struct{}
+type Archetype struct{}
 type B struct{}
 func (b *B) Init() {}
 type C struct{}
@@ -387,27 +378,25 @@ func (c *C) Init() {}
 type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	B *B
+	B *B ` + "`gog:\"new\"`" + `
 	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
-func (b Base) Init() { b.B.Init() }
+func (b Base) InitPersistent(rs ecs.ReentrySet) { b.B.Init() }
 
 type Derived struct {
 	Base
-	C *C
+	C *C ` + "`gog:\"new\"`" + `
 	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
 	out := generate(t, src)
-	if !strings.Contains(out, "func (e Derived) Init()") ||
-		!strings.Contains(out, "e.Base.Init()") ||
-		!strings.Contains(out, "e.C.Init()") {
-		t.Fatalf("derived Init does not call the base and its own component:\n%s", out)
+	if !strings.Contains(out, "func (e Derived) InitPersistent(rs ecs.ReentrySet) {\n\te.Base.InitPersistent(rs)\n\te.C.Init()\n}") {
+		t.Fatalf("derived InitPersistent does not call the base and its own component:\n%s", out)
 	}
 	if strings.Contains(out, "e.B.Init()") {
-		t.Errorf("derived Init initializes a base field directly:\n%s", out)
+		t.Errorf("derived InitPersistent initializes a base field directly:\n%s", out)
 	}
 }
 
@@ -448,10 +437,8 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	for _, want := range []string{
-		"func (e *C) Init(n int)",
-		"e.N = n",
-		"func (e E) Construct(n int) E",
-		"e.C.Init(n)",
+		"func (e *C) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
+		"func (e E) InitPersistent(rs ecs.ReentrySet, n int) {\n\te.C.InitPersistent(rs, n)\n}",
 		"func NewE(s *EStorage, n int) E",
 	} {
 		if !strings.Contains(out, want) {
@@ -501,7 +488,7 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	if strings.Count(out, "n int") != 2 { // Construct and NewE
+	if strings.Count(out, "n int") != 3 { // InitPersistent, Init and NewE
 		t.Errorf("unexpected parameter declaration count:\n%s", out)
 	}
 	if strings.Count(out, "e.A.Init(n)") != 1 || strings.Count(out, "e.B.Init(n)") != 1 {
@@ -547,11 +534,11 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	for _, want := range []string{
-		"func (e *Child) Init(n int)",
-		"func (e *Parent) Init(n int)",
+		"func (e *Child) InitPersistent(rs ecs.ReentrySet, n int)",
+		"func (e *Parent) InitPersistent(rs ecs.ReentrySet, n int)",
 		"if e.Child == nil {",
-		"e.Child.Init(n)",
-		"e.Parent.Init(n)",
+		"e.Child.InitPersistent(rs, n)",
+		"e.Parent.InitPersistent(rs, n)",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
