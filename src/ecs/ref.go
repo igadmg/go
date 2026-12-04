@@ -261,6 +261,12 @@ func (r *Ref[T]) Store() {
 	r.Id = r.Id.Store()
 }
 
+// Restore rebuilds the transient part Store released: ConstructTransient,
+// the user's Restore, InitTransient. It does not run Prepare, as in
+// mengine: whoever activates the entity prepares it (ui's activateScreen
+// after a popped screen's Restore), in scene order, and a pass that needs a
+// prepared part before then takes it itself (gfx's draw pass calls
+// LayerComponent.EnsureLayer).
 func (r *Ref[T]) Restore() {
 	if !r.Id.IsStored() {
 		return
