@@ -12,6 +12,8 @@
 // The generated lifecycle is gogen-gog's (generateConstructor):
 //
 //	NewX(storage, params...)   // storage.Make + Construct() + Init(ecs.ReentrySet{}, params...)
+//	NewFromPoolX(storage, pool, params...) // Init again a pooled X, else NewX
+//	NewXBlock(storage, length) // length contiguous X, not initialized
 //	Construct()                // ConstructPersistent + ConstructTransient
 //	Init(rs, params...)        // InitPersistent + InitTransient, BeforeInit/AfterInit
 //	Prepare()                  // component Prepare methods, Before/AfterPrepare

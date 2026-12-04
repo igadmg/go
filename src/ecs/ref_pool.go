@@ -23,9 +23,7 @@ func MakeRefPool() RefPool {
 
 func Reuse[T interface {
 	Entity[T]
-	IsAllocatable[T]
 	IsFreeable
-	IsReferable[T]
 }](s []Ref[T]) (p RefPool) {
 	p = MakeRefPool()
 	p.StoreSeq(Ids(s))
@@ -66,35 +64,34 @@ func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
 	return p
 }
 
+// GetFromPool takes a pooled T out of p.
 func GetFromPool[T interface {
 	HasTypeId
 	Entity[T]
-	IsAllocatable[T]
-	IsReferable[T]
 }](p *RefPool) (r Ref[T], ok bool) {
 	var t T
-	if a, ok := p.pool[t.TypeId()]; ok {
-		id := a[0]
-		r = t.RefFromId(id)
+	return GetFromPoolOf[T](p, t.TypeId())
+}
 
-		if len(a) > 1 {
-			p.pool[t.TypeId()] = a[1:]
-		} else {
-			delete(p.pool, t.TypeId())
-		}
-
-		return r, ok
+// GetFromPoolOf takes an entity of type typ out of p. GONE entities have no
+// TypeId method: generated code passes its _XType.Id.
+func GetFromPoolOf[T Entity[T]](p *RefPool, typ TypeT) (r Ref[T], ok bool) {
+	a, ok := p.pool[typ]
+	if !ok {
+		return r, false
 	}
-
-	ok = false
-	return
+	r = MakeRef[T](a[0])
+	if len(a) > 1 {
+		p.pool[typ] = a[1:]
+	} else {
+		delete(p.pool, typ)
+	}
+	return r, true
 }
 
 func TakeFromPool[T interface {
 	HasTypeId
 	Entity[T]
-	IsAllocatable[T]
-	IsReferable[T]
 }](p *RefPool, id Id) (r Ref[T], ok bool) {
 	var t T
 	if a, found := p.pool[t.TypeId()]; found {
@@ -104,7 +101,7 @@ func TakeFromPool[T interface {
 		}
 
 		id := a[i]
-		r = t.RefFromId(id)
+		r = MakeRef[T](id)
 
 		if len(a) > 1 {
 			p.pool[t.TypeId()] = slices.Delete(a, i, i+1)

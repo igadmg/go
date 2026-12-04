@@ -34,8 +34,12 @@ features that bunnymark does not:
   parameters and call the base's, and its construction, `Prepare` and
   `DeferTransient` chain to the base's, including the base's transient
   owned entity across `Store`/`Restore`;
+- `NewFromPoolViewEntity` initializes a pooled entity again without
+  constructing it (its owned entity stays), an empty pool makes a new one;
+  `NewViewEntityBlock` allocates contiguous entities without initializing;
 - an imported base (`derived.LabelSprite` embeds `gfx.DrawEntity`): the
-  base's passes are in gfx's export data, so the derived entity calls them
+  base's passes are in gfx's export data (gone generates gfx in an earlier
+  round, also from a clean checkout), so the derived entity calls them
   (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
   of handling the base's fields itself;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,

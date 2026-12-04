@@ -279,3 +279,41 @@ func TestConstructInitProtocol(t *testing.T) {
 		t.Fatal("the entity did not come back from the dormant state")
 	}
 }
+
+// NewFromPoolX initializes a pooled entity again, keeping what Construct made;
+// an empty pool makes a new one. NewXBlock allocates contiguous entities
+// without initializing them.
+func TestPoolAndBlock(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	e := NewViewEntity(&w.ViewEntity, rect2.Float32{}.SetWidth(1))
+	shadow := e.View.Shadow
+	pool := ecs.MakeRefPool().Store(e.Id)
+	got := NewFromPoolViewEntity(&w.ViewEntity, &pool, rect2.Float32{}.SetWidth(3))
+	if got.Id != e.Id || got.View.Bound.Size.X != 3 {
+		t.Fatalf("NewFromPool = %v (width %v); want %v initialized again", got.Id, got.View.Bound.Size.X, e.Id)
+	}
+	if got.View.Shadow != shadow {
+		t.Fatal("NewFromPool constructed the pooled entity again")
+	}
+	fresh := NewFromPoolViewEntity(&w.ViewEntity, &pool, rect2.Float32{}.SetWidth(4))
+	if fresh.Id == e.Id || fresh.View.Bound.Size.X != 4 {
+		t.Fatalf("NewFromPool with an empty pool = %v (width %v); want a new entity", fresh.Id, fresh.View.Bound.Size.X)
+	}
+	if _, ok := fresh.View.Shadow.Get(); !ok {
+		t.Fatal("NewFromPool did not construct the new entity")
+	}
+
+	first := NewViewEntityBlock(&w.ViewEntity, 3)
+	for i := range uint64(3) {
+		id := first.Id.MakeId(first.Id.GetId() + i).Allocate()
+		b, ok := ecs.MakeRef[ViewEntity](id).Load()
+		if !ok {
+			t.Fatalf("block entity %d is not alive", i)
+		}
+		if b.View.Draw != nil {
+			t.Fatalf("block entity %d was initialized", i)
+		}
+	}
+}
