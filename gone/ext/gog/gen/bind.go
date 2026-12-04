@@ -147,6 +147,7 @@ const (
 	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
 	callRaw                          // expr: steps rendered already (override.go)
+	callZero                         // e.F = its zero value
 )
 
 // call is one lifecycle step of an entity or component.
@@ -157,6 +158,7 @@ type call struct {
 	args     []arg
 	expr     string       // getter (callOwnedInit), world (callAllocOwned)
 	owned    ownedRef     // callAllocOwned, callReleaseOwned
+	zeroOf   types.Type   // callZero: the field's type
 	alloc    *types.Named // component to allocate when the field is a nil pointer
 	nilCheck bool         // call only when the field is not nil
 
@@ -196,11 +198,28 @@ func (c call) render(p *printer, b *strings.Builder) {
 		b.WriteString(s)
 	case callRaw:
 		b.WriteString(c.expr)
+	case callZero:
+		if c.nilCheck {
+			// A component held by pointer: clear what it points to.
+			fmt.Fprintf(b, "\tif e.%s != nil {\n\t\t*e.%s = %s\n\t}\n", c.field, c.field, zeroValue(p, c.zeroOf))
+		} else {
+			fmt.Fprintf(b, "\te.%s = %s\n", c.field, zeroValue(p, c.zeroOf))
+		}
 	}
 }
 
 func renderCalls(p *printer, b *strings.Builder, calls []call) {
-	for _, c := range calls {
+	for i := 0; i < len(calls); i++ {
+		c := calls[i]
+		// A component's Defer and its clearing share one nil check.
+		if i+1 < len(calls) && c.kind == callMethod && c.nilCheck && c.alloc == nil {
+			if z := calls[i+1]; z.kind == callZero && z.nilCheck && z.field == c.field {
+				fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t\t*e.%s = %s\n\t}\n",
+					c.field, c.field, c.method, joinArgs(c.args), c.field, zeroValue(p, z.zeroOf))
+				i++
+				continue
+			}
+		}
 		c.render(p, b)
 	}
 }
@@ -467,4 +486,30 @@ func isEntityType(t types.Type) bool {
 	}
 	st, ok := named.Underlying().(*types.Struct)
 	return ok && isEntityStruct(st)
+}
+
+// zeroValue renders the zero value of t.
+func zeroValue(p *printer, t types.Type) string {
+	switch u := t.Underlying().(type) {
+	case *types.Pointer, *types.Signature, *types.Map, *types.Slice, *types.Chan, *types.Interface:
+		return "nil"
+	case *types.Struct, *types.Array:
+		return p.typeString(t) + "{}"
+	case *types.Basic:
+		switch {
+		case u.Info()&types.IsBoolean != 0:
+			return "false"
+		case u.Info()&types.IsString != 0:
+			if _, named := types.Unalias(t).(*types.Named); named {
+				return p.typeString(t) + `("")`
+			}
+			return `""`
+		case u.Info()&types.IsNumeric != 0:
+			if _, named := types.Unalias(t).(*types.Named); named {
+				return p.typeString(t) + "(0)"
+			}
+			return "0"
+		}
+	}
+	return "*new(" + p.typeString(t) + ")"
 }

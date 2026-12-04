@@ -149,7 +149,9 @@ func TestTransientRestore(t *testing.T) {
 		t.Fatal("Store did not release the transient owned entity")
 	}
 
-	e.View.Draw = nil
+	if e.View.Draw != nil {
+		t.Fatal("Store did not clear the transient draw call")
+	}
 	r.Restore()
 	if e.View.Draw == nil {
 		t.Fatal("Restore did not initialize the transient draw call")

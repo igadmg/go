@@ -13,9 +13,12 @@ import (
 //
 // A member of an entity or a component (a field, an embedded base entity) is
 // transient when its ecs tag says `transient` or its type is transient: a
-// struct whose own ecs.MetaTag says `transient`. A transient member is not
-// stored: ecs.Ref.Store releases it (DeferTransient), Restore builds it again
-// (ConstructTransient, then InitTransient). Everything else is persistent.
+// struct whose own ecs.MetaTag says `transient`; an owned ref to a transient
+// entity is transient too. A transient member is not stored: ecs.Ref.Store
+// releases it (DeferTransient): an owned entity is released, a component is
+// deferred and then cleared whole, a plain field cleared. Restore builds it
+// again (ConstructTransient, then InitTransient). Everything else is
+// persistent.
 //
 // A transient type is never stored itself, so its members are not split: the
 // container that holds it builds and releases it whole.
@@ -86,9 +89,14 @@ func isTransientType(t types.Type) bool {
 }
 
 // fieldTransient reports a transient member: by its tag, its component type,
-// or the transient base entity it was inherited from.
+// the transient base entity it was inherited from, or the transient entity
+// it owns. A transient entity is not stored: its owner's Store releases it
+// and Restore makes and initializes it again, as for a ref tagged transient.
 func fieldTransient(f *field) bool {
 	if f.viaTransient || ecsTagHas(f.tag, "transient") {
+		return true
+	}
+	if o, ok := ownedRefOf(f); ok && isTransientType(o.entity) {
 		return true
 	}
 	c := memberComponent(f)
@@ -220,6 +228,11 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 	}
 	c := memberComponent(f)
 	if c == nil {
+		// A plain transient field of a component is cleared with the
+		// transient part (Store); InitTransient sets it again.
+		if refs && mode == modeFullT && clearable(f) {
+			return []call{{kind: callZero, field: f.name, zeroOf: f.typ, transient: mode == modeFullT}}
+		}
 		return nil
 	}
 	cp := partsOf(c, infos)
@@ -239,6 +252,12 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 	}
 	if cp.hasDefer {
 		out = append(out, mk("Defer", mode == modeFullT))
+	}
+	if mode == modeFullT {
+		// A transient component is cleared whole after its Defer, its
+		// embedded components (imported ones too) included; InitTransient
+		// initializes it again.
+		out = append(out, call{kind: callZero, field: f.name, zeroOf: c, nilCheck: isPtr, transient: true})
 	}
 	return out
 }
@@ -319,4 +338,16 @@ func memberComponent(f *field) *types.Named {
 		return nil
 	}
 	return named
+}
+
+// clearable reports a plain field that a transient release clears: not the
+// ecs.MetaTag marker or the blank field.
+func clearable(f *field) bool {
+	if f.name == "_" || f.name == "" {
+		return false
+	}
+	if n, ok := types.Unalias(f.typ).(*types.Named); ok && n.Obj().Name() == "MetaTag" {
+		return false
+	}
+	return true
 }
