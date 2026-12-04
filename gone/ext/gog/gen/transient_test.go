@@ -153,3 +153,20 @@ func TestTransientParamNotReserved(t *testing.T) {
 		t.Fatalf("safeParamName(rs) = %q", got)
 	}
 }
+
+// A transient base whose Defer is declared (as an imported base's is) is
+// released whole by Store: its Defer is the subclass's DeferTransient.
+func TestTransientBaseDeclaredDefer(t *testing.T) {
+	src := `package p
+import "ecs"
+` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`") + `
+func (Draw) Defer() {}
+` + ecsEntity("Bunny", "\tDraw\n\tN int")
+	// ecsEntity gives Draw a second MetaTag line; keep the transient one.
+	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n}",
+		"func (e Bunny) Defer() {\n\te.DeferTransient()\n}",
+	)
+}

@@ -214,6 +214,12 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		baseT = ownMethod(e.base, "DeferTransient") != nil
 	}
 	transient := isTransientType(e.typ)
+	// A transient base (gfx.DrawCallEntity) is released whole by Store: its
+	// declared Defer is the transient part of this entity.
+	baseWholeT := baseHandled && !transient && baseIsTransient(e)
+	if baseWholeT {
+		baseT = false
+	}
 	var deferP, deferT []call
 	for _, f := range e.fields {
 		if isAbstractField(f) {
@@ -233,10 +239,13 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	}
 
 	hasDT := hasOwnMethod(e.typ, "DeferTransient")
-	if !hasDT && (len(deferT) != 0 || baseT) {
+	if !hasDT && (len(deferT) != 0 || baseT || baseWholeT) {
 		hasDT = true
 		fmt.Fprintf(b, "\nfunc (e %s) DeferTransient() {\n", e.name)
-		if baseT {
+		switch {
+		case baseWholeT:
+			fmt.Fprintf(b, "\te.%s.Defer()\n", e.baseField)
+		case baseT:
 			fmt.Fprintf(b, "\te.%s.DeferTransient()\n", e.baseField)
 		}
 		renderCalls(p, b, deferT)
@@ -249,7 +258,7 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	if hasOwnMethod(e.typ, "BeforeDefer") {
 		body.WriteString("\te.BeforeDefer()\n")
 	}
-	if baseHandled {
+	if baseHandled && !baseWholeT {
 		fmt.Fprintf(&body, "\te.%s.Defer()\n", e.baseField)
 	}
 	if hasDT {
@@ -263,6 +272,24 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		fmt.Fprintf(b, "\nfunc (e %s) Defer() {\n%s}\n", e.name, body.String())
 	}
 	return nil
+}
+
+// baseIsTransient reports a transient base entity: tagged so where it is
+// embedded, or transient by its own type.
+func baseIsTransient(e *entity) bool {
+	if e.base == nil {
+		return false
+	}
+	if isTransientType(e.base) {
+		return true
+	}
+	st := e.typ.Underlying().(*types.Struct)
+	for i := 0; i < st.NumFields(); i++ {
+		if f := st.Field(i); f.Embedded() && f.Name() == e.baseField {
+			return ecsTagHas(st.Tag(i), "transient")
+		}
+	}
+	return false
 }
 
 // componentCall renders a call to a component method. It returns false when
