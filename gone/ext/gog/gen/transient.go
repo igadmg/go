@@ -153,7 +153,7 @@ func importedParts(c *types.Named) compParts {
 	case hasD:
 		cp.deferPCall = "Defer"
 	}
-	cp.hasPrepare = ownMethod(c, "Prepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil
+	cp.hasPrepare = ownMethod(c, "Prepare") != nil || ownMethod(c, "GeneratedPrepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil
 	return cp
 }
 

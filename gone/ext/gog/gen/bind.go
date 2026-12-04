@@ -406,6 +406,9 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			continue
 		}
 		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}
+		if isAbstractField(fd) {
+			continue // the subclass's override has it
+		}
 		mode := memberModeOf(entTransient, fd)
 		// Owned entities live in the world of this entity. Entity fields
 		// are allocated by the storage.

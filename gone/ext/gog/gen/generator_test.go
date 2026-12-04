@@ -95,26 +95,33 @@ func (e E) Init(rs ecs.ReentrySet) {}
 	}
 }
 
+// An abstract entity (no storage: an ecs:"abstract" field, 11.inheritance.md)
+// gets its passes and Init, so a subclass in another package can call them,
+// but nothing that makes one. Its abstract field is the override's.
 func TestAbstractEntity(t *testing.T) {
 	src := `package p
-` + marker + `
-type C struct{}
-func (c *C) Init() {}
-
+import "ecs"
+type C struct{ N int ` + "`gog:\"new\"`" + ` }
+type M struct{ V int ` + "`gog:\"new\"`" + ` }
 type E struct {
-	MetaTag ` + "`ecs:\"archetype\"`" + `
-	Archetype
+	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
+	ecs.Archetype
 	C *C ` + "`gog:\"new\"`" + `
+	Model *M ` + "`ecs:\"abstract\" gog:\"new\"`" + `
 	_store EStorageI
 }
 type EStorageI interface{ any }
+var _EType = ecs.TypeId{}
 `
 	out := generate(t, src)
-	if strings.Contains(out, "func NewE") || strings.Contains(out, "func (e E) Construct") {
-		t.Errorf("abstract entity got a constructor:\n%s", out)
-	}
-	if strings.Contains(out, "func (e E) Init()") {
-		t.Errorf("abstract entity got an empty Init:\n%s", out)
+	wantAll(t, out,
+		"func (e E) InitPersistent(rs ecs.ReentrySet, n int) {\n\te.C.InitPersistent(rs, n)\n}",
+		"func (e E) Init(rs ecs.ReentrySet, n int) {\n\te.InitPersistent(ecs.ReentrySet{}, n)\n}",
+	)
+	for _, no := range []string{"func NewE", "func NewFromPoolE", "func NewEBlock", "GogAllocate", "e.Model"} {
+		if strings.Contains(out, no) {
+			t.Errorf("abstract entity output has %q:\n%s", no, out)
+		}
 	}
 }
 

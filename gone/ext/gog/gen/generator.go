@@ -16,7 +16,8 @@
 //	NewXBlock(storage, length) // length contiguous X, not initialized
 //	Construct()                // ConstructPersistent + ConstructTransient
 //	Init(rs, params...)        // InitPersistent + InitTransient, BeforeInit/AfterInit
-//	Prepare()                  // component Prepare methods, Before/AfterPrepare
+//	Prepare()                  // BeforePrepare + GeneratedPrepare + AfterPrepare
+//	GeneratedPrepare()         // the members' Prepare (owned ref slices too)
 //	Defer()                    // component Defer methods, Before/AfterDefer
 //
 // The transient passes are what ecs.Ref.Store/Restore call (transient.go):
@@ -263,6 +264,12 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 	}
 	return out, base, baseField
 }
+
+// isAbstractField reports a field tagged ecs:"abstract": the entity has no
+// column for it and a subclass must override it (11.inheritance.md). The
+// entity's passes leave it to the override; an override replaces the field,
+// and its tag, in the subclass (flattenFields).
+func isAbstractField(f *field) bool { return ecsTagHas(f.tag, "abstract") }
 
 // isRef reports whether t is a generated entity ref: a struct with an ecs.Id
 // field named Id. It intentionally does not depend on the type name.

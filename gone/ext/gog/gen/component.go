@@ -191,6 +191,7 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 
 	// ConstructPersistent/ConstructTransient, Defer and Prepare.
 	cp.hasPrepare = ownMethod(ci.typ, "Prepare") != nil ||
+		ownMethod(ci.typ, "GeneratedPrepare") != nil ||
 		ownMethod(ci.typ, "BeforePrepare") != nil ||
 		ownMethod(ci.typ, "AfterPrepare") != nil
 	for _, f := range ci.fields {
@@ -348,7 +349,23 @@ func generateComponentConstruct(p *printer, b *strings.Builder, ci *componentInf
 	}
 }
 
+// generateComponentPrepare emits GeneratedPrepare and Prepare, as for an
+// entity (generateEntityPrepare).
 func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
+	var gen strings.Builder
+	for _, f := range ci.fields {
+		if s, ok := ownedRefPrepare(f); ok {
+			gen.WriteString(s)
+			continue
+		}
+		if call, ok := componentLifecycleCall(infos, f, "Prepare"); ok {
+			gen.WriteString(call)
+		}
+	}
+	userGen := hasOwnMethod(ci.typ, "GeneratedPrepare")
+	if !userGen && gen.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e *%s) GeneratedPrepare() {\n%s}\n", ci.name, gen.String())
+	}
 	if ownMethod(ci.typ, "Prepare") != nil {
 		return
 	}
@@ -356,22 +373,15 @@ func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo,
 	if hasOwnMethod(ci.typ, "BeforePrepare") {
 		body.WriteString("\te.BeforePrepare()\n")
 	}
-	for _, f := range ci.fields {
-		if s, ok := ownedRefPrepare(f); ok {
-			body.WriteString(s)
-			continue
-		}
-		if call, ok := componentLifecycleCall(infos, f, "Prepare"); ok {
-			body.WriteString(call)
-		}
+	if userGen || gen.Len() != 0 {
+		body.WriteString("\te.GeneratedPrepare()\n")
 	}
 	if hasOwnMethod(ci.typ, "AfterPrepare") {
 		body.WriteString("\te.AfterPrepare()\n")
 	}
-	if body.Len() == 0 {
-		return
+	if body.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e *%s) Prepare() {\n%s}\n", ci.name, body.String())
 	}
-	fmt.Fprintf(b, "\nfunc (e *%s) Prepare() {\n%s}\n", ci.name, body.String())
 }
 
 // generateComponentDefer emits Defer and, when the component has a transient

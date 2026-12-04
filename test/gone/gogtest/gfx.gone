@@ -178,6 +178,60 @@ gog:"input: {
 */
 func (s InputScreen) InputClick() {}
 
+// MarkComponent counts its Prepare calls.
+type MarkComponent struct {
+	N int
+}
+
+var markPrepared, markEntityPrepared int
+
+func (m *MarkComponent) Prepare() { markPrepared++ }
+
+// MarkEntity has its own Prepare and calls GeneratedPrepare from it, which
+// prepares the members (MarkComponent).
+type MarkEntity entity {
+	Mark *MarkComponent
+}
+
+func (m MarkEntity) Prepare() {
+	markEntityPrepared++
+	m.GeneratedPrepare()
+}
+
+// MarksComponent owns a slice of entities: gog neither makes nor
+// initializes them (how many is the user's), but Prepare prepares each and
+// Defer releases them all.
+type MarksComponent struct {
+	Marks []MarkEntityRef
+}
+
+type MarksEntity entity {
+	Marks *MarksComponent
+}
+
+// ScreenLayout and ScreenModel are the components of ScreenEntity.
+type ScreenLayout struct {
+	W int `gog:"new"`
+}
+
+type ScreenModel struct {
+	Value int `gog:"new"`
+}
+
+// ScreenEntity is abstract: Model has no column in it and a subclass must
+// override it. gog gives it its passes and Init but no constructors, so a
+// subclass in this package and in another one (derived.Screen) calls them.
+type ScreenEntity entity {
+	Layout *ScreenLayout `gog:"new: w"`
+	Model  *ScreenModel  `ecs:"abstract"`
+}
+
+// PlainScreen provides the abstract Model.
+type PlainScreen entity {
+	ScreenEntity `gog:"new: w"`
+	Model        *ScreenModel `gog:"new: value"`
+}
+
 // GfxWorld owns the storages.
 type GfxWorld world {
 	DrawEntity
@@ -189,4 +243,7 @@ type GfxWorld world {
 	TrailEntity
 	ViewEntity
 	LabelEntity
+	MarkEntity
+	MarksEntity
+	PlainScreen
 }

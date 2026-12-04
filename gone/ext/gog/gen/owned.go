@@ -212,7 +212,7 @@ func (o ownedRef) prepareStmt(r string) string {
 func generateEntityOwnership(p *printer, b *strings.Builder, e *entity, hasConstruct bool) {
 	// Only an entity of package ecs can be referred to, hence owned.
 	ecsPkg := storageEcsPkg(e)
-	if ecsPkg == nil {
+	if ecsPkg == nil || e.storage == nil {
 		return
 	}
 	typeVar := "_" + e.name + "Type"

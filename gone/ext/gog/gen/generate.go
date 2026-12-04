@@ -112,87 +112,92 @@ func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*t
 	if err := generateLifecycle(p, b, e, components); err != nil {
 		return err
 	}
-	if e.storage != nil {
-		if err := generateConstructor(p, b, e, components); err != nil {
-			return err
-		}
-	}
-	return nil
+	// An abstract entity (no storage) gets its passes, Construct and Init,
+	// so that a derived entity, in another package too, can call them; it
+	// gets no constructors.
+	return generateConstructor(p, b, e, components)
 }
 
 // generateLifecycle emits Prepare and the Defer methods. Construction and
 // initialization are generateConstructor's.
 func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
-	methods := []struct {
-		name, before, after string
-	}{
-		{"Prepare", "BeforePrepare", "AfterPrepare"},
-	}
-	for _, m := range methods {
-		if hasOwnMethod(e.typ, m.name) {
-			continue
-		}
-		var body strings.Builder
-		has := false
-		// Hooks on this entity only: a base method, if declared, runs its own
-		// hooks; promoted hooks would run twice.
-		if hasOwnMethod(e.typ, m.before) {
-			fmt.Fprintf(&body, "\te.%s()\n", m.before)
-			has = true
-		}
-		// prepare overrides from the embedded base tag and from this
-		// entity's own field tags; a field override replaces Prepare().
-		prepares := map[string]string{}
-		for k, v := range e.prepare {
-			prepares[k] = v
-		}
-		for _, f := range e.fields {
-			if m := prepareOverrides(f.tag); m != nil {
-				for k, v := range m {
-					prepares[k] = v
-				}
-			}
-		}
-		baseHandled := false
-		if e.base != nil {
-			if fn := ownMethod(e.base, m.name); fn != nil {
-				if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-					return fmt.Errorf("%s: base %s.%s has parameters; call it explicitly", e.name, e.base.Obj().Name(), m.name)
-				}
-				fmt.Fprintf(&body, "\te.%s.%s()\n", e.baseField, m.name)
-				baseHandled = true
-				has = true
-			}
-		}
-		for _, f := range e.fields {
-			if baseHandled && f.owner != e.typ {
-				// The declared base method owns its fields.
-				continue
-			}
-			if m.name == "Prepare" && prepares[f.name] != "" {
-				if call, ok := componentPrepareCall(prepares[f.name], f, components); ok {
-					body.WriteString(call)
-					has = true
-					continue
-				}
-			}
-			call, ok := componentCall(p, e, f, m.name, "", components)
-			if !ok {
-				continue
-			}
-			body.WriteString(call)
-			has = true
-		}
-		if hasOwnMethod(e.typ, m.after) {
-			fmt.Fprintf(&body, "\te.%s()\n", m.after)
-			has = true
-		}
-		if !has {
-			continue
-		}
-		fmt.Fprintf(b, "\nfunc (e %s) %s() {\n%s}\n", e.name, m.name, body.String())
+	if err := generateEntityPrepare(p, b, e, components); err != nil {
+		return err
 	}
 	return generateEntityDefer(p, b, e, components)
+}
+
+// generateEntityPrepare emits GeneratedPrepare, which prepares the members,
+// and Prepare = BeforePrepare + GeneratedPrepare + AfterPrepare, as in
+// gogen-gog. A user Prepare can call GeneratedPrepare instead of preparing
+// the members itself; a user GeneratedPrepare replaces the generated one.
+func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
+	// prepare overrides from the embedded base tag and from this entity's
+	// own field tags; a field override replaces Prepare().
+	prepares := map[string]string{}
+	for k, v := range e.prepare {
+		prepares[k] = v
+	}
+	for _, f := range e.fields {
+		if m := prepareOverrides(f.tag); m != nil {
+			for k, v := range m {
+				prepares[k] = v
+			}
+		}
+	}
+	var gen strings.Builder
+	baseHandled := false
+	if e.base != nil {
+		if fn := ownMethod(e.base, "Prepare"); fn != nil {
+			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
+				return fmt.Errorf("%s: base %s.Prepare has parameters; call it explicitly", e.name, e.base.Obj().Name())
+			}
+			fmt.Fprintf(&gen, "\te.%s.Prepare()\n", e.baseField)
+			baseHandled = true
+		}
+	}
+	for _, f := range e.fields {
+		if baseHandled && f.owner != e.typ {
+			// The declared base method owns its fields.
+			continue
+		}
+		if isAbstractField(f) {
+			continue
+		}
+		if prepares[f.name] != "" {
+			if call, ok := componentPrepareCall(prepares[f.name], f, components); ok {
+				gen.WriteString(call)
+				continue
+			}
+		}
+		if call, ok := componentCall(p, e, f, "Prepare", "", components); ok {
+			gen.WriteString(call)
+		}
+	}
+
+	userGen := hasOwnMethod(e.typ, "GeneratedPrepare")
+	if !userGen && gen.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e %s) GeneratedPrepare() {\n%s}\n", e.name, gen.String())
+	}
+	if hasOwnMethod(e.typ, "Prepare") {
+		return nil
+	}
+	var body strings.Builder
+	// Hooks on this entity only: a base method, if declared, runs its own
+	// hooks; promoted hooks would run twice.
+	if hasOwnMethod(e.typ, "BeforePrepare") {
+		body.WriteString("\te.BeforePrepare()\n")
+	}
+	if userGen || gen.Len() != 0 {
+		body.WriteString("\te.GeneratedPrepare()\n")
+	}
+	if hasOwnMethod(e.typ, "AfterPrepare") {
+		body.WriteString("\te.AfterPrepare()\n")
+	}
+	if body.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e %s) Prepare() {\n%s}\n", e.name, body.String())
+	}
+	return nil
 }
 
 // generateEntityDefer emits Defer and, when the entity has a transient part,
@@ -211,6 +216,9 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	transient := isTransientType(e.typ)
 	var deferP, deferT []call
 	for _, f := range e.fields {
+		if isAbstractField(f) {
+			continue
+		}
 		inherited := f.owner != e.typ
 		for _, cl := range memberDeferCalls(f, memberModeOf(transient, f), components, false) {
 			switch {
@@ -473,6 +481,10 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		b.WriteString("}\n")
 	}
 
+	if e.storage == nil {
+		return nil // abstract: nothing to make it in
+	}
+
 	// GogAllocate lets a component own an X (owned.go).
 	generateEntityOwnership(p, b, e, constructExists)
 
@@ -516,7 +528,7 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil {
 		// A pooled entity is alive and constructed: it is only initialized
 		// again. A stale id or an empty pool makes a new one in s.
-		fmt.Fprintf(b, "\n// %s initializes again an %s taken from pool, or makes a new one in s.\n", poolName, e.name)
+		fmt.Fprintf(b, "\n// %s initializes a pooled %s again, or makes a new one in s.\n", poolName, e.name)
 		poolSig := "s *" + p.typeString(e.storage) + ", pool *" + q + ".RefPool"
 		if len(params) > 0 {
 			poolSig += ", " + paramList(p, params)
