@@ -224,7 +224,31 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 			return err
 		}
 	}
+	// A grouped const, var or type declaration prints as its spec alone, so
+	// the group's keyword and parentheses are written here; the group keeps
+	// iota and the implicit repetition of a const spec.
+	var open *syntax.Group
+	closeGroup := func() error {
+		if open == nil {
+			return nil
+		}
+		open = nil
+		_, err := fmt.Fprintln(w, ")")
+		return err
+	}
 	for _, d := range f.DeclList {
+		kw, g := materializedGroup(d)
+		if g != open {
+			if err := closeGroup(); err != nil {
+				return err
+			}
+			if g != nil {
+				if _, err := fmt.Fprintf(w, "%s (\n", kw); err != nil {
+					return err
+				}
+				open = g
+			}
+		}
 		if doc := DocText(f, d.Pos()); doc != "" {
 			for _, line := range strings.Split(doc, "\n") {
 				if line == "" {
@@ -260,7 +284,21 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 			return err
 		}
 	}
-	return nil
+	return closeGroup()
+}
+
+// materializedGroup returns the keyword and group of a grouped const, var or
+// type declaration; imports are written one by one and need none.
+func materializedGroup(d syntax.Decl) (string, *syntax.Group) {
+	switch d := d.(type) {
+	case *syntax.ConstDecl:
+		return "const", d.Group
+	case *syntax.VarDecl:
+		return "var", d.Group
+	case *syntax.TypeDecl:
+		return "type", d.Group
+	}
+	return "", nil
 }
 
 // materializedSourceName is the base name of the source file, or a synthetic

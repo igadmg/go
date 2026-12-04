@@ -40,6 +40,7 @@ type Position struct {
 	X int ` + "`ecs:\"a\"`" + `
 	Y int ` + "`ecs:\"a: Vert\"`" + `
 	Z int ` + "`ecs:\"a_\"`" + `
+	w int ` + "`ecs:\"a\"`" + `
 }
 
 type Tags struct {
@@ -85,6 +86,9 @@ func TestGenerateAsAccessors(t *testing.T) {
 		"func (e Unit) SetX(v int)",
 		"func (e Unit) Vert() int",
 		"func (e Unit) SetVert(v int)",
+		// an unexported field gets exported accessors, as in gogen-ecs
+		"func (e Unit) W() int",
+		"func (e Unit) SetW(v int)",
 		// a_ disables the accessors
 		// slice of plain values
 		"func (e Unit) Names() []string",

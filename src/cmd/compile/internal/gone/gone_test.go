@@ -810,6 +810,61 @@ func TestWriteMaterialized(t *testing.T) {
 	}
 }
 
+// A grouped declaration keeps its group when materialized: a const group's
+// iota and implicit repetition depend on it.
+func TestWriteMaterializedGroups(t *testing.T) {
+	src := `package p
+
+import (
+	"fmt"
+	"strings"
+)
+
+type Opt int8
+
+// Options.
+const (
+	// None is no option.
+	None Opt = iota
+	Some
+)
+
+var (
+	A = fmt.Sprint(Some)
+	B = strings.ToUpper(A)
+)
+
+type (
+	T1 int
+	T2 = T1
+)
+
+const Single = 3
+`
+	f, err := syntax.Parse(syntax.NewFileBase("g.go"), strings.NewReader(src), nil, nil, syntax.CheckBranches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	if err := writeMaterializedFile(&b, f); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if _, err := parser.ParseFile(token.NewFileSet(), "g.go", out, 0); err != nil {
+		t.Fatalf("materialized file is not valid Go: %v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"const (\nNone Opt = iota\nSome\n)\n",
+		"var (\nA = fmt.Sprint(Some)\nB = strings.ToUpper(A)\n)\n",
+		"type (\nT1 int\nT2 = T1\n)\n",
+		"\nconst Single = 3\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("materialized file lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestGenerateUserMethodWins(t *testing.T) {
 	src := mustParse(t, `package p
 

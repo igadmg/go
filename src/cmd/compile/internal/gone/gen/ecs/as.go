@@ -31,6 +31,8 @@ package ecs
 import (
 	"fmt"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
@@ -250,7 +252,9 @@ func asFieldsOf(
 			}
 			method := alias
 			if method == "" {
-				method = f.Name.Value
+				// As gogen-ecs: an unexported field gets exported accessors
+				// (zoomFn: ZoomFn, SetZoomFn).
+				method = upperFirst(f.Name.Value)
 			}
 			out = append(out, asField{
 				field:  f.Name.Value,
@@ -265,6 +269,12 @@ func asFieldsOf(
 	}
 	walk(st, file, base)
 	return out
+}
+
+// upperFirst capitalizes the first letter of a field name.
+func upperFirst(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[n:]
 }
 
 // embeddedName returns the local type name of an embedded field.
