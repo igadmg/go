@@ -1,0 +1,31 @@
+// Package events checks world event queues: a local event, an event of a
+// package that declares nothing else (signal), and a world that saves its
+// entities but not its queues.
+package events
+
+import (
+	"ecs"
+
+	"gone.test/demo/signal"
+)
+
+type Count struct {
+	N int `ecs:"dto"`
+}
+
+type Counter entity {
+	Count *Count `ecs:"save"`
+}
+
+// Ping is an event: a world that lists it holds its queue.
+type Ping struct {
+	ecs.MetaTag `ecs:"event"`
+
+	From string
+}
+
+type EventWorld world {
+	Counter
+	Ping
+	signal.Tick
+}

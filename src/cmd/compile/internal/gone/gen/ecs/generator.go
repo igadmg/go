@@ -62,9 +62,11 @@ func New() *Generator { return &Generator{} }
 
 func (*Generator) Name() string { return "ecs" }
 
-func (*Generator) Modes() gone.Mode { return gone.ModeSyntax }
+// Modes: syntax for entities, queries and worlds; annotation for event
+// types (ecs:"event"), which a package may declare without them.
+func (*Generator) Modes() gone.Mode { return gone.ModeSyntax | gone.ModeAnnotation }
 
-func (*Generator) Applicable([]*syntax.File) bool { return false }
+func (*Generator) Applicable(files []*syntax.File) bool { return hasEventDecl(files) }
 
 func (*Generator) NeedsTypes() bool { return false }
 
@@ -171,6 +173,13 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 				structDecl[td.Name.Value] = td
 				structFile[td.Name.Value] = f
 			}
+		}
+	}
+
+	events := make(map[string]bool)
+	for name, td := range structDecl {
+		if isEventDecl(td) {
+			events[name] = true
 		}
 	}
 
@@ -305,6 +314,9 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 				// package; the full type check validates the selector.
 				continue
 			}
+			if events[we.Name] {
+				continue
+			}
 			if byName[we.Name] == nil {
 				sink.Errorf(we.Pos, "ecs: world %s lists unknown entity %s", spec.Name(), we.Type)
 			} else if byName[we.Name].abstract {
@@ -376,7 +388,10 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		return superHashesV(name, map[string]bool{})
 	}
 
-	var outputs []gone.Output
+	outputs, err := generateEvents(structDecl, structFile, events, sink)
+	if err != nil {
+		return nil, err
+	}
 	componentByName := make(map[string]*componentDesc)
 	if len(componentNames) > 0 {
 		names := make([]string, 0, len(componentNames))
@@ -571,7 +586,11 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 				continue
 			}
 			seen[field] = true
-			fields = append(fields, worldSaveField{field: field})
+			event := events[we.Name]
+			if we.Pkg != "" {
+				event = ext.isEvent(importKey(spec.File, we.Pkg, we.Name))
+			}
+			fields = append(fields, worldSaveField{field: field, event: event})
 		}
 		decls, err := gone.ParseGenerated(renderWorldSave(spec, fields, alias))
 		if err != nil {
@@ -1256,6 +1275,7 @@ func fullTypeName(ctx *gone.Context, em *entityMeta) string {
 
 type worldSaveField struct {
 	field string
+	event bool // an event queue: no world id, not saved
 }
 
 func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) string {
@@ -1269,6 +1289,18 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	// One live instance per world id (D48): claim it before binding the
 	// storages, so a second New panics without overwriting the registry.
 	fmt.Fprintf(&b, "\t%s.ClaimWorld(_%sId, w)\n", alias, spec.Name())
+	// Event queues have no world id and are not saved: only Destroy
+	// resets them.
+	var events []worldSaveField
+	storages := fields[:0:0]
+	for _, f := range fields {
+		if f.event {
+			events = append(events, f)
+		} else {
+			storages = append(storages, f)
+		}
+	}
+	fields = storages
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tw.%s.SetWorld(_%sId)\n", f.field, spec.Name())
 	}
@@ -1280,6 +1312,9 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
 		fmt.Fprintf(&b, "\t%s.UnregisterStorage(_%sId, w.%s.TypeId(), &w.%s)\n", alias, name, f.field, f.field)
+	}
+	for _, f := range events {
+		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
 	}
 	b.WriteString("}\n\n")
 

@@ -1,0 +1,12 @@
+{
+  "types": {
+    "gone.test/demo/events.Count": {
+      "version": 1,
+      "hash": "d45be14f102890fb6491769cb0989e5b"
+    },
+    "gone.test/demo/events.Counter": {
+      "version": 1,
+      "hash": "3bdcbee293a4e2d45b27798d6b850c8d"
+    }
+  }
+}
