@@ -279,6 +279,7 @@ func (d *driver) sourceHash(pkgs []*listPackage) (string, error) {
 	}
 	sort.Strings(names)
 	h := sha256.New()
+	fmt.Fprintf(h, "toolchain=%s\n", d.toolchainID())
 	fmt.Fprintf(h, "tags=%s\n", d.tags)
 	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS", "GOWORK"} {
 		fmt.Fprintf(h, "%s=%s\n", key, os.Getenv(key))
@@ -291,6 +292,34 @@ func (d *driver) sourceHash(pkgs []*listPackage) (string, error) {
 		fmt.Fprintf(h, "%s\x00%s\n", name, sum)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// toolchainID identifies the go command and compiler that materialize
+// packages. A rebuilt compiler can lower the same sources differently, so it
+// must invalidate the cache like a source change does. Size and mtime are
+// enough: rebuild.sh and go install rewrite the binaries.
+func (d *driver) toolchainID() string {
+	if d.goCmd == "" {
+		return ""
+	}
+	if d.toolID != "" {
+		return d.toolID
+	}
+	names := []string{d.goCmd}
+	if out, err := d.goOutput("env", "GOTOOLDIR"); err == nil {
+		names = append(names, filepath.Join(strings.TrimSpace(string(out)), "compile"+exeSuffix()))
+	}
+	var b strings.Builder
+	for _, name := range names {
+		fi, err := os.Stat(name)
+		if err != nil {
+			fmt.Fprintf(&b, "%s:missing;", name)
+			continue
+		}
+		fmt.Fprintf(&b, "%s:%d:%d;", name, fi.Size(), fi.ModTime().UnixNano())
+	}
+	d.toolID = b.String()
+	return d.toolID
 }
 
 // buildOverlay maps a virtual .go path in each package directory to the

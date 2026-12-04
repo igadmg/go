@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -256,5 +257,83 @@ func TestPackagesOrCurrent(t *testing.T) {
 	}
 	if got := packagesOrCurrent([]string{"./pkg"}); !slices.Equal(got, []string{"./pkg"}) {
 		t.Fatalf("packagesOrCurrent = %q", got)
+	}
+}
+
+func TestToolNameExe(t *testing.T) {
+	g := GeneratorConfig{Name: "gog", Tool: "gone.ext/cmd/gog-gen"}
+	want := "gog" + exeSuffix()
+	if got := g.toolName(); got != want {
+		t.Fatalf("toolName = %q, want %q", got, want)
+	}
+}
+
+func TestGenerationScope(t *testing.T) {
+	mainMod := &listModule{Path: "example.com/m", Main: true}
+	other := &listModule{Path: "example.com/other"}
+	pkgs := []*listPackage{
+		{ImportPath: "example.com/m/cmd/app", Module: mainMod},
+		{ImportPath: "example.com/m/lib", Module: mainMod, DepOnly: true},
+		{ImportPath: "example.com/other/x", Module: other, DepOnly: true},
+		{ImportPath: "fmt", Standard: true, Goroot: true, DepOnly: true},
+		{ImportPath: "ecs", Standard: true, Goroot: true, DepOnly: true},
+	}
+	known, pats := generationScope(pkgs, []string{"./cmd/app"})
+	var got []string
+	for k := range known {
+		got = append(got, k)
+	}
+	slices.Sort(got)
+	if want := []string{"example.com/m/cmd/app", "example.com/m/lib"}; !slices.Equal(got, want) {
+		t.Fatalf("scope = %q, want %q", got, want)
+	}
+	if want := []string{"./cmd/app", "example.com/m/lib"}; !slices.Equal(pats, want) {
+		t.Fatalf("patterns = %q, want %q", pats, want)
+	}
+
+	// File mode: go list cannot mix files and import paths.
+	known, pats = generationScope(pkgs, []string{"main.go"})
+	if _, ok := known["example.com/m/lib"]; ok || !slices.Equal(pats, []string{"main.go"}) {
+		t.Fatalf("file mode: scope=%v patterns=%q", known, pats)
+	}
+}
+
+func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(root, "go.mod"), "module example.com/m\n\ngo 1.27\n")
+	write(filepath.Join(root, "a", "a.go"), "package a\n")
+	write(filepath.Join(root, "b", "b.go"), "package b\n")
+	genA := filepath.Join(root, "a", "0.gen_x.go")
+	genB := filepath.Join(root, "b", "0.gen_x.go")
+	write(genA, generatedHeader+"x\n\npackage a\n")
+	write(genB, generatedHeader+"x\n\npackage b\n")
+
+	goCmd := filepath.Join(runtime.GOROOT(), "bin", "go"+exeSuffix())
+	d := &driver{goCmd: goCmd, cwd: root, root: root}
+	t.Setenv("GO111MODULE", "on")
+	t.Setenv("GOFLAGS", "")
+	t.Setenv("GOPROXY", "off")
+	prev := &generatorState{Files: map[string]map[string]string{
+		"example.com/m/a": {"0.gen_x.go": "x"},
+		"example.com/m/b": {"0.gen_x.go": "x"},
+	}}
+	next := &generatorState{Files: map[string]map[string]string{}}
+	scope := map[string]*listPackage{"example.com/m/a": {ImportPath: "example.com/m/a"}}
+	if err := d.removeStale(prev, next, scope); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(genA) {
+		t.Error("stale file of a package in scope was kept")
+	}
+	if !fileExists(genB) {
+		t.Error("generated file of a package outside the scope was removed")
 	}
 }

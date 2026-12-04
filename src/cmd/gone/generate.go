@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -55,16 +56,13 @@ func (d *driver) generate(patterns []string) error {
 		return nil
 	}
 
-	targets, err := d.listPackages(patterns, false)
+	listed, err := d.listPackages(patterns, true)
 	if err != nil {
 		return err
 	}
-	known := make(map[string]*listPackage, len(targets))
-	for _, p := range targets {
-		known[p.ImportPath] = p
-	}
+	known, genPatterns := generationScope(listed, patterns)
 
-	mat, overlayPath, err := d.materialize(patterns)
+	mat, overlayPath, err := d.materialize(genPatterns)
 	if err != nil {
 		return err
 	}
@@ -84,7 +82,7 @@ func (d *driver) generate(patterns []string) error {
 		if err != nil {
 			return err
 		}
-		files, err := d.runGenerator(g, bin, overlayPath, patterns)
+		files, err := d.runGenerator(g, bin, overlayPath, genPatterns)
 		if err != nil {
 			return err
 		}
@@ -122,10 +120,58 @@ func (d *driver) generate(patterns []string) error {
 		}
 	}
 
-	if err := d.removeStale(prev, next); err != nil {
+	if err := d.removeStale(prev, next, known); err != nil {
 		return err
 	}
+	// Packages outside this run keep their generated files and their state:
+	// `gone build ./cmd/app` must not forget what `gone generate ./...` wrote
+	// for the rest of the module.
+	for pkg, files := range prev.Files {
+		if _, ok := known[pkg]; !ok {
+			next.Files[pkg] = files
+		}
+	}
 	return d.saveState(next)
+}
+
+// generationScope returns the packages one generate run owns and the
+// patterns its generators get.
+//
+// The run owns the packages matched by patterns and their dependencies in the
+// main module: building ./cmd/app needs the generated files of the module
+// packages it imports, not only its own. Packages of other modules and of the
+// standard library are never generated: their sources are not ours to write.
+// The generator patterns are the original patterns (they may name files, as
+// go run main.go does) plus the import paths of those dependencies.
+func generationScope(pkgs []*listPackage, patterns []string) (map[string]*listPackage, []string) {
+	known := map[string]*listPackage{}
+	var deps []string
+	for _, p := range pkgs {
+		if p.Standard || p.Goroot {
+			continue
+		}
+		if !p.DepOnly {
+			known[p.ImportPath] = p
+			continue
+		}
+		if p.Module != nil && p.Module.Main {
+			known[p.ImportPath] = p
+			deps = append(deps, p.ImportPath)
+		}
+	}
+	sort.Strings(deps)
+	for _, pat := range patterns {
+		if strings.HasSuffix(pat, ".go") {
+			// go list refuses to mix .go files with package paths: in file
+			// mode (go run main.go) only the named files are generated.
+			for _, dep := range deps {
+				delete(known, dep)
+			}
+			return known, patterns
+		}
+	}
+	out := append(slices.Clone(patterns), deps...)
+	return known, out
 }
 
 // buildGenerator builds one generator with this toolchain and returns its
@@ -239,8 +285,10 @@ func (d *driver) saveState(st *generatorState) error {
 }
 
 // removeStale deletes files written by the previous run that this run did not
-// produce. Only files that still carry the generated header are removed.
-func (d *driver) removeStale(prev, next *generatorState) error {
+// produce. Only packages in scope are considered (nil means every package):
+// a run over some packages says nothing about the files of the others. Only
+// files that still carry the generated header are removed.
+func (d *driver) removeStale(prev, next *generatorState, scope map[string]*listPackage) error {
 	pkgs, err := d.listPackagesIn(d.root, []string{"./..."}, false)
 	if err != nil {
 		return err
@@ -260,6 +308,11 @@ func (d *driver) removeStale(prev, next *generatorState) error {
 	for _, key := range oldPaths {
 		parts := strings.SplitN(key, "\x00", 2)
 		pkg, name := parts[0], parts[1]
+		if scope != nil {
+			if _, ok := scope[pkg]; !ok {
+				continue
+			}
+		}
 		if next.Files[pkg] != nil && next.Files[pkg][name] != "" {
 			continue
 		}
@@ -288,7 +341,7 @@ func (d *driver) clean() error {
 	if err != nil {
 		return err
 	}
-	if err := d.removeStale(st, &generatorState{Version: 1, Files: map[string]map[string]string{}}); err != nil {
+	if err := d.removeStale(st, &generatorState{Version: 1, Files: map[string]map[string]string{}}, nil); err != nil {
 		return err
 	}
 	if err := os.RemoveAll(d.cache); err != nil {
