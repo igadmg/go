@@ -65,11 +65,29 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 			}
 		}
 	}
+	isEntity := map[*types.Named]bool{}
 	for _, e := range entities {
+		isEntity[e.typ] = true
 		for _, f := range e.fields {
 			if c := component(f.typ); c != nil {
 				add(c)
 			}
+		}
+	}
+	// A component used only by entities of other packages (ui.LayoutComponent)
+	// is still generated here, where its fields are: one that says it is a
+	// component (ecs:"component" on its MetaTag) or has gog-tagged fields.
+	for _, name := range pkg.Scope().Names() {
+		tn, ok := pkg.Scope().Lookup(name).(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		named, ok := tn.Type().(*types.Named)
+		if !ok || isEntity[named] || named.TypeParams().Len() != 0 {
+			continue
+		}
+		if st, ok := named.Underlying().(*types.Struct); ok && declaredComponent(st) {
+			add(named)
 		}
 	}
 
@@ -85,6 +103,29 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 		planComponent(ci, infos)
 	}
 	return infos
+}
+
+// declaredComponent reports a struct that is a component by its own
+// declaration: its ecs.MetaTag says component, or, with no MetaTag naming
+// another kind (archetype, query, world...), a field has a gog tag.
+func declaredComponent(st *types.Struct) bool {
+	gogField := false
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if f.Embedded() && f.Name() == "MetaTag" {
+			if _, ok := lookupStructTag(st.Tag(i), "ecs"); !ok {
+				continue
+			}
+			return ecsTagHas(st.Tag(i), "component")
+		}
+		if f.Embedded() && (f.Name() == "Archetype" || f.Name() == "Query") {
+			return false
+		}
+		if _, ok := lookupStructTag(st.Tag(i), "gog"); ok {
+			gogField = true
+		}
+	}
+	return gogField
 }
 
 func componentFields(st *types.Struct) []*field {

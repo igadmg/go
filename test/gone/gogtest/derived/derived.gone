@@ -31,7 +31,22 @@ type Screen entity {
 	Model            *gfx.ScreenModel `gog:"new: value"`
 }
 
+// SubtitleComponent takes its text from an expression of package gfx.
+type SubtitleComponent struct {
+	Text string `gog:"new"`
+}
+
+// Titled uses a component only gfx declares (gfx generates its
+// InitPersistent though no gfx entity has one), and an expression qualified
+// by gfx: no generated type names gfx, so the expression alone makes the
+// generated file import it.
+type Titled entity {
+	Title    *gfx.TitleComponent `gog:"new"`
+	Subtitle *SubtitleComponent  `gog:"new: '#gfx.DefaultTitle'"`
+}
+
 type DerivedWorld world {
 	LabelSprite
 	Screen
+	Titled
 }

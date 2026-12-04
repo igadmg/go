@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
+	"go/scanner"
+	"go/token"
 	"go/types"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,6 +22,9 @@ type printer struct {
 	pkg     *types.Package
 	imports map[string]string // import path -> alias
 	aliases map[string]bool   // used aliases
+	// exprImports are what gog tag expressions copied into the output
+	// qualify: alias -> import path (importExprQualifiers).
+	exprImports map[string]string
 }
 
 func newPrinter(pkg *types.Package) *printer {
@@ -46,19 +52,105 @@ func (p *printer) typeString(t types.Type) string {
 }
 
 func (p *printer) writeImports(b *strings.Builder) {
-	if len(p.imports) == 0 {
+	type spec struct{ alias, path string }
+	var specs []spec
+	for path, alias := range p.imports {
+		specs = append(specs, spec{alias, path})
+	}
+	for alias, path := range p.exprImports {
+		specs = append(specs, spec{alias, path})
+	}
+	if len(specs) == 0 {
 		return
 	}
-	var paths []string
-	for path := range p.imports {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
+	sort.Slice(specs, func(i, j int) bool {
+		if specs[i].path != specs[j].path {
+			return specs[i].path < specs[j].path
+		}
+		return specs[i].alias < specs[j].alias
+	})
 	b.WriteString("import (\n")
-	for _, path := range paths {
-		fmt.Fprintf(b, "\t%s %q\n", p.imports[path], path)
+	for _, s := range specs {
+		fmt.Fprintf(b, "\t%s %q\n", s.alias, s.path)
 	}
 	b.WriteString(")\n\n")
+}
+
+// importExprQualifiers imports the packages that gog tag expressions copied
+// into src qualify ('#gfx.LayerAuto' is gfx.LayerAuto): a qualifier that is
+// an import name in the package's own files gets that import under the same
+// name, unless the printer already uses the name for it. It runs once the
+// body is complete, so the printer's own aliases are all known.
+func (p *printer) importExprQualifiers(src string, files []*ast.File) error {
+	names := map[string]string{} // import name in the source -> path; "" when ambiguous
+	for _, f := range files {
+		for _, imp := range f.Imports {
+			path, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				continue
+			}
+			name := p.importedName(path)
+			if imp.Name != nil {
+				name = imp.Name.Name
+			}
+			if name == "" || name == "_" || name == "." {
+				continue
+			}
+			if prev, ok := names[name]; ok && prev != path {
+				names[name] = ""
+				continue
+			}
+			names[name] = path
+		}
+	}
+	own := map[string]string{} // the printer's aliases: alias -> path
+	for path, alias := range p.imports {
+		own[alias] = path
+	}
+
+	fset := token.NewFileSet()
+	var sc scanner.Scanner
+	sc.Init(fset.AddFile("", -1, len(src)), []byte(src), nil, 0)
+	prev := ""               // an identifier that may qualify the next selector
+	lastTok := token.ILLEGAL // x.gfx.Y: gfx after a period is a field, not a package
+	for {
+		_, tok, lit := sc.Scan()
+		if tok == token.EOF {
+			return nil
+		}
+		afterPeriod := lastTok == token.PERIOD
+		lastTok = tok
+		if tok == token.PERIOD && prev != "" {
+			if path, ok := names[prev]; ok {
+				if path == "" {
+					return fmt.Errorf("gog expression qualifier %s names different imports in the package's files", prev)
+				}
+				switch ownPath, ok := own[prev]; {
+				case ok && ownPath != path:
+					return fmt.Errorf("gog expression qualifier %s is %q in the source, but the generated file uses %s for %q", prev, path, prev, ownPath)
+				case !ok:
+					if p.exprImports == nil {
+						p.exprImports = map[string]string{}
+					}
+					p.exprImports[prev] = path
+				}
+			}
+		}
+		prev = ""
+		if tok == token.IDENT && !afterPeriod {
+			prev = lit
+		}
+	}
+}
+
+// importedName returns the package name of an import path of the package.
+func (p *printer) importedName(path string) string {
+	for _, imp := range p.pkg.Imports() {
+		if imp.Path() == path {
+			return imp.Name()
+		}
+	}
+	return ""
 }
 
 // generatePackage renders the gog file for one package.
@@ -84,6 +176,9 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	}
 	if body.Len() == 0 {
 		return "", nil
+	}
+	if err := p.importExprQualifiers(body.String(), pkg.Syntax); err != nil {
+		return "", err
 	}
 
 	var b strings.Builder

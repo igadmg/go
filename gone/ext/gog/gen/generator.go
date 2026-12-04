@@ -45,17 +45,17 @@ func New() *Generator { return &Generator{} }
 
 func (*Generator) Name() string { return Name }
 
-// Generate produces one 0.gen_gog.go per package with entities.
+// Generate produces one 0.gen_gog.go per package with entities or components.
 func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 	var files []sdk.File
 	for _, pkg := range ctx.Packages {
 		if pkg.Types == nil {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
 		}
+		// A package without entities may still have components that entities
+		// of other packages use (ui.LayoutComponent); generatePackage returns
+		// nothing when there is nothing to generate.
 		entities := collectEntities(pkg.Types)
-		if len(entities) == 0 {
-			continue
-		}
 		src, err := generatePackage(&toolsPackage{
 			Name:      pkg.Name,
 			Types:     pkg.Types,

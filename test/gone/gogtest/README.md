@@ -54,6 +54,12 @@ features that bunnymark does not:
 - abstract `ScreenEntity` (its `Model` is `ecs:"abstract"`) gets its passes
   and `Init` but no constructors; `PlainScreen` and `derived.Screen`
   override `Model`, and `derived.Screen` calls the imported base's passes;
+- `gfx.TitleComponent` is held by no gfx entity, only by `derived.Titled`:
+  gog generates its `InitPersistent` in gfx all the same; `Titled`'s
+  `'#gfx.DefaultTitle'` makes derived's generated file import gfx, though
+  no generated type names it;
+- `var _ interface{ GeneratedPrepare() } = MarkEntity{}` uses gog output
+  before gog has written it: materialization still passes (clean checkout);
 - no empty lifecycle methods.
 
 Run:
