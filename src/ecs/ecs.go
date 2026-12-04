@@ -112,6 +112,15 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 // It is the default implementation behind IdType.GetTypeName, which is what
 // Id.String() prints.
 func RegisteredTypeName(tid TypeT) string {
+	if IsComponentType(tid) {
+		registerMu.Lock()
+		t, _ := componentTypeAt(tid)
+		registerMu.Unlock()
+		if t != nil {
+			return t.Name
+		}
+		return "<unk>"
+	}
 	if int(tid) >= len(registeredTypes) {
 		return "<unk>"
 	}

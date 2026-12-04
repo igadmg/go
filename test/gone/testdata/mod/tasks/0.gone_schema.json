@@ -1,0 +1,16 @@
+{
+  "types": {
+    "gone.test/demo/tasks.Engine": {
+      "version": 1,
+      "hash": "e1b777dcee9e4a71b80c7d0f039f5014"
+    },
+    "gone.test/demo/tasks.Heat": {
+      "version": 1,
+      "hash": "9f5d95764f4d89f8dade2e914291a294"
+    },
+    "gone.test/demo/tasks.Speed": {
+      "version": 1,
+      "hash": "45c22db8cda3c9616df2c2c049b40f6c"
+    }
+  }
+}

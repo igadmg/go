@@ -393,6 +393,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		return nil, err
 	}
 	componentByName := make(map[string]*componentDesc)
+	var componentTypeVars []string
 	if len(componentNames) > 0 {
 		names := make([]string, 0, len(componentNames))
 		for name := range componentNames {
@@ -420,6 +421,10 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 				componentByName[name] = cd
 				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", version, fields, ""))
 				descVars = append(descVars, "_"+name+"Desc")
+				// The component's type id for task barriers (D54):
+				// task.Read(X_Type.Id), task.ReadType(X_Type).
+				fmt.Fprintf(&b, "var %s_Type = &%s.TypeId{Name: %q, Version: %d}\n\n", name, alias, full, version)
+				componentTypeVars = append(componentTypeVars, name+"_Type")
 			}
 			decls, err := gone.ParseGenerated(b.String())
 			if err != nil {
@@ -515,6 +520,8 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	var regSpec *gone.Spec
 	if len(entities) > 0 {
 		regSpec = entities[0].spec
+	} else if len(componentTypeVars) > 0 {
+		regSpec = firstSpec
 	} else {
 		for _, ws := range worldSpecs {
 			if ws.File != nil {
@@ -549,6 +556,13 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			fmt.Fprintf(&b, "\t\t%s,\n", d)
 		}
 		b.WriteString("\t})\n")
+		if len(componentTypeVars) > 0 {
+			fmt.Fprintf(&b, "\t%s.RegisterComponents(EcsPackage, []*%s.TypeId{\n", alias, alias)
+			for _, v := range componentTypeVars {
+				fmt.Fprintf(&b, "\t\t%s,\n", v)
+			}
+			b.WriteString("\t})\n")
+		}
 		for _, ws := range worldSpecs {
 			if ws.File == nil {
 				continue
@@ -770,6 +784,8 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	line(em.spec.Pos(), &b)
 
 	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, version)
+	// The exported type id, for task barriers (D54): task.Read(X_Type.Id).
+	fmt.Fprintf(&b, "var %s_Type = &_%sType\n\n", name, name)
 
 	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", version, entityDescFields(em), baseFullName(em, fullName)))
 

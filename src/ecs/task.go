@@ -43,6 +43,9 @@ func PackageOf(id TypeT) int {
 	}
 	registerMu.Lock()
 	defer registerMu.Unlock()
+	if _, pkg := componentTypeAt(id); pkg != 0 {
+		return pkg
+	}
 	if int(id) < len(typePackage) {
 		return typePackage[id]
 	}

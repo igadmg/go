@@ -1,0 +1,25 @@
+{
+  "package": "gone.test/demo/tasks",
+  "package_name": "tasks",
+  "entities": [
+    {
+      "name": "gone.test/demo/tasks.Engine",
+      "local": "Engine",
+      "storage": "EngineStorage",
+      "components": [
+        {
+          "field": "Speed",
+          "key": "gone.test/demo/tasks.Speed",
+          "type": "*Speed"
+        },
+        {
+          "field": "Heat",
+          "key": "gone.test/demo/tasks.Heat",
+          "type": "*Heat"
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}
