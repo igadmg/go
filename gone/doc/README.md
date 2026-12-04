@@ -16,6 +16,7 @@
 | [`11.inheritance.md`](11.inheritance.md) | наследование сущностей и компонентов, `virtual`/`abstract` (D35) |
 | [`12.defects.md`](12.defects.md) | известные, ещё не исправленные дефекты |
 | [`13.save-format.md`](13.save-format.md) | формат сейва ECS: заголовок, storage-секции, Id, загрузка, версии |
+| [`14.external-generators.md`](14.external-generators.md) | внешние annotation-генераторы и драйвер `gone`: материализация, gog/net, протокол |
 
 Смежное:
 

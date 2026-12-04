@@ -41,10 +41,11 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M3.6: внешние annotation-генераторы: `-gone-materialize`, драйвер
       `gone`, SDK `gone.ext/sdk`, `gone.ext/gog` и `gone.ext/net`,
       e2e `test/gone/extdemo` ([`doc/14.external-generators.md`](doc/14.external-generators.md));
-- [ ] M3/E: миграторы схемы, DTO-проекции, события, differential-тесты с
+- [ ] M3/E: миграторы схемы, DTO-проекции, differential-тесты с
       `gogen-ecs` (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть;
-      As-аксессоры — D38; сохраняемые и временные миры — D34; `ecs:"save"`
-      и DTO компонентов для сейва — D39);
+      As-аксессоры — D38; события — D53; id типов для барьеров задач — D54;
+      сохраняемые и временные миры — D34; `ecs:"save"` и DTO компонентов
+      для сейва — D39);
 - [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), страницы
       компонентов по степени двойки и `ecs:"rare"` — D41; сравнение после E;
 - [ ] M4: полный ECS-порт;
