@@ -224,39 +224,6 @@ type EStorage struct{}
 	}
 }
 
-func TestTagParsing(t *testing.T) {
-	cases := []struct {
-		tag   string
-		value string
-		isNew bool
-	}{
-		{`gog:"new"`, "new", true},
-		{`gog:"new: 'x'"`, "new: 'x'", true},
-		{`gog:"new, prepare: Foo"`, "new, prepare: Foo", true},
-		{`gog:"new: 'x', prepare: Foo"`, "new: 'x', prepare: Foo", true},
-		{`gog:"prepare: Foo"`, "prepare: Foo", false},
-		{`gog:""`, "", false},
-		{`ecs:"a"`, "", false},
-	}
-	for _, c := range cases {
-		value, isNew := gogTag(c.tag)
-		if value != c.value || isNew != c.isNew {
-			t.Errorf("gogTag(%q) = %q, %v; want %q, %v", c.tag, value, isNew, c.value, c.isNew)
-		}
-	}
-	for _, c := range []struct{ value, want string }{
-		{"new: '@.Draw'", "@.Draw"},
-		{"new: 'x', prepare: Foo", "x"},
-		{"new: \"x\"", "x"},
-		{"new", ""},
-		{"new, prepare: Foo", ""},
-	} {
-		if got := newExpr(c.value); got != c.want {
-			t.Errorf("newExpr(%q) = %q, want %q", c.value, got, c.want)
-		}
-	}
-}
-
 func TestHooksAndShadowedParams(t *testing.T) {
 	src := `package p
 ` + marker + `
@@ -359,7 +326,7 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	if !strings.Contains(out, "e.C.Init(xs...)") || !strings.Contains(out, "xs []int") {
+	if !strings.Contains(out, "e.C.Init(xs...)") || !strings.Contains(out, "xs ...int") || !strings.Contains(out, "e.Construct(xs...)") {
 		t.Errorf("variadic Init was not spread:\n%s", out)
 	}
 }
@@ -606,7 +573,7 @@ type Base struct {
 }
 type BaseStorageI interface{ any }
 type Derived struct {
-	Base ` + "`gog:\"new: '@.C', prepare: { C: 'Named(7)' }\"`" + `
+	Base ` + "`gog:\"prepare: { C: 'Named(7)' }\"`" + `
 	_store *DerivedStorage
 }
 type DerivedStorage struct{}

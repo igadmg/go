@@ -1,0 +1,340 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package gen
+
+import (
+	"fmt"
+	"go/types"
+	"strings"
+)
+
+// arg is one argument of a generated call: a parameter of the generated
+// method, or an expression from a gog tag.
+type arg struct {
+	param    string // parameter name, or ""
+	expr     string // Go expression when param is ""
+	variadic bool   // the parameter is passed on as name...
+}
+
+func (a arg) String() string {
+	if a.param == "" {
+		return a.expr
+	}
+	if a.variadic {
+		return a.param + "..."
+	}
+	return a.param
+}
+
+func joinArgs(args []arg) string {
+	parts := make([]string, len(args))
+	for i, a := range args {
+		parts[i] = a.String()
+	}
+	return strings.Join(parts, ", ")
+}
+
+// bindNew applies a `new` spec to the parameters of a target (a component's
+// Init, a base entity's Construct). It returns the arguments of the call and
+// the parameters the caller must expose in its own signature.
+//
+// A parameter is bound by its target field (the map form), else by the next
+// positional value, else it keeps its name. A value that is an expression is
+// passed as is and not exposed; any other value renames the parameter.
+func bindNew(where string, spec newSpec, target []param, field string) ([]arg, []param, error) {
+	var args []arg
+	var exposed []param
+	used := map[string]bool{}
+	pos := 0
+	for i, tp := range target {
+		v, ok := "", false
+		if tp.field != "" {
+			if v, ok = spec.keyed[tp.field]; ok {
+				used[tp.field] = true
+			}
+		}
+		if !ok {
+			if v, ok = spec.keyed[tp.name]; ok {
+				used[tp.name] = true
+			}
+		}
+		if !ok && pos < len(spec.positional) {
+			v, ok = spec.positional[pos], true
+			pos++
+		}
+		if ok && isExprValue(v) {
+			args = append(args, arg{expr: resolveExpr(v)})
+			continue
+		}
+		name := tp.name
+		if ok {
+			name = v
+		}
+		name = safeParamName(name, i)
+		exposed = append(exposed, param{name: name, typ: tp.typ, field: field, variadic: tp.variadic})
+		args = append(args, arg{param: name, variadic: tp.variadic})
+	}
+	if pos < len(spec.positional) {
+		return nil, nil, fmt.Errorf("%s: gog new has %d values, the target takes %d parameters", where, len(spec.positional), len(target))
+	}
+	for _, k := range spec.keys {
+		if !used[k] {
+			return nil, nil, fmt.Errorf("%s: gog new key %q matches no parameter", where, k)
+		}
+	}
+	return args, exposed, nil
+}
+
+// mergeParams adds params to dst. Parameters with the same name are one
+// parameter shared by every call that uses it, as in gogen-gog; their types
+// must agree.
+func mergeParams(where string, dst *[]param, params []param) error {
+	for _, p := range params {
+		dup := false
+		for _, q := range *dst {
+			if q.name != p.name {
+				continue
+			}
+			if !types.Identical(q.typ, p.typ) || q.variadic != p.variadic {
+				return fmt.Errorf("%s: parameter %q has conflicting types %s and %s", where, p.name, q.typ, p.typ)
+			}
+			dup = true
+			break
+		}
+		if !dup {
+			*dst = append(*dst, p)
+		}
+	}
+	return nil
+}
+
+// signatureParams returns the parameters of a method. A parameter's target
+// field is its own name: the map form of `new` can bind it by name.
+func signatureParams(fn *types.Func) []param {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return nil
+	}
+	var out []param
+	for i := 0; i < sig.Params().Len(); i++ {
+		v := sig.Params().At(i)
+		name := safeParamName(v.Name(), i)
+		out = append(out, param{
+			name:     name,
+			typ:      v.Type(),
+			field:    v.Name(),
+			variadic: sig.Variadic() && i == sig.Params().Len()-1,
+		})
+	}
+	return out
+}
+
+// callKind is what a construction step does with a field.
+type callKind int
+
+const (
+	callInit      callKind = iota // e.F.Init(args)
+	callAssign                    // e.F = arg
+	callConstruct                 // e.Base.Construct(args)
+)
+
+// call is one construction step of an entity or component.
+type call struct {
+	kind  callKind
+	field string
+	args  []arg
+	alloc string // type to allocate when the field is a nil pointer
+}
+
+func (c call) render(b *strings.Builder) {
+	if c.alloc != "" {
+		fmt.Fprintf(b, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", c.field, c.field, c.alloc)
+	}
+	switch c.kind {
+	case callInit:
+		fmt.Fprintf(b, "\te.%s.Init(%s)\n", c.field, joinArgs(c.args))
+	case callAssign:
+		fmt.Fprintf(b, "\te.%s = %s\n", c.field, joinArgs(c.args))
+	case callConstruct:
+		fmt.Fprintf(b, "\te.%s.Construct(%s)\n", c.field, joinArgs(c.args))
+	}
+}
+
+// fieldCall plans the construction of one gog:"new" field of an entity or a
+// component: Init of a component field, or an assignment of anything else.
+// It returns ok=false for a component that has nothing to initialize.
+func fieldCall(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, allocNested bool) (call, []param, bool, error) {
+	if c := component(f.typ); c != nil {
+		var target []param
+		if ci := components[c]; ci != nil {
+			if ci.err != nil {
+				return call{}, nil, false, ci.err
+			}
+			if !ci.hasInit {
+				// Make (or the parent) allocates the component; a component
+				// without Init has nothing to construct.
+				return call{}, nil, false, nil
+			}
+			target = ci.initParams
+		} else {
+			fn := methodOf(c, "Init")
+			if fn == nil {
+				if len(spec.positional) > 0 || len(spec.keys) > 0 {
+					return call{}, nil, false, fmt.Errorf("%s: gog new values need %s.Init", where, c.Obj().Name())
+				}
+				return call{}, nil, false, nil
+			}
+			target = signatureParams(fn)
+		}
+		args, exposed, err := bindNew(where, spec, target, f.name)
+		if err != nil {
+			return call{}, nil, false, err
+		}
+		cl := call{kind: callInit, field: f.name, args: args}
+		if allocNested {
+			cl.alloc = p.typeString(c)
+		}
+		return cl, exposed, true, nil
+	}
+	target := []param{{name: safeParamName(lowerFirst(f.name), 0), typ: f.typ, field: f.name}}
+	args, exposed, err := bindNew(where, spec, target, f.name)
+	if err != nil {
+		return call{}, nil, false, err
+	}
+	return call{kind: callAssign, field: f.name, args: args}, exposed, true, nil
+}
+
+// entityPlan returns the construction steps and parameters of an entity:
+// its base first, then its own gog:"new" fields.
+//
+// The embedded base is constructed through its Construct when one is visible
+// (a user method, or the generated one of a base in another package, which
+// is in the export data); its parameters are bound by the base's `new` tag.
+// Otherwise the base's fields are constructed inline (the generated
+// Construct of a base in this package is not in the materialized view), and
+// the tag binds the parameters the base itself would expose. A field the
+// entity overrides is constructed by the entity, not by the base.
+func entityPlan(p *printer, named *types.Named, components map[*types.Named]*componentInfo, seen map[*types.Named]bool) ([]call, []param, error) {
+	if seen[named] {
+		return nil, nil, fmt.Errorf("%s: cyclic entity inheritance", named.Obj().Name())
+	}
+	seen[named] = true
+	defer delete(seen, named)
+
+	st := named.Underlying().(*types.Struct)
+	name := named.Obj().Name()
+	own := map[string]bool{}
+	for i := 0; i < st.NumFields(); i++ {
+		if f := st.Field(i); !f.Embedded() || !isEntityType(f.Type()) {
+			own[f.Name()] = true
+		}
+	}
+
+	var calls []call
+	var params []param
+	baseDone := false
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		where := name + "." + f.Name()
+		spec, err := newSpecOf(st.Tag(i))
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: %v", where, err)
+		}
+		if f.Embedded() && isEntityType(f.Type()) {
+			if baseDone {
+				continue
+			}
+			baseDone = true
+			base := f.Type().(*types.Named)
+			if fn := ownMethod(base, "Construct"); fn != nil {
+				args, exposed, err := bindNew(where, spec, signatureParams(fn), f.Name())
+				if err != nil {
+					return nil, nil, err
+				}
+				calls = append(calls, call{kind: callConstruct, field: f.Name(), args: args})
+				if err := mergeParams(name, &params, exposed); err != nil {
+					return nil, nil, err
+				}
+				continue
+			}
+			bcalls, bparams, err := entityPlan(p, base, components, seen)
+			if err != nil {
+				return nil, nil, err
+			}
+			args, exposed, err := bindNew(where, spec, bparams, f.Name())
+			if err != nil {
+				return nil, nil, err
+			}
+			sub := map[string]arg{}
+			for j, bp := range bparams {
+				sub[bp.name] = args[j]
+			}
+			used := map[string]bool{}
+			for _, bc := range bcalls {
+				if own[bc.field] {
+					continue // overridden by this entity
+				}
+				for k, a := range bc.args {
+					if a.param == "" {
+						continue
+					}
+					if s, ok := sub[a.param]; ok {
+						s.variadic = a.variadic && s.param != ""
+						bc.args[k] = s
+						if s.param != "" {
+							used[s.param] = true
+						}
+					}
+				}
+				calls = append(calls, bc)
+			}
+			var keep []param
+			for _, ep := range exposed {
+				if used[ep.name] {
+					keep = append(keep, ep)
+				}
+			}
+			if err := mergeParams(name, &params, keep); err != nil {
+				return nil, nil, err
+			}
+			continue
+		}
+		switch f.Name() {
+		case "MetaTag", "Archetype", "_store", "":
+			continue
+		}
+		if !spec.present {
+			continue
+		}
+		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}
+		cl, exposed, ok, err := fieldCall(p, where, fd, spec, components, false)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !ok {
+			continue
+		}
+		calls = append(calls, cl)
+		if err := mergeParams(name, &params, exposed); err != nil {
+			return nil, nil, err
+		}
+	}
+	// Calls are rebuilt per entity; copy the args so a substitution in a
+	// derived entity never changes the plan of its base.
+	for i := range calls {
+		calls[i].args = append([]arg(nil), calls[i].args...)
+	}
+	return calls, params, nil
+}
+
+// isEntityType reports an embedded base entity.
+func isEntityType(t types.Type) bool {
+	named, ok := t.(*types.Named)
+	if !ok {
+		return false
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	return ok && isEntityStruct(st)
+}

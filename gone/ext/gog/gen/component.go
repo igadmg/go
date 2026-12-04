@@ -19,7 +19,9 @@ type componentInfo struct {
 
 	initUser   *types.Func
 	initParams []param
+	initCalls  []call // generated Init: one step per gog:"new" field
 	hasInit    bool
+	err        error // a bad gog tag, reported when the package is generated
 
 	hasPrepare bool
 	hasDefer   bool
@@ -87,8 +89,9 @@ func componentFields(st *types.Struct) []*field {
 	return out
 }
 
-// fillComponentInit computes Init parameters. Components can contain other
-// components with gog:"new"; their params are merged into the parent Init.
+// fillComponentInit plans the generated Init of a component: one step per
+// gog:"new" field, with the parameters bound by its tag. Nested components
+// are planned first; their parameters become this component's parameters.
 func fillComponentInit(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	if ci.filled {
 		return
@@ -102,73 +105,42 @@ func fillComponentInit(ci *componentInfo, infos map[*types.Named]*componentInfo)
 		return
 	}
 
-	seen := map[string]types.Type{}
+	p := newPrinter(ci.typ.Obj().Pkg())
 	for _, f := range ci.fields {
-		value, isNew := gogTag(f.tag)
-		if !isNew {
+		where := ci.name + "." + f.name
+		spec, err := newSpecOf(f.tag)
+		if err != nil {
+			ci.err = fmt.Errorf("%s: %v", where, err)
+			return
+		}
+		if !spec.present {
 			continue
 		}
 		if c := component(f.typ); c != nil {
-			child := infos[c]
-			if child == nil {
-				continue
+			if child := infos[c]; child != nil {
+				fillComponentInit(child, infos)
 			}
-			fillComponentInit(child, infos)
-			if !child.hasInit {
-				continue
-			}
-			params, _ := childInitParams(f, child)
-			addParams(&ci.initParams, seen, params)
-			ci.hasInit = true
+		}
+		// Nested components are not allocated by the ECS storage (only
+		// entity-level component slots are); Init allocates them.
+		_, isPtr := f.typ.(*types.Pointer)
+		cl, exposed, ok, err := fieldCall(p, where, f, spec, infos, isPtr && component(f.typ) != nil)
+		if err != nil {
+			ci.err = err
+			return
+		}
+		if !ok {
 			continue
 		}
-		if expr, _ := newSpec(value); expr != "" {
-			ci.hasInit = true
-			continue
+		if err := mergeParams(ci.name, &ci.initParams, exposed); err != nil {
+			ci.err = err
+			return
 		}
-		params, _ := childInitParams(f, &componentInfo{initParams: []param{{name: lowerFirst(f.name), typ: f.typ}}})
-		addParams(&ci.initParams, seen, params)
+		ci.initCalls = append(ci.initCalls, cl)
 		ci.hasInit = true
 	}
 	if hasOwnMethod(ci.typ, "BeforeInit") || hasOwnMethod(ci.typ, "AfterInit") {
 		ci.hasInit = true
-	}
-}
-
-// childInitParams returns the parameters a caller must provide and the
-// arguments it passes to the child Init.
-func childInitParams(f *field, child *componentInfo) ([]param, []string) {
-	value, _ := gogTag(f.tag)
-	expr, paramName := newSpec(value)
-	if expr != "" {
-		if len(child.initParams) != 1 {
-			return nil, nil
-		}
-		return nil, []string{resolveExpr(expr)}
-	}
-	if paramName != "" && isSimpleParamName(paramName) && len(child.initParams) == 1 {
-		p := param{name: safeParamName(paramName, 0), typ: child.initParams[0].typ}
-		return []param{p}, []string{p.name}
-	}
-	params := make([]param, len(child.initParams))
-	args := make([]string, len(child.initParams))
-	for i, p := range child.initParams {
-		params[i] = p
-		args[i] = p.name
-	}
-	return params, args
-}
-
-func addParams(dst *[]param, seen map[string]types.Type, params []param) {
-	for _, p := range params {
-		if old, ok := seen[p.name]; ok {
-			if types.Identical(old, p.typ) {
-				continue
-			}
-			continue
-		}
-		seen[p.name] = p.typ
-		*dst = append(*dst, p)
 	}
 }
 
@@ -216,20 +188,6 @@ func computeComponentLifecycle(ci *componentInfo, infos map[*types.Named]*compon
 	}
 }
 
-func signatureParams(fn *types.Func) []param {
-	sig, ok := fn.Type().(*types.Signature)
-	if !ok {
-		return nil
-	}
-	var out []param
-	for i := 0; i < sig.Params().Len(); i++ {
-		v := sig.Params().At(i)
-		name := safeParamName(v.Name(), i)
-		out = append(out, param{name: name, typ: v.Type()})
-	}
-	return out
-}
-
 func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) error {
 	if err := generateComponentInit(p, b, ci, infos); err != nil {
 		return err
@@ -240,6 +198,9 @@ func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos 
 }
 
 func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) error {
+	if ci.err != nil {
+		return ci.err
+	}
 	if ci.initUser != nil {
 		return nil
 	}
@@ -247,36 +208,12 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo, in
 	if hasOwnMethod(ci.typ, "BeforeInit") {
 		body.WriteString("\te.BeforeInit()\n")
 	}
-	for _, f := range ci.fields {
-		value, isNew := gogTag(f.tag)
-		if !isNew {
-			continue
+	for _, cl := range ci.initCalls {
+		if cl.alloc != "" {
+			// The printer of the plan does not know this file's imports.
+			cl.alloc = p.typeString(component(fieldType(ci, cl.field)))
 		}
-		if c := component(f.typ); c != nil {
-			child := infos[c]
-			if child == nil || !child.hasInit {
-				continue
-			}
-			if _, ok := f.typ.(*types.Pointer); ok {
-				// Nested components are not allocated by the ECS storage
-				// (only entity-level component slots are); construct them here.
-				fmt.Fprintf(&body, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", f.name, f.name, p.typeString(c))
-			}
-			_, args := childInitParams(f, child)
-			fmt.Fprintf(&body, "\te.%s.Init(%s)\n", f.name, strings.Join(args, ", "))
-			continue
-		}
-		expr, paramName := newSpec(value)
-		if expr != "" {
-			fmt.Fprintf(&body, "\te.%s = %s\n", f.name, resolveExpr(expr))
-			continue
-		}
-		name := lowerFirst(f.name)
-		if paramName != "" && isSimpleParamName(paramName) {
-			name = paramName
-		}
-		name = safeParamName(name, 0)
-		fmt.Fprintf(&body, "\te.%s = %s\n", f.name, name)
+		cl.render(&body)
 	}
 	if hasOwnMethod(ci.typ, "AfterInit") {
 		body.WriteString("\te.AfterInit()\n")
@@ -285,6 +222,16 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo, in
 		return nil
 	}
 	fmt.Fprintf(b, "\nfunc (e *%s) Init(%s) {\n%s}\n", ci.name, paramList(p, ci.initParams), body.String())
+	return nil
+}
+
+// fieldType returns the type of a component field by name.
+func fieldType(ci *componentInfo, name string) types.Type {
+	for _, f := range ci.fields {
+		if f.name == name {
+			return f.typ
+		}
+	}
 	return nil
 }
 
