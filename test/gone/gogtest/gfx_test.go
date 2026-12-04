@@ -95,6 +95,35 @@ func TestStrangeEntity(t *testing.T) {
 	}
 }
 
+func TestOwnedEntity(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	peer := NewDrawEntity(&w.DrawEntity, call)
+	e := NewTrailEntity(&w.TrailEntity, call)
+	e.Trail.Peer = peer.Ref()
+
+	seg := e.Trail.Segment
+	d, ok := seg.Get()
+	if !ok {
+		t.Fatal("the owned DrawEntity was not created")
+	}
+	if d.Draw == nil || d.Draw.DrawCall == nil {
+		t.Fatal("the owned DrawEntity was not initialized")
+	}
+
+	e.Defer()
+	if _, ok := seg.Get(); ok {
+		t.Fatal("Defer did not release the owned DrawEntity")
+	}
+	if !e.Trail.Segment.Id.IsNull() {
+		t.Fatal("Defer did not clear the owned ref")
+	}
+	if _, ok := peer.Ref().Get(); !ok {
+		t.Fatal("Defer released a referenced entity")
+	}
+}
+
 func TestInputSchemes(t *testing.T) {
 	w := NewGfxWorld()
 	defer w.Destroy()

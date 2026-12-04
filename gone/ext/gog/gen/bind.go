@@ -135,9 +135,11 @@ func signatureParams(fn *types.Func) []param {
 type callKind int
 
 const (
-	callInit      callKind = iota // e.F.Init(args)
-	callAssign                    // e.F = arg
-	callConstruct                 // e.Base.Construct(args)
+	callInit           callKind = iota // e.F.Init(args)
+	callAssign                         // e.F = arg
+	callConstruct                      // e.Base.Construct(args)
+	callConstructOwned                 // e.F.ConstructOwned(expr)
+	callOwnedInit                      // x, ok := e.F.<expr>(); x.GogInit(args)
 )
 
 // call is one construction step of an entity or component.
@@ -146,6 +148,7 @@ type call struct {
 	field string
 	args  []arg
 	alloc string // type to allocate when the field is a nil pointer
+	expr  string // world (callConstructOwned), getter (callOwnedInit)
 }
 
 func (c call) render(b *strings.Builder) {
@@ -159,6 +162,10 @@ func (c call) render(b *strings.Builder) {
 		fmt.Fprintf(b, "\te.%s = %s\n", c.field, joinArgs(c.args))
 	case callConstruct:
 		fmt.Fprintf(b, "\te.%s.Construct(%s)\n", c.field, joinArgs(c.args))
+	case callConstructOwned:
+		fmt.Fprintf(b, "\te.%s.ConstructOwned(%s)\n", c.field, c.expr)
+	case callOwnedInit:
+		fmt.Fprintf(b, "\tif x, ok := e.%s.%s(); ok {\n\t\tx.GogInit(%s)\n\t}\n", c.field, c.expr, joinArgs(c.args))
 	}
 }
 
@@ -166,9 +173,17 @@ func (c call) render(b *strings.Builder) {
 // component: Init of a component field, or an assignment of anything else.
 // It returns ok=false for a component that has nothing to initialize.
 func fieldCall(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, allocNested bool) (call, []param, bool, error) {
+	if o, ok := ownedRefOf(f); ok && !o.slice {
+		cl, exposed, err := ownedInitCall(p, where, o, components)
+		if err != nil {
+			return call{}, nil, false, err
+		}
+		return cl, exposed, true, nil
+	}
 	if c := component(f.typ); c != nil {
 		var target []param
 		if ci := components[c]; ci != nil {
+			fillComponentInit(ci, components)
 			if ci.err != nil {
 				return call{}, nil, false, ci.err
 			}
@@ -232,7 +247,8 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		}
 	}
 
-	var calls []call
+	var calls []call       // the base
+	var cons, inits []call // own fields: owned entities first, then Init
 	var params []param
 	baseDone := false
 	for i := 0; i < st.NumFields(); i++ {
@@ -305,6 +321,11 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		case "MetaTag", "Archetype", "_store", "":
 			continue
 		}
+		if c := component(f.Type()); c != nil && needsConstructOwned(c, map[*types.Named]bool{}) {
+			// Owned entities live in the world of this entity; they are
+			// allocated before any Init runs.
+			cons = append(cons, call{kind: callConstructOwned, field: f.Name(), expr: "e.Id.GetWorld()"})
+		}
 		if !spec.present {
 			continue
 		}
@@ -316,11 +337,13 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		if !ok {
 			continue
 		}
-		calls = append(calls, cl)
+		inits = append(inits, cl)
 		if err := mergeParams(name, &params, exposed); err != nil {
 			return nil, nil, err
 		}
 	}
+	calls = append(calls, cons...)
+	calls = append(calls, inits...)
 	// Calls are rebuilt per entity; copy the args so a substitution in a
 	// derived entity never changes the plan of its base.
 	for i := range calls {

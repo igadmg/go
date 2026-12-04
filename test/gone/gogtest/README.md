@@ -17,6 +17,10 @@ features that bunnymark does not:
   `Render` (gogen-gog's `'@.Draw'` with the method renamed, since a GONE
   entity cannot have a `Draw` field and a `Draw` method);
 - a nested component (`NestedComponent.Child`) with generated `Init`;
+- an owned entity (`TrailComponent.Segment DrawEntityRef \`gog:"new"\``):
+  `ConstructOwned` allocates it in the owner's world, `Init` calls
+  `DrawEntity.GogInit`, `Defer` releases it; `ecs:"reference"` (`Peer`) is
+  left alone;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
   per-platform scheme types, aliases (`laptop: desktop`) and `default`;
 - `AnimatedSpriteStrange` adapted to pointer components;
