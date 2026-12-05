@@ -352,7 +352,7 @@ func generateRemote(p *printer, b *strings.Builder, e *entity) error {
 		if len(fields) == 0 {
 			body = fmt.Sprintf("return r.Remote.Call(%s%s, nil)", id, name)
 		} else {
-			body = fmt.Sprintf("return r.Remote.Call(%s%s, %s_params{%s})", id, name, prefix, strings.Join(fields, ", "))
+			body = fmt.Sprintf("return r.Remote.Call(%s%s, %s{%s})", id, name, prefix+name+"_params", strings.Join(fields, ", "))
 		}
 		fmt.Fprintf(b, "\nfunc (r Remote_%s) %s(%s) (any, error) {\n\t%s\n}\n", e.name, name, strings.Join(params, ", "), body)
 	}
