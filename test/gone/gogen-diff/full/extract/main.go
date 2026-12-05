@@ -154,7 +154,22 @@ func main() {
 			if gd, ok := d.(*ast.GenDecl); ok {
 				for _, sp := range gd.Specs {
 					ts, ok := sp.(*ast.TypeSpec)
-					if !ok || !strings.HasSuffix(ts.Name.Name, "Dto") {
+					if !ok {
+						continue
+					}
+					if it, ok := ts.Type.(*ast.InterfaceType); ok && strings.HasSuffix(ts.Name.Name, "StorageI") {
+						recv := strings.TrimSuffix(ts.Name.Name, "I")
+						for _, m := range it.Methods.List {
+							fd, ok := m.Type.(*ast.FuncType)
+							if !ok || len(m.Names) == 0 || !ast.IsExported(m.Names[0].Name) {
+								continue
+							}
+							line := fmt.Sprintf("func (%s.%s) %s%s", pkg, recv, m.Names[0].Name, strings.TrimPrefix(typeStr(fset, fd), "func"))
+							lines = append(lines, line)
+						}
+						continue
+					}
+					if !strings.HasSuffix(ts.Name.Name, "Dto") {
 						continue
 					}
 					st, ok := ts.Type.(*ast.StructType)
@@ -184,10 +199,14 @@ func main() {
 				continue
 			}
 			recv := strings.TrimPrefix(typeStr(fset, fd.Recv.List[0].Type), "*")
-			if strings.HasSuffix(recv, "Storage") || recv == "packageType" {
+			if recv == "packageType" {
 				continue
 			}
-			if standard[fd.Name.Name] || !allowed[pkg][fd.Name.Name] {
+			if strings.HasSuffix(recv, "Storage") {
+				if !ast.IsExported(fd.Name.Name) {
+					continue
+				}
+			} else if standard[fd.Name.Name] || !allowed[pkg][fd.Name.Name] {
 				continue
 			}
 			var args []string
