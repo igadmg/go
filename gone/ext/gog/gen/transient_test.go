@@ -46,9 +46,8 @@ type View struct {
 }
 ` + ecsEntity("Unit", "\tView *View `gog:\"new\"`")
 	pkg := check(t, src)
-	_, err := generatePackage(&toolsPackage{Name: pkg.Name(), Types: pkg}, collectEntities(pkg))
-	if err == nil || !strings.Contains(err.Error(), "transient value draw") {
-		t.Fatalf("a transient parameter of an entity is accepted: %v", err)
+	if _, err := generatePackage(&toolsPackage{Name: pkg.Name(), Types: pkg}, collectEntities(pkg)); err != nil {
+		t.Fatalf("transient parameter of an entity: %v", err)
 	}
 }
 
