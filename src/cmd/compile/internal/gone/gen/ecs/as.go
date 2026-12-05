@@ -519,7 +519,7 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 			if flags&flagA == 0 {
 				continue
 			}
-			typ, err := importedFieldType(file, f.Type)
+			typ, err := importedFieldType(file, f.Type, f.TypePackages)
 			if err != nil {
 				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
 				continue
@@ -551,9 +551,17 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 // importedFieldType rewrites the package paths of an exported field type to
 // the import aliases of file. It fails when the file does not import a
 // package the type names.
-func importedFieldType(file *syntax.File, typ string) (string, error) {
+func importedFieldType(file *syntax.File, typ string, pkgs []gone.ImportedPackage) (string, error) {
 	if typ == "" {
 		return "", fmt.Errorf("type is not available in export data")
+	}
+	for _, pkg := range pkgs {
+		if pkg.Path == "" {
+			continue
+		}
+		if _, err := ensureImport(file, pkg.Path, pkg.Name); err != nil {
+			return "", err
+		}
 	}
 	type imp struct {
 		path  string
@@ -590,6 +598,61 @@ func importedFieldType(file *syntax.File, typ string) (string, error) {
 		return "", fmt.Errorf("type %s names a package the file does not import", typ)
 	}
 	return out, nil
+}
+
+// ensureImport adds path to file unless it is already imported and returns
+// the alias generated code must use. The package must already be a
+// (transitive) dependency of the package: the go command puts transitive
+// package files into the compiler import config, so the added import
+// resolves without a source-file import.
+func ensureImport(file *syntax.File, path, defaultName string) (string, error) {
+	if file == nil {
+		return "", fmt.Errorf("no file for import %q", path)
+	}
+	if alias, ok := gone.ImportAlias(file, path, defaultName); ok {
+		return alias, nil
+	}
+	for _, d := range file.DeclList {
+		impDecl, ok := d.(*syntax.ImportDecl)
+		if !ok || impDecl.Path == nil {
+			continue
+		}
+		if p, err := strconv.Unquote(impDecl.Path.Value); err == nil && p == path {
+			alias := "."
+			if impDecl.LocalPkgName != nil {
+				alias = impDecl.LocalPkgName.Value
+			}
+			return "", fmt.Errorf("package %q is already imported as %q; accessor needs a named import", path, alias)
+		}
+	}
+	base := defaultName
+	if base == "" {
+		base = pathpkg.Base(path)
+	}
+	used := make(map[string]bool)
+	for _, d := range file.DeclList {
+		impDecl, ok := d.(*syntax.ImportDecl)
+		if !ok || impDecl.Path == nil {
+			continue
+		}
+		if impDecl.LocalPkgName != nil {
+			used[impDecl.LocalPkgName.Value] = true
+			continue
+		}
+		if p, err := strconv.Unquote(impDecl.Path.Value); err == nil {
+			used[pathpkg.Base(p)] = true
+		}
+	}
+	alias := base
+	for i := 2; used[alias]; i++ {
+		alias = base + "_" + strconv.Itoa(i)
+	}
+	imp := &syntax.ImportDecl{
+		Path:         &syntax.BasicLit{Value: strconv.Quote(path), Kind: syntax.StringLit},
+		LocalPkgName: syntax.NewName(syntax.Pos{}, alias),
+	}
+	file.DeclList = append([]syntax.Decl{imp}, file.DeclList...)
+	return alias, nil
 }
 
 // parseTypeExpr parses one Go type expression, used for a field type read

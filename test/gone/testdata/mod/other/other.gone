@@ -1,19 +1,21 @@
 package other
 
-import "ecs"
+import (
+	"ecs"
+
+	"gone.test/demo/types"
+)
 
 type Data struct {
 	Value int `ecs:"dto"`
 }
 
-// Kind is a local named type used by an accessor of an imported component.
-type Kind string
-
 // AccessComponent is held by entities of another package (D38): its
-// ecs:"a" fields get accessors on those entities.
+// ecs:"a" fields get accessors on those entities. Kind comes from a package
+// the entity's file does not import; the generator adds that import.
 type AccessComponent struct {
-	Value int  `ecs:"a"`
-	Kind  Kind `ecs:"a"`
+	Value int        `ecs:"a"`
+	Kind  types.Kind `ecs:"a"`
 }
 
 type Thing entity {

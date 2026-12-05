@@ -60,6 +60,12 @@ type ImportedStruct struct {
 	Fields  []ImportedField
 }
 
+// ImportedPackage is a package named by an imported field's type.
+type ImportedPackage struct {
+	Path string
+	Name string
+}
+
 // ImportedField is one field of an ImportedStruct.
 type ImportedField struct {
 	Name     string
@@ -68,8 +74,10 @@ type ImportedField struct {
 	Tag      string // unquoted struct tag
 	// Type is the field's Go type with package paths as qualifiers
 	// ("github.com/x/y.T"), for generators that must name it. Builtin types
-	// have no qualifier.
-	Type string
+	// have no qualifier. TypePackages are the packages named by Type, in
+	// order; a generator can add their imports.
+	Type         string
+	TypePackages []ImportedPackage
 	// Pointer reports a *T field; TypePath and TypeName name T when it is
 	// a non-generic named type, and are empty otherwise.
 	Pointer     bool

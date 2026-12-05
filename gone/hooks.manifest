@@ -53,3 +53,5 @@ applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE
 applied|src/cmd/go/internal/fsys/fsys.go|GONE-HOOK: gone files|IsGoDir: a directory of .gone files is a package directory (D50)
 applied|src/cmd/go/internal/modload/init.go|GONE-HOOK: gone files|go mod init: .gone files make the module root non-empty (D50)
 applied|src/cmd/go/internal/list/list.go|GONE-HOOK: gone files|go list -export/-compiled builds a package of .gone files only, so its export data is listed (D50)
+applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone imports|compiler import config includes built transitive dependencies for .gone packages, so a generator-added import resolves (D38)
+applied|src/cmd/go/internal/work/action.go|GONE-HOOK: gone imports|build transitive imports of .gone packages, so a generator-added import has an action and an archive
