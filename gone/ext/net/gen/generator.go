@@ -222,7 +222,7 @@ func generateEntityEntry(p *printer, b *strings.Builder, e *entity) {
 	for _, fn := range e.meth {
 		name := strings.TrimPrefix(fn.Name(), "rpc_")
 		fmt.Fprintf(b, "\t\t\tRpc_id_%s_%s: func(id ecs.Id, data any) (any, bool) {\n", e.name, name)
-		fmt.Fprintf(b, "\t\t\t\te, ok := %sRef{Id: id}.Get()\n", e.name)
+		fmt.Fprintf(b, "\t\t\t\te, ok := ecs.MakeRef[%s](id).Load()\n", e.name)
 		fmt.Fprintf(b, "\t\t\t\tif !ok {\n\t\t\t\t\treturn nil, false\n\t\t\t\t}\n")
 		sig := fn.Type().(*types.Signature)
 		if sig.Params().Len() > 0 {

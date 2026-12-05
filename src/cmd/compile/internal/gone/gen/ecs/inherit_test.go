@@ -148,13 +148,12 @@ type W world { B }
 	joined := strings.Join(names, "\n")
 	for _, want := range []string{
 		"type AStorageI",
-		"type ARef",
-		"method ARef.Get",
+		"method A.Ref",
+		"method A.RefFromId",
 		"type BStorage",
 		"method *BStorage.AsA",
 		"method *BStorage.ReleaseId",
-		"method BRef.ARef",
-		"func BRefOf",
+		"method B.Ref",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("generated declarations do not contain %q:\n%s", want, joined)
@@ -257,7 +256,6 @@ type W world { Button }
 		"type ButtonStorageI",
 		"method *ButtonStorage.AsButton",
 		"method *ButtonStorage.AsWidget",
-		"method ButtonRef.WidgetRef",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("generated declarations do not contain %q:\n%s", want, joined)

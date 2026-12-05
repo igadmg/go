@@ -3,8 +3,6 @@ package colorex
 import (
 	"errors"
 	"image/color"
-
-	"go.yaml.in/yaml/v4"
 )
 
 var errInvalidFormat = errors.New("invalid format")
@@ -16,20 +14,6 @@ func (c RGBA) IsZero() bool {
 		c.G == 0 &&
 		c.B == 0 &&
 		c.A == 0
-}
-
-func (c *RGBA) UnmarshalYAML(value *yaml.Node) error {
-	var str string
-	if err := value.Decode(&str); err != nil {
-		return err
-	}
-
-	err := ParseHexColorTo(value.Value, (*color.RGBA)(c))
-	if err != nil {
-		return err
-	}
-
-	return nil
 }
 
 func (c *RGBA) Parse(s string) error {
