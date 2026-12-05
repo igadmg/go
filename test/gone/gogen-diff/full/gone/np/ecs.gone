@@ -1,0 +1,61 @@
+package np
+
+import (
+	ecs "ecs"
+	"example.com/gonediff/game"
+	"example.com/gonediff/gfx"
+)
+
+type NewSimpleComponent struct {
+	Foo    int     `ecs:"a" gog:"new"`
+	Bar    float32 `ecs:"a" gog:"new"`
+	Baz    float32 `ecs:"a" gog:"new"`
+	callFn func()  `ecs:"a" gog:"new"`
+}
+
+type NewSimpleNamedComponent struct {
+	Foo int     `gog:"new: fuu"`
+	Bar float32 `gog:"new: brr"`
+	Baz float32 `gog:"new: bzz"`
+}
+
+type NewEcsRefsComponent struct {
+	Foo ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`          // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"` // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+	Baz ecs.Ref[game.CursorEntity] `ecs:"" gog:"new"`          // will generate baz_xy vector2.Int, baz_world ecs.Ref[WorldEntity] parameters
+}
+
+type NewEcsRefsNamedComponent struct {
+	Foo ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                  // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`         // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+	Baz ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int, world_ ecs.Ref[WorldEntity] parameters
+}
+
+type NewEcsRefsNamedOverlapComponent struct {
+	World ecs.Ref[game.WorldEntity]  `ecs:"reference" gog:"new"`         // will generate world_ ecs.Ref[WorldEntity] parameter
+	Foo   ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                  // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar   ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`         // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+	Baz   ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
+}
+
+type NewInheritedComponentBase1 struct {
+	Player ecs.Ref[game.PlayerEntity] `ecs:"reference" gog:"new"` // will generate world_ ecs.Ref[WorldEntity] parameter
+	World  ecs.Ref[game.WorldEntity]  `ecs:"reference" gog:"new"` // will generate world_ ecs.Ref[WorldEntity] parameter
+	Foo    ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`          // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar    ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"` // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+}
+
+type NewInheritedComponentBase2 struct {
+	Colony ecs.Ref[game.ColonyEntity] `ecs:"" gog:"new: 'player'"` // will generate foo_drawCall gfx.DrawCallFn parameter
+}
+
+type NewInheritedComponent struct {
+	NewInheritedComponentBase1 `ecs:"new"`
+	NewInheritedComponentBase2 `ecs:"new"`
+	Baz                        ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
+}
+
+type NewEcsEntity entity {
+	Component1 *NewInheritedComponentBase1 `gog:"new"`
+	Component2 *NewInheritedComponentBase2 `gog:"new"`
+}

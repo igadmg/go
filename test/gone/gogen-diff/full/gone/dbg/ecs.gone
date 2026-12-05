@@ -1,0 +1,68 @@
+package dbg
+
+import (
+	ecs "ecs"
+	"example.com/gonediff/gfx"
+	"example.com/gonediff/input"
+	"example.com/gonediff/ui"
+)
+
+type TestOverlayViewComponent struct {
+	layer gfx.LayerId `gog:"new"`
+}
+
+type TestOverlayLayout struct {
+	ui.LayoutComponent `gog:"new"`
+}
+
+type OverlayEntity entity {
+	gfx.DrawEntity `gog:"new: '@.Draw', prepare: { Layer: 'Named(@.view.layer)' }"`
+
+	layout *TestOverlayLayout        `gog:"new: '@'"`
+	view   *TestOverlayViewComponent `gog:"new"`
+}
+
+
+
+
+type SystemViewI interface {
+	DrawMenu()
+	DrawOverlay()
+}
+
+type SystemEntity entity {
+	View  *SystemViewComponent  `ecs:"virtual"`
+	Input *SystemInputComponent `ecs:"virtual"`
+}
+
+
+
+type SystemViewComponent struct {
+	SystemViewI `ecs:"self"`
+
+	MenuView    ecs.Ref[gfx.DrawEntity]
+	OverlayView ecs.Ref[gfx.DrawEntity]
+}
+
+type SystemInputComponent struct {
+	input.InputSchemeComponent
+}
+
+type DbgSystemEntity entity {
+	SystemEntity
+
+	View  *DbgSystemViewComponent
+	Input *DbgSystemInputComponent
+}
+
+type DbgSystemViewComponent struct {
+	SystemViewComponent
+
+	LoadSavFn func(path string) error
+	LoadFn    func(path string) error
+	SaveFn    func(path string) error
+}
+
+type DbgSystemInputComponent struct {
+	SystemInputComponent
+}

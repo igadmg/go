@@ -1,0 +1,44 @@
+package input
+
+import (
+	"gamemath/rect2"
+	ecs "ecs"
+	rl "example.com/gonediff/raylib"
+)
+
+type InputScheme interface {
+	ecs.IsDeferable
+
+	Init()
+	Prepare()
+	Layout(rect rect2.Float32)
+	Rebuild()
+}
+
+type InputSchemeQuery query {
+	InputScheme *InputSchemeComponent
+}
+
+type InputSchemeComponent struct {
+	input InputScheme `gog:""`
+}
+
+
+type KeySet []rl.KeyType
+type KeyChord [][]rl.KeyType // TODO(iga): optimize that to C structure
+
+type OnPressFn = func(mask int)
+
+type KeyInputComponent struct {
+	Key       KeySet
+	Chord     KeyChord
+	Delay     float32
+	Frequency float32
+	next_time float64
+
+	OnPress OnPressFn
+}
+
+type KeyInputEntity entity {
+	Input *KeyInputComponent
+}
