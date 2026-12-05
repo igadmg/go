@@ -10,6 +10,14 @@ func (e RefEntity) GetCols(i int) TargetEntity
 func (e RefEntity) GetColsRef(i int) ecs.Ref[TargetEntity]
 func (e RefEntity) ResetCols(v []ecs.Ref[TargetEntity])
 func (e RefEntity) SetCols(i int, v ecs.Ref[TargetEntity])
+func (e RefQuery) AppendCols(v ecs.Ref[TargetEntity])
+func (e RefQuery) Cols() []ecs.Ref[TargetEntity]
+func (e RefQuery) ColsSeq() iter.Seq[TargetEntity]
+func (e RefQuery) DeleteCols(v ecs.Ref[TargetEntity]) bool
+func (e RefQuery) GetCols(i int) TargetEntity
+func (e RefQuery) GetColsRef(i int) ecs.Ref[TargetEntity]
+func (e RefQuery) ResetCols(v []ecs.Ref[TargetEntity])
+func (e RefQuery) SetCols(i int, v ecs.Ref[TargetEntity])
 func (e SimpleEntity) Bar() float32
 func (e SimpleEntity) Baz() float32
 func (e SimpleEntity) CallFn() func()
@@ -18,6 +26,14 @@ func (e SimpleEntity) SetBar(v float32)
 func (e SimpleEntity) SetBaz(v float32)
 func (e SimpleEntity) SetCallFn(v func())
 func (e SimpleEntity) SetFoo(v int)
+func (e SimpleQuery) Bar() float32
+func (e SimpleQuery) Baz() float32
+func (e SimpleQuery) CallFn() func()
+func (e SimpleQuery) Foo() int
+func (e SimpleQuery) SetBar(v float32)
+func (e SimpleQuery) SetBaz(v float32)
+func (e SimpleQuery) SetCallFn(v func())
+func (e SimpleQuery) SetFoo(v int)
 func (e UIEntity) A() int
 func (e UIEntity) Bee() int
 func (e UIEntity) SetA(v int)

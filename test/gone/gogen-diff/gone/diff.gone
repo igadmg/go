@@ -45,3 +45,12 @@ type RefComponent struct {
 type RefEntity entity {
 	C *RefComponent
 }
+
+// Query rows expose the same component-field accessors (D38).
+type SimpleQuery query {
+	C *SimpleComponent
+}
+
+type RefQuery query {
+	C *RefComponent
+}
