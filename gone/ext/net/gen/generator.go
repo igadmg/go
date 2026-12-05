@@ -298,75 +298,82 @@ func generateEntity(p *printer, b *strings.Builder, e *entity) error {
 }
 
 func generateRemote(p *printer, b *strings.Builder, e *entity) error {
-	if len(e.remote) == 0 {
+	if len(e.meth) == 0 && len(e.remote) == 0 {
 		return nil
 	}
 	alias := p.qualify(types.NewPackage("gone.ext/net", "gonenet"))
-	fmt.Fprintf(b, "\n// Remote_%s is the client proxy for %s rpc_remote_ methods.\n", e.name, e.name)
+	fmt.Fprintf(b, "\n// Remote_%s is the client proxy for %s rpc methods.\n", e.name, e.name)
 	fmt.Fprintf(b, "type Remote_%s struct { %s.Remote }\n", e.name, alias)
-	for _, fn := range e.remote {
-		name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
-		sig := fn.Type().(*types.Signature)
-		for _, decl := range []string{"rpc_" + e.name + "_remote_" + name + "_params"} {
-			_ = decl
+	seen := map[string]bool{}
+	gen := func(fn *types.Func, remote bool) {
+		name := strings.TrimPrefix(fn.Name(), "rpc_")
+		prefix := "rpc_" + e.name + "_"
+		id := "Rpc_id_" + e.name + "_"
+		if remote {
+			name = strings.TrimPrefix(fn.Name(), "rpc_remote_")
+			prefix = "rpc_" + e.name + "_remote_"
+			id = "Rpc_id_" + e.name + "_remote_"
 		}
-		if sig.Params().Len() > 0 {
-			fmt.Fprintf(b, "\ntype rpc_%s_remote_%s_params struct {\n", e.name, name)
-			seen := map[string]bool{}
+		if seen[name] {
+			return
+		}
+		seen[name] = true
+		sig := fn.Type().(*types.Signature)
+		if remote && sig.Params().Len() > 0 {
+			fmt.Fprintf(b, "\ntype %s%s_params struct {\n", prefix, name)
+			fields := map[string]bool{}
 			for i := 0; i < sig.Params().Len(); i++ {
 				v := sig.Params().At(i)
 				field := exportName(v.Name())
-				if v.Name() == "" || v.Name() == "_" || seen[field] {
+				if v.Name() == "" || v.Name() == "_" || fields[field] {
 					field = fmt.Sprintf("Arg%d", i)
 				}
-				seen[field] = true
+				fields[field] = true
 				fmt.Fprintf(b, "\t%s %s\n", field, p.typeString(v.Type()))
 			}
 			b.WriteString("}\n")
 		}
-		var args []string
-		seen := map[string]bool{}
+		// Method arguments.
+		var params []string
+		var fields []string
+		fnames := map[string]bool{}
 		for i := 0; i < sig.Params().Len(); i++ {
 			v := sig.Params().At(i)
 			field := exportName(v.Name())
-			if v.Name() == "" || v.Name() == "_" || seen[field] {
+			if v.Name() == "" || v.Name() == "_" || fnames[field] {
 				field = fmt.Sprintf("Arg%d", i)
 			}
-			seen[field] = true
-			args = append(args, field)
+			fnames[field] = true
+			arg := strings.ToLower(field[:1]) + field[1:]
+			params = append(params, arg+" "+p.typeString(v.Type()))
+			fields = append(fields, field+": "+arg)
 		}
-		var params string
-		if len(args) > 0 {
-			var fields []string
-			for i, a := range args {
-				fields = append(fields, a+": "+strings.ToLower(a[:1])+a[1:])
-				_ = i
-			}
-			params = fmt.Sprintf("rpc_%s_remote_%s_params{%s}", e.name, name, strings.Join(fields, ", "))
+		var body string
+		if len(fields) == 0 {
+			body = fmt.Sprintf("return r.Remote.Call(%s%s, nil)", id, name)
 		} else {
-			params = "nil"
+			body = fmt.Sprintf("return r.Remote.Call(%s%s, %s_params{%s})", id, name, prefix, strings.Join(fields, ", "))
 		}
-		fmt.Fprintf(b, "\nfunc (r Remote_%s) %s(", e.name, name)
-		for i := 0; i < sig.Params().Len(); i++ {
-			v := sig.Params().At(i)
-			if i > 0 {
-				b.WriteString(", ")
+		fmt.Fprintf(b, "\nfunc (r Remote_%s) %s(%s) (any, error) {\n\t%s\n}\n", e.name, name, strings.Join(params, ", "), body)
+	}
+	for _, fn := range e.meth {
+		gen(fn, false)
+	}
+	for _, fn := range e.remote {
+		gen(fn, true)
+	}
+	if len(e.remote) > 0 {
+		fmt.Fprintf(b, "\nconst (\n")
+		for i, fn := range e.remote {
+			name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
+			if i == 0 {
+				fmt.Fprintf(b, "\tRpc_id_%s_remote_%s = iota + 1\n", e.name, name)
+			} else {
+				fmt.Fprintf(b, "\tRpc_id_%s_remote_%s\n", e.name, name)
 			}
-			b.WriteString(strings.ToLower(exportName(v.Name())[:1]) + exportName(v.Name())[1:])
-			b.WriteString(" " + p.typeString(v.Type()))
 		}
-		fmt.Fprintf(b, ") (any, error) {\n\treturn r.Remote.Call(Rpc_id_%s_remote_%s, %s)\n}\n", e.name, name, params)
+		fmt.Fprintf(b, "\tRpc_id_%s_remote_last = Rpc_id_%s_remote_%s\n)\n", e.name, e.name, strings.TrimPrefix(e.remote[len(e.remote)-1].Name(), "rpc_remote_"))
 	}
-	fmt.Fprintf(b, "\nconst (\n")
-	for i, fn := range e.remote {
-		name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
-		if i == 0 {
-			fmt.Fprintf(b, "\tRpc_id_%s_remote_%s = iota + 1\n", e.name, name)
-		} else {
-			fmt.Fprintf(b, "\tRpc_id_%s_remote_%s\n", e.name, name)
-		}
-	}
-	fmt.Fprintf(b, "\tRpc_id_%s_remote_last = Rpc_id_%s_remote_%s\n)\n", e.name, e.name, strings.TrimPrefix(e.remote[len(e.remote)-1].Name(), "rpc_remote_"))
 	return nil
 }
 
