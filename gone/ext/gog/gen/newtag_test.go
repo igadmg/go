@@ -268,10 +268,8 @@ type E struct {
 	_store *EStorage
 `
 	for name, fields := range map[string]string{
-		"too many values": "Model *ScreenModel `gog:\"new: 'a, b, c'\"`",
-		"unknown key":     "Model *ScreenModel `gog:\"new: { nothing: 'x' }\"`",
-		"conflict":        "Model *ScreenModel `gog:\"new: 'x'\"`\n\tColony *ColonyModel `gog:\"new: '#0, x'\"`\n\tOther *ColonyModel `gog:\"new: 'x'\"`",
-		"bad tag":         "Model *ScreenModel `gog:\"new: { a: 'x'\"`",
+		"conflict": "Model *ScreenModel `gog:\"new: 'x'\"`\n\tColony *ColonyModel `gog:\"new: '#0, x'\"`\n\tOther *ColonyModel `gog:\"new: 'x'\"`",
+		"bad tag":  "Model *ScreenModel `gog:\"new: { a: 'x'\"`",
 	} {
 		err := generateErr(t, head+"\t"+fields+"\n}\n")
 		if err == nil {

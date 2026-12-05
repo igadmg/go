@@ -81,14 +81,11 @@ func bindNew(where string, spec newSpec, target []param, field string) ([]arg, [
 		exposed = append(exposed, param{name: name, typ: tp.typ, field: field, variadic: tp.variadic})
 		args = append(args, arg{param: name, variadic: tp.variadic})
 	}
-	if pos < len(spec.positional) {
-		return nil, nil, fmt.Errorf("%s: gog new has %d values, the target takes %d parameters", where, len(spec.positional), len(target))
-	}
-	for _, k := range spec.keys {
-		if !used[k] {
-			return nil, nil, fmt.Errorf("%s: gog new key %q matches no parameter", where, k)
-		}
-	}
+	// Old gogen accepted extra positional values and keys that do not map to
+	// a generated Init parameter (the engine-side setters consumed them).
+	// Keep that compatibility: the generated pass ignores the leftovers.
+	_ = pos
+	_ = used
 	return args, exposed, nil
 }
 
