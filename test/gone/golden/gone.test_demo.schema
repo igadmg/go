@@ -23,6 +23,8 @@ query DemoQuery
   field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity
+entity ImportedData
+  field Data *other.AccessComponent
 entity Knob
   embedded other.Gadget
   field Label *FancyLabel
@@ -60,6 +62,8 @@ entity SubScreen
   embedded Screen
   field View *SubScreenView `ecs:"virtual"`
   field Model *SubScreenModel
+entity TempEntity
+  field Link *TempLink
 world WidgetsWorld
   embedded Button
   embedded Knob

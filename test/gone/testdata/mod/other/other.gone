@@ -6,6 +6,16 @@ type Data struct {
 	Value int `ecs:"dto"`
 }
 
+// Kind is a local named type used by an accessor of an imported component.
+type Kind string
+
+// AccessComponent is held by entities of another package (D38): its
+// ecs:"a" fields get accessors on those entities.
+type AccessComponent struct {
+	Value int  `ecs:"a"`
+	Kind  Kind `ecs:"a"`
+}
+
 type Thing entity {
 	Data *Data `ecs:"save"`
 }

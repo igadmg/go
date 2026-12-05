@@ -30,6 +30,9 @@ package ecs
 
 import (
 	"fmt"
+	pathpkg "path"
+	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -99,21 +102,25 @@ func (*Generator) generateAs(
 	}
 
 	// emit adds the accessors of the component key used by t through base.
-	emit := func(t *asTarget, key, field, base string, readOnly bool) {
+	// A local component places them in the file that declares its fields; an
+	// imported one has no syntax here, so they go in the entity's file and
+	// its field types must be nameable with that file's imports.
+	emit := func(t *asTarget, key, field, base string, readOnly bool, file *syntax.File, pos syntax.Pos) {
+		var fields []asField
 		if strings.Contains(key, ".") {
-			// An imported component: its field types cannot be named
-			// here without imports this package's files do not have.
-			return
+			fields = importedAsFields(ext, key, base, file, pos, sink)
+		} else {
+			td := structDecl[key]
+			if td == nil {
+				return
+			}
+			st, _ := td.Type.(*syntax.StructType)
+			if st == nil {
+				return
+			}
+			fields = asFieldsOf(st, structFile[key], structDecl, structFile, base)
 		}
-		td := structDecl[key]
-		if td == nil {
-			return
-		}
-		st, _ := td.Type.(*syntax.StructType)
-		if st == nil {
-			return
-		}
-		for _, af := range asFieldsOf(st, structFile[key], structDecl, structFile, base) {
+		for _, af := range fields {
 			af.readOnly = readOnly
 			classifyAsField(&af, byName, ext)
 			alias, ok := gone.ImportAlias(af.file, runtimePath, runtimeName)
@@ -162,7 +169,7 @@ func (*Generator) generateAs(
 			if len(f.decls) > 0 {
 				prefix = f.decls[0].prefix
 			}
-			emit(t, f.key, f.name, prefix+"."+f.name, false)
+			emit(t, f.key, f.name, prefix+"."+f.name, false, em.spec.File, em.spec.Pos())
 		}
 	}
 
@@ -181,7 +188,7 @@ func (*Generator) generateAs(
 			t.reserved[f.name] = true
 		}
 		for _, f := range qm.fields {
-			emit(t, f.key, f.name, "."+f.name, !f.pointer)
+			emit(t, f.key, f.name, "."+f.name, !f.pointer, qm.spec.File, qm.spec.Pos())
 		}
 	}
 
@@ -473,4 +480,131 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 		out = kept
 	}
 	return out
+}
+
+// importedAsFields collects the ecs:"a" fields of an imported component. The
+// declaration comes from export data, so the methods are emitted into the
+// entity's file and the field types must be nameable with that file's
+// imports (D38: the generator does not add imports).
+func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, pos syntax.Pos, sink gone.Sink) []asField {
+	if ext == nil || ext.imports == nil || file == nil {
+		return nil
+	}
+	var out []asField
+	visiting := make(map[string]bool)
+	var walk func(key, base string)
+	walk = func(key, base string) {
+		if visiting[key] {
+			return
+		}
+		path, name, ok := splitKey(key)
+		if !ok {
+			return
+		}
+		st, ok := ext.imports.Struct(path, name)
+		if !ok {
+			return
+		}
+		visiting[key] = true
+		defer delete(visiting, key)
+		for _, f := range st.Fields {
+			if f.Embedded {
+				if f.Pointer || f.TypePath == "" || f.TypeName == "" {
+					continue
+				}
+				walk(f.TypePath+"."+f.TypeName, base+"."+f.TypeName)
+				continue
+			}
+			flags, alias := parseFieldTag(strconv.Quote(f.Tag))
+			if flags&flagA == 0 {
+				continue
+			}
+			typ, err := importedFieldType(file, f.Type)
+			if err != nil {
+				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
+				continue
+			}
+			expr, err := parseTypeExpr(typ)
+			if err != nil {
+				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
+				continue
+			}
+			method := alias
+			if method == "" {
+				method = upperFirst(f.Name)
+			}
+			out = append(out, asField{
+				field:  f.Name,
+				method: method,
+				path:   base + "." + f.Name,
+				expr:   expr,
+				typ:    typ,
+				file:   file,
+				pos:    pos,
+			})
+		}
+	}
+	walk(key, base)
+	return out
+}
+
+// importedFieldType rewrites the package paths of an exported field type to
+// the import aliases of file. It fails when the file does not import a
+// package the type names.
+func importedFieldType(file *syntax.File, typ string) (string, error) {
+	if typ == "" {
+		return "", fmt.Errorf("type is not available in export data")
+	}
+	type imp struct {
+		path  string
+		alias string
+	}
+	var imps []imp
+	for _, d := range file.DeclList {
+		impDecl, ok := d.(*syntax.ImportDecl)
+		if !ok || impDecl.Path == nil {
+			continue
+		}
+		p, err := strconv.Unquote(impDecl.Path.Value)
+		if err != nil {
+			continue
+		}
+		alias := pathpkg.Base(p)
+		if impDecl.LocalPkgName != nil {
+			alias = impDecl.LocalPkgName.Value
+		}
+		if alias == "." || alias == "_" || alias == "" {
+			if strings.Contains(typ, p+".") {
+				return "", fmt.Errorf("type %s needs an explicitly named import of %q", typ, p)
+			}
+			continue
+		}
+		imps = append(imps, imp{path: p, alias: alias})
+	}
+	sort.Slice(imps, func(i, j int) bool { return len(imps[i].path) > len(imps[j].path) })
+	out := typ
+	for _, im := range imps {
+		out = strings.ReplaceAll(out, im.path+".", im.alias+".")
+	}
+	if strings.Contains(out, "/") {
+		return "", fmt.Errorf("type %s names a package the file does not import", typ)
+	}
+	return out, nil
+}
+
+// parseTypeExpr parses one Go type expression, used for a field type read
+// from export data.
+func parseTypeExpr(typ string) (syntax.Expr, error) {
+	decls, err := gone.ParseGenerated("package p\n\nvar _ " + typ + "\n")
+	if err != nil {
+		return nil, fmt.Errorf("parsing type %s: %v", typ, err)
+	}
+	if len(decls) != 1 {
+		return nil, fmt.Errorf("parsing type %s: no declaration", typ)
+	}
+	vd, ok := decls[0].(*syntax.VarDecl)
+	if !ok || vd.Type == nil {
+		return nil, fmt.Errorf("parsing type %s: not a type", typ)
+	}
+	return vd.Type, nil
 }

@@ -342,6 +342,12 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 			Embedded: f.Embedded(),
 			Exported: f.Exported(),
 			Tag:      st.Tag(i),
+			Type: types2.TypeString(f.Type(), func(p *types2.Package) string {
+				if p == nil {
+					return ""
+				}
+				return p.Path()
+			}),
 		}
 		t := types2.Unalias(f.Type())
 		if p, ok := t.(*types2.Pointer); ok {
