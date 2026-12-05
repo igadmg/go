@@ -19,16 +19,20 @@ The port deliberately differs where GONE requires it:
 
 ## Differential
 
-`check.sh` builds this tree, extracts entity/query accessors and DTO shapes,
-and compares them with `expected.txt`, the recorded gogen output for all
-packages. GONE must contain every expected line except the six documented DTO
-differences in `known-dto-diff.txt`; the 39 GONE-only embedded-component
-accessors are listed in `known-extra.txt`.
+`check.sh` builds this tree, extracts entity/query accessors, DTO shapes and
+the `XStorageI`/`XStorage` method inventory, and compares them with
+`expected.txt`, the recorded gogen output for all packages (460 lines).
+
+Recorded differences:
+
+- `known-dto-diff.txt` — six DTO shapes (GONE typed refs, embedded DTOs, and
+  the adjusted save tag on `TestEmptyModelEntity`);
+- `known-storage-diff.txt` — 38 gogen `XStorageI` methods that GONE exposes
+  under a different storage API (`XItem` vs `Get/As` etc.);
+- `known-extra.txt` — 835 GONE-only lines, mostly the concrete `XStorage`
+  surface and accessors inherited from embedded components.
 
 The baseline was generated from `mengine/pkg/gogen-test` with the gogen
 binary. The live gogen build is not wired yet: that external module needs
 `gamemath v0.1.1`, which is absent from the read-only module cache. The
 smaller live differential remains in [`../README.md`](../README.md).
-
-Storage method inventories are not compared yet; the API comparison covers
-accessors, query accessors and DTO shapes.

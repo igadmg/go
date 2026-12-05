@@ -1,3 +1,95 @@
+func (dbg.DbgSystemEntityStorage) AsDbgSystemEntity(ecs.Id) (DbgSystemEntity, bool)
+func (dbg.DbgSystemEntityStorage) AsSystemEntity(ecs.Id) (SystemEntity, bool)
+func (dbg.DbgSystemEntityStorage) ClearAll()
+func (dbg.DbgSystemEntityStorage) ClearSaveRefs()
+func (dbg.DbgSystemEntityStorage) Each(func(DbgSystemEntity))
+func (dbg.DbgSystemEntityStorage) EcsDesc() *ecs.TypeDesc
+func (dbg.DbgSystemEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (dbg.DbgSystemEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (dbg.DbgSystemEntityStorage) EcsPack(*ecs.SaveFilter)
+func (dbg.DbgSystemEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (dbg.DbgSystemEntityStorage) Enum() func(func(DbgSystemEntity) bool)
+func (dbg.DbgSystemEntityStorage) Free(DbgSystemEntity) bool
+func (dbg.DbgSystemEntityStorage) Len() int
+func (dbg.DbgSystemEntityStorage) Load(ecs.Decoder) error
+func (dbg.DbgSystemEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (dbg.DbgSystemEntityStorage) Make(...int) DbgSystemEntity
+func (dbg.DbgSystemEntityStorage) ReleaseId(ecs.Id) bool
+func (dbg.DbgSystemEntityStorage) Reset()
+func (dbg.DbgSystemEntityStorage) Save(ecs.Encoder) error
+func (dbg.DbgSystemEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (dbg.DbgSystemEntityStorage) SetWorld(ecs.WorldT)
+func (dbg.DbgSystemEntityStorage) TypeName() string
+func (dbg.DbgSystemEntityStorage) Version() int
+func (dbg.OverlayEntityStorage) AsDrawEntity(ecs.Id) (gfx.DrawEntity, bool)
+func (dbg.OverlayEntityStorage) AsOverlayEntity(ecs.Id) (OverlayEntity, bool)
+func (dbg.OverlayEntityStorage) ClearAll()
+func (dbg.OverlayEntityStorage) Each(func(OverlayEntity))
+func (dbg.OverlayEntityStorage) EcsDesc() *ecs.TypeDesc
+func (dbg.OverlayEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (dbg.OverlayEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (dbg.OverlayEntityStorage) EcsPack(*ecs.SaveFilter)
+func (dbg.OverlayEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (dbg.OverlayEntityStorage) Enum() func(func(OverlayEntity) bool)
+func (dbg.OverlayEntityStorage) Free(OverlayEntity) bool
+func (dbg.OverlayEntityStorage) Len() int
+func (dbg.OverlayEntityStorage) Load(ecs.Decoder) error
+func (dbg.OverlayEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (dbg.OverlayEntityStorage) Make(...int) OverlayEntity
+func (dbg.OverlayEntityStorage) ReleaseId(ecs.Id) bool
+func (dbg.OverlayEntityStorage) Reset()
+func (dbg.OverlayEntityStorage) Save(ecs.Encoder) error
+func (dbg.OverlayEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (dbg.OverlayEntityStorage) SetWorld(ecs.WorldT)
+func (dbg.OverlayEntityStorage) TypeName() string
+func (dbg.OverlayEntityStorage) Version() int
+func (dbg.SystemEntityStorage) AsSystemEntity(ecs.Id) (SystemEntity, bool)
+func (dbg.SystemEntityStorage) ClearAll()
+func (dbg.SystemEntityStorage) ClearSaveRefs()
+func (dbg.SystemEntityStorage) Each(func(SystemEntity))
+func (dbg.SystemEntityStorage) EcsDesc() *ecs.TypeDesc
+func (dbg.SystemEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (dbg.SystemEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (dbg.SystemEntityStorage) EcsPack(*ecs.SaveFilter)
+func (dbg.SystemEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (dbg.SystemEntityStorage) Enum() func(func(SystemEntity) bool)
+func (dbg.SystemEntityStorage) Free(SystemEntity) bool
+func (dbg.SystemEntityStorage) Len() int
+func (dbg.SystemEntityStorage) Load(ecs.Decoder) error
+func (dbg.SystemEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (dbg.SystemEntityStorage) Make(...int) SystemEntity
+func (dbg.SystemEntityStorage) ReleaseId(ecs.Id) bool
+func (dbg.SystemEntityStorage) Reset()
+func (dbg.SystemEntityStorage) Save(ecs.Encoder) error
+func (dbg.SystemEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (dbg.SystemEntityStorage) SetWorld(ecs.WorldT)
+func (dbg.SystemEntityStorage) TypeName() string
+func (dbg.SystemEntityStorage) Version() int
+func (game.BaseTestMapInfoViewEntityStorage) AsBaseTestMapInfoViewEntity(ecs.Id) (BaseTestMapInfoViewEntity, bool)
+func (game.BaseTestMapInfoViewEntityStorage) AsDrawEntity(ecs.Id) (gfx.DrawEntity, bool)
+func (game.BaseTestMapInfoViewEntityStorage) ClearAll()
+func (game.BaseTestMapInfoViewEntityStorage) ClearSaveRefs()
+func (game.BaseTestMapInfoViewEntityStorage) Each(func(BaseTestMapInfoViewEntity))
+func (game.BaseTestMapInfoViewEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.BaseTestMapInfoViewEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.BaseTestMapInfoViewEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.BaseTestMapInfoViewEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.BaseTestMapInfoViewEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.BaseTestMapInfoViewEntityStorage) Enum() func(func(BaseTestMapInfoViewEntity) bool)
+func (game.BaseTestMapInfoViewEntityStorage) Free(BaseTestMapInfoViewEntity) bool
+func (game.BaseTestMapInfoViewEntityStorage) Len() int
+func (game.BaseTestMapInfoViewEntityStorage) Load(ecs.Decoder) error
+func (game.BaseTestMapInfoViewEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.BaseTestMapInfoViewEntityStorage) Make(...int) BaseTestMapInfoViewEntity
+func (game.BaseTestMapInfoViewEntityStorage) ReleaseId(ecs.Id) bool
+func (game.BaseTestMapInfoViewEntityStorage) Reset()
+func (game.BaseTestMapInfoViewEntityStorage) Save(ecs.Encoder) error
+func (game.BaseTestMapInfoViewEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.BaseTestMapInfoViewEntityStorage) SetWorld(ecs.WorldT)
+func (game.BaseTestMapInfoViewEntityStorage) TypeName() string
+func (game.BaseTestMapInfoViewEntityStorage) Version() int
+func (game.BaseTestMapViewEntityStorage) AsBaseTestMapViewEntity(ecs.Id) (BaseTestMapViewEntity, bool)
+func (game.BaseTestMapViewEntityStorage) ReleaseId(ecs.Id) bool
 func (game.Colony2ScreenEntity) Background() gfx.DrawEntity
 func (game.Colony2ScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
 func (game.Colony2ScreenEntity) DeferBackground()
@@ -16,6 +108,182 @@ func (game.Colony2ScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
 func (game.Colony2ScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
 func (game.Colony2ScreenEntity) WithLoadingIndicator(func(gfx.AnimatedSprite)) bool
 func (game.Colony2ScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.Colony2ScreenEntityStorage) AsColony2ScreenEntity(ecs.Id) (Colony2ScreenEntity, bool)
+func (game.Colony2ScreenEntityStorage) AsScreenEntity(ecs.Id) (ScreenEntity, bool)
+func (game.Colony2ScreenEntityStorage) ClearAll()
+func (game.Colony2ScreenEntityStorage) ClearSaveRefs()
+func (game.Colony2ScreenEntityStorage) Each(func(Colony2ScreenEntity))
+func (game.Colony2ScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.Colony2ScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.Colony2ScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.Colony2ScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.Colony2ScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.Colony2ScreenEntityStorage) Enum() func(func(Colony2ScreenEntity) bool)
+func (game.Colony2ScreenEntityStorage) Free(Colony2ScreenEntity) bool
+func (game.Colony2ScreenEntityStorage) Len() int
+func (game.Colony2ScreenEntityStorage) Load(ecs.Decoder) error
+func (game.Colony2ScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.Colony2ScreenEntityStorage) Make(...int) Colony2ScreenEntity
+func (game.Colony2ScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.Colony2ScreenEntityStorage) Reset()
+func (game.Colony2ScreenEntityStorage) Save(ecs.Encoder) error
+func (game.Colony2ScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.Colony2ScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.Colony2ScreenEntityStorage) TypeName() string
+func (game.Colony2ScreenEntityStorage) Version() int
+func (game.ColonyEntityStorage) AsColonyEntity(ecs.Id) (ColonyEntity, bool)
+func (game.ColonyEntityStorage) ClearAll()
+func (game.ColonyEntityStorage) ClearSaveRefs()
+func (game.ColonyEntityStorage) Each(func(ColonyEntity))
+func (game.ColonyEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.ColonyEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.ColonyEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.ColonyEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.ColonyEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.ColonyEntityStorage) Enum() func(func(ColonyEntity) bool)
+func (game.ColonyEntityStorage) Free(ColonyEntity) bool
+func (game.ColonyEntityStorage) Len() int
+func (game.ColonyEntityStorage) Load(ecs.Decoder) error
+func (game.ColonyEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.ColonyEntityStorage) Make(...int) ColonyEntity
+func (game.ColonyEntityStorage) ReleaseId(ecs.Id) bool
+func (game.ColonyEntityStorage) Reset()
+func (game.ColonyEntityStorage) Save(ecs.Encoder) error
+func (game.ColonyEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.ColonyEntityStorage) SetWorld(ecs.WorldT)
+func (game.ColonyEntityStorage) TypeName() string
+func (game.ColonyEntityStorage) Version() int
+func (game.ColonyScreenEntityStorage) AsColonyScreenEntity(ecs.Id) (ColonyScreenEntity, bool)
+func (game.ColonyScreenEntityStorage) ClearAll()
+func (game.ColonyScreenEntityStorage) ClearSaveRefs()
+func (game.ColonyScreenEntityStorage) Each(func(ColonyScreenEntity))
+func (game.ColonyScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.ColonyScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.ColonyScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.ColonyScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.ColonyScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.ColonyScreenEntityStorage) Enum() func(func(ColonyScreenEntity) bool)
+func (game.ColonyScreenEntityStorage) Free(ColonyScreenEntity) bool
+func (game.ColonyScreenEntityStorage) Len() int
+func (game.ColonyScreenEntityStorage) Load(ecs.Decoder) error
+func (game.ColonyScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.ColonyScreenEntityStorage) Make(...int) ColonyScreenEntity
+func (game.ColonyScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.ColonyScreenEntityStorage) Reset()
+func (game.ColonyScreenEntityStorage) Save(ecs.Encoder) error
+func (game.ColonyScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.ColonyScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.ColonyScreenEntityStorage) TypeName() string
+func (game.ColonyScreenEntityStorage) Version() int
+func (game.ComplexScreenEntityStorage) AsComplexScreenEntity(ecs.Id) (ComplexScreenEntity, bool)
+func (game.ComplexScreenEntityStorage) ClearAll()
+func (game.ComplexScreenEntityStorage) ClearSaveRefs()
+func (game.ComplexScreenEntityStorage) Each(func(ComplexScreenEntity))
+func (game.ComplexScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.ComplexScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.ComplexScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.ComplexScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.ComplexScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.ComplexScreenEntityStorage) Enum() func(func(ComplexScreenEntity) bool)
+func (game.ComplexScreenEntityStorage) Free(ComplexScreenEntity) bool
+func (game.ComplexScreenEntityStorage) Len() int
+func (game.ComplexScreenEntityStorage) Load(ecs.Decoder) error
+func (game.ComplexScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.ComplexScreenEntityStorage) Make(...int) ComplexScreenEntity
+func (game.ComplexScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.ComplexScreenEntityStorage) Reset()
+func (game.ComplexScreenEntityStorage) Save(ecs.Encoder) error
+func (game.ComplexScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.ComplexScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.ComplexScreenEntityStorage) TypeName() string
+func (game.ComplexScreenEntityStorage) Version() int
+func (game.ControlEntityStorage) AsControlEntity(ecs.Id) (ControlEntity, bool)
+func (game.ControlEntityStorage) ClearAll()
+func (game.ControlEntityStorage) ClearSaveRefs()
+func (game.ControlEntityStorage) Each(func(ControlEntity))
+func (game.ControlEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.ControlEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.ControlEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.ControlEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.ControlEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.ControlEntityStorage) Enum() func(func(ControlEntity) bool)
+func (game.ControlEntityStorage) Free(ControlEntity) bool
+func (game.ControlEntityStorage) Len() int
+func (game.ControlEntityStorage) Load(ecs.Decoder) error
+func (game.ControlEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.ControlEntityStorage) Make(...int) ControlEntity
+func (game.ControlEntityStorage) ReleaseId(ecs.Id) bool
+func (game.ControlEntityStorage) Reset()
+func (game.ControlEntityStorage) Save(ecs.Encoder) error
+func (game.ControlEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.ControlEntityStorage) SetWorld(ecs.WorldT)
+func (game.ControlEntityStorage) TypeName() string
+func (game.ControlEntityStorage) Version() int
+func (game.CursorEntityStorage) AsCursorEntity(ecs.Id) (CursorEntity, bool)
+func (game.CursorEntityStorage) ClearAll()
+func (game.CursorEntityStorage) ClearSaveRefs()
+func (game.CursorEntityStorage) Each(func(CursorEntity))
+func (game.CursorEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.CursorEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.CursorEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.CursorEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.CursorEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.CursorEntityStorage) Enum() func(func(CursorEntity) bool)
+func (game.CursorEntityStorage) Free(CursorEntity) bool
+func (game.CursorEntityStorage) Len() int
+func (game.CursorEntityStorage) Load(ecs.Decoder) error
+func (game.CursorEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.CursorEntityStorage) Make(...int) CursorEntity
+func (game.CursorEntityStorage) ReleaseId(ecs.Id) bool
+func (game.CursorEntityStorage) Reset()
+func (game.CursorEntityStorage) Save(ecs.Encoder) error
+func (game.CursorEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.CursorEntityStorage) SetWorld(ecs.WorldT)
+func (game.CursorEntityStorage) TypeName() string
+func (game.CursorEntityStorage) Version() int
+func (game.PlayerEntityStorage) AsPlayerEntity(ecs.Id) (PlayerEntity, bool)
+func (game.PlayerEntityStorage) ClearAll()
+func (game.PlayerEntityStorage) Each(func(PlayerEntity))
+func (game.PlayerEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.PlayerEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.PlayerEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.PlayerEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.PlayerEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.PlayerEntityStorage) Enum() func(func(PlayerEntity) bool)
+func (game.PlayerEntityStorage) Free(PlayerEntity) bool
+func (game.PlayerEntityStorage) Len() int
+func (game.PlayerEntityStorage) Load(ecs.Decoder) error
+func (game.PlayerEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.PlayerEntityStorage) Make(...int) PlayerEntity
+func (game.PlayerEntityStorage) ReleaseId(ecs.Id) bool
+func (game.PlayerEntityStorage) Reset()
+func (game.PlayerEntityStorage) Save(ecs.Encoder) error
+func (game.PlayerEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.PlayerEntityStorage) SetWorld(ecs.WorldT)
+func (game.PlayerEntityStorage) TypeName() string
+func (game.PlayerEntityStorage) Version() int
+func (game.ScreenEntityStorage) AsScreenEntity(ecs.Id) (ScreenEntity, bool)
+func (game.ScreenEntityStorage) ClearAll()
+func (game.ScreenEntityStorage) ClearSaveRefs()
+func (game.ScreenEntityStorage) Each(func(ScreenEntity))
+func (game.ScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.ScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.ScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.ScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.ScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.ScreenEntityStorage) Enum() func(func(ScreenEntity) bool)
+func (game.ScreenEntityStorage) Free(ScreenEntity) bool
+func (game.ScreenEntityStorage) Len() int
+func (game.ScreenEntityStorage) Load(ecs.Decoder) error
+func (game.ScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.ScreenEntityStorage) Make(...int) ScreenEntity
+func (game.ScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.ScreenEntityStorage) Reset()
+func (game.ScreenEntityStorage) Save(ecs.Encoder) error
+func (game.ScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.ScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.ScreenEntityStorage) TypeName() string
+func (game.ScreenEntityStorage) Version() int
 func (game.SubScreenEntity) Cursor() CursorEntity
 func (game.SubScreenEntity) CursorRef() ecs.Ref[CursorEntity]
 func (game.SubScreenEntity) DeferCursor()
@@ -34,6 +302,534 @@ func (game.SubScreenEntity) WithPlayer(func(PlayerEntity)) bool
 func (game.SubScreenEntity) WithWorld(func(WorldEntity)) bool
 func (game.SubScreenEntity) World() WorldEntity
 func (game.SubScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.SubScreenEntityStorage) AsScreenEntity(ecs.Id) (ScreenEntity, bool)
+func (game.SubScreenEntityStorage) AsSubScreenEntity(ecs.Id) (SubScreenEntity, bool)
+func (game.SubScreenEntityStorage) ClearAll()
+func (game.SubScreenEntityStorage) ClearSaveRefs()
+func (game.SubScreenEntityStorage) Each(func(SubScreenEntity))
+func (game.SubScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.SubScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.SubScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.SubScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.SubScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.SubScreenEntityStorage) Enum() func(func(SubScreenEntity) bool)
+func (game.SubScreenEntityStorage) Free(SubScreenEntity) bool
+func (game.SubScreenEntityStorage) Len() int
+func (game.SubScreenEntityStorage) Load(ecs.Decoder) error
+func (game.SubScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.SubScreenEntityStorage) Make(...int) SubScreenEntity
+func (game.SubScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.SubScreenEntityStorage) Reset()
+func (game.SubScreenEntityStorage) Save(ecs.Encoder) error
+func (game.SubScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.SubScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.SubScreenEntityStorage) TypeName() string
+func (game.SubScreenEntityStorage) Version() int
+func (game.SystemControlEntityStorage) AsSystemControlEntity(ecs.Id) (SystemControlEntity, bool)
+func (game.SystemControlEntityStorage) ClearAll()
+func (game.SystemControlEntityStorage) ClearSaveRefs()
+func (game.SystemControlEntityStorage) Each(func(SystemControlEntity))
+func (game.SystemControlEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.SystemControlEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.SystemControlEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.SystemControlEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.SystemControlEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.SystemControlEntityStorage) Enum() func(func(SystemControlEntity) bool)
+func (game.SystemControlEntityStorage) Free(SystemControlEntity) bool
+func (game.SystemControlEntityStorage) Len() int
+func (game.SystemControlEntityStorage) Load(ecs.Decoder) error
+func (game.SystemControlEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.SystemControlEntityStorage) Make(...int) SystemControlEntity
+func (game.SystemControlEntityStorage) ReleaseId(ecs.Id) bool
+func (game.SystemControlEntityStorage) Reset()
+func (game.SystemControlEntityStorage) Save(ecs.Encoder) error
+func (game.SystemControlEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.SystemControlEntityStorage) SetWorld(ecs.WorldT)
+func (game.SystemControlEntityStorage) TypeName() string
+func (game.SystemControlEntityStorage) Version() int
+func (game.SystemScreenEntityStorage) AsSystemScreenEntity(ecs.Id) (SystemScreenEntity, bool)
+func (game.SystemScreenEntityStorage) ClearAll()
+func (game.SystemScreenEntityStorage) ClearSaveRefs()
+func (game.SystemScreenEntityStorage) Each(func(SystemScreenEntity))
+func (game.SystemScreenEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.SystemScreenEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.SystemScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.SystemScreenEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.SystemScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.SystemScreenEntityStorage) Enum() func(func(SystemScreenEntity) bool)
+func (game.SystemScreenEntityStorage) Free(SystemScreenEntity) bool
+func (game.SystemScreenEntityStorage) Len() int
+func (game.SystemScreenEntityStorage) Load(ecs.Decoder) error
+func (game.SystemScreenEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.SystemScreenEntityStorage) Make(...int) SystemScreenEntity
+func (game.SystemScreenEntityStorage) ReleaseId(ecs.Id) bool
+func (game.SystemScreenEntityStorage) Reset()
+func (game.SystemScreenEntityStorage) Save(ecs.Encoder) error
+func (game.SystemScreenEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.SystemScreenEntityStorage) SetWorld(ecs.WorldT)
+func (game.SystemScreenEntityStorage) TypeName() string
+func (game.SystemScreenEntityStorage) Version() int
+func (game.TestEmptyModelEntityStorage) AsTestEmptyModelEntity(ecs.Id) (TestEmptyModelEntity, bool)
+func (game.TestEmptyModelEntityStorage) ClearAll()
+func (game.TestEmptyModelEntityStorage) Each(func(TestEmptyModelEntity))
+func (game.TestEmptyModelEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestEmptyModelEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestEmptyModelEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestEmptyModelEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestEmptyModelEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestEmptyModelEntityStorage) Enum() func(func(TestEmptyModelEntity) bool)
+func (game.TestEmptyModelEntityStorage) Free(TestEmptyModelEntity) bool
+func (game.TestEmptyModelEntityStorage) Len() int
+func (game.TestEmptyModelEntityStorage) Load(ecs.Decoder) error
+func (game.TestEmptyModelEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestEmptyModelEntityStorage) Make(...int) TestEmptyModelEntity
+func (game.TestEmptyModelEntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestEmptyModelEntityStorage) Reset()
+func (game.TestEmptyModelEntityStorage) Save(ecs.Encoder) error
+func (game.TestEmptyModelEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestEmptyModelEntityStorage) SetWorld(ecs.WorldT)
+func (game.TestEmptyModelEntityStorage) TypeName() string
+func (game.TestEmptyModelEntityStorage) Version() int
+func (game.TestMapScreenStorage) AsTestMapScreen(ecs.Id) (TestMapScreen, bool)
+func (game.TestMapScreenStorage) ClearAll()
+func (game.TestMapScreenStorage) ClearSaveRefs()
+func (game.TestMapScreenStorage) Each(func(TestMapScreen))
+func (game.TestMapScreenStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestMapScreenStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestMapScreenStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestMapScreenStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestMapScreenStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestMapScreenStorage) Enum() func(func(TestMapScreen) bool)
+func (game.TestMapScreenStorage) Free(TestMapScreen) bool
+func (game.TestMapScreenStorage) Len() int
+func (game.TestMapScreenStorage) Load(ecs.Decoder) error
+func (game.TestMapScreenStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestMapScreenStorage) Make(...int) TestMapScreen
+func (game.TestMapScreenStorage) ReleaseId(ecs.Id) bool
+func (game.TestMapScreenStorage) Reset()
+func (game.TestMapScreenStorage) Save(ecs.Encoder) error
+func (game.TestMapScreenStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestMapScreenStorage) SetWorld(ecs.WorldT)
+func (game.TestMapScreenStorage) TypeName() string
+func (game.TestMapScreenStorage) Version() int
+func (game.TestMapViewEntityStorage) AsBaseTestMapViewEntity(ecs.Id) (BaseTestMapViewEntity, bool)
+func (game.TestMapViewEntityStorage) AsTestMapViewEntity(ecs.Id) (TestMapViewEntity, bool)
+func (game.TestMapViewEntityStorage) ClearAll()
+func (game.TestMapViewEntityStorage) ClearSaveRefs()
+func (game.TestMapViewEntityStorage) Each(func(TestMapViewEntity))
+func (game.TestMapViewEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestMapViewEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestMapViewEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestMapViewEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestMapViewEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestMapViewEntityStorage) Enum() func(func(TestMapViewEntity) bool)
+func (game.TestMapViewEntityStorage) Free(TestMapViewEntity) bool
+func (game.TestMapViewEntityStorage) Len() int
+func (game.TestMapViewEntityStorage) Load(ecs.Decoder) error
+func (game.TestMapViewEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestMapViewEntityStorage) Make(...int) TestMapViewEntity
+func (game.TestMapViewEntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestMapViewEntityStorage) Reset()
+func (game.TestMapViewEntityStorage) Save(ecs.Encoder) error
+func (game.TestMapViewEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestMapViewEntityStorage) SetWorld(ecs.WorldT)
+func (game.TestMapViewEntityStorage) TypeName() string
+func (game.TestMapViewEntityStorage) Version() int
+func (game.TestMessageBoxStorage) AsTestMessageBox(ecs.Id) (TestMessageBox, bool)
+func (game.TestMessageBoxStorage) ReleaseId(ecs.Id) bool
+func (game.TestMessageBoxWithChoiceStorage) AsTestMessageBox(ecs.Id) (TestMessageBox, bool)
+func (game.TestMessageBoxWithChoiceStorage) AsTestMessageBoxWithChoice(ecs.Id) (TestMessageBoxWithChoice, bool)
+func (game.TestMessageBoxWithChoiceStorage) ClearAll()
+func (game.TestMessageBoxWithChoiceStorage) ClearSaveRefs()
+func (game.TestMessageBoxWithChoiceStorage) Each(func(TestMessageBoxWithChoice))
+func (game.TestMessageBoxWithChoiceStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestMessageBoxWithChoiceStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestMessageBoxWithChoiceStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestMessageBoxWithChoiceStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestMessageBoxWithChoiceStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestMessageBoxWithChoiceStorage) Enum() func(func(TestMessageBoxWithChoice) bool)
+func (game.TestMessageBoxWithChoiceStorage) Free(TestMessageBoxWithChoice) bool
+func (game.TestMessageBoxWithChoiceStorage) Len() int
+func (game.TestMessageBoxWithChoiceStorage) Load(ecs.Decoder) error
+func (game.TestMessageBoxWithChoiceStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestMessageBoxWithChoiceStorage) Make(...int) TestMessageBoxWithChoice
+func (game.TestMessageBoxWithChoiceStorage) ReleaseId(ecs.Id) bool
+func (game.TestMessageBoxWithChoiceStorage) Reset()
+func (game.TestMessageBoxWithChoiceStorage) Save(ecs.Encoder) error
+func (game.TestMessageBoxWithChoiceStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestMessageBoxWithChoiceStorage) SetWorld(ecs.WorldT)
+func (game.TestMessageBoxWithChoiceStorage) TypeName() string
+func (game.TestMessageBoxWithChoiceStorage) Version() int
+func (game.TestNationEntityStorage) AsTestNationEntity(ecs.Id) (TestNationEntity, bool)
+func (game.TestNationEntityStorage) ClearAll()
+func (game.TestNationEntityStorage) Each(func(TestNationEntity))
+func (game.TestNationEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestNationEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestNationEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestNationEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestNationEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestNationEntityStorage) Enum() func(func(TestNationEntity) bool)
+func (game.TestNationEntityStorage) Free(TestNationEntity) bool
+func (game.TestNationEntityStorage) Len() int
+func (game.TestNationEntityStorage) Load(ecs.Decoder) error
+func (game.TestNationEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestNationEntityStorage) Make(...int) TestNationEntity
+func (game.TestNationEntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestNationEntityStorage) Reset()
+func (game.TestNationEntityStorage) Save(ecs.Encoder) error
+func (game.TestNationEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestNationEntityStorage) SetWorld(ecs.WorldT)
+func (game.TestNationEntityStorage) TypeName() string
+func (game.TestNationEntityStorage) Version() int
+func (game.TestOptional1EntityStorage) AsTestOptional1Entity(ecs.Id) (TestOptional1Entity, bool)
+func (game.TestOptional1EntityStorage) ClearAll()
+func (game.TestOptional1EntityStorage) ClearSaveRefs()
+func (game.TestOptional1EntityStorage) Each(func(TestOptional1Entity))
+func (game.TestOptional1EntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestOptional1EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestOptional1EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestOptional1EntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestOptional1EntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestOptional1EntityStorage) Enum() func(func(TestOptional1Entity) bool)
+func (game.TestOptional1EntityStorage) Free(TestOptional1Entity) bool
+func (game.TestOptional1EntityStorage) Len() int
+func (game.TestOptional1EntityStorage) Load(ecs.Decoder) error
+func (game.TestOptional1EntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestOptional1EntityStorage) Make(...int) TestOptional1Entity
+func (game.TestOptional1EntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestOptional1EntityStorage) Reset()
+func (game.TestOptional1EntityStorage) Save(ecs.Encoder) error
+func (game.TestOptional1EntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestOptional1EntityStorage) SetWorld(ecs.WorldT)
+func (game.TestOptional1EntityStorage) TypeName() string
+func (game.TestOptional1EntityStorage) Version() int
+func (game.TestOptional2EntityStorage) AsTestOptional2Entity(ecs.Id) (TestOptional2Entity, bool)
+func (game.TestOptional2EntityStorage) ClearAll()
+func (game.TestOptional2EntityStorage) ClearSaveRefs()
+func (game.TestOptional2EntityStorage) Each(func(TestOptional2Entity))
+func (game.TestOptional2EntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestOptional2EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestOptional2EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestOptional2EntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestOptional2EntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestOptional2EntityStorage) Enum() func(func(TestOptional2Entity) bool)
+func (game.TestOptional2EntityStorage) Free(TestOptional2Entity) bool
+func (game.TestOptional2EntityStorage) Len() int
+func (game.TestOptional2EntityStorage) Load(ecs.Decoder) error
+func (game.TestOptional2EntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestOptional2EntityStorage) Make(...int) TestOptional2Entity
+func (game.TestOptional2EntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestOptional2EntityStorage) Reset()
+func (game.TestOptional2EntityStorage) Save(ecs.Encoder) error
+func (game.TestOptional2EntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestOptional2EntityStorage) SetWorld(ecs.WorldT)
+func (game.TestOptional2EntityStorage) TypeName() string
+func (game.TestOptional2EntityStorage) Version() int
+func (game.TestPlayerNationEntityStorage) AsTestNationEntity(ecs.Id) (TestNationEntity, bool)
+func (game.TestPlayerNationEntityStorage) AsTestPlayerNationEntity(ecs.Id) (TestPlayerNationEntity, bool)
+func (game.TestPlayerNationEntityStorage) ClearAll()
+func (game.TestPlayerNationEntityStorage) Each(func(TestPlayerNationEntity))
+func (game.TestPlayerNationEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.TestPlayerNationEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.TestPlayerNationEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.TestPlayerNationEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.TestPlayerNationEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.TestPlayerNationEntityStorage) Enum() func(func(TestPlayerNationEntity) bool)
+func (game.TestPlayerNationEntityStorage) Free(TestPlayerNationEntity) bool
+func (game.TestPlayerNationEntityStorage) Len() int
+func (game.TestPlayerNationEntityStorage) Load(ecs.Decoder) error
+func (game.TestPlayerNationEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.TestPlayerNationEntityStorage) Make(...int) TestPlayerNationEntity
+func (game.TestPlayerNationEntityStorage) ReleaseId(ecs.Id) bool
+func (game.TestPlayerNationEntityStorage) Reset()
+func (game.TestPlayerNationEntityStorage) Save(ecs.Encoder) error
+func (game.TestPlayerNationEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.TestPlayerNationEntityStorage) SetWorld(ecs.WorldT)
+func (game.TestPlayerNationEntityStorage) TypeName() string
+func (game.TestPlayerNationEntityStorage) Version() int
+func (game.WorldEntityStorage) AsWorldEntity(ecs.Id) (WorldEntity, bool)
+func (game.WorldEntityStorage) ClearAll()
+func (game.WorldEntityStorage) ClearSaveRefs()
+func (game.WorldEntityStorage) Each(func(WorldEntity))
+func (game.WorldEntityStorage) EcsDesc() *ecs.TypeDesc
+func (game.WorldEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (game.WorldEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (game.WorldEntityStorage) EcsPack(*ecs.SaveFilter)
+func (game.WorldEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (game.WorldEntityStorage) Enum() func(func(WorldEntity) bool)
+func (game.WorldEntityStorage) Free(WorldEntity) bool
+func (game.WorldEntityStorage) Len() int
+func (game.WorldEntityStorage) Load(ecs.Decoder) error
+func (game.WorldEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (game.WorldEntityStorage) Make(...int) WorldEntity
+func (game.WorldEntityStorage) ReleaseId(ecs.Id) bool
+func (game.WorldEntityStorage) Reset()
+func (game.WorldEntityStorage) Save(ecs.Encoder) error
+func (game.WorldEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (game.WorldEntityStorage) SetWorld(ecs.WorldT)
+func (game.WorldEntityStorage) TypeName() string
+func (game.WorldEntityStorage) Version() int
+func (gfx.AnimatedSpriteStorage) AsAnimatedSprite(ecs.Id) (AnimatedSprite, bool)
+func (gfx.AnimatedSpriteStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.AnimatedSpriteStorage) ClearAll()
+func (gfx.AnimatedSpriteStorage) Each(func(AnimatedSprite))
+func (gfx.AnimatedSpriteStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.AnimatedSpriteStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.AnimatedSpriteStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.AnimatedSpriteStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.AnimatedSpriteStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.AnimatedSpriteStorage) Enum() func(func(AnimatedSprite) bool)
+func (gfx.AnimatedSpriteStorage) Free(AnimatedSprite) bool
+func (gfx.AnimatedSpriteStorage) Len() int
+func (gfx.AnimatedSpriteStorage) Load(ecs.Decoder) error
+func (gfx.AnimatedSpriteStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.AnimatedSpriteStorage) Make(...int) AnimatedSprite
+func (gfx.AnimatedSpriteStorage) ReleaseId(ecs.Id) bool
+func (gfx.AnimatedSpriteStorage) Reset()
+func (gfx.AnimatedSpriteStorage) Save(ecs.Encoder) error
+func (gfx.AnimatedSpriteStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.AnimatedSpriteStorage) SetWorld(ecs.WorldT)
+func (gfx.AnimatedSpriteStorage) TypeName() string
+func (gfx.AnimatedSpriteStorage) Version() int
+func (gfx.AnimatedSpriteStrangeStorage) AsAnimatedSpriteStrange(ecs.Id) (AnimatedSpriteStrange, bool)
+func (gfx.AnimatedSpriteStrangeStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.AnimatedSpriteStrangeStorage) ClearAll()
+func (gfx.AnimatedSpriteStrangeStorage) Each(func(AnimatedSpriteStrange))
+func (gfx.AnimatedSpriteStrangeStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.AnimatedSpriteStrangeStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.AnimatedSpriteStrangeStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.AnimatedSpriteStrangeStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.AnimatedSpriteStrangeStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.AnimatedSpriteStrangeStorage) Enum() func(func(AnimatedSpriteStrange) bool)
+func (gfx.AnimatedSpriteStrangeStorage) Free(AnimatedSpriteStrange) bool
+func (gfx.AnimatedSpriteStrangeStorage) Len() int
+func (gfx.AnimatedSpriteStrangeStorage) Load(ecs.Decoder) error
+func (gfx.AnimatedSpriteStrangeStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.AnimatedSpriteStrangeStorage) Make(...int) AnimatedSpriteStrange
+func (gfx.AnimatedSpriteStrangeStorage) ReleaseId(ecs.Id) bool
+func (gfx.AnimatedSpriteStrangeStorage) Reset()
+func (gfx.AnimatedSpriteStrangeStorage) Save(ecs.Encoder) error
+func (gfx.AnimatedSpriteStrangeStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.AnimatedSpriteStrangeStorage) SetWorld(ecs.WorldT)
+func (gfx.AnimatedSpriteStrangeStorage) TypeName() string
+func (gfx.AnimatedSpriteStrangeStorage) Version() int
+func (gfx.BoundDrawEntitySimpleStorage) AsBoundDrawEntitySimple(ecs.Id) (BoundDrawEntitySimple, bool)
+func (gfx.BoundDrawEntitySimpleStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.BoundDrawEntitySimpleStorage) ClearAll()
+func (gfx.BoundDrawEntitySimpleStorage) Each(func(BoundDrawEntitySimple))
+func (gfx.BoundDrawEntitySimpleStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.BoundDrawEntitySimpleStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.BoundDrawEntitySimpleStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.BoundDrawEntitySimpleStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.BoundDrawEntitySimpleStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.BoundDrawEntitySimpleStorage) Enum() func(func(BoundDrawEntitySimple) bool)
+func (gfx.BoundDrawEntitySimpleStorage) Free(BoundDrawEntitySimple) bool
+func (gfx.BoundDrawEntitySimpleStorage) Len() int
+func (gfx.BoundDrawEntitySimpleStorage) Load(ecs.Decoder) error
+func (gfx.BoundDrawEntitySimpleStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.BoundDrawEntitySimpleStorage) Make(...int) BoundDrawEntitySimple
+func (gfx.BoundDrawEntitySimpleStorage) ReleaseId(ecs.Id) bool
+func (gfx.BoundDrawEntitySimpleStorage) Reset()
+func (gfx.BoundDrawEntitySimpleStorage) Save(ecs.Encoder) error
+func (gfx.BoundDrawEntitySimpleStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.BoundDrawEntitySimpleStorage) SetWorld(ecs.WorldT)
+func (gfx.BoundDrawEntitySimpleStorage) TypeName() string
+func (gfx.BoundDrawEntitySimpleStorage) Version() int
+func (gfx.BoundDrawEntityStorage) AsBoundDrawEntity(ecs.Id) (BoundDrawEntity, bool)
+func (gfx.BoundDrawEntityStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.BoundDrawEntityStorage) ClearAll()
+func (gfx.BoundDrawEntityStorage) Each(func(BoundDrawEntity))
+func (gfx.BoundDrawEntityStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.BoundDrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.BoundDrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.BoundDrawEntityStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.BoundDrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.BoundDrawEntityStorage) Enum() func(func(BoundDrawEntity) bool)
+func (gfx.BoundDrawEntityStorage) Free(BoundDrawEntity) bool
+func (gfx.BoundDrawEntityStorage) Len() int
+func (gfx.BoundDrawEntityStorage) Load(ecs.Decoder) error
+func (gfx.BoundDrawEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.BoundDrawEntityStorage) Make(...int) BoundDrawEntity
+func (gfx.BoundDrawEntityStorage) ReleaseId(ecs.Id) bool
+func (gfx.BoundDrawEntityStorage) Reset()
+func (gfx.BoundDrawEntityStorage) Save(ecs.Encoder) error
+func (gfx.BoundDrawEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.BoundDrawEntityStorage) SetWorld(ecs.WorldT)
+func (gfx.BoundDrawEntityStorage) TypeName() string
+func (gfx.BoundDrawEntityStorage) Version() int
+func (gfx.DoubleDrawEntityStorage) AsDoubleDrawEntity(ecs.Id) (DoubleDrawEntity, bool)
+func (gfx.DoubleDrawEntityStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.DoubleDrawEntityStorage) ClearAll()
+func (gfx.DoubleDrawEntityStorage) Each(func(DoubleDrawEntity))
+func (gfx.DoubleDrawEntityStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.DoubleDrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.DoubleDrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.DoubleDrawEntityStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.DoubleDrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.DoubleDrawEntityStorage) Enum() func(func(DoubleDrawEntity) bool)
+func (gfx.DoubleDrawEntityStorage) Free(DoubleDrawEntity) bool
+func (gfx.DoubleDrawEntityStorage) Len() int
+func (gfx.DoubleDrawEntityStorage) Load(ecs.Decoder) error
+func (gfx.DoubleDrawEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.DoubleDrawEntityStorage) Make(...int) DoubleDrawEntity
+func (gfx.DoubleDrawEntityStorage) ReleaseId(ecs.Id) bool
+func (gfx.DoubleDrawEntityStorage) Reset()
+func (gfx.DoubleDrawEntityStorage) Save(ecs.Encoder) error
+func (gfx.DoubleDrawEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.DoubleDrawEntityStorage) SetWorld(ecs.WorldT)
+func (gfx.DoubleDrawEntityStorage) TypeName() string
+func (gfx.DoubleDrawEntityStorage) Version() int
+func (gfx.DrawEntityStorage) AsDrawEntity(ecs.Id) (DrawEntity, bool)
+func (gfx.DrawEntityStorage) ClearAll()
+func (gfx.DrawEntityStorage) Each(func(DrawEntity))
+func (gfx.DrawEntityStorage) EcsDesc() *ecs.TypeDesc
+func (gfx.DrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (gfx.DrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (gfx.DrawEntityStorage) EcsPack(*ecs.SaveFilter)
+func (gfx.DrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (gfx.DrawEntityStorage) Enum() func(func(DrawEntity) bool)
+func (gfx.DrawEntityStorage) Free(DrawEntity) bool
+func (gfx.DrawEntityStorage) Len() int
+func (gfx.DrawEntityStorage) Load(ecs.Decoder) error
+func (gfx.DrawEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (gfx.DrawEntityStorage) Make(...int) DrawEntity
+func (gfx.DrawEntityStorage) ReleaseId(ecs.Id) bool
+func (gfx.DrawEntityStorage) Reset()
+func (gfx.DrawEntityStorage) Save(ecs.Encoder) error
+func (gfx.DrawEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (gfx.DrawEntityStorage) SetWorld(ecs.WorldT)
+func (gfx.DrawEntityStorage) TypeName() string
+func (gfx.DrawEntityStorage) Version() int
+func (input.KeyInputEntityStorage) AsKeyInputEntity(ecs.Id) (KeyInputEntity, bool)
+func (input.KeyInputEntityStorage) ClearAll()
+func (input.KeyInputEntityStorage) Each(func(KeyInputEntity))
+func (input.KeyInputEntityStorage) EcsDesc() *ecs.TypeDesc
+func (input.KeyInputEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (input.KeyInputEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (input.KeyInputEntityStorage) EcsPack(*ecs.SaveFilter)
+func (input.KeyInputEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (input.KeyInputEntityStorage) Enum() func(func(KeyInputEntity) bool)
+func (input.KeyInputEntityStorage) Free(KeyInputEntity) bool
+func (input.KeyInputEntityStorage) Len() int
+func (input.KeyInputEntityStorage) Load(ecs.Decoder) error
+func (input.KeyInputEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (input.KeyInputEntityStorage) Make(...int) KeyInputEntity
+func (input.KeyInputEntityStorage) ReleaseId(ecs.Id) bool
+func (input.KeyInputEntityStorage) Reset()
+func (input.KeyInputEntityStorage) Save(ecs.Encoder) error
+func (input.KeyInputEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (input.KeyInputEntityStorage) SetWorld(ecs.WorldT)
+func (input.KeyInputEntityStorage) TypeName() string
+func (input.KeyInputEntityStorage) Version() int
+func (np.NewEcsEntityStorage) AsNewEcsEntity(ecs.Id) (NewEcsEntity, bool)
+func (np.NewEcsEntityStorage) ClearAll()
+func (np.NewEcsEntityStorage) ClearSaveRefs()
+func (np.NewEcsEntityStorage) Each(func(NewEcsEntity))
+func (np.NewEcsEntityStorage) EcsDesc() *ecs.TypeDesc
+func (np.NewEcsEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (np.NewEcsEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (np.NewEcsEntityStorage) EcsPack(*ecs.SaveFilter)
+func (np.NewEcsEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (np.NewEcsEntityStorage) Enum() func(func(NewEcsEntity) bool)
+func (np.NewEcsEntityStorage) Free(NewEcsEntity) bool
+func (np.NewEcsEntityStorage) Len() int
+func (np.NewEcsEntityStorage) Load(ecs.Decoder) error
+func (np.NewEcsEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (np.NewEcsEntityStorage) Make(...int) NewEcsEntity
+func (np.NewEcsEntityStorage) ReleaseId(ecs.Id) bool
+func (np.NewEcsEntityStorage) Reset()
+func (np.NewEcsEntityStorage) Save(ecs.Encoder) error
+func (np.NewEcsEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (np.NewEcsEntityStorage) SetWorld(ecs.WorldT)
+func (np.NewEcsEntityStorage) TypeName() string
+func (np.NewEcsEntityStorage) Version() int
+func (ui.DragSource2EntityStorage) AsDragSource2Entity(ecs.Id) (DragSource2Entity, bool)
+func (ui.DragSource2EntityStorage) AsDragSourceEntity(ecs.Id) (DragSourceEntity, bool)
+func (ui.DragSource2EntityStorage) ClearAll()
+func (ui.DragSource2EntityStorage) Each(func(DragSource2Entity))
+func (ui.DragSource2EntityStorage) EcsDesc() *ecs.TypeDesc
+func (ui.DragSource2EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (ui.DragSource2EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (ui.DragSource2EntityStorage) EcsPack(*ecs.SaveFilter)
+func (ui.DragSource2EntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (ui.DragSource2EntityStorage) Enum() func(func(DragSource2Entity) bool)
+func (ui.DragSource2EntityStorage) Free(DragSource2Entity) bool
+func (ui.DragSource2EntityStorage) Len() int
+func (ui.DragSource2EntityStorage) Load(ecs.Decoder) error
+func (ui.DragSource2EntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (ui.DragSource2EntityStorage) Make(...int) DragSource2Entity
+func (ui.DragSource2EntityStorage) ReleaseId(ecs.Id) bool
+func (ui.DragSource2EntityStorage) Reset()
+func (ui.DragSource2EntityStorage) Save(ecs.Encoder) error
+func (ui.DragSource2EntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (ui.DragSource2EntityStorage) SetWorld(ecs.WorldT)
+func (ui.DragSource2EntityStorage) TypeName() string
+func (ui.DragSource2EntityStorage) Version() int
+func (ui.DragSource3EntityStorage) AsDragSource2Entity(ecs.Id) (DragSource2Entity, bool)
+func (ui.DragSource3EntityStorage) AsDragSource3Entity(ecs.Id) (DragSource3Entity, bool)
+func (ui.DragSource3EntityStorage) AsDragSourceEntity(ecs.Id) (DragSourceEntity, bool)
+func (ui.DragSource3EntityStorage) ClearAll()
+func (ui.DragSource3EntityStorage) Each(func(DragSource3Entity))
+func (ui.DragSource3EntityStorage) EcsDesc() *ecs.TypeDesc
+func (ui.DragSource3EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (ui.DragSource3EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (ui.DragSource3EntityStorage) EcsPack(*ecs.SaveFilter)
+func (ui.DragSource3EntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (ui.DragSource3EntityStorage) Enum() func(func(DragSource3Entity) bool)
+func (ui.DragSource3EntityStorage) Free(DragSource3Entity) bool
+func (ui.DragSource3EntityStorage) Len() int
+func (ui.DragSource3EntityStorage) Load(ecs.Decoder) error
+func (ui.DragSource3EntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (ui.DragSource3EntityStorage) Make(...int) DragSource3Entity
+func (ui.DragSource3EntityStorage) ReleaseId(ecs.Id) bool
+func (ui.DragSource3EntityStorage) Reset()
+func (ui.DragSource3EntityStorage) Save(ecs.Encoder) error
+func (ui.DragSource3EntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (ui.DragSource3EntityStorage) SetWorld(ecs.WorldT)
+func (ui.DragSource3EntityStorage) TypeName() string
+func (ui.DragSource3EntityStorage) Version() int
+func (ui.DragSourceEntityStorage) AsDragSourceEntity(ecs.Id) (DragSourceEntity, bool)
+func (ui.DragSourceEntityStorage) ClearAll()
+func (ui.DragSourceEntityStorage) Each(func(DragSourceEntity))
+func (ui.DragSourceEntityStorage) EcsDesc() *ecs.TypeDesc
+func (ui.DragSourceEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (ui.DragSourceEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (ui.DragSourceEntityStorage) EcsPack(*ecs.SaveFilter)
+func (ui.DragSourceEntityStorage) EcsSaveStorage() ecs.SaveStorage
+func (ui.DragSourceEntityStorage) Enum() func(func(DragSourceEntity) bool)
+func (ui.DragSourceEntityStorage) Free(DragSourceEntity) bool
+func (ui.DragSourceEntityStorage) Len() int
+func (ui.DragSourceEntityStorage) Load(ecs.Decoder) error
+func (ui.DragSourceEntityStorage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (ui.DragSourceEntityStorage) Make(...int) DragSourceEntity
+func (ui.DragSourceEntityStorage) ReleaseId(ecs.Id) bool
+func (ui.DragSourceEntityStorage) Reset()
+func (ui.DragSourceEntityStorage) Save(ecs.Encoder) error
+func (ui.DragSourceEntityStorage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (ui.DragSourceEntityStorage) SetWorld(ecs.WorldT)
+func (ui.DragSourceEntityStorage) TypeName() string
+func (ui.DragSourceEntityStorage) Version() int
+func (uix.Archetype1_1_1Storage) AsArchetype1_1_1(ecs.Id) (Archetype1_1_1, bool)
+func (uix.Archetype1_1_1Storage) ClearAll()
+func (uix.Archetype1_1_1Storage) Each(func(Archetype1_1_1))
+func (uix.Archetype1_1_1Storage) EcsDesc() *ecs.TypeDesc
+func (uix.Archetype1_1_1Storage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), error)
+func (uix.Archetype1_1_1Storage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
+func (uix.Archetype1_1_1Storage) EcsPack(*ecs.SaveFilter)
+func (uix.Archetype1_1_1Storage) EcsSaveStorage() ecs.SaveStorage
+func (uix.Archetype1_1_1Storage) Enum() func(func(Archetype1_1_1) bool)
+func (uix.Archetype1_1_1Storage) Free(Archetype1_1_1) bool
+func (uix.Archetype1_1_1Storage) Len() int
+func (uix.Archetype1_1_1Storage) Load(ecs.Decoder) error
+func (uix.Archetype1_1_1Storage) LoadRemap(ecs.Decoder, *ecs.IdRemap) error
+func (uix.Archetype1_1_1Storage) Make(...int) Archetype1_1_1
+func (uix.Archetype1_1_1Storage) ReleaseId(ecs.Id) bool
+func (uix.Archetype1_1_1Storage) Reset()
+func (uix.Archetype1_1_1Storage) Save(ecs.Encoder) error
+func (uix.Archetype1_1_1Storage) SaveFiltered(ecs.Encoder, *ecs.SaveFilter) error
+func (uix.Archetype1_1_1Storage) SetWorld(ecs.WorldT)
+func (uix.Archetype1_1_1Storage) TypeName() string
+func (uix.Archetype1_1_1Storage) Version() int
 type game.ColonyModelComponentDto struct { Name string; Player ecs.Ref[PlayerEntity] }
 type game.TestPlayerNationModelComponentDto struct { TestNationModelComponent TestNationModelComponentDto; TaxRate uint8; Gold uint32 }
 type game.WorldModelComponentDto struct { Date string; Colonies []ecs.Ref[ColonyEntity] }
