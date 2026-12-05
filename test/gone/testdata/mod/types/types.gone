@@ -1,0 +1,5 @@
+// Package types is a transitive dependency of an imported component: its
+// type is used by an accessor generated in another package (D38).
+package types
+
+type Kind string

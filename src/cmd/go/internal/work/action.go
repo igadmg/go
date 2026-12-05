@@ -653,8 +653,30 @@ func (b *Builder) CompileAction(mode, depMode BuildMode, p *load.Package) *Actio
 		}
 
 		if p.Error == nil || !p.Error.IsImportCycle {
-			for _, p1 := range p.Internal.Imports {
-				a.Deps = append(a.Deps, b.CompileAction(depMode, depMode, p1))
+			// GONE-HOOK: gone imports
+			// A .gone generator may add an import of a package that is only
+			// a transitive dependency of this package (for example a field
+			// type of an imported component). Build those dependencies too,
+			// so the compiler import config can name their package files
+			// (exec.go: gone imports).
+			seenDeps := map[*load.Package]bool{p: true}
+			var addDeps func(*load.Package)
+			addDeps = func(parent *load.Package) {
+				for _, p1 := range parent.Internal.Imports {
+					if seenDeps[p1] {
+						continue
+					}
+					seenDeps[p1] = true
+					a.Deps = append(a.Deps, b.CompileAction(depMode, depMode, p1))
+					addDeps(p1)
+				}
+			}
+			if len(p.GoneFiles) > 0 {
+				addDeps(p)
+			} else {
+				for _, p1 := range p.Internal.Imports {
+					a.Deps = append(a.Deps, b.CompileAction(depMode, depMode, p1))
+				}
 			}
 		}
 

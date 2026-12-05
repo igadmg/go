@@ -1,5 +1,7 @@
 package demo
 
+import types "gone.test/demo/types"
+
 import (
 	"ecs"
 	"gone.test/demo/other"
@@ -5558,11 +5560,11 @@ func (e ImportedData) SetValue(v int) {
 	e.Data.Value = v
 }
 
-func (e ImportedData) Kind() other.Kind {
+func (e ImportedData) Kind() types.Kind {
 	return e.Data.Kind
 }
 
-func (e ImportedData) SetKind(v other.Kind) {
+func (e ImportedData) SetKind(v types.Kind) {
 	e.Data.Kind = v
 }
 

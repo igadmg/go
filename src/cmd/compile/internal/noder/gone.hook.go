@@ -337,18 +337,25 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 	out := &gone.ImportedStruct{PkgName: pkg.Name(), Fields: make([]gone.ImportedField, 0, st.NumFields())}
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
+		var typePkgs []gone.ImportedPackage
+		seenPkg := make(map[string]bool)
 		field := gone.ImportedField{
 			Name:     f.Name(),
 			Embedded: f.Embedded(),
 			Exported: f.Exported(),
 			Tag:      st.Tag(i),
-			Type: types2.TypeString(f.Type(), func(p *types2.Package) string {
-				if p == nil {
-					return ""
-				}
-				return p.Path()
-			}),
 		}
+		field.Type = types2.TypeString(f.Type(), func(p *types2.Package) string {
+			if p == nil {
+				return ""
+			}
+			if !seenPkg[p.Path()] {
+				seenPkg[p.Path()] = true
+				typePkgs = append(typePkgs, gone.ImportedPackage{Path: p.Path(), Name: p.Name()})
+			}
+			return p.Path()
+		})
+		field.TypePackages = typePkgs
 		t := types2.Unalias(f.Type())
 		if p, ok := t.(*types2.Pointer); ok {
 			field.Pointer = true

@@ -880,12 +880,36 @@ func (b *Builder) build(ctx context.Context, a *Action) (err error) {
 			fmt.Fprintf(&icfg, "importmap %s=%s\n", raw, final)
 		}
 	}
+	seenImports := make(map[string]bool)
 	for _, a1 := range a.Deps {
 		p1 := a1.Package
 		if p1 == nil || p1.ImportPath == "" || a1.built == "" {
 			continue
 		}
+		seenImports[p1.ImportPath] = true
 		fmt.Fprintf(&icfg, "packagefile %s=%s\n", p1.ImportPath, a1.built)
+	}
+	// GONE-HOOK: gone imports
+	// A .gone generator may add an import of a package that is only a
+	// transitive dependency of the package (for example a field type of an
+	// imported component). go/build cannot see such an import before the
+	// compiler runs, so make every already-built transitive dependency
+	// available in the import config; the compiler still imports only what
+	// the generated declarations name.
+	if len(p.GoneFiles) > 0 {
+		var addDeps func(*Action)
+		addDeps = func(act *Action) {
+			for _, d := range act.Deps {
+				p1 := d.Package
+				if p1 == nil || p1.ImportPath == "" || d.built == "" || seenImports[p1.ImportPath] {
+					continue
+				}
+				seenImports[p1.ImportPath] = true
+				fmt.Fprintf(&icfg, "packagefile %s=%s\n", p1.ImportPath, d.built)
+				addDeps(d)
+			}
+		}
+		addDeps(a)
 	}
 
 	// Prepare Go embed config if needed.
