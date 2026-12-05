@@ -897,9 +897,11 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "\t\t\tpanic(\"ecs: %s.Make: block size must be positive\")\n", name)
 	b.WriteString("\t\t}\n")
 	b.WriteString("\t\tblock := s.ForgeBlock(n)\n")
-	b.WriteString("\t\tindex := block.GetIndex()\n")
-	for _, c := range em.components {
-		fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + n)\n", c.field)
+	if len(em.components) > 0 {
+		b.WriteString("\t\tindex := block.GetIndex()\n")
+		for _, c := range em.components {
+			fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + n)\n", c.field)
+		}
 	}
 	b.WriteString("\t\treturn s.entityAt(block)\n")
 	b.WriteString("\t}\n")

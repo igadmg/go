@@ -1,4 +1,24 @@
-func (e NationEntity) NationId() int
 func (e NationEntity) Name() string
-func (e NationEntity) SetNationId(v int)
+func (e NationEntity) NationId() int
 func (e NationEntity) SetName(v string)
+func (e NationEntity) SetNationId(v int)
+func (e RefEntity) AppendCols(v ecs.Ref[TargetEntity])
+func (e RefEntity) Cols() []ecs.Ref[TargetEntity]
+func (e RefEntity) ColsSeq() iter.Seq[TargetEntity]
+func (e RefEntity) DeleteCols(v ecs.Ref[TargetEntity]) bool
+func (e RefEntity) GetCols(i int) TargetEntity
+func (e RefEntity) GetColsRef(i int) ecs.Ref[TargetEntity]
+func (e RefEntity) ResetCols(v []ecs.Ref[TargetEntity])
+func (e RefEntity) SetCols(i int, v ecs.Ref[TargetEntity])
+func (e SimpleEntity) Bar() float32
+func (e SimpleEntity) Baz() float32
+func (e SimpleEntity) CallFn() func()
+func (e SimpleEntity) Foo() int
+func (e SimpleEntity) SetBar(v float32)
+func (e SimpleEntity) SetBaz(v float32)
+func (e SimpleEntity) SetCallFn(v func())
+func (e SimpleEntity) SetFoo(v int)
+func (e UIEntity) A() int
+func (e UIEntity) Bee() int
+func (e UIEntity) SetA(v int)
+func (e UIEntity) SetBee(v int)

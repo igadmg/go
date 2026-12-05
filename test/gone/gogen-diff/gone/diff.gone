@@ -12,3 +12,36 @@ type NationModelComponent struct {
 type NationEntity entity {
 	Model *NationModelComponent
 }
+
+// Accessor patterns from gogen-test game/np/ui: numeric and function fields,
+// unexported fields with explicit method names, and a slice of refs.
+type SimpleComponent struct {
+	Foo    int     `ecs:"a"`
+	Bar    float32 `ecs:"a"`
+	Baz    float32 `ecs:"a"`
+	callFn func()  `ecs:"a"`
+}
+
+type SimpleEntity entity {
+	C *SimpleComponent
+}
+
+type UIComponent struct {
+	a int `ecs:"a"`
+	b int `ecs:"a: Bee"`
+}
+
+type UIEntity entity {
+	C *UIComponent
+}
+
+type TargetEntity entity {
+}
+
+type RefComponent struct {
+	Cols []ecs.Ref[TargetEntity] `ecs:"a"`
+}
+
+type RefEntity entity {
+	C *RefComponent
+}

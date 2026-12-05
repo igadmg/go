@@ -26,8 +26,13 @@ cp -a "$fixture/gone" "$work/gone"
 	export GOROOT="$root" GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOCACHE
 	"$gobin" build -gcflags=example.com/gonediff=-gone-write-gen="$work/gone-gen" ./...
 )
-grep -hE '^func \(e NationEntity\) (NationId|SetNationId|Name|SetName)\(' \
-	"$work"/gone-gen/example.com_gonediff/*.go 2>/dev/null | sed 's/ {$//' | sort >"$work/gone.txt"
+# Entity accessors only: gogen also emits the standard ECS API and query
+# rows, which GONE names differently or declares explicitly.
+grep -hE '^func \(e [A-Za-z0-9_]+\) ' \
+	"$work"/gone-gen/example.com_gonediff/*.go 2>/dev/null |
+	grep -v 'Query)' |
+	grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
+	sed 's/ {$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gone.txt"
 
 check_only=0
 [ "${1:-}" = "--check-only" ] && check_only=1
@@ -52,9 +57,11 @@ if [ "$check_only" -eq 0 ] && [ -d "$mengine/cmd/gogen" ]; then
 		gogen_ok=0
 	fi
 	if [ "$gogen_ok" -eq 1 ]; then
-		grep -hE '^func \(e NationEntity\) (NationId|SetNationId|Name|SetName)\(' \
+		grep -hE '^func \(e [A-Za-z0-9_]+\) ' \
 			"$work"/gogen/0.gen_ecs.go 2>/dev/null |
-			sed 's/ {$//' | sort >"$work/gogen.txt"
+			grep -v 'Query)' |
+			grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
+			sed 's/ {$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gogen.txt"
 		if ! diff -u "$work/gogen.txt" "$work/gone.txt"; then
 			echo "gogen-diff.sh: GONE and gogen-ecs accessors differ" >&2
 			exit 1
