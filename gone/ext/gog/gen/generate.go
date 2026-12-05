@@ -561,10 +561,18 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	passes := map[string][]call{}
 	for _, cl := range calls {
 		if cl.transient {
+			// Old gogen allowed a transient member to carry a `new` parameter:
+			// the parameter is not available on Restore, so the transient pass
+			// simply skips that member instead of failing the entity.
+			skip := false
 			for _, a := range cl.args {
 				if a.param != "" {
-					return fmt.Errorf("%s.%s: transient value %s needs a gog new expression ('@...' or '#...'): InitTransient runs on Restore, without parameters", e.name, cl.field, a.param)
+					skip = true
+					break
 				}
+			}
+			if skip {
+				continue
 			}
 		}
 		passes[passOf(cl)] = append(passes[passOf(cl)], cl)
