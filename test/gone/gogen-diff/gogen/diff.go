@@ -71,3 +71,17 @@ type RefEntity struct {
 
 	C *RefComponent
 }
+
+type SimpleQuery struct {
+	ecs.MetaTag `ecs:"query"`
+	ecs.Query
+
+	C *SimpleComponent
+}
+
+type RefQuery struct {
+	ecs.MetaTag `ecs:"query"`
+	ecs.Query
+
+	C *RefComponent
+}

@@ -26,13 +26,12 @@ cp -a "$fixture/gone" "$work/gone"
 	export GOROOT="$root" GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOCACHE
 	"$gobin" build -gcflags=example.com/gonediff=-gone-write-gen="$work/gone-gen" ./...
 )
-# Entity accessors only: gogen also emits the standard ECS API and query
-# rows, which GONE names differently or declares explicitly.
-grep -hE '^func \(e [A-Za-z0-9_]+\) ' \
+# Accessors only: gogen also emits the standard ECS API and implicit
+# <Entity>Query rows; compare the entity/query receivers GONE declares.
+grep -hE '^func \([eq] [A-Za-z0-9_]+\) ' \
 	"$work"/gone-gen/example.com_gonediff/*.go 2>/dev/null |
-	grep -v 'Query)' |
-	grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
-	sed 's/ {$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gone.txt"
+	grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|Get|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
+	sed -E 's/^func \([eq] ([A-Za-z0-9_]+)\)/func (e \1)/; s/ \{$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gone.txt"
 
 check_only=0
 [ "${1:-}" = "--check-only" ] && check_only=1
@@ -57,11 +56,14 @@ if [ "$check_only" -eq 0 ] && [ -d "$mengine/cmd/gogen" ]; then
 		gogen_ok=0
 	fi
 	if [ "$gogen_ok" -eq 1 ]; then
-		grep -hE '^func \(e [A-Za-z0-9_]+\) ' \
+		grep -hE '^func \([eq] [A-Za-z0-9_]+\) ' \
 			"$work"/gogen/0.gen_ecs.go 2>/dev/null |
-			grep -v 'Query)' |
-			grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
-			sed 's/ {$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gogen.txt"
+					grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|Get|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
+			sed -E 's/^func \([eq] ([A-Za-z0-9_]+)\)/func (e \1)/; s/ \{$//; s/ecs\.Seq\[/iter.Seq[/g' >"$work/gogen-all.txt"
+		# gogen also emits an implicit <Entity>Query for every entity; compare
+		# only receivers GONE declares.
+		sed -E 's/^func \(e ([A-Za-z0-9_]+)\).*/\1/' "$work/gone.txt" | sort -u >"$work/receivers.txt"
+		awk 'NR==FNR { want[$0]=1; next } { if (match($0, /^func \(e ([A-Za-z0-9_]+)/, m) && (m[1] in want)) print }' "$work/receivers.txt" "$work/gogen-all.txt" | sort >"$work/gogen.txt"
 		if ! diff -u "$work/gogen.txt" "$work/gone.txt"; then
 			echo "gogen-diff.sh: GONE and gogen-ecs accessors differ" >&2
 			exit 1
