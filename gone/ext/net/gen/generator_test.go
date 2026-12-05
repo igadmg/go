@@ -74,8 +74,14 @@ func (e E) rpc_remote_Thing(x int) {}
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "remote_Thing") {
-		t.Errorf("remote methods must not be dispatched by Rpc_Register:\n%s", out)
+	if !strings.Contains(out, "type Remote_E struct") {
+		t.Errorf("remote proxy type is missing:\n%s", out)
+	}
+	if !strings.Contains(out, "Rpc_id_E_remote_Thing") {
+		t.Errorf("remote method id is missing:\n%s", out)
+	}
+	if !strings.Contains(out, "func (r Remote_E) Thing(x int) (any, error)") {
+		t.Errorf("remote proxy method is missing:\n%s", out)
 	}
 }
 
