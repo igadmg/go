@@ -131,3 +131,46 @@ func (r CellGridRegion[T]) SetTile(xy vector2.Int, v T) {
 	gxy := r.XY.Add(xy)
 	r.grid.SetTile(gxy, v)
 }
+
+func (g Grid[T]) Cell(xy vector2.Int) T {
+	id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(g.Size.X*xy.Y+xy.X)).Allocate()
+	var zero T
+	t, _ := zero.EcsLoad(id)
+	return t
+}
+
+func (g Grid[T]) CellIndex(i int) T {
+	id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
+	var zero T
+	t, _ := zero.EcsLoad(id)
+	return t
+}
+
+func (g Grid[T]) Region(xy vector2.Int) GridRegion[T] {
+	return GridRegion[T]{XY: xy, grid: g}
+}
+
+type GridRegion[T Entity[T]] struct {
+	XY   vector2.Int
+	grid Grid[T]
+}
+
+func (r GridRegion[T]) Center() T {
+	xy := r.XY
+	if !r.grid.IsValid(xy) {
+		xy = r.grid.Clamp(xy)
+	}
+	return r.grid.Cell(xy)
+}
+
+func (r GridRegion[T]) Cell(xy vector2.Int) T {
+	gxy := r.XY.Add(xy)
+	if !r.grid.IsValid(gxy) {
+		gxy = r.grid.Clamp(gxy)
+	}
+	return r.grid.Cell(gxy)
+}
+
+func (r GridRegion[T]) CellXY(x, y int) T {
+	return r.Cell(vector2.MakeInt(x, y))
+}

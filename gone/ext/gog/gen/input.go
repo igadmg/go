@@ -86,6 +86,21 @@ func collectInputs(pkg *toolsPackage, entities []*entity) map[*entity]*inputSpec
 			}
 		}
 	}
+	for _, spec := range out {
+		for _, scheme := range spec.Schemes {
+			seen := map[string]bool{}
+			unique := scheme.Items[:0]
+			for _, item := range scheme.Items {
+				if seen[item.Name] {
+					continue
+				}
+				seen[item.Name] = true
+				unique = append(unique, item)
+			}
+			scheme.Items = unique
+			sort.Slice(scheme.Items, func(i, j int) bool { return scheme.Items[i].Name < scheme.Items[j].Name })
+		}
+	}
 	return out
 }
 
@@ -191,6 +206,19 @@ func parseInput(raw string) (*inputSpec, error) {
 		spec.Schemes["default"] = &inputScheme{Name: "default"}
 	}
 	for _, s := range spec.Schemes {
+		// The same trigger can be declared more than once (several key
+		// alternatives). gogen kept one field per name; do the same instead
+		// of emitting duplicate struct fields.
+		seen := map[string]bool{}
+		unique := s.Items[:0]
+		for _, item := range s.Items {
+			if seen[item.Name] {
+				continue
+			}
+			seen[item.Name] = true
+			unique = append(unique, item)
+		}
+		s.Items = unique
 		sort.Slice(s.Items, func(i, j int) bool { return s.Items[i].Name < s.Items[j].Name })
 	}
 	return spec, nil
