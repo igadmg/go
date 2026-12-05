@@ -332,6 +332,12 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 	}
 	b.WriteString("\t}\n\treturn r.getRegistered()\n}\n\n")
 
+	fmt.Fprintf(b, "func (r %sRef) IsValid() bool {\n", name)
+	b.WriteString("\t_, ok := r.Get()\n\treturn ok\n}\n\n")
+	fmt.Fprintf(b, "func (r %sRef) Defer() %sRef {\n", name, name)
+	b.WriteString("\tr.Release()\n")
+	fmt.Fprintf(b, "\treturn %sRef{}\n}\n\n", name)
+
 	fmt.Fprintf(b, "func (r %sRef) getRegistered() (%s, bool) {\n", name, name)
 	if iface {
 		b.WriteString("\ts := r.ecsStore()\n")
