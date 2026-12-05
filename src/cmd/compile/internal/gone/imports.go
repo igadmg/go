@@ -66,6 +66,10 @@ type ImportedField struct {
 	Embedded bool
 	Exported bool
 	Tag      string // unquoted struct tag
+	// Type is the field's Go type with package paths as qualifiers
+	// ("github.com/x/y.T"), for generators that must name it. Builtin types
+	// have no qualifier.
+	Type string
 	// Pointer reports a *T field; TypePath and TypeName name T when it is
 	// a non-generic named type, and are empty otherwise.
 	Pointer     bool

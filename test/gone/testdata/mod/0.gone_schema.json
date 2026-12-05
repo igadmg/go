@@ -44,6 +44,10 @@
       "version": 2,
       "hash": "fb83bbace7deab2ef91b324f0a8a5c65"
     },
+    "gone.test/demo.ImportedData": {
+      "version": 1,
+      "hash": "a79f891e04d9b3d46ec46e9fcf23d1c8"
+    },
     "gone.test/demo.Knob": {
       "version": 2,
       "hash": "ab26e24abc6f1d24cb647fa86e18a56a"
@@ -99,6 +103,18 @@
     "gone.test/demo.SubScreenView": {
       "version": 2,
       "hash": "ba17af5ef03a4458fe2f3767dba09390"
+    },
+    "gone.test/demo.TempEntity": {
+      "version": 2,
+      "hash": "31da051dc341122d6f7552da35511dca"
+    },
+    "gone.test/demo.TempLink": {
+      "version": 1,
+      "hash": "8657cdd86c9af75959e079413b4b5ed1"
+    },
+    "gone.test/demo.TempRef": {
+      "version": 1,
+      "hash": "482bf6d992465edfcfb40f49fdb94cc2"
     }
   }
 }

@@ -120,6 +120,18 @@
       ]
     },
     {
+      "name": "gone.test/demo.ImportedData",
+      "local": "ImportedData",
+      "storage": "ImportedDataStorage",
+      "components": [
+        {
+          "field": "Data",
+          "key": "gone.test/demo/other.AccessComponent",
+          "type": "*other.AccessComponent"
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.Knob",
       "local": "Knob",
       "storage": "KnobStorage",
@@ -236,6 +248,18 @@
               "path": ".ScreenModel"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo.TempEntity",
+      "local": "TempEntity",
+      "storage": "TempEntityStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo.TempLink",
+          "type": "*TempLink"
         }
       ]
     }

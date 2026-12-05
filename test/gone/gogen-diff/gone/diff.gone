@@ -1,0 +1,14 @@
+package diff
+
+import "ecs"
+
+// NationModelComponent and NationEntity are the accessor subset copied from
+// mengine/pkg/gogen-test/game.
+type NationModelComponent struct {
+	Id   int    `ecs:"a: NationId, dto"`
+	Name string `ecs:"a, dto"`
+}
+
+type NationEntity entity {
+	Model *NationModelComponent
+}

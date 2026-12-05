@@ -197,6 +197,22 @@ type Clicks struct {
 	N int `ecs:"dto"`
 }
 
+// TempRef is not saved: ClearSaveRefs clears its refs after Load, when the
+// previous session's ids no longer name saved entities.
+type TempLink struct {
+	To ecs.Ref[DemoEntity] `ecs:"reference"`
+}
+
+type TempEntity entity {
+	Link *TempLink
+}
+
+// ImportedData holds a component of another package, so its ecs:"a" fields
+// are generated here (D38).
+type ImportedData entity {
+	Data *other.AccessComponent
+}
+
 // Button extends other.Widget and overrides its virtual Label.
 type Button entity {
 	other.Widget

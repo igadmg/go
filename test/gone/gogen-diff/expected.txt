@@ -1,0 +1,4 @@
+func (e NationEntity) NationId() int
+func (e NationEntity) Name() string
+func (e NationEntity) SetNationId(v int)
+func (e NationEntity) SetName(v string)

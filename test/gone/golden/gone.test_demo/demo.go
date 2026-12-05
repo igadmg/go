@@ -173,6 +173,21 @@ type FancyLabel struct {
 type Clicks struct {
 	N int `ecs:"dto"`
 }
+type TempLink struct {
+	To ecs.Ref[DemoEntity] `ecs:"reference"`
+}
+type TempEntity struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Link   *TempLink
+	_store *TempEntityStorage
+}
+type ImportedData struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	Data   *other.AccessComponent
+	_store *ImportedDataStorage
+}
 type Button struct {
 	ecs.MetaTag `ecs:"archetype"`
 	other.Widget
@@ -426,6 +441,20 @@ var _SubScreenViewDesc = &ecs.TypeDesc{
 var SubScreenView_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.SubScreenView",
 	Version: 2,
+}
+var _TempLinkDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.TempLink",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "To",
+		Type:  "ecs.Ref[DemoEntity]",
+		Flags: 64,
+	}},
+}
+var TempLink_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.TempLink",
+	Version: 1,
 }
 
 type ClicksDto struct {
@@ -2356,6 +2385,303 @@ func (s *DemoEntityStorage) Reset() {
 	s.compTime.Clear()
 }
 
+var _ImportedDataType = ecs.TypeId{
+	Name:    "gone.test/demo.ImportedData",
+	Version: 1,
+}
+var ImportedData_Type = &_ImportedDataType
+var _ImportedDataDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.ImportedData",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Data",
+		Type:  "*other.AccessComponent",
+		Flags: 0,
+	}},
+}
+
+func (s *ImportedDataStorage) EcsDesc() *ecs.TypeDesc {
+	return _ImportedDataDesc
+}
+
+func (e ImportedData) EcsFields() []any {
+	return []any{e.Data}
+}
+
+type ImportedDataStorage struct {
+	*ecs.BaseStorage
+	world               ecs.WorldT
+	compAccessComponent ecs.ComponentStorage[other.AccessComponent]
+}
+
+func NewImportedDataStorage() *ImportedDataStorage {
+	s := &ImportedDataStorage{}
+	s.initBase()
+	return s
+}
+
+func (s *ImportedDataStorage) initBase() {
+	if _ImportedDataType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_ImportedDataType.Id, s.world)
+		s.BaseStorage = &b
+	}
+}
+
+func (s *ImportedDataStorage) TypeName() string {
+	return _ImportedDataType.Name
+}
+
+func (s *ImportedDataStorage) SetWorld(world ecs.WorldT) {
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+	}
+	s.world = world
+	s.initBase()
+	s.BaseStorage.SetWorld(world)
+	ecs.RegisterStorage(world, s)
+}
+
+func (s *ImportedDataStorage) Version() int {
+	return _ImportedDataDesc.Version
+}
+
+func (s *ImportedDataStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *ImportedDataStorage) Make(size ...int) ImportedData {
+	if len(size) > 1 {
+		panic("ecs: ImportedData.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: ImportedData.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compAccessComponent.Reserve(index + n)
+		return s.entityAt(block)
+	}
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compAccessComponent.Reserve(index + 1)
+	*s.compAccessComponent.Item(index) = *new(other.AccessComponent)
+	return s.entityAt(id)
+}
+
+func (s *ImportedDataStorage) entityAt(id ecs.Id) ImportedData {
+	e := ImportedData{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Data = s.compAccessComponent.Item(index)
+	return e
+}
+
+func (s *ImportedDataStorage) Enum() func(yield func(ImportedData) bool) {
+	return func(yield func(ImportedData) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *ImportedDataStorage) Len() int {
+	return int(s.EntitiesCount())
+}
+
+func (s *ImportedDataStorage) Each(fn func(ImportedData)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type ImportedDataStorageI interface {
+	AsImportedData(id ecs.Id) (ImportedData, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type ImportedDataRef struct {
+	Id    ecs.Id
+	store *ImportedDataStorage
+}
+
+func (e ImportedData) Ref() ImportedDataRef {
+	return ImportedDataRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r ImportedDataRef) ecsStore() *ImportedDataStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*ImportedDataStorage)
+	return s
+}
+
+func (r ImportedDataRef) Get() (ImportedData, bool) {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r ImportedDataRef) getRegistered() (ImportedData, bool) {
+	s := r.ecsStore()
+	if s != nil {
+		return s.load(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ImportedDataStorageI); ok {
+		return s.AsImportedData(r.Id)
+	}
+	return ImportedData{}, false
+}
+
+func (r ImportedDataRef) Release() bool {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r ImportedDataRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
+		return s.release(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ImportedDataStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (ImportedData) EcsLoad(id ecs.Id) (ImportedData, bool) {
+	return ImportedDataRef{
+		Id: id,
+	}.Get()
+}
+
+func (ImportedData) EcsRelease(id ecs.Id) bool {
+	return ImportedDataRef{
+		Id: id,
+	}.Release()
+}
+
+func (ImportedData) EcsHeldBy(s any) bool {
+	_, ok := s.(ImportedDataStorageI)
+	return ok
+}
+
+func (s *ImportedDataStorage) AsImportedData(id ecs.Id) (ImportedData, bool) {
+	return s.load(id)
+}
+
+func (s *ImportedDataStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *ImportedDataStorage) load(id ecs.Id) (ImportedData, bool) {
+	if !s.BaseStorage.IsCurrent(id) {
+		return ImportedData{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *ImportedDataStorage) release(id ecs.Id) bool {
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
+		return false
+	}
+	index := id.GetIndex()
+	for i := index; i < index+n; i++ {
+		*s.compAccessComponent.Item(i) = *new(other.AccessComponent)
+	}
+	return true
+}
+
+func (s *ImportedDataStorage) Free(e ImportedData) bool {
+	return s.release(e.Id)
+}
+
+func (s *ImportedDataStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *ImportedDataStorage) EcsPack(filter *ecs.SaveFilter) {
+	filter.Bind(s.BaseStorage)
+}
+
+func (s *ImportedDataStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
+		return err
+	}
+	if err := w.Encode(s.SavedBlocks()); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *ImportedDataStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *ImportedDataStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *ImportedDataStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return nil, err
+	}
+	var blocks []int
+	if err := w.Decode(&blocks); err != nil {
+		return nil, err
+	}
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for _, id := range ids {
+			index := id.GetIndex()
+			s.compAccessComponent.Reserve(index + 1)
+		}
+	}, nil
+}
+
+func (s *ImportedDataStorage) Reset() {
+	s.FreeAll()
+	s.compAccessComponent.Clear()
+}
+
 var _KnobType = ecs.TypeId{
 	Name:    "gone.test/demo.Knob",
 	Version: 2,
@@ -4270,6 +4596,303 @@ func (s *SubScreenStorage) Reset() {
 	s.compSubScreenModel.Clear()
 }
 
+var _TempEntityType = ecs.TypeId{
+	Name:    "gone.test/demo.TempEntity",
+	Version: 2,
+}
+var TempEntity_Type = &_TempEntityType
+var _TempEntityDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.TempEntity",
+	Kind:    ecs.KindArchetype,
+	Version: 2,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Link",
+		Type:  "*TempLink",
+		Flags: 0,
+	}},
+}
+
+func (s *TempEntityStorage) EcsDesc() *ecs.TypeDesc {
+	return _TempEntityDesc
+}
+
+func (e TempEntity) EcsFields() []any {
+	return []any{e.Link}
+}
+
+type TempEntityStorage struct {
+	*ecs.BaseStorage
+	world        ecs.WorldT
+	compTempLink ecs.ComponentStorage[TempLink]
+}
+
+func NewTempEntityStorage() *TempEntityStorage {
+	s := &TempEntityStorage{}
+	s.initBase()
+	return s
+}
+
+func (s *TempEntityStorage) initBase() {
+	if _TempEntityType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_TempEntityType.Id, s.world)
+		s.BaseStorage = &b
+	}
+}
+
+func (s *TempEntityStorage) TypeName() string {
+	return _TempEntityType.Name
+}
+
+func (s *TempEntityStorage) SetWorld(world ecs.WorldT) {
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+	}
+	s.world = world
+	s.initBase()
+	s.BaseStorage.SetWorld(world)
+	ecs.RegisterStorage(world, s)
+}
+
+func (s *TempEntityStorage) Version() int {
+	return _TempEntityDesc.Version
+}
+
+func (s *TempEntityStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *TempEntityStorage) Make(size ...int) TempEntity {
+	if len(size) > 1 {
+		panic("ecs: TempEntity.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: TempEntity.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		index := block.GetIndex()
+		s.compTempLink.Reserve(index + n)
+		return s.entityAt(block)
+	}
+	id := s.ForgeId()
+	index := id.GetIndex()
+	s.compTempLink.Reserve(index + 1)
+	*s.compTempLink.Item(index) = *new(TempLink)
+	return s.entityAt(id)
+}
+
+func (s *TempEntityStorage) entityAt(id ecs.Id) TempEntity {
+	e := TempEntity{}
+	e.Id = id
+	e._store = s
+	index := id.GetIndex()
+	e.Link = s.compTempLink.Item(index)
+	return e
+}
+
+func (s *TempEntityStorage) Enum() func(yield func(TempEntity) bool) {
+	return func(yield func(TempEntity) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *TempEntityStorage) Len() int {
+	return int(s.EntitiesCount())
+}
+
+func (s *TempEntityStorage) Each(fn func(TempEntity)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type TempEntityStorageI interface {
+	AsTempEntity(id ecs.Id) (TempEntity, bool)
+	ReleaseId(id ecs.Id) bool
+}
+type TempEntityRef struct {
+	Id    ecs.Id
+	store *TempEntityStorage
+}
+
+func (e TempEntity) Ref() TempEntityRef {
+	return TempEntityRef{
+		Id:    e.Id,
+		store: e._store,
+	}
+}
+
+func (r TempEntityRef) ecsStore() *TempEntityStorage {
+	if r.store != nil {
+		return r.store
+	}
+	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*TempEntityStorage)
+	return s
+}
+
+func (r TempEntityRef) Get() (TempEntity, bool) {
+	if s := r.store; s != nil {
+		return s.load(r.Id)
+	}
+	return r.getRegistered()
+}
+
+func (r TempEntityRef) getRegistered() (TempEntity, bool) {
+	s := r.ecsStore()
+	if s != nil {
+		return s.load(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(TempEntityStorageI); ok {
+		return s.AsTempEntity(r.Id)
+	}
+	return TempEntity{}, false
+}
+
+func (r TempEntityRef) Release() bool {
+	if s := r.store; s != nil {
+		return s.release(r.Id)
+	}
+	return r.releaseRegistered()
+}
+
+func (r TempEntityRef) releaseRegistered() bool {
+	s := r.ecsStore()
+	if s != nil {
+		return s.release(r.Id)
+	}
+	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(TempEntityStorageI); ok {
+		return s.ReleaseId(r.Id)
+	}
+	return false
+}
+
+func (TempEntity) EcsLoad(id ecs.Id) (TempEntity, bool) {
+	return TempEntityRef{
+		Id: id,
+	}.Get()
+}
+
+func (TempEntity) EcsRelease(id ecs.Id) bool {
+	return TempEntityRef{
+		Id: id,
+	}.Release()
+}
+
+func (TempEntity) EcsHeldBy(s any) bool {
+	_, ok := s.(TempEntityStorageI)
+	return ok
+}
+
+func (s *TempEntityStorage) AsTempEntity(id ecs.Id) (TempEntity, bool) {
+	return s.load(id)
+}
+
+func (s *TempEntityStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *TempEntityStorage) load(id ecs.Id) (TempEntity, bool) {
+	if !s.BaseStorage.IsCurrent(id) {
+		return TempEntity{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *TempEntityStorage) release(id ecs.Id) bool {
+	n := s.BaseStorage.FreeEntity(id)
+	if n == 0 {
+		return false
+	}
+	index := id.GetIndex()
+	for i := index; i < index+n; i++ {
+		*s.compTempLink.Item(i) = *new(TempLink)
+	}
+	return true
+}
+
+func (s *TempEntityStorage) Free(e TempEntity) bool {
+	return s.release(e.Id)
+}
+
+func (s *TempEntityStorage) Save(w ecs.Encoder) error {
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *TempEntityStorage) EcsPack(filter *ecs.SaveFilter) {
+	filter.Bind(s.BaseStorage)
+}
+
+func (s *TempEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	if filter == nil {
+		filter = ecs.NewSaveFilter()
+	}
+	s.EcsPack(filter)
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
+		return err
+	}
+	if err := w.Encode(s.SavedBlocks()); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *TempEntityStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *TempEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *TempEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return nil, err
+	}
+	var blocks []int
+	if err := w.Decode(&blocks); err != nil {
+		return nil, err
+	}
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for _, id := range ids {
+			index := id.GetIndex()
+			s.compTempLink.Reserve(index + 1)
+		}
+	}, nil
+}
+
+func (s *TempEntityStorage) Reset() {
+	s.FreeAll()
+	s.compTempLink.Clear()
+}
+
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
@@ -4493,8 +5116,8 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_KnobType, &_LinkerType, &_OverlayType, &_PlainScreenType, &_SubScreenType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PlainScreenDesc, _SubScreenDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
-	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PlainScreenType, &_SubScreenType, &_TempEntityType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PlainScreenDesc, _SubScreenDesc, _TempEntityDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
@@ -4927,6 +5550,22 @@ func (e DemoEntity) SetGold(v int) {
 	e.Data.Gold = v
 }
 
+func (e ImportedData) Value() int {
+	return e.Data.Value
+}
+
+func (e ImportedData) SetValue(v int) {
+	e.Data.Value = v
+}
+
+func (e ImportedData) Kind() other.Kind {
+	return e.Data.Kind
+}
+
+func (e ImportedData) SetKind(v other.Kind) {
+	e.Data.Kind = v
+}
+
 func (e Linker) To() (DemoEntity, bool) {
 	return e.Link.To.Get()
 }
@@ -5039,6 +5678,22 @@ func (q DemoQuery) Gold() int {
 
 func (q DemoQuery) SetGold(v int) {
 	q.Data.Gold = v
+}
+
+func (e *TempLink) ClearSaveRefs() {
+	e.To = ecs.Ref[DemoEntity]{}
+}
+
+func (e TempEntity) ClearSaveRefs() {
+	if e.Link != nil {
+		e.Link.ClearSaveRefs()
+	}
+}
+
+func (s *TempEntityStorage) ClearSaveRefs() {
+	for e := range s.Enum() {
+		e.ClearSaveRefs()
+	}
 }
 
 type lazy_data_DemoLazy struct {
