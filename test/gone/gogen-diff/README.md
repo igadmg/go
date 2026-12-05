@@ -1,12 +1,18 @@
 # gogen-ecs differential
 
-A small declaration set extracted from `mengine/pkg/gogen-test/game`:
-`NationModelComponent` with `ecs:"a"`/`ecs:"a: NationId"` fields inside a
-`NationEntity`. The `gogen` tree is plain Go for `gogen-ecs`; the `gone` tree
-is the same declarations in `.gone`.
+Accessor declarations extracted from `mengine/pkg/gogen-test`:
 
-`gone/scripts/gogen-diff.sh` generates both and compares the accessor methods
-on `NationEntity`. It uses `MENGINE` (default `../mengine`) to build `gogen`;
-without it, the GONE output is checked against `expected.txt`, the gogen
-baseline. The fixture is not part of `test.sh`: it needs the external mengine
-module cache.
+- `game`: `NationModelComponent`/`NationEntity` with `ecs:"a"` and
+  `ecs:"a: NationId"`;
+- `np`: numeric/function fields (`SimpleComponent`, including unexported
+  `callFn`) and a slice of refs (`RefComponent`);
+- `ui/uix`: unexported fields `a`/`b`, with `ecs:"a: Bee"` naming the method;
+- an empty `TargetEntity` for the ref target.
+
+The `gogen` tree is plain Go for `gogen-ecs`; the `gone` tree is the same
+declarations in `.gone`. `gone/scripts/gogen-diff.sh` generates both, filters
+to entity accessor methods (the standard ECS API and query rows differ by
+design), normalizes `ecs.Seq`/`iter.Seq`, and compares. It uses `MENGINE`
+(default `../mengine`) to build `gogen`; without it, the GONE output is
+checked against `expected.txt`, the gogen baseline. The fixture is not part of
+`test.sh`: it needs the external mengine module cache.

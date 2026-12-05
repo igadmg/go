@@ -194,3 +194,27 @@ func TestErrorsAtField(t *testing.T) {
 		}
 	}
 }
+
+// An entity without components still has Make/Make(n), but no component
+// columns to reserve; an unused index used to break the generated code.
+func TestGenerateEmptyEntity(t *testing.T) {
+	out, errMsg := generate(t, `package demo
+
+import "ecs"
+
+type Empty entity {
+}
+`)
+	if errMsg != "" {
+		t.Fatalf("generator error: %s", errMsg)
+	}
+	for _, fn := range []string{"func (s *EmptyStorage) Make("} {
+		body := funcOf(out, fn)
+		if body == "" {
+			t.Fatalf("no %s:\n%s", fn, out)
+		}
+		if strings.Contains(body, "index :=") {
+			t.Errorf("%s reserves a component index:\n%s", fn, body)
+		}
+	}
+}
