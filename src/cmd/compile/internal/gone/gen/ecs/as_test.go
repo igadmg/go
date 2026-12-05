@@ -57,7 +57,7 @@ type Links struct {
 }
 
 type Partner struct {
-	Peer UnitRef ` + "`ecs:\"a\"`" + `
+	Peer ecs.Ref[Unit] ` + "`ecs:\"a\"`" + `
 }
 
 type Unit entity {
@@ -110,11 +110,11 @@ func TestGenerateAsAccessors(t *testing.T) {
 		"func (e Unit) ManySeq() ecs.Seq[Unit]",
 		"func (e Unit) GetManyRef(i int) ecs.Ref[Unit]",
 		"func (e Unit) DeleteMany(v ecs.Ref[Unit]) bool",
-		// generated typed ref
-		"func (e Unit) Peer() (Unit, bool)",
-		"func (e Unit) PeerRef() UnitRef",
+		// ecs.Ref[T] field
+		"func (e Unit) Peer() Unit",
+		"func (e Unit) PeerRef() ecs.Ref[Unit]",
 		"func (e Unit) WithPeer(fn func(Unit)) bool",
-		"func (e Unit) SetPeer(v UnitRef)",
+		"func (e Unit) SetPeer(v ecs.Ref[Unit])",
 		"func (e *Unit) DeferPeer()",
 		"func (e Unit) ResetPeer()",
 		// query rows get the same accessors

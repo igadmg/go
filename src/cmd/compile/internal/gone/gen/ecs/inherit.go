@@ -289,120 +289,43 @@ func renderStorageAs(b *strings.Builder, em *entityMeta, alias string) {
 	fmt.Fprintf(b, "func (s *%s) ReleaseId(id %s.Id) bool {\n\treturn s.release(id)\n}\n\n", storage, alias)
 }
 
-// renderRef writes the typed ref of an entity. A base or abstract entity's
-// ref reaches the storage through <Entity>StorageI, so it resolves an
-// entity of a subclass as well.
+// renderRef writes the entity's reference surface. There is one ref type in
+// GONE now: ecs.Ref[T]. The generated entity supplies EcsLoad/EcsRelease/
+// EcsHeldBy, and the storage is resolved through the dense (world, type)
+// table on every Get.
 func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 	name := em.name
 	store := storeType(em)
 	iface := em.info.HasStorageInterface()
 
-	fmt.Fprintf(b, "type %sRef struct {\n\tId %s.Id\n\tstore %s\n}\n\n", name, alias, store)
+	fmt.Fprintf(b, "func (e %s) Ref() %s.Ref[%s] {\n", name, alias, name)
+	fmt.Fprintf(b, "\treturn %s.MakeRef[%s](e.Id)\n}\n\n", alias, name)
+	fmt.Fprintf(b, "func (e %s) RefFromId(id %s.Id) %s.Ref[%s] {\n", name, alias, alias, name)
+	fmt.Fprintf(b, "\treturn %s.MakeRef[%s](id)\n}\n\n", alias, name)
 
-	fmt.Fprintf(b, "func (e %s) Ref() %sRef {\n", name, name)
-	b.WriteString("\treturn " + name + "Ref{Id: e.Id, store: e._store}\n}\n\n")
-
-	// The Id (world + type) is the source of truth; store is only a cache.
-	// It is nil for a ref decoded from a save or built as XRef{Id: id}, so
-	// both Get and Release resolve the storage through the registry.
-	fmt.Fprintf(b, "func (r %sRef) ecsStore() %s {\n", name, store)
-	b.WriteString("\tif r.store != nil {\n\t\treturn r.store\n\t}\n")
-	fmt.Fprintf(b, "\ts, _ := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(%s)\n", alias, store)
-	b.WriteString("\treturn s\n}\n\n")
-
-	// An entity without local subclasses keeps the direct storage; an Id of
-	// a subclass of another package finds its storage through
-	// <Entity>StorageI in the registry.
-	ifaceName := gone.StorageInterfaceName(name)
-	fallback := func(call, zero string) {
-		fmt.Fprintf(b, "\tif s, ok := %s.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(%s); ok {\n\t\treturn s.%s\n\t}\n", alias, ifaceName, call)
-		fmt.Fprintf(b, "\treturn %s\n}\n\n", zero)
-	}
-
-	// Get and Release keep the common case (a ref taken from a value, store
-	// cached) on a straight line: the registry lookup and the interface
-	// fallback live in separate methods. This keeps one call out of the hot
-	// path for every typed-ref Get/Release in a system.
-	fmt.Fprintf(b, "func (r %sRef) Get() (%s, bool) {\n", name, name)
-	b.WriteString("\tif s := r.store; s != nil {\n")
-	if iface {
-		fmt.Fprintf(b, "\t\treturn s.As%s(r.Id)\n", name)
-	} else {
-		b.WriteString("\t\treturn s.load(r.Id)\n")
-	}
-	b.WriteString("\t}\n\treturn r.getRegistered()\n}\n\n")
-
-	fmt.Fprintf(b, "func (r %sRef) IsValid() bool {\n", name)
-	b.WriteString("\t_, ok := r.Get()\n\treturn ok\n}\n\n")
-	fmt.Fprintf(b, "func (r %sRef) Defer() %sRef {\n", name, name)
-	b.WriteString("\tr.Release()\n")
-	fmt.Fprintf(b, "\treturn %sRef{}\n}\n\n", name)
-
-	fmt.Fprintf(b, "func (r %sRef) getRegistered() (%s, bool) {\n", name, name)
-	if iface {
-		b.WriteString("\ts := r.ecsStore()\n")
-		b.WriteString("\tif s == nil {\n\t\treturn " + name + "{}, false\n\t}\n")
-		fmt.Fprintf(b, "\treturn s.As%s(r.Id)\n}\n\n", name)
-	} else {
-		b.WriteString("\ts := r.ecsStore()\n")
-		b.WriteString("\tif s != nil {\n\t\treturn s.load(r.Id)\n\t}\n")
-		fallback("As"+name+"(r.Id)", name+"{}, false")
-	}
-
-	fmt.Fprintf(b, "func (r %sRef) Release() bool {\n", name)
-	b.WriteString("\tif s := r.store; s != nil {\n")
-	if iface {
-		b.WriteString("\t\treturn s.ReleaseId(r.Id)\n")
-	} else {
-		b.WriteString("\t\treturn s.release(r.Id)\n")
-	}
-	b.WriteString("\t}\n\treturn r.releaseRegistered()\n}\n\n")
-
-	fmt.Fprintf(b, "func (r %sRef) releaseRegistered() bool {\n", name)
-	if iface {
-		b.WriteString("\ts := r.ecsStore()\n")
-		b.WriteString("\tif s == nil {\n\t\treturn false\n\t}\n")
-		b.WriteString("\treturn s.ReleaseId(r.Id)\n}\n\n")
-	} else {
-		b.WriteString("\ts := r.ecsStore()\n")
-		b.WriteString("\tif s != nil {\n\t\treturn s.release(r.Id)\n\t}\n")
-		fallback("ReleaseId(r.Id)", "false")
-	}
-
-	// Upcasts keep the Id; a cached store converts, a nil one stays nil
-	// (a nil *Storage in an interface would not compare equal to nil).
-	// The ref of an imported base has an unexported store: only the Id.
-	for _, a := range em.chain {
-		base := a.meta.name
-		fmt.Fprintf(b, "func (r %sRef) %sRef() %sRef {\n", name, base, a.meta.typeName())
-		if a.meta.imported {
-			fmt.Fprintf(b, "\treturn %sRef{Id: r.Id}\n}\n\n", a.meta.typeName())
-			continue
-		}
-		fmt.Fprintf(b, "\tout := %sRef{Id: r.Id}\n", base)
-		b.WriteString("\tif r.store != nil {\n\t\tout.store = r.store\n\t}\n")
-		b.WriteString("\treturn out\n}\n\n")
-	}
-
-	// ecs.Entity[T]: the generic ecs.Ref[T] reaches the entity through
-	// these, by Id alone (D40). They are methods of the entity value, not
-	// of the ref, so ecs.Ref[T] can require them of T at compile time.
+	// ecs.Entity[T]: ecs.Ref[T] reaches the entity through these by Id alone.
 	fmt.Fprintf(b, "func (%s) EcsLoad(id %s.Id) (%s, bool) {\n", name, alias, name)
-	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Get()\n}\n\n", name)
+	if iface {
+		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
+		b.WriteString("\tif !ok {\n\t\treturn " + name + "{}, false\n\t}\n")
+		fmt.Fprintf(b, "\treturn s.As%s(id)\n}\n\n", name)
+	} else {
+		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
+		b.WriteString("\tif !ok {\n\t\treturn " + name + "{}, false\n\t}\n")
+		b.WriteString("\treturn s.load(id)\n}\n\n")
+	}
 	fmt.Fprintf(b, "func (%s) EcsRelease(id %s.Id) bool {\n", name, alias)
-	fmt.Fprintf(b, "\treturn %sRef{Id: id}.Release()\n}\n\n", name)
-	// Every storage of this entity or of one derived from it implements
-	// the storage interface (As<Entity>, ReleaseId); Ref[T].IsValid checks
-	// with it that an id names a T before it checks the generation.
+	if iface {
+		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
+		b.WriteString("\tif !ok {\n\t\treturn false\n\t}\n")
+		b.WriteString("\treturn s.ReleaseId(id)\n}\n\n")
+	} else {
+		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
+		b.WriteString("\tif !ok {\n\t\treturn false\n\t}\n")
+		b.WriteString("\treturn s.release(id)\n}\n\n")
+	}
 	fmt.Fprintf(b, "func (%s) EcsHeldBy(s any) bool {\n", name)
 	fmt.Fprintf(b, "\t_, ok := s.(%s)\n\treturn ok\n}\n\n", gone.StorageInterfaceName(name))
-
-	// Downcast: an Id of this concrete type, from a ref of any base.
-	if len(em.chain) > 0 && !em.abstract {
-		fmt.Fprintf(b, "func %sRefOf(id %s.Id) (%sRef, bool) {\n", name, alias, name)
-		fmt.Fprintf(b, "\tif id.IsNull() || id.GetType() != _%sType.Id {\n\t\treturn %sRef{}, false\n\t}\n", name, name)
-		fmt.Fprintf(b, "\treturn %sRef{Id: id}, true\n}\n\n", name)
-	}
 }
 
 // renderAbstract writes what an abstract entity has: no storage, only the

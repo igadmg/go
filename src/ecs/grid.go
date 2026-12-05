@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"iter"
 	"slices"
 
 	"gamemath/vector2"
@@ -173,4 +174,14 @@ func (r GridRegion[T]) Cell(xy vector2.Int) T {
 
 func (r GridRegion[T]) CellXY(x, y int) T {
 	return r.Cell(vector2.MakeInt(x, y))
+}
+
+func (g Grid[T]) CellsSeq() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		for i := range g.Size.Product() {
+			if !yield(g.CellIndex(i)) {
+				return
+			}
+		}
+	}
 }
