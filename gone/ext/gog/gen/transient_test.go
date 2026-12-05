@@ -84,7 +84,8 @@ type Sprite struct {
 		"func (e Unit) ConstructTransient(rs ecs.ReentrySet) {\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs)\n}",
 		"func (e Unit) DeferTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferTransient()\n\t}\n}",
-		"func (e Unit) Defer() {\n\te.DeferTransient()\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferPersistent()\n\t}\n}",
+		"func (e Unit) DeferPersistent() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferPersistent()\n\t}\n}",
+		"func (e Unit) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
 	)
 }
 
@@ -141,7 +142,8 @@ func (Sprite) Render() {}
 	wantAll(t, out,
 		// The transient base itself is not split.
 		"func (e Base) InitPersistent(rs ecs.ReentrySet, drawCall DrawFn) {\n\te.Draw.InitPersistent(rs, drawCall)\n}",
-		"func (e Base) Defer() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
+		"func (e Base) DeferPersistent() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
+		"func (e Base) Defer() {\n\te.DeferPersistent()\n}",
 		// The derived entity builds and releases it in its transient part.
 		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.InitPersistent(rs, e.Render)\n}",
 		"func (e Sprite) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
