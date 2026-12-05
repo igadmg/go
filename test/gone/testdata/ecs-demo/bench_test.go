@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	ecs "ecs"
+)
 
 const benchEntities = 10000
 
@@ -13,6 +17,9 @@ func newBenchStore() *MoverStorage {
 		e.Vel.DX = 1
 		e.Vel.DY = 1
 	}
+	// Registry-fallback benchmarks need the storage registered for the
+	// default world id the generated Make uses.
+	ecs.RegisterStorage(0, store)
 	return store
 }
 

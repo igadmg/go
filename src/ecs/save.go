@@ -8,6 +8,7 @@ import (
 	"errors"
 	"reflect"
 	"sync"
+	"sync/atomic"
 )
 
 // Encoder is the subset of gobex.Encoder used by generated Save methods.
@@ -77,6 +78,46 @@ var (
 	storageByType      sync.Map // TypeT -> last storage instance or deadStorage
 )
 
+// storageTables is the hot read path: world -> dense TypeT-indexed table.
+// Type ids are allocated sequentially, so this is a slice read instead of a
+// sync.Map hash lookup. Writers (registration/unregistration) are rare and
+// publish a copy under storageTableMu.
+var (
+	storageTableMu sync.Mutex
+	storageTables  [MaxWorlds]atomic.Pointer[[]any]
+)
+
+func storeStorageDense(world WorldT, typ TypeT, v any) {
+	if int(world) >= MaxWorlds || typ == InvalidType {
+		return
+	}
+	storageTableMu.Lock()
+	defer storageTableMu.Unlock()
+	p := storageTables[world].Load()
+	var table []any
+	if p != nil {
+		table = *p
+	}
+	if int(typ) >= len(table) {
+		grown := make([]any, int(typ)+1)
+		copy(grown, table)
+		table = grown
+	}
+	table[typ] = v
+	storageTables[world].Store(&table)
+}
+
+func loadStorageDense(world WorldT, typ TypeT) any {
+	if int(world) >= MaxWorlds || typ == InvalidType {
+		return nil
+	}
+	p := storageTables[world].Load()
+	if p == nil || int(typ) >= len(*p) {
+		return nil
+	}
+	return (*p)[typ]
+}
+
 // deadStorage is the tombstone of a (world, type) whose world was destroyed.
 // It must stay registered: isCurrentId would otherwise treat a store-less
 // reference to the destroyed world as a hand-made id and accept it.
@@ -118,10 +159,14 @@ func RegisterStorage(world WorldT, v any) {
 	}
 	storageByWorldType.Store(key, v)
 	storageByType.Store(s.TypeId(), v)
+	storeStorageDense(world, s.TypeId(), v)
 }
 
 // StorageFor returns the storage for (world, type).
 func StorageFor(world WorldT, typ TypeT) any {
+	if v := loadStorageDense(world, typ); v != nil {
+		return v
+	}
 	v, _ := storageByWorldType.Load(storageKey{world: world, typ: typ})
 	return v
 }
@@ -132,6 +177,7 @@ func StorageFor(world WorldT, typ TypeT) any {
 func UnregisterStorage(world WorldT, typ TypeT, v any) {
 	key := storageKey{world: world, typ: typ}
 	if cur, ok := storageByWorldType.Load(key); ok && sameStorage(cur, v) {
+		storeStorageDense(world, typ, nil)
 		dead := deadStorage{}
 		if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok && b.EcsBase() != nil {
 			dead.ids = b.EcsBase().freedCopy()
