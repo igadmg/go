@@ -877,6 +877,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\ts.BaseStorage.SetWorld(world)\n")
 	fmt.Fprintf(&b, "\t%s.RegisterStorage(world, s)\n}\n\n", alias)
 	fmt.Fprintf(&b, "func (s *%s) Version() int {\n\treturn _%sDesc.Version\n}\n\n", storage, name)
+	var comps []string
+	for _, c := range em.components {
+		if c.save {
+			comps = append(comps, strconv.Quote(c.fullName))
+		}
+	}
+	fmt.Fprintf(&b, "func (s *%s) EcsSaveStorage() %s.SaveStorage {\n", storage, alias)
+	fmt.Fprintf(&b, "\treturn %s.SaveStorage{Name: s.TypeName(), Version: s.Version(), Hash: s.EcsDesc().Fingerprint(), Components: []string{%s}}\n}\n\n", alias, strings.Join(comps, ", "))
 	fmt.Fprintf(&b, "func (s *%s) ClearAll() {\n\ts.Reset()\n}\n\n", storage)
 
 	fmt.Fprintf(&b, "func (s *%s) Make(size ...int) %s {\n", storage, name)
@@ -1015,18 +1023,39 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	// PrepareRestore; ids inside components (refs to other entities) are
 	// translated with remap, built from the save header's name->id tables.
 	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepare(w %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", storage, alias, alias)
+	fmt.Fprintf(&b, "\treturn s.EcsLoadPrepareNamed(w, remap, %s.SaveStorage{})\n}\n\n", alias)
+	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepareNamed(w %s.Decoder, remap *%s.IdRemap, saved %s.SaveStorage) (func(), error) {\n", storage, alias, alias, alias)
 	b.WriteString("\tvar ids []" + alias + ".Id\n")
 	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn nil, err\n\t}\n")
 	b.WriteString("\tvar blocks []int\n")
 	b.WriteString("\tif err := w.Decode(&blocks); err != nil {\n\t\treturn nil, err\n\t}\n")
+	if hasSaved {
+		b.WriteString("\tall := len(saved.Components) == 0\n")
+	}
+	for i, c := range em.components {
+		if !c.save {
+			continue
+		}
+		fmt.Fprintf(&b, "\tpresent%d := false\n", i)
+	}
+	b.WriteString("\tfor _, name := range saved.Components {\n\t\tswitch name {\n")
+	for i, c := range em.components {
+		if !c.save {
+			continue
+		}
+		fmt.Fprintf(&b, "\t\tcase %q:\n\t\t\tpresent%d = true\n", c.fullName, i)
+	}
+	b.WriteString("\t\tdefault:\n\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t}\n\t}\n")
 	for i, c := range em.components {
 		if !c.save {
 			continue
 		}
 		fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
-		fmt.Fprintf(&b, "\tif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n\t\treturn nil, err\n\t}\n", alias, c.fullName, i)
-		fmt.Fprintf(&b, "\tif len(vals%d) != len(ids) {\n\t\treturn nil, %s.ErrInvalidSave\n\t}\n", i, alias)
-		fmt.Fprintf(&b, "\tremap.Apply(&vals%d)\n", i)
+		fmt.Fprintf(&b, "\tif all || present%d {\n", i)
+		fmt.Fprintf(&b, "\t\tif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n\t\t\treturn nil, err\n\t\t}\n", alias, c.fullName, i)
+		fmt.Fprintf(&b, "\t\tif len(vals%d) != len(ids) {\n\t\t\treturn nil, %s.ErrInvalidSave\n\t\t}\n", i, alias)
+		fmt.Fprintf(&b, "\t\tremap.Apply(&vals%d)\n", i)
+		fmt.Fprintf(&b, "\t} else {\n\t\tvals%d = make([]%s, len(ids))\n\t}\n", i, c.dto)
 	}
 	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks)\n")
 	b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
@@ -1368,7 +1397,7 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	fmt.Fprintf(&b, "func (w *%s) EcsStorages() []%s.SaveStorage {\n", name, alias)
 	b.WriteString("\treturn []" + alias + ".SaveStorage{\n")
 	for _, f := range fields {
-		fmt.Fprintf(&b, "\t\t{Name: w.%s.TypeName(), Version: w.%s.Version(), Hash: w.%s.EcsDesc().Fingerprint()},\n", f.field, f.field, f.field)
+		fmt.Fprintf(&b, "\t\tw.%s.EcsSaveStorage(),\n", f.field)
 	}
 	b.WriteString("\t}\n}\n\n")
 
@@ -1399,7 +1428,7 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	b.WriteString("\t\tswitch st.Name {\n")
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\tcase %q:\n", f.typeName)
-		fmt.Fprintf(&b, "\t\t\tcommit, err := w.%s.EcsLoadPrepare(dec, remap)\n", f.field)
+		fmt.Fprintf(&b, "\t\t\tcommit, err := w.%s.EcsLoadPrepareNamed(dec, remap, st)\n", f.field)
 		b.WriteString("\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n")
 		b.WriteString("\t\t\tcommits = append(commits, commit)\n")
 	}

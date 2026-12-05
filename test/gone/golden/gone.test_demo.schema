@@ -42,6 +42,9 @@ entity Overlay
   field Data *DemoComponent `ecs:"save"`
 world OverlayWorld
   embedded Overlay
+entity PairEntity
+  field A *PairA `ecs:"save"`
+  field B *PairB `ecs:"save"`
 entity PlainScreen
   embedded Screen
   field Model *ScreenModel

@@ -64,6 +64,18 @@
       "version": 1,
       "hash": "3268d72c9dbc2d0bfb723eb254e093cb"
     },
+    "gone.test/demo.PairA": {
+      "version": 1,
+      "hash": "17e31329ba629430d03f7321232eb6ab"
+    },
+    "gone.test/demo.PairB": {
+      "version": 1,
+      "hash": "fe50d80351ab42ab743e1058e32b7c90"
+    },
+    "gone.test/demo.PairEntity": {
+      "version": 1,
+      "hash": "f52f1f5d5bd2cc220da4369b8a70b3b9"
+    },
     "gone.test/demo.PlainScreen": {
       "version": 2,
       "hash": "18789c599ce644679bb033059e54eaac"
