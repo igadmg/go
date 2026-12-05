@@ -1,0 +1,92 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+import (
+	"testing"
+)
+
+type registryFirstQuery struct{ N int }
+type registrySecondQuery struct{ N int }
+
+func Test_QueryRegistryYieldsSourcesInRegistrationOrder(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	if !RegisterQuery(func(yield func(registryFirstQuery) bool) {
+		yield(registryFirstQuery{N: 1})
+		yield(registryFirstQuery{N: 2})
+	}) {
+		t.Fatal("RegisterQuery returned false")
+	}
+	if !RegisterQuery(func(yield func(registryFirstQuery) bool) {
+		yield(registryFirstQuery{N: 3})
+	}) {
+		t.Fatal("RegisterQuery returned false")
+	}
+
+	var got []int
+	for q := range QuerySeq[registryFirstQuery]() {
+		got = append(got, q.N)
+	}
+
+	want := []int{1, 2, 3}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+
+	if QuerySources[registryFirstQuery]() != 2 {
+		t.Fatalf("QuerySources = %d, want 2", QuerySources[registryFirstQuery]())
+	}
+	if !QueryHandled[registryFirstQuery]() {
+		t.Fatal("QueryHandled = false for a registered query")
+	}
+	if QueryHandled[registrySecondQuery]() {
+		t.Fatal("QueryHandled = true for an unregistered query")
+	}
+}
+
+func Test_QueryRegistryStopsWithTheConsumer(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	RegisterQuery(func(yield func(registryFirstQuery) bool) {
+		for i := range 10 {
+			if !yield(registryFirstQuery{N: i}) {
+				return
+			}
+		}
+	})
+
+	seen := 0
+	for range QuerySeq[registryFirstQuery]() {
+		seen++
+		if seen == 3 {
+			break
+		}
+	}
+
+	if seen != 3 {
+		t.Fatalf("consumed %d, want 3", seen)
+	}
+}
+
+func Test_QueryRegistryIsEmptyForUnregisteredQuery(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	for range QuerySeq[registrySecondQuery]() {
+		t.Fatal("unregistered query produced an iterator")
+	}
+
+	if QuerySources[registrySecondQuery]() != 0 {
+		t.Fatal("QuerySources != 0 for an unregistered query")
+	}
+}
