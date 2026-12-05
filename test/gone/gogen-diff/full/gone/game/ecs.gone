@@ -1,0 +1,438 @@
+package game
+
+import (
+	"gamemath/vector2"
+	ecs "ecs"
+	"example.com/gonediff/gfx"
+	"example.com/gonediff/input"
+	"example.com/gonediff/ui"
+	rl "example.com/gonediff/raylib"
+)
+
+var _ rl.KeyType
+
+type SaveTag struct {
+}
+
+type WorldModelComponent struct {
+	Date     string                  `ecs:"a, dto"`
+	Colonies []ecs.Ref[ColonyEntity] `ecs:"a, dto"`
+}
+
+type WorldEntity entity {
+	Model *WorldModelComponent
+}
+
+type PlayerEntity entity {
+}
+
+type TestEmptyModelComponent struct {
+}
+
+type TestEmptyModelEntity entity {
+	Model *TestEmptyModelComponent `ecs:"virtual"`
+}
+
+type TestNationModelComponent struct {
+	Id   int    `ecs:"a: NationId, dto"`
+	Name string `ecs:"a, dto"`
+}
+
+type TestNationEntity entity {
+	Model *TestNationModelComponent `ecs:"save, virtual"`
+}
+
+type TestPlayerNationModelComponent struct {
+	TestNationModelComponent
+	TaxRate uint8  `ecs:"a, dto"`
+	Gold    uint32 `ecs:"a, dto"`
+}
+
+type TestPlayerNationEntity entity {
+	TestNationEntity
+
+	Model *TestPlayerNationModelComponent `ecs:"save"`
+}
+
+type ColonyModelComponent struct {
+	Name   string                `ecs:"a, dto"`
+	Player ecs.Ref[PlayerEntity] `ecs:"a, dto, reference" gog:"new"`
+}
+
+type ColonyEntity entity {
+	Model *ColonyModelComponent `gog:"new"`
+}
+
+type CursorComponent struct {
+	XY    vector2.Int          `ecs:"a: Xy, dto" gog:"new"`
+	world_ ecs.Ref[WorldEntity] `ecs:"a: World, reference" gog:"new"`
+}
+
+type CursorEntity entity {
+	Cursor *CursorComponent `gog:"new"`
+}
+
+type ControlLayoutComponent struct {
+	ui.LayoutComponent `gog:"new"`
+}
+
+type ControlViewComponent struct {
+	background      ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new, prepare: 'Named(LayerBackground)'"` // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
+	panelBackground ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`
+}
+
+type ControlModelComponent struct {
+	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
+	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: 'cursor_xy, world_'"`
+}
+
+type ControlInputComponent struct {
+	input.InputSchemeComponent
+
+	OnCursorPress func()
+}
+
+type ControlEntity entity {
+	layout *ControlLayoutComponent `gog:"new: '@'"`
+	View   *ControlViewComponent   `ecs:"virtual" gog:"new: {
+		background: '@.DrawBackground',
+		panelBackground: '@.DrawPanelBackground',
+	}"`
+	Model *ControlModelComponent `ecs:"virtual" gog:"new: 'world_, player, cursor_xy'"`
+	Input *ControlInputComponent `gog:""`
+}
+
+
+/*
+	gog:"input: {
+			click: {
+				desktop: {
+					KeyInputEntity: {
+						keyfn: 's.InputClickKey()',
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+
+type ScreenLayoutComponent struct {
+	ui.LayoutComponent `gog:"new"`
+}
+
+type ScreenViewComponent struct {
+	background       ecs.Ref[gfx.DrawEntity]     `ecs:"a" gog:"new"` // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
+	panelBackground  ecs.Ref[gfx.DrawEntity]     `ecs:"a" gog:"new"`
+	loadingIndicator ecs.Ref[gfx.AnimatedSprite] `ecs:"a" gog:"new"`
+	control          ecs.Ref[ControlEntity]      ``
+}
+
+type ScreenModelComponent struct {
+	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
+	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: 'cursor_xy, world_'"`
+}
+
+type ScreenInputComponent struct {
+	input.InputSchemeComponent
+
+	OnCursorPress func()
+}
+
+type ScreenEntity entity {
+	layout *ScreenLayoutComponent `gog:"new: '@'"`
+	View   *ScreenViewComponent   `ecs:"virtual" gog:"new: {
+		background: '@.DrawBackground',
+		panelBackground: '@.DrawPanelBackground',
+		loadingIndicator: 'bound',
+	}"`
+	Model *ScreenModelComponent `ecs:"virtual" gog:"new: 'world_, player, cursor_xy'"`
+	Input *ScreenInputComponent `gog:""`
+}
+
+
+
+/*
+	gog:"input: {
+			click: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.Keyboard_KeyEscape ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+
+type SubScreenViewComponent struct {
+	ScreenViewComponent `gog:"new"`
+
+	foreground      ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`
+	panelForeground ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`
+}
+
+type SubScreenEntity entity {
+	ScreenEntity
+
+	View *SubScreenViewComponent `ecs:"virtual" gog:"new: {
+		foreground: '@.DrawForeground',
+		panelForeground: '@.DrawPanelForeground',
+	}"`
+}
+
+
+
+type ComplexScreenLayoutComponent struct {
+	ui.LayoutComponent `gog:"new"`
+}
+
+type ComplexScreenViewModelComponent struct {
+	background ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`            // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
+	world_      ecs.Ref[WorldEntity]    `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	Player     ecs.Ref[PlayerEntity]   `ecs:"a, reference" gog:"new"`
+	Cursor     ecs.Ref[CursorEntity]   `ecs:"a" gog:"new: 'cursor_xy, world_'"`
+}
+
+type ComplexScreenEntity entity {
+	layout    *ComplexScreenLayoutComponent    `gog:"new: '@'"`
+	ViewModel *ComplexScreenViewModelComponent `gog:"new: {
+		background: '@.DrawBackground',
+	}"`
+}
+
+
+type SystemControlEntity entity {
+	layout *ControlLayoutComponent `gog:"new: '@'"`
+	View   *ControlViewComponent   `ecs:"virtual" gog:"new: {
+		background: '@.DrawBackground',
+		panelBackground: '@.DrawPanelBackground',
+	}"`
+	Input *ControlInputComponent `gog:""`
+}
+
+type SystemScreenViewComponent struct {
+	background      ecs.Ref[gfx.DrawEntity]      `ecs:"a" gog:"new"` // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
+	panelBackground ecs.Ref[gfx.DrawEntity]      `ecs:"a"`
+	control         ecs.Ref[SystemControlEntity] `ecs:"a" gog:"new"`
+}
+
+type SystemScreenEntity entity {
+	View *SystemScreenViewComponent `ecs:"virtual" gog:"new: {
+		background: '@.DrawBackground',
+	}"`
+}
+
+type ColonyScreenModelComponent struct {
+	ScreenModelComponent `gog:"new: 'world_, colony.Get().PlayerRef(), cursor_xy'"`
+
+	Colony ecs.Ref[ColonyEntity] `ecs:"a, reference" gog:"new"`
+}
+
+type ColonyScreenEntity entity {
+	layout *ScreenLayoutComponent `gog:"new: '@'"`
+	View   *ScreenViewComponent   `ecs:"virtual" gog:"new: {
+		background: '@.DrawBackground',
+		panelBackground: '@.DrawPanelBackground',
+		loadingIndicator: 'bound',
+	}"`
+	Model *ColonyScreenModelComponent `gog:"new"` // TODO(iga) FIX: broken if "new: 'world_, colony, cursor'"
+}
+
+type Colony2ScreenModelComponent struct {
+	ScreenModelComponent `gog:"new"`
+
+	Colony ecs.Ref[ColonyEntity] `ecs:"a, reference" gog:"new"`
+}
+
+type Colony2ScreenEntity entity {
+	ScreenEntity `gog:"new: 'bound, world_, colony.Get().PlayerRef(), cursor_xy'"`
+
+	Model *Colony2ScreenModelComponent `ecs:"virtual" gog:"new: 'world_, colony.Get().PlayerRef(), cursor_xy, colony'"`
+}
+
+type TestMapScreen entity {
+	layout *TestMapScreenLayout `gog:"new: '@'"`
+	Input  *TestMapScreenInput  `gog:""`
+	Model  *TestMapScreenModel  `gog:"new: 'world_, player'"`
+	View   *TestMapScreenView   `gog:"new: {
+		background: '@.DrawBackground',
+		world_, player, '@.Cursor()'
+	}"`
+}
+
+type TestMapScreenLayout struct {
+	ui.LayoutComponent `gog:"new"`
+}
+
+type TestMapScreenInput struct {
+	input.InputSchemeComponent
+}
+
+type TestMapScreenModel struct {
+	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"`
+	player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
+	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: [cursor_xy, world_]"`
+}
+
+type TestMapScreenView struct {
+	background ecs.Ref[gfx.DrawEntity]            `ecs:"a" gog:"new"`
+	mapView    ecs.Ref[TestMapViewEntity]         `ecs:"a" gog:"new: 'world_, player, cursor'"`
+	infoView   ecs.Ref[BaseTestMapInfoViewEntity] `ecs:"a" gog:"new: 'world_, player, cursor'"`
+}
+
+
+
+
+
+type TestMapViewEntity entity {
+	BaseTestMapViewEntity `gog:"new"`
+
+	Model *TestMapModel `ecs:"virtual" gog:"new: 'world_, player, cursor'"`
+	View  *TestMapView  `ecs:"virtual" gog:"new: {
+		layerFog: '@.DrawFogTiles',
+		layerUi: '@.DrawUiTiles',
+		layerOverlay: '@.DrawOverlayTiles',
+	}"`
+	Input *TestMapViewEntityInput `gog:""`
+}
+
+type TestMapView struct {
+	BaseTestMapView
+	//layerUnits   ecs.Ref[gfx.DrawCallEntity]       `gog:"new"`
+	layerFog     ecs.Ref[gfx.DrawEntity] `gog:"new"`
+	layerUi      ecs.Ref[gfx.DrawEntity] `gog:"new"`
+	layerOverlay ecs.Ref[gfx.DrawEntity] `gog:"new"`
+}
+
+type TestMapModel struct {
+	BaseTestMapModel `gog:"new: 'world_, player'"`
+	Cursor           ecs.Ref[CursorEntity] `ecs:"a, reference" gog:"new"`
+}
+
+type TestMapViewEntityInput struct {
+	input.InputSchemeComponent
+}
+
+type BaseTestMapViewEntity entity {
+	Model *BaseTestMapModel `ecs:"abstract"`
+	View  *BaseTestMapView  `ecs:"abstract" gog:"new: {
+		layerTerrain: '@.DrawLayerTerrain',
+		layerGame: '@.DrawLayerGame',
+		layerDebug: '@.DrawLayerDebug'
+	}"`
+}
+
+type BaseTestMapView struct {
+	layerTerrain ecs.Ref[gfx.DrawEntity] `gog:"new"`
+	layerGame    ecs.Ref[gfx.DrawEntity] `gog:"new"`
+	layerDebug   ecs.Ref[gfx.DrawEntity] `gog:"new"`
+}
+
+type BaseTestMapModel struct {
+	World  ecs.Ref[WorldEntity]  `ecs:"a, reference" gog:"new"`
+	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
+}
+
+type BaseTestMapInfoView struct {
+	World  ecs.Ref[WorldEntity]  `ecs:"a, reference" gog:"new"`
+	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
+	Cursor ecs.Ref[CursorEntity] `ecs:"a, reference" gog:"new"`
+
+	//input InputScheme `gog:""`
+	//click *BoundedInputComponent
+}
+
+type BaseTestMapInfoViewEntity entity {
+	//gfx.BoundDrawEntity `gog:"new: '@.DrawPanel', prepare: { Layer: 'Named(LayerUI)' }"`
+	gfx.DrawEntity `gog:"new: '@.DrawPanel', prepare: { Layer: 'Named(LayerUI)' }"`
+
+	View *BaseTestMapInfoView `gog:"new: 'world_, player, cursor'"`
+}
+
+type TestMessageBoxModel struct {
+	resultFn func(int) `ecs:"a" gog:"new"`
+}
+
+type TestMessageBoxViewI interface {
+}
+
+type TestMessageBoxView struct {
+	ui.Context
+	Content TestMessageBoxViewI     `ecs:"a" gog:"new"`
+	panel   ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`
+}
+
+type TestMessageBox entity {
+	Model *TestMessageBoxModel `ecs:"virtual" gog:"new"`
+	View  *TestMessageBoxView  `ecs:"abstract" gog:"new: {
+		panel: '@.Draw',
+	}"`
+	Input *TestMessageBoxInput `ecs:"virtual" gog:""`
+}
+
+type TestMessageBoxInput struct {
+	input.InputSchemeComponent
+}
+
+/*
+	gog:"input: {
+			confirm: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.Keyboard_KeyEnter ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+
+type TestMessageBoxWithChoiceModel struct {
+	TestMessageBoxModel
+}
+
+type TestMessageBoxWithChoiceView struct {
+	TestMessageBoxView
+	menu ecs.Ref[PlayerEntity] `ecs:"a" gog:"new"`
+}
+
+type TestMessageBoxWithChoice entity {
+	TestMessageBox
+
+	Model *TestMessageBoxWithChoiceModel `ecs:"virtual" gog:"new"`
+	View  *TestMessageBoxWithChoiceView  `ecs:"virtual" gog:"new: '@'"`
+	Input *TestMessageBoxWithChoiceInput `ecs:"virtual" gog:""`
+}
+
+type TestMessageBoxWithChoiceInput struct {
+	TestMessageBoxInput
+}
+
+type TestOptional1Entity entity {
+	Required *gfx.BoundComponent
+	Draw     *gfx.DrawComponent
+	Colony   *ColonyModelComponent
+}
+
+type TestOptional2Entity entity {
+	Required *gfx.BoundComponent
+	World    *WorldModelComponent
+	//Draw *gfx.DrawComponent    `ecs:"optional"`
+}
+
+type TestOptionalQuery query {
+	Required  *gfx.BoundComponent
+	OptionAny *gfx.DrawComponent    `ecs:"optional"`
+	Option1   *ColonyModelComponent `ecs:"optional: one"`
+	Option2   *WorldModelComponent  `ecs:"optional: one"`
+}
+
+type TestOptional2EntityQuery query {
+	Bound *gfx.BoundComponent `ecs:"optional"`
+	World *WorldModelComponent
+}

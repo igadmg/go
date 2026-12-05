@@ -1,0 +1,46 @@
+package ui
+
+import ecs "ecs"
+
+type Context any
+
+type LayoutComponentI interface {
+	Layout(_ui *Context)
+}
+
+type LayoutComponent struct {
+	Context
+	Layout LayoutComponentI `gog:"new: 'layout'"`
+}
+
+type DragSourceQuery query {
+	DragSource *DragSourceComponent
+}
+
+type DragSourceComponent struct {
+	Target int
+}
+
+type DragSourceComponent2 struct {
+	DragSourceComponent
+}
+
+type DragSourceComponent3 struct {
+	DragSourceComponent2
+}
+
+type DragSourceEntity entity {
+	DragSource *DragSourceComponent `ecs:"virtual"`
+}
+
+type DragSource2Entity entity {
+	DragSourceEntity
+
+	DragSource *DragSourceComponent2 `ecs:"virtual"`
+}
+
+type DragSource3Entity entity {
+	DragSource2Entity
+
+	DragSource *DragSourceComponent3 `ecs:"virtual"`
+}

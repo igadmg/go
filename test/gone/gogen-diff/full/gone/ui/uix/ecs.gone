@@ -1,0 +1,12 @@
+package uix
+
+import ecs "ecs"
+
+type Component1_1_1 struct {
+	a int `ecs:"a"`
+	b int `ecs:"a: Bee"`
+}
+
+type Archetype1_1_1 entity {
+	Component1 *Component1_1_1
+}
