@@ -27,6 +27,11 @@ type SaveStorage struct {
 	Name    string
 	Version int
 	Hash    [16]byte
+	// Components are the full names of the saved component DTO sections,
+	// in data order (format 6). A component added to the entity after the
+	// save has no entry and stays zero; a saved component missing from the
+	// current storage is an invalid save.
+	Components []string
 }
 
 // SaveHeader precedes storage data in a save file written by Save.

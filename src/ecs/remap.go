@@ -17,7 +17,7 @@ import (
 // after its ids, so blocks made by Make(n) stay blocks after a load; format 5
 // writes only the ecs:"save" components of an entity, each as a slice of its
 // generated DTO (the ecs:"dto" fields).
-const SaveFormat = 5
+const SaveFormat = 6
 
 // SaveTypeId records the numeric id a type had in the process that wrote a
 // save.

@@ -207,6 +207,16 @@ type TempEntity entity {
 	Link *TempLink
 }
 
+// PairEntity has two saved components; a save with only PairA in its
+// component list leaves PairB zero (format 6).
+type PairA struct{ X int `ecs:"dto"` }
+type PairB struct{ Y int `ecs:"dto"` }
+
+type PairEntity entity {
+	A *PairA `ecs:"save"`
+	B *PairB `ecs:"save"`
+}
+
 // ImportedData holds a component of another package, so its ecs:"a" fields
 // are generated here (D38).
 type ImportedData entity {

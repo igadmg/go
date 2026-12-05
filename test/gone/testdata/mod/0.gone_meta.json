@@ -192,6 +192,25 @@
       ]
     },
     {
+      "name": "gone.test/demo.PairEntity",
+      "local": "PairEntity",
+      "storage": "PairEntityStorage",
+      "components": [
+        {
+          "field": "A",
+          "key": "gone.test/demo.PairA",
+          "type": "*PairA",
+          "flags": 4
+        },
+        {
+          "field": "B",
+          "key": "gone.test/demo.PairB",
+          "type": "*PairB",
+          "flags": 4
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.PlainScreen",
       "local": "PlainScreen",
       "storage": "PlainScreenStorage",
