@@ -185,6 +185,9 @@ func TestInputSchemes(t *testing.T) {
 	if _, ok := s.CreateInputScheme("phone").(*InputScreenInputScheme_Default); !ok {
 		t.Fatalf("fallback scheme = %T", s.CreateInputScheme("phone"))
 	}
+	if _, ok := s.CreateInputScheme("empty").(*InputScreenInputScheme_Empty); !ok {
+		t.Fatalf("empty scheme = %T, want InputScreenInputScheme_Empty", s.CreateInputScheme("empty"))
+	}
 
 	s.SelectInputScheme("desktop")
 	if s.Input.Scheme() == nil {

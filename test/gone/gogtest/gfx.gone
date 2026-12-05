@@ -172,6 +172,7 @@ gog:"input: {
 			}
 		},
 		laptop: desktop,
+		empty: {},
 		default: desktop
 	}
 }"

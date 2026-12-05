@@ -28,7 +28,8 @@ features that bunnymark does not:
 - persistent/transient (`ViewComponent`): `ecs:"transient"` fields go to
   `InitTransient`/`ConstructTransient`/`DeferTransient`; `ecs.Ref.Store`
   releases the transient owned entity, `Restore` rebuilds it and the draw
-  call; one `ecs.ReentrySet` runs a component's pass once;
+  call; `Defer` is `DeferTransient` then `DeferPersistent`; one
+  `ecs.ReentrySet` runs a component's pass once;
 - a base component (`LabelComponent` embeds `PanelComponent` by value, with
   no tag): `LabelComponent.InitPersistent`/`InitTransient` expose the base's
   parameters and call the base's, and its construction, `Prepare` and
@@ -43,7 +44,8 @@ features that bunnymark does not:
   (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
   of handling the base's fields itself;
 - `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
-  per-platform scheme types, aliases (`laptop: desktop`) and `default`;
+  per-platform scheme types, aliases (`laptop: desktop`), `default` and an
+  empty scheme (`empty: {}`) with no `Item` fields;
 - `AnimatedSpriteStrange` adapted to pointer components;
 - base `DrawEntity` gets `NewDrawEntity` even though its `_store` is the
   storage interface: the concrete `DrawEntityStorage` is looked up by name;

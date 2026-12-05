@@ -153,7 +153,16 @@ func parseInput(raw string) (*inputSpec, error) {
 		for schemeName, def := range schemes {
 			def = resolveAlias(schemes, def, map[string]bool{})
 			m, ok := def.(map[string]any)
-			if !ok || len(m) == 0 {
+			if !ok {
+				continue
+			}
+			// A scheme with no items (`desktop: {}`) still exists: it gets a
+			// type with no Item fields and an empty Build. It must not fall
+			// back to default just because no item binds it.
+			if spec.Schemes[schemeName] == nil {
+				spec.Schemes[schemeName] = &inputScheme{Name: schemeName}
+			}
+			if len(m) == 0 {
 				continue
 			}
 			kinds := make([]string, 0, len(m))
@@ -170,9 +179,6 @@ func parseInput(raw string) (*inputSpec, error) {
 				for k, v := range pm {
 					props[k] = fmt.Sprint(v)
 				}
-			}
-			if spec.Schemes[schemeName] == nil {
-				spec.Schemes[schemeName] = &inputScheme{Name: schemeName}
 			}
 			spec.Schemes[schemeName].Items = append(spec.Schemes[schemeName].Items, inputItem{
 				Name:  itemName,

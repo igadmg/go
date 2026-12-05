@@ -304,8 +304,10 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 	return nil
 }
 
-// generateEntityDefer emits Defer and, when the entity has a transient part,
-// DeferTransient: Store releases the transient part, Defer everything.
+// generateEntityDefer emits Defer and, when the entity has a transient or
+// persistent part, DeferTransient/DeferPersistent: Store releases the
+// transient part, Defer calls DeferTransient then DeferPersistent, as in
+// gogen-gog.
 func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	baseHandled, baseT := false, false
 	if e.base != nil {
@@ -317,6 +319,19 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		}
 		baseT = ownMethod(e.base, "DeferTransient") != nil
 	}
+	// A base with a split DeferPersistent but no Defer (a hand-written split
+	// pass, or an imported base) owns its persistent part: the subclass calls
+	// it instead of running the base's fields itself. Own method only: a
+	// promoted one belongs to the base's own base, not to the base's fields.
+	baseDP := false
+	if !baseHandled && e.base != nil {
+		if fn := ownMethod(e.base, "DeferPersistent"); fn != nil {
+			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() == 0 {
+				baseDP = true
+			}
+		}
+	}
+	basePHandled := baseHandled || baseDP
 	transient := isTransientType(e.typ)
 	// A transient base (gfx.DrawCallEntity) is released whole by Store: its
 	// declared Defer is the transient part of this entity.
@@ -332,17 +347,20 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		inherited := f.owner != e.typ
 		base := overriddenBase(e, f)
 		for _, cl := range memberDeferCalls(f, memberModeOf(transient, f), components, false) {
-			if baseHandled && base != nil && cl.kind == callMethod {
-				// The base's Defer ran the base part of the override.
+			if basePHandled && base != nil && cl.kind == callMethod {
+				// The base's persistent pass ran the base part of the override.
 				s, err := overrideCall(p, components, e, f, base, cl.method)
 				if err != nil {
 					return err
+				}
+				if s == "" {
+					continue
 				}
 				cl = call{kind: callRaw, expr: s, transient: cl.transient}
 			}
 			switch {
 			case !cl.transient:
-				if !(baseHandled && inherited) { // the declared base method owns its fields
+				if !(basePHandled && inherited) {
 					deferP = append(deferP, cl)
 				}
 			case !(inherited && (baseT || baseHandled)):
@@ -368,6 +386,20 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	if hasOwnMethod(e.typ, "Defer") {
 		return nil
 	}
+
+	userDP := hasOwnMethod(e.typ, "DeferPersistent")
+	var dpBody strings.Builder
+	if !userDP {
+		if baseDP {
+			fmt.Fprintf(&dpBody, "\te.%s.DeferPersistent()\n", e.baseField)
+		}
+		renderCalls(p, &dpBody, deferP)
+	}
+	hasDP := userDP || dpBody.Len() != 0
+	if !userDP && dpBody.Len() != 0 {
+		fmt.Fprintf(b, "\nfunc (e %s) DeferPersistent() {\n%s}\n", e.name, dpBody.String())
+	}
+
 	var body strings.Builder
 	if hasOwnMethod(e.typ, "BeforeDefer") {
 		body.WriteString("\te.BeforeDefer()\n")
@@ -386,7 +418,9 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	case hasDT:
 		body.WriteString("\te.DeferTransient()\n")
 	}
-	renderCalls(p, &body, deferP)
+	if hasDP {
+		body.WriteString("\te.DeferPersistent()\n")
+	}
 	if hasOwnMethod(e.typ, "AfterDefer") {
 		body.WriteString("\te.AfterDefer()\n")
 	}
