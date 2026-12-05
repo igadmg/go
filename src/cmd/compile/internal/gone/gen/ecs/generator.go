@@ -91,6 +91,8 @@ type componentMeta struct {
 	field    string
 	expr     string
 	typeName string
+	key      string
+	fullName string // TypeDesc.Name, the key of the save schema/migrations
 	save     bool   // some field of the column is ecs:"save"
 	dto      string // the component's DTO type expression, when saved
 }
@@ -284,10 +286,23 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			}
 		}
 	}
+	pkgPath := ctx.PkgPath
 	for _, em := range entities {
 		flatten(em, map[*entityMeta]bool{})
 		if !em.abstract {
 			buildComponentStorage(em)
+			pkg := pkgPath
+			if pkg == "" && em.spec != nil {
+				pkg = packageName(em.spec)
+			}
+			for i := range em.components {
+				c := &em.components[i]
+				if strings.Contains(c.key, ".") {
+					c.fullName = c.key
+				} else {
+					c.fullName = pkg + "." + c.key
+				}
+			}
 		}
 	}
 
@@ -601,10 +616,19 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			}
 			seen[field] = true
 			event := events[we.Name]
+			typeName := ""
 			if we.Pkg != "" {
-				event = ext.isEvent(importKey(spec.File, we.Pkg, we.Name))
+				key := importKey(spec.File, we.Pkg, we.Name)
+				event = ext.isEvent(key)
+				typeName = key
+			} else {
+				pkg := ctx.PkgPath
+				if pkg == "" {
+					pkg = packageName(spec)
+				}
+				typeName = pkg + "." + we.Name
 			}
-			fields = append(fields, worldSaveField{field: field, event: event})
+			fields = append(fields, worldSaveField{field: field, typeName: typeName, event: event})
 		}
 		decls, err := gone.ParseGenerated(renderWorldSave(spec, fields, alias))
 		if err != nil {
@@ -1000,7 +1024,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 			continue
 		}
 		fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
-		fmt.Fprintf(&b, "\tif err := w.Decode(&vals%d); err != nil {\n\t\treturn nil, err\n\t}\n", i)
+		fmt.Fprintf(&b, "\tif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n\t\treturn nil, err\n\t}\n", alias, c.fullName, i)
 		fmt.Fprintf(&b, "\tif len(vals%d) != len(ids) {\n\t\treturn nil, %s.ErrInvalidSave\n\t}\n", i, alias)
 		fmt.Fprintf(&b, "\tremap.Apply(&vals%d)\n", i)
 	}
@@ -1250,6 +1274,7 @@ func buildComponentStorage(em *entityMeta) {
 			field:    field,
 			expr:     f.expr,
 			typeName: lastTypeName(f.expr),
+			key:      f.key,
 		})
 	}
 	// Two fields of one component type share a column: it is saved if
@@ -1293,8 +1318,9 @@ func fullTypeName(ctx *gone.Context, em *entityMeta) string {
 }
 
 type worldSaveField struct {
-	field string
-	event bool // an event queue: no world id, not saved
+	field    string
+	typeName string // full type name of the storage, as SaveStorage.Name
+	event    bool   // an event queue: no world id, not saved
 }
 
 func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) string {
@@ -1358,18 +1384,30 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 
-	// EcsLoad reads every storage of the world and returns the function
-	// that puts them in; nothing is changed before it is called (DF6).
+	// EcsLoad reads the storage sections named in the save. A storage added
+	// to the world after the save has no section and is reset; a saved
+	// storage missing from the world is an invalid save (DF4). Nothing is
+	// changed before the returned function is called (DF6).
 	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", name, alias, alias)
-	for i, f := range fields {
-		fmt.Fprintf(&b, "\tcommit%d, err := w.%s.EcsLoadPrepare(dec, remap)\n", i, f.field)
-		b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
+	fmt.Fprintf(&b, "\treturn w.EcsLoadNamed(dec, remap, w.EcsStorages())\n}\n\n")
+	fmt.Fprintf(&b, "func (w *%s) EcsLoadNamed(dec %s.Decoder, remap *%s.IdRemap, saved []%s.SaveStorage) (func(), error) {\n", name, alias, alias, alias)
+	b.WriteString("\tseen := map[string]bool{}\n")
+	b.WriteString("\tvar commits []func()\n")
+	b.WriteString("\tfor _, st := range saved {\n")
+	b.WriteString("\t\tif seen[st.Name] {\n\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t}\n")
+	b.WriteString("\t\tseen[st.Name] = true\n")
+	b.WriteString("\t\tswitch st.Name {\n")
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\t\tcase %q:\n", f.typeName)
+		fmt.Fprintf(&b, "\t\t\tcommit, err := w.%s.EcsLoadPrepare(dec, remap)\n", f.field)
+		b.WriteString("\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n")
+		b.WriteString("\t\t\tcommits = append(commits, commit)\n")
 	}
-	b.WriteString("\treturn func() {\n")
-	for i := range fields {
-		fmt.Fprintf(&b, "\t\tcommit%d()\n", i)
+	b.WriteString("\t\tdefault:\n\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t}\n\t}\n")
+	for _, f := range fields {
+		fmt.Fprintf(&b, "\tif !seen[%q] {\n\t\tcommits = append(commits, func() { w.%s.Reset() })\n\t}\n", f.typeName, f.field)
 	}
-	b.WriteString("\t}, nil\n}\n\n")
+	b.WriteString("\treturn func() {\n\t\tfor _, commit := range commits {\n\t\t\tcommit()\n\t\t}\n\t}, nil\n}\n\n")
 
 	// Save and Load of one world are ecs.Save/ecs.Load with just this world:
 	// every other world is temporary for that save.

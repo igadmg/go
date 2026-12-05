@@ -74,7 +74,7 @@ type W world {
 	if !strings.Contains(out, "type PingStorage = ecs.Events[Ping]") {
 		t.Fatalf("no queue type for the event:\n%s", out)
 	}
-	for _, fn := range []string{"func NewW()", "func (w *W) EcsStorages()", "func (w *W) EcsPack(", "func (w *W) EcsSave(", "func (w *W) EcsLoad("} {
+	for _, fn := range []string{"func NewW()", "func (w *W) EcsStorages()", "func (w *W) EcsPack(", "func (w *W) EcsSave(", "func (w *W) EcsLoadNamed("} {
 		body := funcOf(out, fn)
 		if body == "" {
 			t.Fatalf("no %s:\n%s", fn, out)
@@ -85,6 +85,9 @@ type W world {
 		if strings.Contains(body, "w.Ping") {
 			t.Errorf("%s handles the event queue as a storage:\n%s", fn, body)
 		}
+	}
+	if d := funcOf(out, "func (w *W) EcsLoad("); !strings.Contains(d, "EcsLoadNamed") {
+		t.Errorf("EcsLoad does not delegate to EcsLoadNamed:\n%s", d)
 	}
 	if d := funcOf(out, "func (w *W) Destroy()"); !strings.Contains(d, "w.Ping.Reset()") || strings.Contains(d, "w.Ping.TypeId()") {
 		t.Errorf("Destroy does not just reset the event queue:\n%s", d)
@@ -126,6 +129,9 @@ type W world {
 	}
 	if body := funcOf(out, "func (w *W) EcsStorages()"); strings.Contains(body, "w.PreUpdate") {
 		t.Errorf("the imported event queue is saved:\n%s", body)
+	}
+	if d := funcOf(out, "func (w *W) EcsLoad("); !strings.Contains(d, "EcsLoadNamed") {
+		t.Errorf("EcsLoad does not delegate to EcsLoadNamed:\n%s", d)
 	}
 	if d := funcOf(out, "func (w *W) Destroy()"); !strings.Contains(d, "w.PreUpdate.Reset()") {
 		t.Errorf("Destroy does not reset the imported event queue:\n%s", d)

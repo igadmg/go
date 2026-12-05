@@ -2,11 +2,29 @@ package demo
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"ecs"
 	"goex/gobex"
 )
+
+// The generated DTO is also the debug/json view of the saved data (D58).
+func TestDtoDebugJSON(t *testing.T) {
+	var c DemoComponent
+	c.Gold = 7
+	d := c.Dto()
+	if !strings.Contains(d.Debug(), "Gold:7") {
+		t.Fatalf("Debug() = %q", d.Debug())
+	}
+	b, err := d.JSON()
+	if err != nil {
+		t.Fatalf("JSON: %v", err)
+	}
+	if !strings.Contains(string(b), `"Gold":7`) {
+		t.Fatalf("JSON = %s", b)
+	}
+}
 
 // D39: a save writes the ecs:"dto" fields of the ecs:"save" components only.
 // DemoComponent.Note has no dto tag; Beta.Pos has no save tag (Alpha.Pos,
