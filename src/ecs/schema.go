@@ -215,7 +215,9 @@ func (s Schema) Check(saved Schema) error {
 		case old.Version > cur.Version:
 			return fmt.Errorf("ecs: save is newer than this build for %s: %d > %d", name, old.Version, cur.Version)
 		case old.Version < cur.Version:
-			migrate = append(migrate, name)
+			if !HasMigration(name) {
+				migrate = append(migrate, name)
+			}
 		case old.Hash != cur.Hash:
 			return fmt.Errorf("ecs: same version but different structure for %s", name)
 		}

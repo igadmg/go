@@ -38,6 +38,14 @@ type SavableWorld interface {
 	EcsLoad(dec Decoder, remap *IdRemap) (commit func(), err error)
 }
 
+// StoragesLoader is implemented by a generated world that reads its storage
+// sections by name. Load passes the saved storage list, so a storage added
+// to the world after the save is left empty instead of making the whole save
+// invalid (DF4).
+type StoragesLoader interface {
+	EcsLoadNamed(dec Decoder, remap *IdRemap, saved []SaveStorage) (func(), error)
+}
+
 // LoadHook is implemented by a world that needs to fix its state after a
 // load: Load calls OnLoad on every loaded world that has it, once all worlds
 // are read, so references between the loaded worlds already resolve. State
@@ -122,9 +130,12 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	if header.Format != SaveFormat {
 		return fmt.Errorf("%w: format %d, want %d", ErrInvalidSave, header.Format, SaveFormat)
 	}
-	if err := CurrentSchema().Check(header.SavedSchema()); err != nil {
+	savedSchema := header.SavedSchema()
+	if err := CurrentSchema().Check(savedSchema); err != nil {
 		return err
 	}
+	prevSchema := setLoadSchema(&savedSchema)
+	defer setLoadSchema(prevSchema)
 
 	byName := make(map[string]SavableWorld, len(worlds))
 	for _, w := range worlds {
@@ -152,6 +163,7 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	seenName := make(map[string]bool, len(header.Worlds))
 	seenId := make(map[WorldT]string, len(header.Worlds))
 	order := make([]SavableWorld, len(header.Worlds))
+	savedStorages := make([][]SaveStorage, len(header.Worlds))
 	for i, hw := range header.Worlds {
 		if seenName[hw.Name] {
 			return fmt.Errorf("%w: world %s saved twice", ErrInvalidSave, hw.Name)
@@ -166,21 +178,48 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 			return fmt.Errorf("%w: saved world %s not passed to Load", ErrInvalidSave, hw.Name)
 		}
 		cur := w.EcsStorages()
-		if len(cur) != len(hw.Storages) {
-			return fmt.Errorf("%w: world %s has %d storages, the save has %d", ErrInvalidSave, hw.Name, len(cur), len(hw.Storages))
-		}
-		for j := range cur {
-			if cur[j].Name != hw.Storages[j].Name {
-				return fmt.Errorf("%w: world %s storage %d is %s, the save has %s", ErrInvalidSave, hw.Name, j, cur[j].Name, hw.Storages[j].Name)
+		if _, ok := w.(StoragesLoader); ok {
+			// Added storages are allowed; a saved storage must still exist.
+			curByName := make(map[string]bool, len(cur))
+			for _, st := range cur {
+				curByName[st.Name] = true
+			}
+			seen := make(map[string]bool, len(hw.Storages))
+			for _, st := range hw.Storages {
+				if seen[st.Name] {
+					return fmt.Errorf("%w: world %s storage %s saved twice", ErrInvalidSave, hw.Name, st.Name)
+				}
+				seen[st.Name] = true
+				if !curByName[st.Name] {
+					return fmt.Errorf("%w: world %s has no storage %s", ErrInvalidSave, hw.Name, st.Name)
+				}
+			}
+		} else {
+			if len(cur) != len(hw.Storages) {
+				return fmt.Errorf("%w: world %s has %d storages, the save has %d", ErrInvalidSave, hw.Name, len(cur), len(hw.Storages))
+			}
+			for j := range cur {
+				if cur[j].Name != hw.Storages[j].Name {
+					return fmt.Errorf("%w: world %s storage %d is %s, the save has %s", ErrInvalidSave, hw.Name, j, cur[j].Name, hw.Storages[j].Name)
+				}
 			}
 		}
 		order[i] = w
+		savedStorages[i] = hw.Storages
 	}
 
 	remap := header.IdRemap()
 	commits := make([]func(), len(order))
 	for i, w := range order {
-		commit, err := w.EcsLoad(dec, remap)
+		var (
+			commit func()
+			err    error
+		)
+		if l, ok := w.(StoragesLoader); ok {
+			commit, err = l.EcsLoadNamed(dec, remap, savedStorages[i])
+		} else {
+			commit, err = w.EcsLoad(dec, remap)
+		}
 		if err != nil {
 			return err
 		}

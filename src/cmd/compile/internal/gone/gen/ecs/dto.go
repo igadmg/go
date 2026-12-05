@@ -136,7 +136,7 @@ func (t *importedTypes) hasDto(key string) bool {
 
 // renderDto declares the DTO of the local component name and its Dto and
 // FromDto methods.
-func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField) string {
+func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField, jsonAlias, fmtAlias string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg)
 	line(td.Pos(), &b)
@@ -165,6 +165,15 @@ func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField) 
 		}
 	}
 	b.WriteString("}\n")
+
+	// The DTO is also the external debug/json view of the saved data (D58):
+	// Debug prints the Go value, JSON uses the exported DTO fields.
+	if jsonAlias != "" {
+		fmt.Fprintf(&b, "\nfunc (d %sDto) JSON() ([]byte, error) {\n\treturn %s.Marshal(d)\n}\n", name, jsonAlias)
+	}
+	if fmtAlias != "" {
+		fmt.Fprintf(&b, "\nfunc (d %sDto) Debug() string {\n\treturn %s.Sprintf(\"%%+v\", d)\n}\n", name, fmtAlias)
+	}
 	return b.String()
 }
 
@@ -184,7 +193,17 @@ func generateDtos(dtos map[string][]dtoField, structDecl map[string]*syntax.Type
 		if file != nil && file.PkgName != nil {
 			pkg = file.PkgName.Value
 		}
-		decls, err := gone.ParseGenerated(renderDto(pkg, structDecl[name], name, dtos[name]))
+		jsonAlias, fmtAlias := "", ""
+		if file != nil {
+			var err error
+			if jsonAlias, err = ensureImport(file, "encoding/json", "json"); err != nil {
+				return nil, fmt.Errorf("ecs: DTO of %s: %v", name, err)
+			}
+			if fmtAlias, err = ensureImport(file, "fmt", "fmt"); err != nil {
+				return nil, fmt.Errorf("ecs: DTO of %s: %v", name, err)
+			}
+		}
+		decls, err := gone.ParseGenerated(renderDto(pkg, structDecl[name], name, dtos[name], jsonAlias, fmtAlias))
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated DTO of %s: %w", name, err)
 		}

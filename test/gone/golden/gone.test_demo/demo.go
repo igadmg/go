@@ -1,6 +1,8 @@
 package demo
 
 import types "gone.test/demo/types"
+import fmt "fmt"
+import json "encoding/json"
 
 import (
 	"ecs"
@@ -473,6 +475,14 @@ func (c *Clicks) FromDto(d ClicksDto) {
 	c.N = d.N
 }
 
+func (d ClicksDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d ClicksDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type DeepViewDto struct {
 	SubScreenView SubScreenViewDto
 	Depth         int
@@ -490,6 +500,14 @@ func (c *DeepView) FromDto(d DeepViewDto) {
 	c.Depth = d.Depth
 }
 
+func (d DeepViewDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d DeepViewDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type DemoComponentDto struct {
 	Gold int
 }
@@ -502,6 +520,14 @@ func (c *DemoComponent) Dto() DemoComponentDto {
 
 func (c *DemoComponent) FromDto(d DemoComponentDto) {
 	c.Gold = d.Gold
+}
+
+func (d DemoComponentDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d DemoComponentDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
 }
 
 type DemoLinkDto struct {
@@ -521,6 +547,14 @@ func (c *DemoLink) FromDto(d DemoLinkDto) {
 	c.Gen = d.Gen
 }
 
+func (d DemoLinkDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d DemoLinkDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type FancyLabelDto struct {
 	BigLabel other.BigLabelDto
 	Color    int
@@ -538,6 +572,14 @@ func (c *FancyLabel) FromDto(d FancyLabelDto) {
 	c.Color = d.Color
 }
 
+func (d FancyLabelDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d FancyLabelDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type ScreenLayoutDto struct {
 	W int
 }
@@ -550,6 +592,14 @@ func (c *ScreenLayout) Dto() ScreenLayoutDto {
 
 func (c *ScreenLayout) FromDto(d ScreenLayoutDto) {
 	c.W = d.W
+}
+
+func (d ScreenLayoutDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d ScreenLayoutDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
 }
 
 type ScreenModelDto struct {
@@ -566,6 +616,14 @@ func (c *ScreenModel) FromDto(d ScreenModelDto) {
 	c.Value = d.Value
 }
 
+func (d ScreenModelDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d ScreenModelDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type ScreenViewDto struct {
 	Title string
 }
@@ -580,6 +638,14 @@ func (c *ScreenView) FromDto(d ScreenViewDto) {
 	c.Title = d.Title
 }
 
+func (d ScreenViewDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d ScreenViewDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type SharedPosDto struct {
 	X int
 }
@@ -592,6 +658,14 @@ func (c *SharedPos) Dto() SharedPosDto {
 
 func (c *SharedPos) FromDto(d SharedPosDto) {
 	c.X = d.X
+}
+
+func (d SharedPosDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d SharedPosDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
 }
 
 type SubScreenModelDto struct {
@@ -611,6 +685,14 @@ func (c *SubScreenModel) FromDto(d SubScreenModelDto) {
 	c.Extra = d.Extra
 }
 
+func (d SubScreenModelDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d SubScreenModelDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
+}
+
 type SubScreenViewDto struct {
 	ScreenView ScreenViewDto
 	Foreground int
@@ -626,6 +708,14 @@ func (c *SubScreenView) Dto() SubScreenViewDto {
 func (c *SubScreenView) FromDto(d SubScreenViewDto) {
 	c.ScreenView.FromDto(d.ScreenView)
 	c.Foreground = d.Foreground
+}
+
+func (d SubScreenViewDto) JSON() ([]byte, error) {
+	return json.Marshal(d)
+}
+
+func (d SubScreenViewDto) Debug() string {
+	return fmt.Sprintf("%+v", d)
 }
 
 var _AlphaType = ecs.TypeId{
@@ -915,7 +1005,7 @@ func (s *AlphaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func()
 		return nil, err
 	}
 	var vals0 []SharedPosDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.SharedPos", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -1588,7 +1678,7 @@ func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 		return nil, err
 	}
 	var vals0 []other.PosDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -1596,7 +1686,7 @@ func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 	}
 	remap.Apply(&vals0)
 	var vals1 []FancyLabelDto
-	if err := w.Decode(&vals1); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 		return nil, err
 	}
 	if len(vals1) != len(ids) {
@@ -1604,7 +1694,7 @@ func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 	}
 	remap.Apply(&vals1)
 	var vals2 []ClicksDto
-	if err := w.Decode(&vals2); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
 		return nil, err
 	}
 	if len(vals2) != len(ids) {
@@ -2012,7 +2102,7 @@ func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -2020,7 +2110,7 @@ func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 	}
 	remap.Apply(&vals0)
 	var vals1 []DeepViewDto
-	if err := w.Decode(&vals1); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
 		return nil, err
 	}
 	if len(vals1) != len(ids) {
@@ -2028,7 +2118,7 @@ func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 	}
 	remap.Apply(&vals1)
 	var vals2 []SubScreenModelDto
-	if err := w.Decode(&vals2); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 		return nil, err
 	}
 	if len(vals2) != len(ids) {
@@ -2358,7 +2448,7 @@ func (s *DemoEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 		return nil, err
 	}
 	var vals0 []DemoComponentDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -3048,7 +3138,7 @@ func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(),
 		return nil, err
 	}
 	var vals0 []other.PosDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -3056,7 +3146,7 @@ func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(),
 	}
 	remap.Apply(&vals0)
 	var vals1 []FancyLabelDto
-	if err := w.Decode(&vals1); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 		return nil, err
 	}
 	if len(vals1) != len(ids) {
@@ -3064,7 +3154,7 @@ func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(),
 	}
 	remap.Apply(&vals1)
 	var vals2 []other.DataDto
-	if err := w.Decode(&vals2); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
 		return nil, err
 	}
 	if len(vals2) != len(ids) {
@@ -3384,7 +3474,7 @@ func (s *LinkerStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 		return nil, err
 	}
 	var vals0 []DemoLinkDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoLink", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -3699,7 +3789,7 @@ func (s *OverlayStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func
 		return nil, err
 	}
 	var vals0 []DemoComponentDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -4080,7 +4170,7 @@ func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (
 		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -4088,7 +4178,7 @@ func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (
 	}
 	remap.Apply(&vals0)
 	var vals1 []ScreenViewDto
-	if err := w.Decode(&vals1); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
 		return nil, err
 	}
 	if len(vals1) != len(ids) {
@@ -4096,7 +4186,7 @@ func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (
 	}
 	remap.Apply(&vals1)
 	var vals2 []ScreenModelDto
-	if err := w.Decode(&vals2); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
 		return nil, err
 	}
 	if len(vals2) != len(ids) {
@@ -4549,7 +4639,7 @@ func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (fu
 		return nil, err
 	}
 	var vals0 []ScreenLayoutDto
-	if err := w.Decode(&vals0); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 		return nil, err
 	}
 	if len(vals0) != len(ids) {
@@ -4557,7 +4647,7 @@ func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (fu
 	}
 	remap.Apply(&vals0)
 	var vals1 []SubScreenViewDto
-	if err := w.Decode(&vals1); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
 		return nil, err
 	}
 	if len(vals1) != len(ids) {
@@ -4565,7 +4655,7 @@ func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (fu
 	}
 	remap.Apply(&vals1)
 	var vals2 []SubScreenModelDto
-	if err := w.Decode(&vals2); err != nil {
+	if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 		return nil, err
 	}
 	if len(vals2) != len(ids) {
@@ -5173,12 +5263,37 @@ func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *DemoWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.DemoEntity.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.DemoEntity":
+			commit, err := w.DemoEntity.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
+	}
+	if !seen["gone.test/demo.DemoEntity"] {
+		commits = append(commits, func() {
+			w.DemoEntity.Reset()
+		})
 	}
 	return func() {
-		commit0()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
@@ -5231,12 +5346,37 @@ func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *LinkWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.Linker.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *LinkWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.Linker":
+			commit, err := w.Linker.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
+	}
+	if !seen["gone.test/demo.Linker"] {
+		commits = append(commits, func() {
+			w.Linker.Reset()
+		})
 	}
 	return func() {
-		commit0()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
@@ -5300,17 +5440,48 @@ func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *MultiWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.Alpha.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.Alpha":
+			commit, err := w.Alpha.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		case "gone.test/demo.Beta":
+			commit, err := w.Beta.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
 	}
-	commit1, err := w.Beta.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	if !seen["gone.test/demo.Alpha"] {
+		commits = append(commits, func() {
+			w.Alpha.Reset()
+		})
+	}
+	if !seen["gone.test/demo.Beta"] {
+		commits = append(commits, func() {
+			w.Beta.Reset()
+		})
 	}
 	return func() {
-		commit0()
-		commit1()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
@@ -5363,12 +5534,37 @@ func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *OverlayWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.Overlay.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *OverlayWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.Overlay":
+			commit, err := w.Overlay.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
+	}
+	if !seen["gone.test/demo.Overlay"] {
+		commits = append(commits, func() {
+			w.Overlay.Reset()
+		})
 	}
 	return func() {
-		commit0()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
@@ -5443,22 +5639,59 @@ func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *ScreenWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.PlainScreen.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.PlainScreen":
+			commit, err := w.PlainScreen.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		case "gone.test/demo.SubScreen":
+			commit, err := w.SubScreen.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		case "gone.test/demo.DeepScreen":
+			commit, err := w.DeepScreen.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
 	}
-	commit1, err := w.SubScreen.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	if !seen["gone.test/demo.PlainScreen"] {
+		commits = append(commits, func() {
+			w.PlainScreen.Reset()
+		})
 	}
-	commit2, err := w.DeepScreen.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	if !seen["gone.test/demo.SubScreen"] {
+		commits = append(commits, func() {
+			w.SubScreen.Reset()
+		})
+	}
+	if !seen["gone.test/demo.DeepScreen"] {
+		commits = append(commits, func() {
+			w.DeepScreen.Reset()
+		})
 	}
 	return func() {
-		commit0()
-		commit1()
-		commit2()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
@@ -5522,17 +5755,48 @@ func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 }
 
 func (w *WidgetsWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	commit0, err := w.Button.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
+}
+
+func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
+	seen := map[string]bool{}
+	var commits []func()
+	for _, st := range saved {
+		if seen[st.Name] {
+			return nil, ecs.ErrInvalidSave
+		}
+		seen[st.Name] = true
+		switch st.Name {
+		case "gone.test/demo.Button":
+			commit, err := w.Button.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		case "gone.test/demo.Knob":
+			commit, err := w.Knob.EcsLoadPrepare(dec, remap)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
+		default:
+			return nil, ecs.ErrInvalidSave
+		}
 	}
-	commit1, err := w.Knob.EcsLoadPrepare(dec, remap)
-	if err != nil {
-		return nil, err
+	if !seen["gone.test/demo.Button"] {
+		commits = append(commits, func() {
+			w.Button.Reset()
+		})
+	}
+	if !seen["gone.test/demo.Knob"] {
+		commits = append(commits, func() {
+			w.Knob.Reset()
+		})
 	}
 	return func() {
-		commit0()
-		commit1()
+		for _, commit := range commits {
+			commit()
+		}
 	}, nil
 }
 
