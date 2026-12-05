@@ -227,6 +227,9 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 	// the screen-state hooks and are no-ops here.
 	if e.storage != nil {
 		q := ecsQual(p)
+		if !hasOwnMethod(e.typ, "IsValid") {
+			fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, q)
+		}
 		if !hasOwnMethod(e.typ, "Free") {
 			fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\tif s, ok := %s.StorageFor(%s.MainWorld(), _%sType.Id).(*%s); ok {\n\t\ts.Free(e)\n\t}\n}\n", e.name, q, q, e.name, p.typeString(e.storage))
 		}
