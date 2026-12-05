@@ -1,0 +1,39 @@
+func (game.Colony2ScreenEntity) Background() gfx.DrawEntity
+func (game.Colony2ScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.Colony2ScreenEntity) DeferBackground()
+func (game.Colony2ScreenEntity) DeferLoadingIndicator()
+func (game.Colony2ScreenEntity) DeferPanelBackground()
+func (game.Colony2ScreenEntity) LoadingIndicator() gfx.AnimatedSprite
+func (game.Colony2ScreenEntity) LoadingIndicatorRef() ecs.Ref[gfx.AnimatedSprite]
+func (game.Colony2ScreenEntity) PanelBackground() gfx.DrawEntity
+func (game.Colony2ScreenEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.Colony2ScreenEntity) ResetBackground()
+func (game.Colony2ScreenEntity) ResetLoadingIndicator()
+func (game.Colony2ScreenEntity) ResetPanelBackground()
+func (game.Colony2ScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.Colony2ScreenEntity) SetLoadingIndicator(ecs.Ref[gfx.AnimatedSprite])
+func (game.Colony2ScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.Colony2ScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.Colony2ScreenEntity) WithLoadingIndicator(func(gfx.AnimatedSprite)) bool
+func (game.Colony2ScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.SubScreenEntity) Cursor() CursorEntity
+func (game.SubScreenEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.SubScreenEntity) DeferCursor()
+func (game.SubScreenEntity) DeferPlayer()
+func (game.SubScreenEntity) DeferWorld()
+func (game.SubScreenEntity) Player() PlayerEntity
+func (game.SubScreenEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.SubScreenEntity) ResetCursor()
+func (game.SubScreenEntity) ResetPlayer()
+func (game.SubScreenEntity) ResetWorld()
+func (game.SubScreenEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.SubScreenEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.SubScreenEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.SubScreenEntity) WithCursor(func(CursorEntity)) bool
+func (game.SubScreenEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.SubScreenEntity) WithWorld(func(WorldEntity)) bool
+func (game.SubScreenEntity) World() WorldEntity
+func (game.SubScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+type game.ColonyModelComponentDto struct { Name string; Player ecs.Ref[PlayerEntity] }
+type game.TestPlayerNationModelComponentDto struct { TestNationModelComponent TestNationModelComponentDto; TaxRate uint8; Gold uint32 }
+type game.WorldModelComponentDto struct { Date string; Colonies []ecs.Ref[ColonyEntity] }
