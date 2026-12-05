@@ -164,6 +164,14 @@ func Load(root, overlay string, patterns []string) (*Context, error) {
 		if len(p.GoFiles) == 0 && len(p.GoneFiles) == 0 {
 			continue
 		}
+		// A cgo package cannot be type-checked from GoFiles alone (the C
+		// side supplies identifiers and types). Generators only need the
+		// declarations of their own targets; a cgo dependency is DepOnly and
+		// already skipped above. If a cgo package is itself a target, skip it
+		// rather than failing the whole generation run.
+		if len(p.CgoFiles) > 0 {
+			continue
+		}
 		pkg, err := checkPackage(p, replace, gone, exports)
 		if err != nil {
 			return nil, err
