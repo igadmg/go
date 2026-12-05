@@ -54,9 +54,10 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 }
 
 type entity struct {
-	name string
-	typ  *types.Named
-	meth []*types.Func
+	name   string
+	typ    *types.Named
+	meth   []*types.Func
+	remote []*types.Func
 }
 
 func generatePackage(pkg *packagesPackage) (string, error) {
@@ -84,6 +85,18 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 				}
 			}
 		}
+		for _, fn := range e.remote {
+			name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
+			for _, decl := range []string{
+				"rpc_" + e.name + "_remote_" + name + "_params",
+				"Rpc_id_" + e.name + "_remote_" + name,
+				"Remote_" + e.name,
+			} {
+				if pkg.Types.Scope().Lookup(decl) != nil {
+					return "", fmt.Errorf("%s is already declared", decl)
+				}
+			}
+		}
 	}
 
 	p := newPrinter(pkg.Types)
@@ -92,11 +105,19 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 		if err := generateEntity(p, &body, e); err != nil {
 			return "", err
 		}
+		if err := generateRemote(p, &body, e); err != nil {
+			return "", err
+		}
 	}
 	// The runtime import is added by generateEntity through the printer; the
 	// table variable needs it even before the first map entry.
 	p.qualify(types.NewPackage("gone.ext/net", "gonenet"))
-	p.qualify(types.NewPackage("ecs", "ecs"))
+	for _, e := range entities {
+		if len(e.meth) > 0 {
+			p.qualify(types.NewPackage("ecs", "ecs"))
+			break
+		}
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg.Name)
@@ -138,10 +159,13 @@ func rpcEntities(pkg *types.Package) ([]*entity, error) {
 		if !ok || !isEntity(st) || storageType(st) == nil {
 			continue // abstract entities cannot be resolved by id
 		}
-		var methods []*types.Func
+		var methods, remote []*types.Func
 		for i := 0; i < named.NumMethods(); i++ {
 			fn := named.Method(i)
-			if strings.HasPrefix(fn.Name(), "rpc_") && !strings.HasPrefix(fn.Name(), "rpc_remote_") {
+			switch {
+			case strings.HasPrefix(fn.Name(), "rpc_remote_"):
+				remote = append(remote, fn)
+			case strings.HasPrefix(fn.Name(), "rpc_"):
 				sig := fn.Type().(*types.Signature)
 				if sig.Results().Len() > 1 {
 					return nil, fmt.Errorf("%s.%s: rpc methods must return at most one value", name, fn.Name())
@@ -149,11 +173,12 @@ func rpcEntities(pkg *types.Package) ([]*entity, error) {
 				methods = append(methods, fn)
 			}
 		}
-		if len(methods) == 0 {
+		if len(methods) == 0 && len(remote) == 0 {
 			continue
 		}
 		sort.Slice(methods, func(i, j int) bool { return methods[i].Name() < methods[j].Name() })
-		out = append(out, &entity{name: name, typ: named, meth: methods})
+		sort.Slice(remote, func(i, j int) bool { return remote[i].Name() < remote[j].Name() })
+		out = append(out, &entity{name: name, typ: named, meth: methods, remote: remote})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
 	return out, nil
@@ -238,6 +263,9 @@ func generateEntityEntry(p *printer, b *strings.Builder, e *entity) {
 }
 
 func generateEntity(p *printer, b *strings.Builder, e *entity) error {
+	if len(e.meth) == 0 {
+		return nil
+	}
 	for _, fn := range e.meth {
 		name := strings.TrimPrefix(fn.Name(), "rpc_")
 		sig := fn.Type().(*types.Signature)
@@ -266,6 +294,79 @@ func generateEntity(p *printer, b *strings.Builder, e *entity) error {
 		}
 	}
 	fmt.Fprintf(b, "\tRpc_id_%s_last = Rpc_id_%s_%s\n)\n", e.name, e.name, strings.TrimPrefix(e.meth[len(e.meth)-1].Name(), "rpc_"))
+	return nil
+}
+
+func generateRemote(p *printer, b *strings.Builder, e *entity) error {
+	if len(e.remote) == 0 {
+		return nil
+	}
+	alias := p.qualify(types.NewPackage("gone.ext/net", "gonenet"))
+	fmt.Fprintf(b, "\n// Remote_%s is the client proxy for %s rpc_remote_ methods.\n", e.name, e.name)
+	fmt.Fprintf(b, "type Remote_%s struct { %s.Remote }\n", e.name, alias)
+	for _, fn := range e.remote {
+		name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
+		sig := fn.Type().(*types.Signature)
+		for _, decl := range []string{"rpc_" + e.name + "_remote_" + name + "_params"} {
+			_ = decl
+		}
+		if sig.Params().Len() > 0 {
+			fmt.Fprintf(b, "\ntype rpc_%s_remote_%s_params struct {\n", e.name, name)
+			seen := map[string]bool{}
+			for i := 0; i < sig.Params().Len(); i++ {
+				v := sig.Params().At(i)
+				field := exportName(v.Name())
+				if v.Name() == "" || v.Name() == "_" || seen[field] {
+					field = fmt.Sprintf("Arg%d", i)
+				}
+				seen[field] = true
+				fmt.Fprintf(b, "\t%s %s\n", field, p.typeString(v.Type()))
+			}
+			b.WriteString("}\n")
+		}
+		var args []string
+		seen := map[string]bool{}
+		for i := 0; i < sig.Params().Len(); i++ {
+			v := sig.Params().At(i)
+			field := exportName(v.Name())
+			if v.Name() == "" || v.Name() == "_" || seen[field] {
+				field = fmt.Sprintf("Arg%d", i)
+			}
+			seen[field] = true
+			args = append(args, field)
+		}
+		var params string
+		if len(args) > 0 {
+			var fields []string
+			for i, a := range args {
+				fields = append(fields, a+": "+strings.ToLower(a[:1])+a[1:])
+				_ = i
+			}
+			params = fmt.Sprintf("rpc_%s_remote_%s_params{%s}", e.name, name, strings.Join(fields, ", "))
+		} else {
+			params = "nil"
+		}
+		fmt.Fprintf(b, "\nfunc (r Remote_%s) %s(", e.name, name)
+		for i := 0; i < sig.Params().Len(); i++ {
+			v := sig.Params().At(i)
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(strings.ToLower(exportName(v.Name())[:1]) + exportName(v.Name())[1:])
+			b.WriteString(" " + p.typeString(v.Type()))
+		}
+		fmt.Fprintf(b, ") (any, error) {\n\treturn r.Remote.Call(Rpc_id_%s_remote_%s, %s)\n}\n", e.name, name, params)
+	}
+	fmt.Fprintf(b, "\nconst (\n")
+	for i, fn := range e.remote {
+		name := strings.TrimPrefix(fn.Name(), "rpc_remote_")
+		if i == 0 {
+			fmt.Fprintf(b, "\tRpc_id_%s_remote_%s = iota + 1\n", e.name, name)
+		} else {
+			fmt.Fprintf(b, "\tRpc_id_%s_remote_%s\n", e.name, name)
+		}
+	}
+	fmt.Fprintf(b, "\tRpc_id_%s_remote_last = Rpc_id_%s_remote_%s\n)\n", e.name, e.name, strings.TrimPrefix(e.remote[len(e.remote)-1].Name(), "rpc_remote_"))
 	return nil
 }
 

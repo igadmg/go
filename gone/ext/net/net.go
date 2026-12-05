@@ -26,3 +26,23 @@ type RpcTypeFuncsMap map[ecs.TypeT]RpcFuncsMap
 // Codec is the caller's codec. The generated code does not inspect it; it is
 // passed through so an engine can register parameter and result types.
 type Codec struct{}
+
+// RemoteCaller sends one rpc call to an entity on another peer and decodes
+// the result. The transport owns the wire format.
+type RemoteCaller interface {
+	Call(id ecs.Id, method int, params any) (any, error)
+}
+
+// Remote is the common state of a generated Remote_<Entity> proxy. Generated
+// methods only marshal their parameters and call Caller.Call.
+type Remote struct {
+	Id     ecs.Id
+	Caller RemoteCaller
+}
+
+func (r Remote) Call(method int, params any) (any, error) {
+	if r.Caller == nil {
+		return nil, nil
+	}
+	return r.Caller.Call(r.Id, method, params)
+}
