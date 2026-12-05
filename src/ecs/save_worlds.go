@@ -127,7 +127,9 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	if err := dec.Decode(&header); err != nil {
 		return err
 	}
-	if header.Format != SaveFormat {
+	// Format 5 has no component list; its sections are read in the current
+	// component order. Format 6 is written now.
+	if header.Format != SaveFormat && header.Format != 5 {
 		return fmt.Errorf("%w: format %d, want %d", ErrInvalidSave, header.Format, SaveFormat)
 	}
 	savedSchema := header.SavedSchema()

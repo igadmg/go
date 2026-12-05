@@ -1103,17 +1103,8 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.SharedPos":
-			present0 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []SharedPosDto
-	if all || present0 {
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SharedPos", &vals0); err != nil {
 			return nil, err
 		}
@@ -1122,7 +1113,27 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 		}
 		remap.Apply(&vals0)
 	} else {
-		vals0 = make([]SharedPosDto, len(ids))
+		present0 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.SharedPos":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.SharedPos", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]SharedPosDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -1434,12 +1445,6 @@ func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
-	}
-	for _, name := range saved.Components {
-		switch name {
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -1822,23 +1827,10 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	present2 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo/other.Pos":
-			present0 = true
-		case "gone.test/demo.FancyLabel":
-			present1 = true
-		case "gone.test/demo.Clicks":
-			present2 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []other.PosDto
-	if all || present0 {
+	var vals1 []FancyLabelDto
+	var vals2 []ClicksDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
 			return nil, err
 		}
@@ -1846,11 +1838,6 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]other.PosDto, len(ids))
-	}
-	var vals1 []FancyLabelDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
@@ -1858,11 +1845,6 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals1)
-	} else {
-		vals1 = make([]FancyLabelDto, len(ids))
-	}
-	var vals2 []ClicksDto
-	if all || present2 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
 			return nil, err
 		}
@@ -1871,7 +1853,53 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		}
 		remap.Apply(&vals2)
 	} else {
-		vals2 = make([]ClicksDto, len(ids))
+		present0 := false
+		present1 := false
+		present2 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo/other.Pos":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.FancyLabel":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			case "gone.test/demo.Clicks":
+				present2 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
+					return nil, err
+				}
+				if len(vals2) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals2)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]other.PosDto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]FancyLabelDto, len(ids))
+		}
+		if !present2 {
+			vals2 = make([]ClicksDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -2287,23 +2315,10 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	present2 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.ScreenLayout":
-			present0 = true
-		case "gone.test/demo.DeepView":
-			present1 = true
-		case "gone.test/demo.SubScreenModel":
-			present2 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []ScreenLayoutDto
-	if all || present0 {
+	var vals1 []DeepViewDto
+	var vals2 []SubScreenModelDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 			return nil, err
 		}
@@ -2311,11 +2326,6 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]ScreenLayoutDto, len(ids))
-	}
-	var vals1 []DeepViewDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
 			return nil, err
 		}
@@ -2323,11 +2333,6 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals1)
-	} else {
-		vals1 = make([]DeepViewDto, len(ids))
-	}
-	var vals2 []SubScreenModelDto
-	if all || present2 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
@@ -2336,7 +2341,53 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		}
 		remap.Apply(&vals2)
 	} else {
-		vals2 = make([]SubScreenModelDto, len(ids))
+		present0 := false
+		present1 := false
+		present2 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.ScreenLayout":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.DeepView":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			case "gone.test/demo.SubScreenModel":
+				present2 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
+					return nil, err
+				}
+				if len(vals2) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals2)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]ScreenLayoutDto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]DeepViewDto, len(ids))
+		}
+		if !present2 {
+			vals2 = make([]SubScreenModelDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -2674,17 +2725,8 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.DemoComponent":
-			present0 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []DemoComponentDto
-	if all || present0 {
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
 			return nil, err
 		}
@@ -2693,7 +2735,27 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		}
 		remap.Apply(&vals0)
 	} else {
-		vals0 = make([]DemoComponentDto, len(ids))
+		present0 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.DemoComponent":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]DemoComponentDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -3007,12 +3069,6 @@ func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRe
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
-	}
-	for _, name := range saved.Components {
-		switch name {
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -3410,23 +3466,10 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	present2 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo/other.Pos":
-			present0 = true
-		case "gone.test/demo.FancyLabel":
-			present1 = true
-		case "gone.test/demo/other.Data":
-			present2 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []other.PosDto
-	if all || present0 {
+	var vals1 []FancyLabelDto
+	var vals2 []other.DataDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
 			return nil, err
 		}
@@ -3434,11 +3477,6 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]other.PosDto, len(ids))
-	}
-	var vals1 []FancyLabelDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
@@ -3446,11 +3484,6 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals1)
-	} else {
-		vals1 = make([]FancyLabelDto, len(ids))
-	}
-	var vals2 []other.DataDto
-	if all || present2 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
 			return nil, err
 		}
@@ -3459,7 +3492,53 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 		}
 		remap.Apply(&vals2)
 	} else {
-		vals2 = make([]other.DataDto, len(ids))
+		present0 := false
+		present1 := false
+		present2 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo/other.Pos":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.FancyLabel":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			case "gone.test/demo/other.Data":
+				present2 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
+					return nil, err
+				}
+				if len(vals2) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals2)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]other.PosDto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]FancyLabelDto, len(ids))
+		}
+		if !present2 {
+			vals2 = make([]other.DataDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -3787,17 +3866,8 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.DemoLink":
-			present0 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []DemoLinkDto
-	if all || present0 {
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoLink", &vals0); err != nil {
 			return nil, err
 		}
@@ -3806,7 +3876,27 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		}
 		remap.Apply(&vals0)
 	} else {
-		vals0 = make([]DemoLinkDto, len(ids))
+		present0 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.DemoLink":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoLink", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]DemoLinkDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -4129,17 +4219,8 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.DemoComponent":
-			present0 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []DemoComponentDto
-	if all || present0 {
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
 			return nil, err
 		}
@@ -4148,7 +4229,27 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 		}
 		remap.Apply(&vals0)
 	} else {
-		vals0 = make([]DemoComponentDto, len(ids))
+		present0 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.DemoComponent":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]DemoComponentDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -4488,20 +4589,9 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.PairA":
-			present0 = true
-		case "gone.test/demo.PairB":
-			present1 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []PairADto
-	if all || present0 {
+	var vals1 []PairBDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairA", &vals0); err != nil {
 			return nil, err
 		}
@@ -4509,11 +4599,6 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]PairADto, len(ids))
-	}
-	var vals1 []PairBDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
 			return nil, err
 		}
@@ -4522,7 +4607,40 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		}
 		remap.Apply(&vals1)
 	} else {
-		vals1 = make([]PairBDto, len(ids))
+		present0 := false
+		present1 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.PairA":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairA", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.PairB":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]PairADto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]PairBDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -4914,23 +5032,10 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	present2 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.ScreenLayout":
-			present0 = true
-		case "gone.test/demo.ScreenView":
-			present1 = true
-		case "gone.test/demo.ScreenModel":
-			present2 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []ScreenLayoutDto
-	if all || present0 {
+	var vals1 []ScreenViewDto
+	var vals2 []ScreenModelDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 			return nil, err
 		}
@@ -4938,11 +5043,6 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]ScreenLayoutDto, len(ids))
-	}
-	var vals1 []ScreenViewDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
 			return nil, err
 		}
@@ -4950,11 +5050,6 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals1)
-	} else {
-		vals1 = make([]ScreenViewDto, len(ids))
-	}
-	var vals2 []ScreenModelDto
-	if all || present2 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
 			return nil, err
 		}
@@ -4963,7 +5058,53 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 		}
 		remap.Apply(&vals2)
 	} else {
-		vals2 = make([]ScreenModelDto, len(ids))
+		present0 := false
+		present1 := false
+		present2 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.ScreenLayout":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.ScreenView":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			case "gone.test/demo.ScreenModel":
+				present2 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
+					return nil, err
+				}
+				if len(vals2) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals2)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]ScreenLayoutDto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]ScreenViewDto, len(ids))
+		}
+		if !present2 {
+			vals2 = make([]ScreenModelDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -5424,23 +5565,10 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 		return nil, err
 	}
 	all := len(saved.Components) == 0
-	present0 := false
-	present1 := false
-	present2 := false
-	for _, name := range saved.Components {
-		switch name {
-		case "gone.test/demo.ScreenLayout":
-			present0 = true
-		case "gone.test/demo.SubScreenView":
-			present1 = true
-		case "gone.test/demo.SubScreenModel":
-			present2 = true
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
-	}
 	var vals0 []ScreenLayoutDto
-	if all || present0 {
+	var vals1 []SubScreenViewDto
+	var vals2 []SubScreenModelDto
+	if all {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
 			return nil, err
 		}
@@ -5448,11 +5576,6 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals0)
-	} else {
-		vals0 = make([]ScreenLayoutDto, len(ids))
-	}
-	var vals1 []SubScreenViewDto
-	if all || present1 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
 			return nil, err
 		}
@@ -5460,11 +5583,6 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 			return nil, ecs.ErrInvalidSave
 		}
 		remap.Apply(&vals1)
-	} else {
-		vals1 = make([]SubScreenViewDto, len(ids))
-	}
-	var vals2 []SubScreenModelDto
-	if all || present2 {
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
@@ -5473,7 +5591,53 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 		}
 		remap.Apply(&vals2)
 	} else {
-		vals2 = make([]SubScreenModelDto, len(ids))
+		present0 := false
+		present1 := false
+		present2 := false
+		for _, name := range saved.Components {
+			switch name {
+			case "gone.test/demo.ScreenLayout":
+				present0 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
+					return nil, err
+				}
+				if len(vals0) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals0)
+			case "gone.test/demo.SubScreenView":
+				present1 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
+					return nil, err
+				}
+				if len(vals1) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals1)
+			case "gone.test/demo.SubScreenModel":
+				present2 = true
+				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
+					return nil, err
+				}
+				if len(vals2) != len(ids) {
+					return nil, ecs.ErrInvalidSave
+				}
+				remap.Apply(&vals2)
+			default:
+				if err := ecs.SkipMigrated(w, name); err != nil {
+					return nil, err
+				}
+			}
+		}
+		if !present0 {
+			vals0 = make([]ScreenLayoutDto, len(ids))
+		}
+		if !present1 {
+			vals1 = make([]SubScreenViewDto, len(ids))
+		}
+		if !present2 {
+			vals2 = make([]SubScreenModelDto, len(ids))
+		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {
@@ -5791,12 +5955,6 @@ func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 	var blocks []int
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
-	}
-	for _, name := range saved.Components {
-		switch name {
-		default:
-			return nil, ecs.ErrInvalidSave
-		}
 	}
 	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
 	if err != nil {

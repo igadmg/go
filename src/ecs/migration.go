@@ -87,3 +87,27 @@ func setLoadSchema(s *Schema) *Schema {
 	loadSchemaMu.Unlock()
 	return prev
 }
+
+// SkipMigrated consumes the section of a saved component that no longer
+// exists in the current build. A registered migration decodes the old DTO
+// and discards it (into is nil); without one the save cannot be read.
+func SkipMigrated(dec Decoder, typeName string) error {
+	loadSchemaMu.Lock()
+	saved := loadSchema
+	loadSchemaMu.Unlock()
+	from := 0
+	if saved != nil {
+		old, ok := saved.Types[typeName]
+		if !ok {
+			return fmt.Errorf("%w: the save has no type %s", ErrInvalidSave, typeName)
+		}
+		from = old.Version
+	}
+	migrationMu.RLock()
+	fn := migrations[typeName]
+	migrationMu.RUnlock()
+	if fn == nil {
+		return &MigrationNeeded{Types: []string{typeName}}
+	}
+	return fn(dec, from, nil)
+}

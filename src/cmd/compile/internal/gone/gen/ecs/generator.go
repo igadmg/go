@@ -1029,33 +1029,54 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn nil, err\n\t}\n")
 	b.WriteString("\tvar blocks []int\n")
 	b.WriteString("\tif err := w.Decode(&blocks); err != nil {\n\t\treturn nil, err\n\t}\n")
+	// decode renders the DTO read of one saved component. The slices are
+	// read in the save's component order, so an unknown (removed) section
+	// can be skipped at the right position.
+	decode := func(indent string, i int, c componentMeta) string {
+		var d strings.Builder
+		fmt.Fprintf(&d, "%sif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n", indent, alias, c.fullName, i)
+		fmt.Fprintf(&d, "%s\treturn nil, err\n%s}\n", indent, indent)
+		fmt.Fprintf(&d, "%sif len(vals%d) != len(ids) {\n%s\treturn nil, %s.ErrInvalidSave\n%s}\n", indent, i, indent, alias, indent)
+		fmt.Fprintf(&d, "%sremap.Apply(&vals%d)\n", indent, i)
+		return d.String()
+	}
 	if hasSaved {
 		b.WriteString("\tall := len(saved.Components) == 0\n")
 	}
 	for i, c := range em.components {
-		if !c.save {
-			continue
+		if c.save {
+			fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
 		}
-		fmt.Fprintf(&b, "\tpresent%d := false\n", i)
 	}
-	b.WriteString("\tfor _, name := range saved.Components {\n\t\tswitch name {\n")
-	for i, c := range em.components {
-		if !c.save {
-			continue
+	if hasSaved {
+		b.WriteString("\tif all {\n")
+		for i, c := range em.components {
+			if c.save {
+				b.WriteString(decode("\t\t", i, c))
+			}
 		}
-		fmt.Fprintf(&b, "\t\tcase %q:\n\t\t\tpresent%d = true\n", c.fullName, i)
-	}
-	b.WriteString("\t\tdefault:\n\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t}\n\t}\n")
-	for i, c := range em.components {
-		if !c.save {
-			continue
+		b.WriteString("\t} else {\n")
+		for i, c := range em.components {
+			if c.save {
+				fmt.Fprintf(&b, "\t\tpresent%d := false\n", i)
+			}
 		}
-		fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
-		fmt.Fprintf(&b, "\tif all || present%d {\n", i)
-		fmt.Fprintf(&b, "\t\tif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n\t\t\treturn nil, err\n\t\t}\n", alias, c.fullName, i)
-		fmt.Fprintf(&b, "\t\tif len(vals%d) != len(ids) {\n\t\t\treturn nil, %s.ErrInvalidSave\n\t\t}\n", i, alias)
-		fmt.Fprintf(&b, "\t\tremap.Apply(&vals%d)\n", i)
-		fmt.Fprintf(&b, "\t} else {\n\t\tvals%d = make([]%s, len(ids))\n\t}\n", i, c.dto)
+		b.WriteString("\t\tfor _, name := range saved.Components {\n\t\t\tswitch name {\n")
+		for i, c := range em.components {
+			if !c.save {
+				continue
+			}
+			fmt.Fprintf(&b, "\t\t\tcase %q:\n\t\t\t\tpresent%d = true\n", c.fullName, i)
+			b.WriteString(decode("\t\t\t\t", i, c))
+		}
+		b.WriteString("\t\t\tdefault:\n\t\t\t\tif err := " + alias + ".SkipMigrated(w, name); err != nil {\n\t\t\t\t\treturn nil, err\n\t\t\t\t}\n\t\t\t}\n\t\t}\n")
+		for i, c := range em.components {
+			if !c.save {
+				continue
+			}
+			fmt.Fprintf(&b, "\t\tif !present%d {\n\t\t\tvals%d = make([]%s, len(ids))\n\t\t}\n", i, i, c.dto)
+		}
+		b.WriteString("\t}\n")
 	}
 	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks)\n")
 	b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
