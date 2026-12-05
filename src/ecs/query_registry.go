@@ -100,10 +100,72 @@ func QuerySources[Q any]() int {
 	return len(queryRegistryByType[reflect.TypeFor[Q]()])
 }
 
-// ResetQueryRegistry drops every registration. Registrations normally happen
-// once, at program start; tests use it to isolate cases.
+// ResetQueryRegistry drops every registration, including the package
+// registration functions. Registrations normally happen once, at program
+// start; tests use it to isolate cases.
 func ResetQueryRegistry() {
 	queryRegistryMu.Lock()
 	queryRegistryByType = map[reflect.Type][]querySource{}
 	queryRegistryMu.Unlock()
+
+	queryPackagesMu.Lock()
+	queryPackages = nil
+	queryPackagesRun = false
+	queryPackagesHandled = false
+	queryPackagesMu.Unlock()
+}
+
+// Query package registrations.
+//
+// A package with .gone entities gets a generated RegisterQueries listing every
+// query its entities satisfy (the global query phase, gone/tools/querygen).
+// The generated file also calls RegisterQueryPackage from init, so a program
+// runs all of them with one call instead of naming every package by hand.
+
+var (
+	queryPackagesMu      sync.Mutex
+	queryPackages        []func() bool
+	queryPackagesRun     bool
+	queryPackagesHandled bool
+)
+
+// RegisterQueryPackage adds a package's registration function to the global
+// query phase. Generated code calls it from init; a program calls
+// RunQueryRegistrations once, after the main world is installed.
+func RegisterQueryPackage(register func() bool) {
+	if register == nil {
+		return
+	}
+
+	queryPackagesMu.Lock()
+	queryPackages = append(queryPackages, register)
+	queryPackagesMu.Unlock()
+}
+
+// RunQueryRegistrations runs every registered package function once and
+// reports whether any package registered a source. Later calls repeat the
+// first answer: registrations are a start-up step, not a per-frame one.
+func RunQueryRegistrations() bool {
+	queryPackagesMu.Lock()
+	if queryPackagesRun {
+		handled := queryPackagesHandled
+		queryPackagesMu.Unlock()
+		return handled
+	}
+	queryPackagesRun = true
+	packages := append([]func() bool(nil), queryPackages...)
+	queryPackagesMu.Unlock()
+
+	handled := false
+	for _, register := range packages {
+		if register() {
+			handled = true
+		}
+	}
+
+	queryPackagesMu.Lock()
+	queryPackagesHandled = handled
+	queryPackagesMu.Unlock()
+
+	return handled
 }
