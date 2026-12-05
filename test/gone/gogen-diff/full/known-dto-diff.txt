@@ -1,0 +1,6 @@
+type game.ColonyModelComponentDto struct { Name string; Player ecs.Id }
+type game.TestEmptyModelEntityDto struct { Model TestEmptyModelComponentDto }
+type game.TestNationEntityDto struct { Model TestNationModelComponentDto }
+type game.TestPlayerNationEntityDto struct { Model TestPlayerNationModelComponentDto }
+type game.TestPlayerNationModelComponentDto struct { Id int; Name string; TaxRate uint8; Gold uint32 }
+type game.WorldModelComponentDto struct { Date string; Colonies []ecs.Id }

@@ -1,0 +1,422 @@
+func (game.BaseTestMapInfoViewEntity) Cursor() CursorEntity
+func (game.BaseTestMapInfoViewEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.BaseTestMapInfoViewEntity) DeferCursor()
+func (game.BaseTestMapInfoViewEntity) DeferPlayer()
+func (game.BaseTestMapInfoViewEntity) DeferWorld()
+func (game.BaseTestMapInfoViewEntity) Player() PlayerEntity
+func (game.BaseTestMapInfoViewEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.BaseTestMapInfoViewEntity) ResetCursor()
+func (game.BaseTestMapInfoViewEntity) ResetPlayer()
+func (game.BaseTestMapInfoViewEntity) ResetWorld()
+func (game.BaseTestMapInfoViewEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.BaseTestMapInfoViewEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.BaseTestMapInfoViewEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.BaseTestMapInfoViewEntity) WithCursor(func(CursorEntity)) bool
+func (game.BaseTestMapInfoViewEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.BaseTestMapInfoViewEntity) WithWorld(func(WorldEntity)) bool
+func (game.BaseTestMapInfoViewEntity) World() WorldEntity
+func (game.BaseTestMapInfoViewEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.BaseTestMapViewEntity) DeferPlayer()
+func (game.BaseTestMapViewEntity) DeferWorld()
+func (game.BaseTestMapViewEntity) Player() PlayerEntity
+func (game.BaseTestMapViewEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.BaseTestMapViewEntity) ResetPlayer()
+func (game.BaseTestMapViewEntity) ResetWorld()
+func (game.BaseTestMapViewEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.BaseTestMapViewEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.BaseTestMapViewEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.BaseTestMapViewEntity) WithWorld(func(WorldEntity)) bool
+func (game.BaseTestMapViewEntity) World() WorldEntity
+func (game.BaseTestMapViewEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.Colony2ScreenEntity) Colony() ColonyEntity
+func (game.Colony2ScreenEntity) ColonyRef() ecs.Ref[ColonyEntity]
+func (game.Colony2ScreenEntity) Cursor() CursorEntity
+func (game.Colony2ScreenEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.Colony2ScreenEntity) DeferColony()
+func (game.Colony2ScreenEntity) DeferCursor()
+func (game.Colony2ScreenEntity) DeferPlayer()
+func (game.Colony2ScreenEntity) DeferWorld()
+func (game.Colony2ScreenEntity) Player() PlayerEntity
+func (game.Colony2ScreenEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.Colony2ScreenEntity) ResetColony()
+func (game.Colony2ScreenEntity) ResetCursor()
+func (game.Colony2ScreenEntity) ResetPlayer()
+func (game.Colony2ScreenEntity) ResetWorld()
+func (game.Colony2ScreenEntity) SetColony(ecs.Ref[ColonyEntity])
+func (game.Colony2ScreenEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.Colony2ScreenEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.Colony2ScreenEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.Colony2ScreenEntity) WithColony(func(ColonyEntity)) bool
+func (game.Colony2ScreenEntity) WithCursor(func(CursorEntity)) bool
+func (game.Colony2ScreenEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.Colony2ScreenEntity) WithWorld(func(WorldEntity)) bool
+func (game.Colony2ScreenEntity) World() WorldEntity
+func (game.Colony2ScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.ColonyEntity) DeferPlayer()
+func (game.ColonyEntity) Name() string
+func (game.ColonyEntity) Player() PlayerEntity
+func (game.ColonyEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.ColonyEntity) ResetPlayer()
+func (game.ColonyEntity) SetName(string)
+func (game.ColonyEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.ColonyEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.ColonyScreenEntity) Background() gfx.DrawEntity
+func (game.ColonyScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ColonyScreenEntity) Colony() ColonyEntity
+func (game.ColonyScreenEntity) ColonyRef() ecs.Ref[ColonyEntity]
+func (game.ColonyScreenEntity) Cursor() CursorEntity
+func (game.ColonyScreenEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.ColonyScreenEntity) DeferBackground()
+func (game.ColonyScreenEntity) DeferColony()
+func (game.ColonyScreenEntity) DeferCursor()
+func (game.ColonyScreenEntity) DeferLoadingIndicator()
+func (game.ColonyScreenEntity) DeferPanelBackground()
+func (game.ColonyScreenEntity) DeferPlayer()
+func (game.ColonyScreenEntity) DeferWorld()
+func (game.ColonyScreenEntity) LoadingIndicator() gfx.AnimatedSprite
+func (game.ColonyScreenEntity) LoadingIndicatorRef() ecs.Ref[gfx.AnimatedSprite]
+func (game.ColonyScreenEntity) PanelBackground() gfx.DrawEntity
+func (game.ColonyScreenEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ColonyScreenEntity) Player() PlayerEntity
+func (game.ColonyScreenEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.ColonyScreenEntity) ResetBackground()
+func (game.ColonyScreenEntity) ResetColony()
+func (game.ColonyScreenEntity) ResetCursor()
+func (game.ColonyScreenEntity) ResetLoadingIndicator()
+func (game.ColonyScreenEntity) ResetPanelBackground()
+func (game.ColonyScreenEntity) ResetPlayer()
+func (game.ColonyScreenEntity) ResetWorld()
+func (game.ColonyScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ColonyScreenEntity) SetColony(ecs.Ref[ColonyEntity])
+func (game.ColonyScreenEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.ColonyScreenEntity) SetLoadingIndicator(ecs.Ref[gfx.AnimatedSprite])
+func (game.ColonyScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ColonyScreenEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.ColonyScreenEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.ColonyScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.ColonyScreenEntity) WithColony(func(ColonyEntity)) bool
+func (game.ColonyScreenEntity) WithCursor(func(CursorEntity)) bool
+func (game.ColonyScreenEntity) WithLoadingIndicator(func(gfx.AnimatedSprite)) bool
+func (game.ColonyScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.ColonyScreenEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.ColonyScreenEntity) WithWorld(func(WorldEntity)) bool
+func (game.ColonyScreenEntity) World() WorldEntity
+func (game.ColonyScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.ComplexScreenEntity) Background() gfx.DrawEntity
+func (game.ComplexScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ComplexScreenEntity) Cursor() CursorEntity
+func (game.ComplexScreenEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.ComplexScreenEntity) DeferBackground()
+func (game.ComplexScreenEntity) DeferCursor()
+func (game.ComplexScreenEntity) DeferPlayer()
+func (game.ComplexScreenEntity) DeferWorld()
+func (game.ComplexScreenEntity) Player() PlayerEntity
+func (game.ComplexScreenEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.ComplexScreenEntity) ResetBackground()
+func (game.ComplexScreenEntity) ResetCursor()
+func (game.ComplexScreenEntity) ResetPlayer()
+func (game.ComplexScreenEntity) ResetWorld()
+func (game.ComplexScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ComplexScreenEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.ComplexScreenEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.ComplexScreenEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.ComplexScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.ComplexScreenEntity) WithCursor(func(CursorEntity)) bool
+func (game.ComplexScreenEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.ComplexScreenEntity) WithWorld(func(WorldEntity)) bool
+func (game.ComplexScreenEntity) World() WorldEntity
+func (game.ComplexScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.ControlEntity) Background() gfx.DrawEntity
+func (game.ControlEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ControlEntity) Cursor() CursorEntity
+func (game.ControlEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.ControlEntity) DeferBackground()
+func (game.ControlEntity) DeferCursor()
+func (game.ControlEntity) DeferPanelBackground()
+func (game.ControlEntity) DeferPlayer()
+func (game.ControlEntity) DeferWorld()
+func (game.ControlEntity) PanelBackground() gfx.DrawEntity
+func (game.ControlEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ControlEntity) Player() PlayerEntity
+func (game.ControlEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.ControlEntity) ResetBackground()
+func (game.ControlEntity) ResetCursor()
+func (game.ControlEntity) ResetPanelBackground()
+func (game.ControlEntity) ResetPlayer()
+func (game.ControlEntity) ResetWorld()
+func (game.ControlEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ControlEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.ControlEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ControlEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.ControlEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.ControlEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.ControlEntity) WithCursor(func(CursorEntity)) bool
+func (game.ControlEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.ControlEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.ControlEntity) WithWorld(func(WorldEntity)) bool
+func (game.ControlEntity) World() WorldEntity
+func (game.ControlEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.CursorEntity) DeferWorld()
+func (game.CursorEntity) ResetWorld()
+func (game.CursorEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.CursorEntity) SetXy(vector2.Int)
+func (game.CursorEntity) WithWorld(func(WorldEntity)) bool
+func (game.CursorEntity) World() WorldEntity
+func (game.CursorEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.CursorEntity) Xy() vector2.Int
+func (game.ScreenEntity) Background() gfx.DrawEntity
+func (game.ScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ScreenEntity) Cursor() CursorEntity
+func (game.ScreenEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.ScreenEntity) DeferBackground()
+func (game.ScreenEntity) DeferCursor()
+func (game.ScreenEntity) DeferLoadingIndicator()
+func (game.ScreenEntity) DeferPanelBackground()
+func (game.ScreenEntity) DeferPlayer()
+func (game.ScreenEntity) DeferWorld()
+func (game.ScreenEntity) LoadingIndicator() gfx.AnimatedSprite
+func (game.ScreenEntity) LoadingIndicatorRef() ecs.Ref[gfx.AnimatedSprite]
+func (game.ScreenEntity) PanelBackground() gfx.DrawEntity
+func (game.ScreenEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.ScreenEntity) Player() PlayerEntity
+func (game.ScreenEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.ScreenEntity) ResetBackground()
+func (game.ScreenEntity) ResetCursor()
+func (game.ScreenEntity) ResetLoadingIndicator()
+func (game.ScreenEntity) ResetPanelBackground()
+func (game.ScreenEntity) ResetPlayer()
+func (game.ScreenEntity) ResetWorld()
+func (game.ScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ScreenEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.ScreenEntity) SetLoadingIndicator(ecs.Ref[gfx.AnimatedSprite])
+func (game.ScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.ScreenEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.ScreenEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.ScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.ScreenEntity) WithCursor(func(CursorEntity)) bool
+func (game.ScreenEntity) WithLoadingIndicator(func(gfx.AnimatedSprite)) bool
+func (game.ScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.ScreenEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.ScreenEntity) WithWorld(func(WorldEntity)) bool
+func (game.ScreenEntity) World() WorldEntity
+func (game.ScreenEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.SubScreenEntity) Background() gfx.DrawEntity
+func (game.SubScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SubScreenEntity) DeferBackground()
+func (game.SubScreenEntity) DeferForeground()
+func (game.SubScreenEntity) DeferLoadingIndicator()
+func (game.SubScreenEntity) DeferPanelBackground()
+func (game.SubScreenEntity) DeferPanelForeground()
+func (game.SubScreenEntity) Foreground() gfx.DrawEntity
+func (game.SubScreenEntity) ForegroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SubScreenEntity) LoadingIndicator() gfx.AnimatedSprite
+func (game.SubScreenEntity) LoadingIndicatorRef() ecs.Ref[gfx.AnimatedSprite]
+func (game.SubScreenEntity) PanelBackground() gfx.DrawEntity
+func (game.SubScreenEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SubScreenEntity) PanelForeground() gfx.DrawEntity
+func (game.SubScreenEntity) PanelForegroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SubScreenEntity) ResetBackground()
+func (game.SubScreenEntity) ResetForeground()
+func (game.SubScreenEntity) ResetLoadingIndicator()
+func (game.SubScreenEntity) ResetPanelBackground()
+func (game.SubScreenEntity) ResetPanelForeground()
+func (game.SubScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SubScreenEntity) SetForeground(ecs.Ref[gfx.DrawEntity])
+func (game.SubScreenEntity) SetLoadingIndicator(ecs.Ref[gfx.AnimatedSprite])
+func (game.SubScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SubScreenEntity) SetPanelForeground(ecs.Ref[gfx.DrawEntity])
+func (game.SubScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.SubScreenEntity) WithForeground(func(gfx.DrawEntity)) bool
+func (game.SubScreenEntity) WithLoadingIndicator(func(gfx.AnimatedSprite)) bool
+func (game.SubScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.SubScreenEntity) WithPanelForeground(func(gfx.DrawEntity)) bool
+func (game.SystemControlEntity) Background() gfx.DrawEntity
+func (game.SystemControlEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SystemControlEntity) DeferBackground()
+func (game.SystemControlEntity) DeferPanelBackground()
+func (game.SystemControlEntity) PanelBackground() gfx.DrawEntity
+func (game.SystemControlEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SystemControlEntity) ResetBackground()
+func (game.SystemControlEntity) ResetPanelBackground()
+func (game.SystemControlEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SystemControlEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SystemControlEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.SystemControlEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.SystemScreenEntity) Background() gfx.DrawEntity
+func (game.SystemScreenEntity) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SystemScreenEntity) Control() SystemControlEntity
+func (game.SystemScreenEntity) ControlRef() ecs.Ref[SystemControlEntity]
+func (game.SystemScreenEntity) DeferBackground()
+func (game.SystemScreenEntity) DeferControl()
+func (game.SystemScreenEntity) DeferPanelBackground()
+func (game.SystemScreenEntity) PanelBackground() gfx.DrawEntity
+func (game.SystemScreenEntity) PanelBackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.SystemScreenEntity) ResetBackground()
+func (game.SystemScreenEntity) ResetControl()
+func (game.SystemScreenEntity) ResetPanelBackground()
+func (game.SystemScreenEntity) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SystemScreenEntity) SetControl(ecs.Ref[SystemControlEntity])
+func (game.SystemScreenEntity) SetPanelBackground(ecs.Ref[gfx.DrawEntity])
+func (game.SystemScreenEntity) WithBackground(func(gfx.DrawEntity)) bool
+func (game.SystemScreenEntity) WithControl(func(SystemControlEntity)) bool
+func (game.SystemScreenEntity) WithPanelBackground(func(gfx.DrawEntity)) bool
+func (game.TestMapScreen) Background() gfx.DrawEntity
+func (game.TestMapScreen) BackgroundRef() ecs.Ref[gfx.DrawEntity]
+func (game.TestMapScreen) Cursor() CursorEntity
+func (game.TestMapScreen) CursorRef() ecs.Ref[CursorEntity]
+func (game.TestMapScreen) DeferBackground()
+func (game.TestMapScreen) DeferCursor()
+func (game.TestMapScreen) DeferInfoView()
+func (game.TestMapScreen) DeferMapView()
+func (game.TestMapScreen) DeferPlayer()
+func (game.TestMapScreen) DeferWorld()
+func (game.TestMapScreen) InfoView() BaseTestMapInfoViewEntity
+func (game.TestMapScreen) InfoViewRef() ecs.Ref[BaseTestMapInfoViewEntity]
+func (game.TestMapScreen) MapView() TestMapViewEntity
+func (game.TestMapScreen) MapViewRef() ecs.Ref[TestMapViewEntity]
+func (game.TestMapScreen) Player() PlayerEntity
+func (game.TestMapScreen) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.TestMapScreen) ResetBackground()
+func (game.TestMapScreen) ResetCursor()
+func (game.TestMapScreen) ResetInfoView()
+func (game.TestMapScreen) ResetMapView()
+func (game.TestMapScreen) ResetPlayer()
+func (game.TestMapScreen) ResetWorld()
+func (game.TestMapScreen) SetBackground(ecs.Ref[gfx.DrawEntity])
+func (game.TestMapScreen) SetCursor(ecs.Ref[CursorEntity])
+func (game.TestMapScreen) SetInfoView(ecs.Ref[BaseTestMapInfoViewEntity])
+func (game.TestMapScreen) SetMapView(ecs.Ref[TestMapViewEntity])
+func (game.TestMapScreen) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.TestMapScreen) SetWorld(ecs.Ref[WorldEntity])
+func (game.TestMapScreen) WithBackground(func(gfx.DrawEntity)) bool
+func (game.TestMapScreen) WithCursor(func(CursorEntity)) bool
+func (game.TestMapScreen) WithInfoView(func(BaseTestMapInfoViewEntity)) bool
+func (game.TestMapScreen) WithMapView(func(TestMapViewEntity)) bool
+func (game.TestMapScreen) WithPlayer(func(PlayerEntity)) bool
+func (game.TestMapScreen) WithWorld(func(WorldEntity)) bool
+func (game.TestMapScreen) World() WorldEntity
+func (game.TestMapScreen) WorldRef() ecs.Ref[WorldEntity]
+func (game.TestMapViewEntity) Cursor() CursorEntity
+func (game.TestMapViewEntity) CursorRef() ecs.Ref[CursorEntity]
+func (game.TestMapViewEntity) DeferCursor()
+func (game.TestMapViewEntity) DeferPlayer()
+func (game.TestMapViewEntity) DeferWorld()
+func (game.TestMapViewEntity) Player() PlayerEntity
+func (game.TestMapViewEntity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.TestMapViewEntity) ResetCursor()
+func (game.TestMapViewEntity) ResetPlayer()
+func (game.TestMapViewEntity) ResetWorld()
+func (game.TestMapViewEntity) SetCursor(ecs.Ref[CursorEntity])
+func (game.TestMapViewEntity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.TestMapViewEntity) SetWorld(ecs.Ref[WorldEntity])
+func (game.TestMapViewEntity) WithCursor(func(CursorEntity)) bool
+func (game.TestMapViewEntity) WithPlayer(func(PlayerEntity)) bool
+func (game.TestMapViewEntity) WithWorld(func(WorldEntity)) bool
+func (game.TestMapViewEntity) World() WorldEntity
+func (game.TestMapViewEntity) WorldRef() ecs.Ref[WorldEntity]
+func (game.TestMessageBox) Content() TestMessageBoxViewI
+func (game.TestMessageBox) DeferPanel()
+func (game.TestMessageBox) Panel() gfx.DrawEntity
+func (game.TestMessageBox) PanelRef() ecs.Ref[gfx.DrawEntity]
+func (game.TestMessageBox) ResetPanel()
+func (game.TestMessageBox) ResultFn() func(int)
+func (game.TestMessageBox) SetContent(TestMessageBoxViewI)
+func (game.TestMessageBox) SetPanel(ecs.Ref[gfx.DrawEntity])
+func (game.TestMessageBox) SetResultFn(func(int))
+func (game.TestMessageBox) WithPanel(func(gfx.DrawEntity)) bool
+func (game.TestMessageBoxWithChoice) Content() TestMessageBoxViewI
+func (game.TestMessageBoxWithChoice) DeferMenu()
+func (game.TestMessageBoxWithChoice) DeferPanel()
+func (game.TestMessageBoxWithChoice) Menu() PlayerEntity
+func (game.TestMessageBoxWithChoice) MenuRef() ecs.Ref[PlayerEntity]
+func (game.TestMessageBoxWithChoice) Panel() gfx.DrawEntity
+func (game.TestMessageBoxWithChoice) PanelRef() ecs.Ref[gfx.DrawEntity]
+func (game.TestMessageBoxWithChoice) ResetMenu()
+func (game.TestMessageBoxWithChoice) ResetPanel()
+func (game.TestMessageBoxWithChoice) ResultFn() func(int)
+func (game.TestMessageBoxWithChoice) SetContent(TestMessageBoxViewI)
+func (game.TestMessageBoxWithChoice) SetMenu(ecs.Ref[PlayerEntity])
+func (game.TestMessageBoxWithChoice) SetPanel(ecs.Ref[gfx.DrawEntity])
+func (game.TestMessageBoxWithChoice) SetResultFn(func(int))
+func (game.TestMessageBoxWithChoice) WithMenu(func(PlayerEntity)) bool
+func (game.TestMessageBoxWithChoice) WithPanel(func(gfx.DrawEntity)) bool
+func (game.TestNationEntity) Name() string
+func (game.TestNationEntity) NationId() int
+func (game.TestNationEntity) SetName(string)
+func (game.TestNationEntity) SetNationId(int)
+func (game.TestOptional1Entity) DeferPlayer()
+func (game.TestOptional1Entity) Name() string
+func (game.TestOptional1Entity) Player() PlayerEntity
+func (game.TestOptional1Entity) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.TestOptional1Entity) ResetPlayer()
+func (game.TestOptional1Entity) SetName(string)
+func (game.TestOptional1Entity) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.TestOptional1Entity) WithPlayer(func(PlayerEntity)) bool
+func (game.TestOptional2Entity) AppendColonies(ecs.Ref[ColonyEntity])
+func (game.TestOptional2Entity) Colonies() []ecs.Ref[ColonyEntity]
+func (game.TestOptional2Entity) ColoniesSeq() iter.Seq[ColonyEntity]
+func (game.TestOptional2Entity) Date() string
+func (game.TestOptional2Entity) DeleteColonies(ecs.Ref[ColonyEntity]) bool
+func (game.TestOptional2Entity) GetColonies(int) ColonyEntity
+func (game.TestOptional2Entity) GetColoniesRef(int) ecs.Ref[ColonyEntity]
+func (game.TestOptional2Entity) ResetColonies([]ecs.Ref[ColonyEntity])
+func (game.TestOptional2Entity) SetColonies(int, ecs.Ref[ColonyEntity])
+func (game.TestOptional2Entity) SetDate(string)
+func (game.TestOptional2EntityQuery) AppendColonies(ecs.Ref[ColonyEntity])
+func (game.TestOptional2EntityQuery) Colonies() []ecs.Ref[ColonyEntity]
+func (game.TestOptional2EntityQuery) ColoniesSeq() iter.Seq[ColonyEntity]
+func (game.TestOptional2EntityQuery) Date() string
+func (game.TestOptional2EntityQuery) DeleteColonies(ecs.Ref[ColonyEntity]) bool
+func (game.TestOptional2EntityQuery) GetColonies(int) ColonyEntity
+func (game.TestOptional2EntityQuery) GetColoniesRef(int) ecs.Ref[ColonyEntity]
+func (game.TestOptional2EntityQuery) ResetColonies([]ecs.Ref[ColonyEntity])
+func (game.TestOptional2EntityQuery) SetColonies(int, ecs.Ref[ColonyEntity])
+func (game.TestOptional2EntityQuery) SetDate(string)
+func (game.TestOptionalQuery) AppendColonies(ecs.Ref[ColonyEntity])
+func (game.TestOptionalQuery) Colonies() []ecs.Ref[ColonyEntity]
+func (game.TestOptionalQuery) ColoniesSeq() iter.Seq[ColonyEntity]
+func (game.TestOptionalQuery) Date() string
+func (game.TestOptionalQuery) DeferPlayer()
+func (game.TestOptionalQuery) DeleteColonies(ecs.Ref[ColonyEntity]) bool
+func (game.TestOptionalQuery) GetColonies(int) ColonyEntity
+func (game.TestOptionalQuery) GetColoniesRef(int) ecs.Ref[ColonyEntity]
+func (game.TestOptionalQuery) Name() string
+func (game.TestOptionalQuery) Player() PlayerEntity
+func (game.TestOptionalQuery) PlayerRef() ecs.Ref[PlayerEntity]
+func (game.TestOptionalQuery) ResetColonies([]ecs.Ref[ColonyEntity])
+func (game.TestOptionalQuery) ResetPlayer()
+func (game.TestOptionalQuery) SetColonies(int, ecs.Ref[ColonyEntity])
+func (game.TestOptionalQuery) SetDate(string)
+func (game.TestOptionalQuery) SetName(string)
+func (game.TestOptionalQuery) SetPlayer(ecs.Ref[PlayerEntity])
+func (game.TestOptionalQuery) WithPlayer(func(PlayerEntity)) bool
+func (game.TestPlayerNationEntity) Gold() uint32
+func (game.TestPlayerNationEntity) Name() string
+func (game.TestPlayerNationEntity) NationId() int
+func (game.TestPlayerNationEntity) SetGold(uint32)
+func (game.TestPlayerNationEntity) SetName(string)
+func (game.TestPlayerNationEntity) SetNationId(int)
+func (game.TestPlayerNationEntity) SetTaxRate(uint8)
+func (game.TestPlayerNationEntity) TaxRate() uint8
+func (game.WorldEntity) AppendColonies(ecs.Ref[ColonyEntity])
+func (game.WorldEntity) Colonies() []ecs.Ref[ColonyEntity]
+func (game.WorldEntity) ColoniesSeq() iter.Seq[ColonyEntity]
+func (game.WorldEntity) Date() string
+func (game.WorldEntity) DeleteColonies(ecs.Ref[ColonyEntity]) bool
+func (game.WorldEntity) GetColonies(int) ColonyEntity
+func (game.WorldEntity) GetColoniesRef(int) ecs.Ref[ColonyEntity]
+func (game.WorldEntity) ResetColonies([]ecs.Ref[ColonyEntity])
+func (game.WorldEntity) SetColonies(int, ecs.Ref[ColonyEntity])
+func (game.WorldEntity) SetDate(string)
+func (uix.Archetype1_1_1) A() int
+func (uix.Archetype1_1_1) Bee() int
+func (uix.Archetype1_1_1) SetA(int)
+func (uix.Archetype1_1_1) SetBee(int)
+type game.ColonyModelComponentDto struct { Name string; Player ecs.Id }
+type game.CursorComponentDto struct { xy vector2.Int }
+type game.TestEmptyModelEntityDto struct { Model TestEmptyModelComponentDto }
+type game.TestNationEntityDto struct { Model TestNationModelComponentDto }
+type game.TestNationModelComponentDto struct { Id int; Name string }
+type game.TestPlayerNationEntityDto struct { Model TestPlayerNationModelComponentDto }
+type game.TestPlayerNationModelComponentDto struct { Id int; Name string; TaxRate uint8; Gold uint32 }
+type game.WorldModelComponentDto struct { Date string; Colonies []ecs.Id }

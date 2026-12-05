@@ -126,5 +126,6 @@ echo "== GONE state files and go test"
 
 echo "== console ECS demo"
 "$root/gone/scripts/ecs-demo.sh" --quiet
+"$root/test/gone/gogen-diff/full/check.sh"
 
 echo "== ok"
