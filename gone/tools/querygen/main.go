@@ -282,6 +282,10 @@ func run(root string) error {
 				body.WriteString("\t}\n}\n\n")
 			}
 		}
+		if len(f.Worlds) == 0 {
+			generateRegistrations(&body, imports, f, files, pkgNames, pkgImports)
+		}
+
 		if body.Len() == 0 {
 			// Nothing to generate any more: drop a file left by an earlier
 			// run, it refers to queries that are gone.
@@ -317,6 +321,189 @@ func run(root string) error {
 		}
 	}
 	return nil
+}
+
+// generateRegistrations writes the query sources of a package that owns
+// entities but declares no world: the dynamic-world case. Such a package has
+// no world query methods, and the query it satisfies may be declared in a
+// package it cannot be seen from (the query owner cannot import the storage
+// owner). The package registers its own sources in the global query phase
+// instead, and the generated init hands RegisterQueries to ecs, so the
+// program runs them all with one call.
+func generateRegistrations(body *strings.Builder, imports map[string]string, f *meta, files []*meta, pkgNames map[string]string, pkgImports map[string]map[string]bool) {
+	type source struct {
+		name    string
+		qname   string
+		alias   string
+		pkgPath string
+		entity  metaEnt
+		query   metaQuery
+		names   []string
+		exprs   []string
+	}
+
+	var sources []source
+	for _, q := range allQueries(files) {
+		alias := ""
+		if q.Package != f.Package {
+			// Code in another package can only use exported queries, a main
+			// package cannot be imported, and a cycle is not an import.
+			if !token.IsExported(q.Name) || pkgNames[q.Package] == "main" {
+				continue
+			}
+			if dependsOn(q.Package, f.Package, pkgImports) {
+				continue
+			}
+			var ok bool
+			alias, ok = imports[q.Package]
+			if !ok {
+				alias = "q" + strconv.Itoa(len(imports))
+				imports[q.Package] = alias
+			}
+		}
+		qname := q.Name
+		if alias != "" {
+			qname = alias + "." + q.Name
+		}
+
+		for _, ent := range f.Entities {
+			names, exprs, ok := matchLocalEntity(ent, q)
+			if !ok {
+				continue
+			}
+			sources = append(sources, source{
+				name:    querySourceName(ent, q, alias),
+				qname:   qname,
+				alias:   alias,
+				pkgPath: q.Package,
+				entity:  ent,
+				query:   q,
+				names:   names,
+				exprs:   exprs,
+			})
+		}
+	}
+
+	if len(sources) == 0 {
+		return
+	}
+
+	// Only the packages a source actually names are imported: a query that
+	// matched no entity must not leave an unused import behind.
+	clear(imports)
+	for _, s := range sources {
+		if s.alias != "" {
+			imports[s.pkgPath] = s.alias
+		}
+	}
+	imports["ecs"] = ""
+
+	for _, s := range sources {
+		fmt.Fprintf(body, "func %s(yield func(%s) bool) {\n", s.name, s.qname)
+		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(ecs.MainWorld(), %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
+		body.WriteString("\tif !ok {\n\t\treturn\n\t}\n\n")
+		body.WriteString("\tfor e := range s.Enum() {\n")
+
+		var conds []string
+		for i, qf := range s.query.Fields {
+			if isPointer(qf.Type) {
+				conds = append(conds, "e."+s.names[i]+" == nil")
+			}
+		}
+
+		indent := "\t\t"
+		if len(conds) > 0 {
+			fmt.Fprintf(body, "\t\tif !(%s) {\n", strings.Join(conds, " || "))
+			indent = "\t\t\t"
+		}
+
+		fmt.Fprintf(body, "%sif !yield(%s{\n", indent, s.qname)
+		fmt.Fprintf(body, "%s\tQuery: ecs.Query{Id: e.Id},\n", indent)
+		for i, qf := range s.query.Fields {
+			fmt.Fprintf(body, "%s\t%s: %s,\n", indent, qf.Name, s.exprs[i])
+		}
+		fmt.Fprintf(body, "%s}) {\n%s\treturn\n%s}\n", indent, indent, indent)
+
+		if len(conds) > 0 {
+			body.WriteString("\t\t}\n")
+		}
+		body.WriteString("\t}\n}\n\n")
+	}
+
+	body.WriteString("// RegisterQueries registers every query source of this package. The global\n")
+	body.WriteString("// query phase runs it once, after the main world is installed.\n")
+	body.WriteString("func RegisterQueries() bool {\n\tregistered := false\n")
+	for _, s := range sources {
+		fmt.Fprintf(body, "\tif ecs.RegisterQuery(%s) {\n\t\tregistered = true\n\t}\n", s.name)
+	}
+	body.WriteString("\n\treturn registered\n}\n\n")
+	body.WriteString("func init() {\n\tecs.RegisterQueryPackage(RegisterQueries)\n}\n")
+}
+
+// matchLocalEntity matches the component fields of a local entity to the
+// fields of a query: the same component, or the only column whose component
+// embeds it (D35).
+func matchLocalEntity(ent metaEnt, q metaQuery) (names, exprs []string, ok bool) {
+	names = make([]string, len(q.Fields))
+	exprs = make([]string, len(q.Fields))
+
+	for i, qf := range q.Fields {
+		found, expr, subs := "", "", 0
+		for _, ec := range ent.Components {
+			// Same kind: a value query field cannot take a *T component.
+			if isPointer(ec.Type) != isPointer(qf.Type) {
+				continue
+			}
+			if ec.Key == qf.Key {
+				found, expr, subs = ec.Field, "e."+ec.Field, 0
+				break
+			}
+			if !isPointer(qf.Type) {
+				continue
+			}
+			for _, sup := range ec.Supers {
+				if sup.Key == qf.Key {
+					subs++
+					if found == "" {
+						found, expr = ec.Field, "&e."+ec.Field+sup.Path
+					}
+					break
+				}
+			}
+		}
+		if found == "" || subs > 1 {
+			return nil, nil, false
+		}
+		names[i], exprs[i] = found, expr
+	}
+
+	return names, exprs, true
+}
+
+// querySourceName is the generated function name of one entity/query pair.
+// The package alias keeps two queries of the same name apart.
+func querySourceName(ent metaEnt, q metaQuery, alias string) string {
+	pkg := "local"
+	if alias != "" {
+		pkg = alias
+	}
+
+	return "querySource_" + ident(ent.LocalName) + "_" + ident(pkg) + "_" + ident(q.Name)
+}
+
+// ident keeps an identifier importable: generated names only.
+func ident(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+
+	return b.String()
 }
 
 // separateMain gives a main package an identity of its own. cmd/go compiles

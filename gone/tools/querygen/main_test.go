@@ -120,3 +120,95 @@ func TestMainAndLibrary(t *testing.T) {
 		t.Errorf("lib: has the query of a main package:\n%s", src)
 	}
 }
+
+// writeMetaWithoutWorld writes the metadata of a package that owns an entity
+// but declares no world: the dynamic-world case the registrations exist for.
+func writeMetaWithoutWorld(t *testing.T, dir, pkg, name, entity, storage, posKey string) {
+	t.Helper()
+	m := meta{
+		Package:     pkg,
+		PackageName: name,
+		Entities: []metaEnt{{
+			Name:       pkg + "." + entity,
+			LocalName:  entity,
+			Storage:    storage,
+			Components: []metaComponent{{Field: "Pos", Key: posKey, Type: "*Pos"}},
+		}},
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A package with an entity and no world registers a source for every query
+// the entity satisfies: its own and the imported ones.
+func TestRegistrationsWithoutWorld(t *testing.T) {
+	root := t.TempDir()
+	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
+
+	// lib declares the query over its own component, no entity.
+	libMeta := meta{
+		Package:     "example.test/lib",
+		PackageName: "lib",
+		Queries: []metaQuery{{
+			Name:    "PosQuery",
+			Package: "example.test/lib",
+			Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+		}},
+	}
+	data, _ := json.Marshal(libMeta)
+	if err := os.MkdirAll(lib, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lib, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	// app owns an entity with that component and a query of its own.
+	writeMetaWithoutWorld(t, app, "example.test/app", "app", "AEnt", "AEntStorage", "example.test/lib.Pos")
+	var appMeta meta
+	data, _ = os.ReadFile(filepath.Join(app, "0.gone_meta.json"))
+	if err := json.Unmarshal(data, &appMeta); err != nil {
+		t.Fatal(err)
+	}
+	appMeta.Queries = []metaQuery{{
+		Name:    "LocalQuery",
+		Package: "example.test/app",
+		Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+	}}
+	data, _ = json.Marshal(appMeta)
+	if err := os.WriteFile(filepath.Join(app, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := run(root); err != nil {
+		t.Fatal(err)
+	}
+
+	src := readGenerated(t, app)
+	for _, want := range []string{
+		"func RegisterQueries() bool",
+		"ecs.RegisterQueryPackage(RegisterQueries)",
+		"ecs.StorageFor(ecs.MainWorld(), AEnt_Type.Id).(*AEntStorage)",
+		"ecs.RegisterQuery(querySource_AEnt_q0_PosQuery)",
+		"ecs.RegisterQuery(querySource_AEnt_local_LocalQuery)",
+		"q0.PosQuery",
+		"Query: ecs.Query{Id: e.Id}",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app: generated code lacks %q:\n%s", want, src)
+		}
+	}
+
+	// lib has no entities and no world: nothing to register there.
+	if _, err := os.Stat(filepath.Join(lib, "zz_gone_queries.go")); !os.IsNotExist(err) {
+		t.Errorf("lib: a package without entities or a world got a generated file")
+	}
+}
