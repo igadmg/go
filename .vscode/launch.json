@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Gone: Extension Development Host",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "${workspaceFolder}",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-gone"
+      ]
+    },
+    {
+      "name": "Gone: Dev Host on another project",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "${input:projectFolder}",
+        "--extensionDevelopmentPath=${workspaceFolder}/extensions/vscode-gone"
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "projectFolder",
+      "type": "promptString",
+      "description": "Проект, в котором открыть окно расширения",
+      "default": "/home/igadmg/Workspace/mengine.gone"
+    }
+  ]
+}

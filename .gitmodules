@@ -1,0 +1,7 @@
+[submodule "extensions/vscode-gone"]
+	path = extensions/vscode-gone
+	url = git@github.com:igadmg/vscode-gone.git
+[submodule "tools"]
+	path = tools
+	url = git@github.com:igadmg/tools.git
+	branch = gone
