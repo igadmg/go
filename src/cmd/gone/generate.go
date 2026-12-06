@@ -213,6 +213,42 @@ func (d *driver) writeIdeOverlay() error {
 			delete(merged.Gone, source)
 		}
 	}
+	// A round numbers its virtual files anew. Older rounds left aliases for the
+	// same materialized file; go list would compile both copies.
+	referenced := make(map[string]bool, len(merged.Gone))
+	for _, virtual := range merged.Gone {
+		referenced[virtual] = true
+	}
+	for virtual := range merged.Replace {
+		if strings.HasPrefix(filepath.Base(virtual), "zz_gone_materialized_") && !referenced[virtual] {
+			delete(merged.Replace, virtual)
+		}
+	}
+	// The driver hides a generated file for one round by pointing it at a
+	// stub in the cache "empty" directory. The editor wants the real file
+	// (the generator wrote it to the package directory), not the stub.
+	empty := filepath.Join(d.cache, "empty") + string(filepath.Separator)
+	for virtual, real := range merged.Replace {
+		if strings.HasPrefix(real, empty) {
+			delete(merged.Replace, virtual)
+			continue
+		}
+		if fi, err := os.Stat(real); err == nil && fi.Size() == 0 {
+			delete(merged.Replace, virtual)
+		}
+	}
+	// The query phase output is part of the package the editor sees.
+	if d.queryOverlay != "" {
+		if data, err := os.ReadFile(d.queryOverlay); err == nil {
+			var ov overlay
+			if err := json.Unmarshal(data, &ov); err == nil {
+				maps.Copy(merged.Replace, ov.Replace)
+			}
+		}
+	}
+	if err := d.mergeGorootOverlay(&merged); err != nil {
+		fmt.Fprintf(os.Stderr, "gone: standard library overlay: %v\n", err)
+	}
 	data, err := json.MarshalIndent(merged, "", "  ")
 	if err != nil {
 		return err
@@ -228,7 +264,7 @@ func (d *driver) writeIdeOverlay() error {
 // overlay is the "gone overlay" command: materialize the packages, run the
 // query phase and write the editor manifest, without building anything.
 func (d *driver) overlay(args []string) error {
-	d.tags, _ = extractTags(args)
+	d.tags = extractTags(args)
 	patterns := packageArgs(args)
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
@@ -724,4 +760,71 @@ func (d *driver) run(args []string) error {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{"run"}, args...))...)
+}
+
+// mergeGorootOverlay adds the materialized view of the .gone files that live
+// in GOROOT (ecs/id.gone, gamemath/vector2/vector2_ops.gone). The compiler
+// reads them directly, but go list reports them apart from the Go files, so
+// the editor needs the same virtual-file view the module packages get.
+func (d *driver) mergeGorootOverlay(merged *overlay) error {
+	goroot, err := d.goOutput("env", "GOROOT")
+	if err != nil {
+		return err
+	}
+	src := filepath.Join(strings.TrimSpace(string(goroot)), "src")
+	var patterns []string
+	seen := map[string]bool{}
+	err = filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		name := entry.Name()
+		if entry.IsDir() {
+			if path == src {
+				return nil
+			}
+			if name == "testdata" || name == "vendor" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".gone") {
+			return nil
+		}
+		dir := filepath.Dir(path)
+		rel, err := filepath.Rel(src, dir)
+		if err != nil {
+			return nil
+		}
+		pattern := filepath.ToSlash(rel)
+		if !seen[pattern] {
+			seen[pattern] = true
+			patterns = append(patterns, pattern)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(patterns) == 0 {
+		return nil
+	}
+	sort.Strings(patterns)
+
+	_, overlayPath, err := d.materialize(patterns)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(overlayPath)
+	if err != nil {
+		return err
+	}
+	var ov overlay
+	if err := json.Unmarshal(data, &ov); err != nil {
+		return err
+	}
+	maps.Copy(merged.Replace, ov.Replace)
+	maps.Copy(merged.Gone, ov.Gone)
+
+	return nil
 }
