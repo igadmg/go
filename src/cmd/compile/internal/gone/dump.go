@@ -251,41 +251,27 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 				open = g
 			}
 		}
-		// GONE-HOOK: map the materialized line back to the .gone source. The
-		// editor projects positions, definitions and semantic tokens through
-		// this directive; without it the client sees generated coordinates.
+		// GONE-HOOK: map the materialized declaration back to its .gone
+		// source. Generated declarations share the entity position, so they
+		// are kept out of the source line map.
+		goneFile, goneLine := "", 0
 		if g == nil {
-			file, line := "", 1
 			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" {
-				file, line = pos.RelFilename(), int(pos.RelLine())
-				if doc := DocText(f, d.Pos()); doc != "" {
-					line -= strings.Count(doc, "\n") + 1
+				goneFile, goneLine = pos.RelFilename(), int(pos.RelLine())
+				key := fmt.Sprintf("%s:%d", goneFile, goneLine)
+				if seen[key] {
+					goneFile, goneLine = goneFile+".gen.go", 1
+				} else {
+					seen[key] = true
+					if genFile == "" {
+						genFile = goneFile
+					}
 				}
-				if line < 1 {
-					line = 1
-				}
+			} else if genFile != "" {
+				goneFile, goneLine = genFile+".gen.go", 1
 			}
-			// Generated declarations inherit the position of the entity they
-			// come from. Mapping all of them to the source line would make
-			// the editor's line->materialized lookup ambiguous, so they get
-			// their own (non-source) file name.
-			key := fmt.Sprintf("%s:%d", file, line)
-			if file == "" || seen[key] {
-				if file == "" {
-					file = genFile
-				}
-				file += ".gen.go"
-				line = 1
-			} else {
-				seen[key] = true
-				if genFile == "" {
-					genFile = file
-				}
-			}
-			if file != "" {
-				if _, err := fmt.Fprintf(w, "//line %s:%d\n", file, line); err != nil {
-					return err
-				}
+			if goneLine < 1 {
+				goneLine = 1
 			}
 		}
 		if doc := DocText(f, d.Pos()); doc != "" {
@@ -299,6 +285,11 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 				if _, err := fmt.Fprintf(w, "// %s\n", line); err != nil {
 					return err
 				}
+			}
+		}
+		if goneFile != "" {
+			if _, err := fmt.Fprintf(w, "//line %s:%d\n", goneFile, goneLine); err != nil {
+				return err
 			}
 		}
 		if imp, ok := d.(*syntax.ImportDecl); ok {
