@@ -76,15 +76,19 @@ type metaWorldEntity struct {
 
 func main() {
 	root := flag.String("root", ".", "module root to scan")
+	out := flag.String("out", "", "write generated files under this directory instead of next to the sources")
 	flag.Parse()
-	if err := run(*root); err != nil {
+	if err := run(*root, *out); err != nil {
 		fmt.Fprintln(os.Stderr, "querygen:", err)
 		os.Exit(1)
 	}
 }
 
-// run generates the query methods of every package under root.
-func run(root string) error {
+// run generates the query methods of every package under root. With out set,
+// files are written below it, mirroring the package directories, instead of
+// into the package directories: the gone driver keeps them in its cache and
+// passes them to go build through an overlay.
+func run(root, out string) error {
 	var files []*meta
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -144,6 +148,17 @@ func run(root string) error {
 
 	for _, dir := range dirs {
 		f := byDir[dir]
+		writeDir := dir
+		if out != "" {
+			rel, err := filepath.Rel(root, dir)
+			if err != nil {
+				return err
+			}
+			writeDir = filepath.Join(out, rel)
+			if err := os.MkdirAll(writeDir, 0o777); err != nil {
+				return err
+			}
+		}
 		var out strings.Builder
 		fmt.Fprintf(&out, "package %s\n\n", f.PackageName)
 		imports := map[string]string{}
@@ -289,7 +304,7 @@ func run(root string) error {
 		if body.Len() == 0 {
 			// Nothing to generate any more: drop a file left by an earlier
 			// run, it refers to queries that are gone.
-			if err := os.Remove(filepath.Join(dir, "zz_gone_queries.go")); err != nil && !os.IsNotExist(err) {
+			if err := os.Remove(filepath.Join(writeDir, "zz_gone_queries.go")); err != nil && !os.IsNotExist(err) {
 				return err
 			}
 			continue
@@ -316,7 +331,7 @@ func run(root string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %v\n%s", dir, err, out.String())
 		}
-		if err := os.WriteFile(filepath.Join(dir, "zz_gone_queries.go"), src, 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(writeDir, "zz_gone_queries.go"), src, 0o644); err != nil {
 			return err
 		}
 	}

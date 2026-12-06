@@ -4,7 +4,11 @@
 # license that can be found in the LICENSE file.
 #
 # Global query phase: read 0.gone_meta.json files and generate world query
-# methods for imported queries.
+# methods and package query registrations for imported queries.
+#
+# The gone driver runs this phase automatically after materialization and feeds
+# the generated files through an overlay ($GOCACHE/gone/<module>/queries).
+# This script remains for manual runs; it writes next to the sources.
 #
 # Usage: gone/scripts/ecs-querygen.sh [target-root ...]
 # Default targets: test/gone/testdata/ecs-demo and test/gone/testdata/mod.

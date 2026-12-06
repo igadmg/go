@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -50,11 +51,6 @@ func (d *driver) generate(patterns []string) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	if len(d.cfg.Generators) == 0 {
-		fmt.Fprintf(os.Stderr, "gone: no generators in %s; nothing to do\n", filepath.Join(d.root, configFile))
-		return nil
-	}
-
 	listed, err := d.listPackages(patterns, true)
 	if err != nil {
 		return err
@@ -164,7 +160,126 @@ func (d *driver) generate(patterns []string) error {
 		}
 	}
 	saved = true
-	return d.saveState(next)
+	if err := d.saveState(next); err != nil {
+		return err
+	}
+
+	return d.generateQueries()
+}
+
+// generateQueries runs the global query phase. The compiler wrote
+// 0.gone_meta.json while the packages were materialized, so the phase sees the
+// current entities and queries of the module. querygen writes the generated
+// files below the driver cache, and the overlay makes them part of their
+// packages for the final go command: the source tree stays clean.
+func (d *driver) generateQueries() error {
+	out := filepath.Join(d.cache, "queries")
+	if err := os.RemoveAll(out); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(out, 0o777); err != nil {
+		return err
+	}
+
+	bin, err := d.buildQuerygen()
+	if err != nil {
+		return err
+	}
+
+	cmd := exec.Command(bin, "-root", d.root, "-out", out)
+	cmd.Dir = d.root
+	cmd.Env = d.env()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return fmt.Errorf("querygen: %s", msg)
+	}
+
+	d.queryOverlay = ""
+
+	replace := map[string]string{}
+	err = filepath.WalkDir(out, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != "zz_gone_queries.go" {
+			return nil
+		}
+		rel, err := filepath.Rel(out, path)
+		if err != nil {
+			return err
+		}
+		// The virtual path is the one the file would have in the package.
+		replace[filepath.Join(d.root, rel)] = path
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if len(replace) == 0 {
+		return nil
+	}
+
+	data, err := json.Marshal(overlay{Replace: replace})
+	if err != nil {
+		return err
+	}
+	name := filepath.Join(d.cache, "query-overlay.json")
+	if err := writeAtomic(name, data); err != nil {
+		return fmt.Errorf("writing %s: %v", name, err)
+	}
+	d.queryOverlay = name
+
+	return nil
+}
+
+// buildQuerygen builds the global query phase tool out of this toolchain. The
+// tool lives in the GOROOT tree, not in a module, so it is built with
+// GO111MODULE=off from the GOROOT directory.
+func (d *driver) buildQuerygen() (string, error) {
+	goroot, err := d.goOutput("env", "GOROOT")
+	if err != nil {
+		return "", err
+	}
+	root := strings.TrimSpace(string(goroot))
+	src := filepath.Join(root, "gone", "tools", "querygen")
+	if _, err := os.Stat(src); err != nil {
+		return "", fmt.Errorf("query phase tool is missing: %v", err)
+	}
+
+	bin := filepath.Join(d.cache, "querygen"+exeSuffix())
+	cmd := exec.Command(d.goCmd, "build", "-o", bin, "./gone/tools/querygen")
+	cmd.Dir = root
+	cmd.Env = append(d.env(), "GO111MODULE=off")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return "", fmt.Errorf("building querygen: %s", msg)
+	}
+
+	return bin, nil
+}
+
+// withQueryOverlay adds the query overlay to a go build/test/run argument
+// list. The overlay goes right after the subcommand, before user arguments.
+func (d *driver) withQueryOverlay(args []string) []string {
+	if d.queryOverlay == "" || len(args) == 0 {
+		return args
+	}
+
+	out := make([]string, 0, len(args)+2)
+	out = append(out, args[0], "-overlay", d.queryOverlay)
+	out = append(out, args[1:]...)
+
+	return out
 }
 
 // unionState returns the files of both a and b; b's hash wins for a file in
@@ -514,7 +629,7 @@ func (d *driver) build(args []string) error {
 	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
-	return d.runGo(append([]string{"build"}, args...)...)
+	return d.runGo(d.withQueryOverlay(append([]string{"build"}, args...))...)
 }
 
 func (d *driver) test(args []string) error {
@@ -522,7 +637,7 @@ func (d *driver) test(args []string) error {
 	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
-	return d.runGo(append([]string{"test"}, args...)...)
+	return d.runGo(d.withQueryOverlay(append([]string{"test"}, args...))...)
 }
 
 func (d *driver) run(args []string) error {
@@ -535,5 +650,5 @@ func (d *driver) run(args []string) error {
 	if err := d.generate([]string{target}); err != nil {
 		return err
 	}
-	return d.runGo(append([]string{"run"}, args...)...)
+	return d.runGo(d.withQueryOverlay(append([]string{"run"}, args...))...)
 }

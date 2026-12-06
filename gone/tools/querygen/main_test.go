@@ -69,7 +69,7 @@ func TestSeveralMainPackages(t *testing.T) {
 	writeMeta(t, a, "main", "main", "A")
 	writeMeta(t, b, "main", "main", "B")
 
-	if err := run(root); err != nil {
+	if err := run(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	for dir, own := range map[string][2]string{a: {"AQuery", "BQuery"}, b: {"BQuery", "AQuery"}} {
@@ -107,7 +107,7 @@ func TestMainAndLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(root); err != nil {
+	if err := run(root, ""); err != nil {
 		t.Fatal(err)
 	}
 	src := readGenerated(t, app)
@@ -188,7 +188,7 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(root); err != nil {
+	if err := run(root, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -210,5 +210,48 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 	// lib has no entities and no world: nothing to register there.
 	if _, err := os.Stat(filepath.Join(lib, "zz_gone_queries.go")); !os.IsNotExist(err) {
 		t.Errorf("lib: a package without entities or a world got a generated file")
+	}
+}
+
+// With -out the generated files stay out of the source tree: the gone driver
+// keeps them in its cache and adds them to the build through an overlay.
+func TestOutDirectory(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "pkg")
+	writeMetaWithoutWorld(t, dir, "example.test/pkg", "pkg", "PEnt", "PEntStorage", "example.test/pkg.Pos")
+	var m meta
+	data, _ := os.ReadFile(filepath.Join(dir, "0.gone_meta.json"))
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	m.Queries = []metaQuery{{
+		Name:    "PosQuery",
+		Package: "example.test/pkg",
+		Fields:  []metaField{{Name: "Pos", Key: "example.test/pkg.Pos", Type: "*Pos"}},
+	}}
+	data, _ = json.Marshal(m)
+	if err := os.WriteFile(filepath.Join(dir, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	out := filepath.Join(root, "build", "queries")
+	if err := run(root, out); err != nil {
+		t.Fatal(err)
+	}
+
+	generated := filepath.Join(out, "pkg", "zz_gone_queries.go")
+	if _, err := os.Stat(generated); err != nil {
+		t.Fatalf("no generated file under -out: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "zz_gone_queries.go")); !os.IsNotExist(err) {
+		t.Fatalf("the source directory got a generated file")
+	}
+
+	src, err := os.ReadFile(generated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "func RegisterQueries() bool") {
+		t.Errorf("generated file has no RegisterQueries:\n%s", src)
 	}
 }
