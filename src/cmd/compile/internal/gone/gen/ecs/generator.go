@@ -867,6 +867,16 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	}
 	b.WriteString("\t}\n}\n\n")
 
+	// Storage accessors by world: a package that builds or queries entities
+	// does not have to write the (world, type) lookup by hand. In returns nil
+	// for a world that has no such storage; InOrCreate binds a fresh one.
+	fmt.Fprintf(&b, "func %sIn(w %s.WorldT) *%s {\n", storage, alias, storage)
+	fmt.Fprintf(&b, "\ts, _ := %s.StorageFor(w, %s_Type.Id).(*%s)\n\treturn s\n}\n\n", alias, name, storage)
+
+	fmt.Fprintf(&b, "func %sInOrCreate(w %s.WorldT) *%s {\n", storage, alias, storage)
+	fmt.Fprintf(&b, "\tif s, ok := %s.StorageFor(w, %s_Type.Id).(*%s); ok {\n\t\treturn s\n\t}\n", alias, name, storage)
+	fmt.Fprintf(&b, "\ts := New%s()\n\ts.SetWorld(w)\n\treturn s\n}\n\n", storage)
+
 	fmt.Fprintf(&b, "func (s *%s) TypeName() string {\n\treturn _%sType.Name\n}\n\n", storage, name)
 	fmt.Fprintf(&b, "func (s *%s) SetWorld(world %s.WorldT) {\n", storage, alias)
 	// Moving a bound storage to another world drops its old binding (a
@@ -1211,6 +1221,25 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	}
 
 	b.WriteString("\t}\n}\n\n")
+
+	// The world form resolves the storages by type id, so a caller that runs
+	// the query against a world does not repeat the storage lookup by hand.
+	// The storage form above stays: a query may run against storages that are
+	// not bound to any world.
+	gone.Line(&b, spec.Pos())
+	args := make([]string, len(matches))
+	fmt.Fprintf(&b, "func Each%sIn(w %s.WorldT) %s.Seq[%s] {\n", name, alias, alias, name)
+	if len(matches) == 0 {
+		b.WriteString("\t_ = w\n")
+	}
+	for i, m := range matches {
+		gone.Line(&b, spec.Pos())
+		fmt.Fprintf(&b, "\ts%d, _ := %s.StorageFor(w, %s_Type.Id).(*%s)\n",
+			i, alias, m.entity.name, gone.StorageTypeName(m.entity.name))
+		args[i] = fmt.Sprintf("s%d", i)
+	}
+	fmt.Fprintf(&b, "\n\treturn Each%s(%s)\n}\n\n", name, strings.Join(args, ", "))
+
 	return b.String(), true
 }
 
