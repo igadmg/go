@@ -1,0 +1,30 @@
+# Task backlog wiring for the MCP task manager.
+#
+# The backlog itself lives in its own repository (gone.tasks): the tasks
+# directory is a standalone git repository, not a subdirectory of this one.
+# A tasks directory that is a subdirectory of the code repository is not
+# synced by the task service, so it is addressed by URL through tasks_repo.
+#
+# The task service on horizon-box onboards this project by its repository URL
+# and reads this file from HEAD:
+#
+#   mcp-task-service projects add git@github.com:igadmg/go.git
+#
+# See https://github.com/igadmg/gone.tasks for the backlog layout and the runbook.
+
+project: gone
+
+# The backlog repository; the service clones it and keeps it live-synced.
+tasks_repo: git@github.com:igadmg/gone.tasks.git
+
+task_types:
+  - feature
+  - bug
+  - epic
+
+# Live tasks-repo sync: a task mutation becomes a commit here, the push follows
+# once the backlog goes quiet, and the pull is a rebase under a checkpoint commit.
+sync:
+  enabled: true
+  push_idle_seconds: 60
+  pull_interval_minutes: 5
