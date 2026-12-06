@@ -177,7 +177,7 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 
 	names := dumpFileNames(files)
 	m := MaterializedManifest{
-		Format:  1,
+		Format:  2,
 		Package: pkgPath,
 		Files:   make([]MaterializedFile, 0, len(files)),
 	}
@@ -227,6 +227,8 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 	// A grouped const, var or type declaration prints as its spec alone, so
 	// the group's keyword and parentheses are written here; the group keeps
 	// iota and the implicit repetition of a const spec.
+	seen := make(map[string]bool) // source positions of the user's declarations
+	genFile := ""
 	var open *syntax.Group
 	closeGroup := func() error {
 		if open == nil {
@@ -247,6 +249,43 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 					return err
 				}
 				open = g
+			}
+		}
+		// GONE-HOOK: map the materialized line back to the .gone source. The
+		// editor projects positions, definitions and semantic tokens through
+		// this directive; without it the client sees generated coordinates.
+		if g == nil {
+			file, line := "", 1
+			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" {
+				file, line = pos.RelFilename(), int(pos.RelLine())
+				if doc := DocText(f, d.Pos()); doc != "" {
+					line -= strings.Count(doc, "\n") + 1
+				}
+				if line < 1 {
+					line = 1
+				}
+			}
+			// Generated declarations inherit the position of the entity they
+			// come from. Mapping all of them to the source line would make
+			// the editor's line->materialized lookup ambiguous, so they get
+			// their own (non-source) file name.
+			key := fmt.Sprintf("%s:%d", file, line)
+			if file == "" || seen[key] {
+				if file == "" {
+					file = genFile
+				}
+				file += ".gen.go"
+				line = 1
+			} else {
+				seen[key] = true
+				if genFile == "" {
+					genFile = file
+				}
+			}
+			if file != "" {
+				if _, err := fmt.Fprintf(w, "//line %s:%d\n", file, line); err != nil {
+					return err
+				}
 			}
 		}
 		if doc := DocText(f, d.Pos()); doc != "" {

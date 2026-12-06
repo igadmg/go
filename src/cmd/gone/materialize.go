@@ -241,7 +241,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 	if err := json.Unmarshal(data, &m); err != nil {
 		return materializedManifest{}, fmt.Errorf("%s: %v", manifestName, err)
 	}
-	if m.Format != 1 {
+	if m.Format != 2 {
 		return materializedManifest{}, fmt.Errorf("%s: unsupported materialize format %d", manifestName, m.Format)
 	}
 	return m, nil
@@ -280,7 +280,7 @@ func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage,
 		if err := json.Unmarshal(data, &m); err != nil {
 			return nil, err
 		}
-		if m.Format != 1 {
+		if m.Format != 2 {
 			return nil, fmt.Errorf("%s: unsupported materialize format %d", dir, m.Format)
 		}
 		mat = append(mat, &materializedPackage{pkg: p, dir: dir, manifest: m})
