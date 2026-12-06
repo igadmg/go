@@ -97,6 +97,7 @@ func (d *driver) generate(patterns []string) error {
 		if err != nil {
 			return err
 		}
+		d.overlayPaths = append(d.overlayPaths, overlayPath)
 		materialized += len(mat)
 		for i, g := range d.cfg.Generators {
 			files, err := d.runGenerator(g, bins[i], overlayPath, round.patterns)
@@ -163,8 +164,77 @@ func (d *driver) generate(patterns []string) error {
 	if err := d.saveState(next); err != nil {
 		return err
 	}
+	if err := d.generateQueries(); err != nil {
+		return err
+	}
 
-	return d.generateQueries()
+	return d.writeIdeOverlay()
+}
+
+// writeIdeOverlay merges the per-round materialization overlays into the one
+// manifest the language server reads (GONE_OVERLAY). gonepls answers a .gone
+// file with the Go text the compiler materialized, and the //line directives
+// of that text point back into the source.
+func (d *driver) writeIdeOverlay() error {
+	// The manifest lives in the module, next to nothing else: the language
+	// server is configured with a path that does not depend on GOCACHE, and
+	// the editor keeps working after `gone clean`.
+	dir := filepath.Join(d.root, ".gone")
+	if err := os.MkdirAll(dir, 0o777); err != nil {
+		return err
+	}
+	name := filepath.Join(dir, "overlay.json")
+
+	merged := overlay{Replace: map[string]string{}, Gone: map[string]string{}}
+	// Keep what a previous, wider run materialized: a build of one package
+	// must not shrink the editor's view of the module.
+	if data, err := os.ReadFile(name); err == nil {
+		var old overlay
+		if err := json.Unmarshal(data, &old); err == nil {
+			maps.Copy(merged.Replace, old.Replace)
+			maps.Copy(merged.Gone, old.Gone)
+		}
+	}
+	for _, path := range d.overlayPaths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var ov overlay
+		if err := json.Unmarshal(data, &ov); err != nil {
+			continue
+		}
+		maps.Copy(merged.Replace, ov.Replace)
+		maps.Copy(merged.Gone, ov.Gone)
+	}
+	// A .gone file that no longer exists must not keep a stale mapping.
+	for source := range merged.Gone {
+		if _, err := os.Stat(source); err != nil {
+			delete(merged.Gone, source)
+		}
+	}
+	data, err := json.MarshalIndent(merged, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := writeAtomic(name, append(data, '\n')); err != nil {
+		return fmt.Errorf("writing %s: %v", name, err)
+	}
+	fmt.Fprintf(os.Stderr, "gone: IDE overlay: %s (set GONE_OVERLAY for gonepls)\n", name)
+
+	return nil
+}
+
+// overlay is the "gone overlay" command: materialize the packages, run the
+// query phase and write the editor manifest, without building anything.
+func (d *driver) overlay(args []string) error {
+	d.tags, _ = extractTags(args)
+	patterns := packageArgs(args)
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+
+	return d.generate(patterns)
 }
 
 // generateQueries runs the global query phase. The compiler wrote
@@ -576,6 +646,9 @@ func (d *driver) clean() error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "gone: removed %s\n", d.cache)
+	if err := os.RemoveAll(filepath.Join(d.root, ".gone")); err != nil {
+		return err
+	}
 	return nil
 }
 

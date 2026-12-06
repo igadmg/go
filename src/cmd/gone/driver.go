@@ -55,6 +55,10 @@ type driver struct {
 	// It is empty when the query phase produced nothing.
 	queryOverlay string
 
+	// overlayPaths are the per-round materialization overlays. They are merged
+	// into ide-overlay.json for the editor, which reads one manifest.
+	overlayPaths []string
+
 	cfg *Config
 }
 

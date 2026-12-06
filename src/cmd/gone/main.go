@@ -75,6 +75,8 @@ func main() {
 		err = d.clean()
 	case "list":
 		err = d.list()
+	case "overlay":
+		err = d.overlay(os.Args[2:])
 	case "help", "-h", "-help", "--help":
 		usage()
 		return
@@ -96,6 +98,7 @@ func usage() {
   gone run    [arguments]    generate the named package and run go run
   gone clean                 remove the GONE cache and generated files
   gone list                  show the active generators and packages
+  gone overlay [packages]    write the editor overlay (GONE_OVERLAY) and exit
 
 As with the go command, -C dir must be the first flag after the command.
 
