@@ -51,6 +51,10 @@ type driver struct {
 	// toolID identifies the go command and compiler; see toolchainID.
 	toolID string
 
+	// queryOverlay adds the generated query files to the final go command.
+	// It is empty when the query phase produced nothing.
+	queryOverlay string
+
 	cfg *Config
 }
 
