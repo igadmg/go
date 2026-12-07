@@ -42,7 +42,7 @@ func TestLoadBrokenSaveChangesNothing(t *testing.T) {
 		if n := ld.DemoEntity.EntitiesCount(); n != 1 {
 			t.Fatalf("cut %d: demo world has %d entities after a failed load, want 1", cut, n)
 		}
-		if got, ok := (DemoEntityRef{Id: keep.Id}).Get(); !ok || got.Data.Gold != 42 {
+		if got, ok := ecs.MakeRef[DemoEntity](keep.Id).Load(); !ok || got.Data.Gold != 42 {
 			t.Fatalf("cut %d: the demo entity did not survive a failed load: %+v, %v", cut, got.Data, ok)
 		}
 		if n := ll.Linker.EntitiesCount(); n != 1 || !ll.Linker.IsCurrent(keepLink.Id) {

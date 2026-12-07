@@ -907,6 +907,7 @@ var depsRules = `
 	goex/unsafeex, maps
 	< goex/gobex;
 	errors < goex/errorsex;
+	errors, image/color < goex/image/colorex;
 	os < goex/osex;
 	strconv < goex/strconvex;
 	time < goex/timeex;

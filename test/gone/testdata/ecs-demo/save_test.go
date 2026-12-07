@@ -37,7 +37,7 @@ func TestWorldSaveLoad(t *testing.T) {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
 	for _, row := range rows {
-		target, ok := row.Target.Enemy.Get()
+		target, ok := row.Target.Enemy.Load()
 		if !ok {
 			t.Fatal("saved ref did not resolve after load")
 		}

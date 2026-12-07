@@ -40,11 +40,10 @@ func TestTypedRefAccessors(t *testing.T) {
 	if got := link.ToRef(); got.Id != demo.Id {
 		t.Fatalf("ToRef().Id = %v, want %v", got.Id, demo.Id)
 	}
-	got, ok := link.To()
-	if !ok {
-		t.Fatal("To() reports a live entity as stale")
+	if _, ok := link.ToRef().Load(); !ok {
+		t.Fatal("ToRef() reports a live entity as stale")
 	}
-	if got.Id != demo.Id {
+	if got := link.To(); got.Id != demo.Id {
 		t.Fatalf("To().Id = %v, want %v", got.Id, demo.Id)
 	}
 
@@ -55,8 +54,8 @@ func TestTypedRefAccessors(t *testing.T) {
 	}
 
 	link.ResetTo()
-	if _, ok := link.To(); ok {
-		t.Fatal("To() resolves after ResetTo")
+	if _, ok := link.ToRef().Load(); ok {
+		t.Fatal("ToRef() resolves after ResetTo")
 	}
 	if link.ToRef().Id != ecs.InvalidId {
 		t.Fatalf("ToRef().Id = %v after ResetTo, want InvalidId", link.ToRef().Id)
@@ -100,7 +99,7 @@ func TestGenericRefAccessors(t *testing.T) {
 	if link.GenRef().Id != ecs.InvalidId {
 		t.Fatalf("GenRef().Id = %v after DeferGen, want InvalidId", link.GenRef().Id)
 	}
-	if _, ok := demo.Ref().Get(); ok {
+	if _, ok := demo.Ref().Load(); ok {
 		t.Fatal("DeferGen did not release the entity")
 	}
 	if got := link.GetGens(0); got.Id == demo.Id {

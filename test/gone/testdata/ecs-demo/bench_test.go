@@ -90,7 +90,7 @@ func BenchmarkMoverQuery(b *testing.B) {
 
 func BenchmarkMoverRefs(b *testing.B) {
 	store := newBenchStore()
-	refs := make([]MoverRef, 0, benchEntities)
+	refs := make([]ecs.Ref[Mover], 0, benchEntities)
 	for e := range store.Enum() {
 		refs = append(refs, e.Ref())
 	}
@@ -99,7 +99,7 @@ func BenchmarkMoverRefs(b *testing.B) {
 
 	for i := 0; i < b.N; i++ {
 		for _, r := range refs {
-			e, ok := r.Get()
+			e, ok := r.Load()
 			if !ok {
 				b.Fatal("ref did not resolve")
 			}
@@ -126,13 +126,13 @@ func BenchmarkMoverMake(b *testing.B) {
 // BenchmarkMoverMakeFreeNoDelay (save_bench_test.go) measures the reuse.
 func BenchmarkMoverMakeFree(b *testing.B) {
 	store := NewMoverStorage()
-	refs := make([]MoverRef, benchEntities)
+	refs := make([]ecs.Ref[Mover], benchEntities)
 	cycle := func() {
 		for j := range refs {
 			refs[j] = store.Make().Ref()
 		}
 		for _, r := range refs {
-			r.Release()
+			Mover{}.EcsRelease(r.Id)
 		}
 	}
 	cycle() // warm pages and the id pool
@@ -147,18 +147,18 @@ func BenchmarkMoverMakeFree(b *testing.B) {
 // generation check must reject all of them.
 func BenchmarkMoverStaleRefs(b *testing.B) {
 	store := NewMoverStorage()
-	refs := make([]MoverRef, benchEntities)
+	refs := make([]ecs.Ref[Mover], benchEntities)
 	for j := range refs {
 		refs[j] = store.Make().Ref()
 	}
 	for _, r := range refs {
-		r.Release()
+		Mover{}.EcsRelease(r.Id)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for _, r := range refs {
-			if _, ok := r.Get(); ok {
+			if _, ok := r.Load(); ok {
 				b.Fatal("stale ref resolved")
 			}
 		}
@@ -170,15 +170,15 @@ func BenchmarkMoverStaleRefs(b *testing.B) {
 // refs decoded from a save and by refs of imported base entities (D35).
 func BenchmarkMoverRefRegistry(b *testing.B) {
 	store := newBenchStore()
-	refs := make([]MoverRef, 0, benchEntities)
+	refs := make([]ecs.Ref[Mover], 0, benchEntities)
 	for e := range store.Enum() {
-		refs = append(refs, MoverRef{Id: e.Id})
+		refs = append(refs, ecs.MakeRef[Mover](e.Id))
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		for _, r := range refs {
-			if _, ok := r.Get(); !ok {
+			if _, ok := r.Load(); !ok {
 				b.Fatal("ref did not resolve")
 			}
 		}

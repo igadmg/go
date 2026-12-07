@@ -58,7 +58,7 @@ func TestStorageSaveKeepsOutsideRefs(t *testing.T) {
 		}
 		return e.Data.Gold
 	}
-	if g := gold(got.Link.To.Get()); g != 3 {
+	if g := gold(got.Link.To.Load()); g != 3 {
 		t.Errorf("To after load names Gold %d, want the entity with Gold 3", g)
 	}
 	if g := gold(got.Link.Gen.Load()); g != 2 {

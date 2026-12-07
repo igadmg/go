@@ -62,7 +62,7 @@ func TestSavePacksIdsAndRefs(t *testing.T) {
 			invalid++
 			continue
 		}
-		got, ok := e.Link.To.Get()
+		got, ok := e.Link.To.Load()
 		if !ok || got.Data.Gold != 7 {
 			t.Fatalf("ref to the live entity = %+v, %v; want Gold 7", got, ok)
 		}

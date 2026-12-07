@@ -29,7 +29,7 @@ func TestRareEntityPages(t *testing.T) {
 		made = append(made, e)
 	}
 	for i, e := range made {
-		got, ok := e.Ref().Get()
+		got, ok := e.Ref().Load()
 		if !ok || got.Gold() != 10+i {
 			t.Fatalf("entity %d: Gold %d, ok %v; want %d", i, got.Gold(), ok, 10+i)
 		}

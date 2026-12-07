@@ -304,15 +304,20 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 	fmt.Fprintf(b, "\treturn %s.MakeRef[%s](id)\n}\n\n", alias, name)
 
 	// ecs.Entity[T]: ecs.Ref[T] reaches the entity through these by Id alone.
+	// An entity without local subclasses has a direct storage, but a
+	// subclass in another package (D35) stores it in its own storage, which
+	// only implements <Entity>StorageI: fall back to that interface.
+	ifaceName := gone.StorageInterfaceName(name)
 	fmt.Fprintf(b, "func (%s) EcsLoad(id %s.Id) (%s, bool) {\n", name, alias, name)
 	if iface {
 		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
 		b.WriteString("\tif !ok {\n\t\treturn " + name + "{}, false\n\t}\n")
 		fmt.Fprintf(b, "\treturn s.As%s(id)\n}\n\n", name)
 	} else {
-		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
-		b.WriteString("\tif !ok {\n\t\treturn " + name + "{}, false\n\t}\n")
-		b.WriteString("\treturn s.load(id)\n}\n\n")
+		fmt.Fprintf(b, "\tswitch s := %s.StorageFor(id.GetWorld(), id.GetType()).(type) {\n", alias)
+		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.load(id)\n", store)
+		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.As%s(id)\n\t}\n", ifaceName, name)
+		b.WriteString("\treturn " + name + "{}, false\n}\n\n")
 	}
 	fmt.Fprintf(b, "func (%s) EcsRelease(id %s.Id) bool {\n", name, alias)
 	if iface {
@@ -320,9 +325,10 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 		b.WriteString("\tif !ok {\n\t\treturn false\n\t}\n")
 		b.WriteString("\treturn s.ReleaseId(id)\n}\n\n")
 	} else {
-		fmt.Fprintf(b, "\ts, ok := %s.StorageFor(id.GetWorld(), id.GetType()).(%s)\n", alias, store)
-		b.WriteString("\tif !ok {\n\t\treturn false\n\t}\n")
-		b.WriteString("\treturn s.release(id)\n}\n\n")
+		fmt.Fprintf(b, "\tswitch s := %s.StorageFor(id.GetWorld(), id.GetType()).(type) {\n", alias)
+		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.release(id)\n", store)
+		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.ReleaseId(id)\n\t}\n", ifaceName)
+		b.WriteString("\treturn false\n}\n\n")
 	}
 	fmt.Fprintf(b, "func (%s) EcsHeldBy(s any) bool {\n", name)
 	fmt.Fprintf(b, "\t_, ok := s.(%s)\n\treturn ok\n}\n\n", gone.StorageInterfaceName(name))

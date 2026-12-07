@@ -89,7 +89,7 @@ type MultiWorld struct {
 	Beta  BetaStorage
 }
 type DemoLink struct {
-	To   DemoEntityRef         `ecs:"a, dto"`
+	To   ecs.Ref[DemoEntity]   `ecs:"a, dto"`
 	Gen  ecs.Ref[DemoEntity]   `ecs:"a, dto"`
 	Gens []ecs.Ref[DemoEntity] `ecs:"a"`
 }
@@ -330,10 +330,10 @@ var DemoComponent_Type = &ecs.TypeId{
 var _DemoLinkDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoLink",
 	Kind:    ecs.KindComponent,
-	Version: 3,
+	Version: 4,
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
-		Type:  "DemoEntityRef",
+		Type:  "ecs.Ref[DemoEntity]",
 		Flags: 3,
 	}, {
 		Name:  "Gen",
@@ -347,7 +347,7 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 }
 var DemoLink_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.DemoLink",
-	Version: 3,
+	Version: 4,
 }
 var _FancyLabelDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.FancyLabel",
@@ -572,7 +572,7 @@ func (d DemoComponentDto) Debug() string {
 }
 
 type DemoLinkDto struct {
-	To  DemoEntityRef
+	To  ecs.Ref[DemoEntity]
 	Gen ecs.Ref[DemoEntity]
 }
 
@@ -934,72 +934,33 @@ type AlphaStorageI interface {
 	AsAlpha(id ecs.Id) (Alpha, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type AlphaRef struct {
-	Id    ecs.Id
-	store *AlphaStorage
+
+func (e Alpha) Ref() ecs.Ref[Alpha] {
+	return ecs.MakeRef[Alpha](e.Id)
 }
 
-func (e Alpha) Ref() AlphaRef {
-	return AlphaRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Alpha) RefFromId(id ecs.Id) ecs.Ref[Alpha] {
+	return ecs.MakeRef[Alpha](id)
 }
 
-func (r AlphaRef) ecsStore() *AlphaStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*AlphaStorage)
-	return s
-}
-
-func (r AlphaRef) Get() (Alpha, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r AlphaRef) getRegistered() (Alpha, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
-		return s.AsAlpha(r.Id)
+func (Alpha) EcsLoad(id ecs.Id) (Alpha, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *AlphaStorage:
+		return s.load(id)
+	case AlphaStorageI:
+		return s.AsAlpha(id)
 	}
 	return Alpha{}, false
 }
 
-func (r AlphaRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r AlphaRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(AlphaStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Alpha) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *AlphaStorage:
+		return s.release(id)
+	case AlphaStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (Alpha) EcsLoad(id ecs.Id) (Alpha, bool) {
-	return AlphaRef{
-		Id: id,
-	}.Get()
-}
-
-func (Alpha) EcsRelease(id ecs.Id) bool {
-	return AlphaRef{
-		Id: id,
-	}.Release()
 }
 
 func (Alpha) EcsHeldBy(s any) bool {
@@ -1286,72 +1247,33 @@ type BetaStorageI interface {
 	AsBeta(id ecs.Id) (Beta, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type BetaRef struct {
-	Id    ecs.Id
-	store *BetaStorage
+
+func (e Beta) Ref() ecs.Ref[Beta] {
+	return ecs.MakeRef[Beta](e.Id)
 }
 
-func (e Beta) Ref() BetaRef {
-	return BetaRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Beta) RefFromId(id ecs.Id) ecs.Ref[Beta] {
+	return ecs.MakeRef[Beta](id)
 }
 
-func (r BetaRef) ecsStore() *BetaStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*BetaStorage)
-	return s
-}
-
-func (r BetaRef) Get() (Beta, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r BetaRef) getRegistered() (Beta, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
-		return s.AsBeta(r.Id)
+func (Beta) EcsLoad(id ecs.Id) (Beta, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *BetaStorage:
+		return s.load(id)
+	case BetaStorageI:
+		return s.AsBeta(id)
 	}
 	return Beta{}, false
 }
 
-func (r BetaRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r BetaRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(BetaStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Beta) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *BetaStorage:
+		return s.release(id)
+	case BetaStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (Beta) EcsLoad(id ecs.Id) (Beta, bool) {
-	return BetaRef{
-		Id: id,
-	}.Get()
-}
-
-func (Beta) EcsRelease(id ecs.Id) bool {
-	return BetaRef{
-		Id: id,
-	}.Release()
 }
 
 func (Beta) EcsHeldBy(s any) bool {
@@ -1617,92 +1539,38 @@ type ButtonStorageI interface {
 	AsButton(id ecs.Id) (Button, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type ButtonRef struct {
-	Id    ecs.Id
-	store *ButtonStorage
+
+func (e Button) Ref() ecs.Ref[Button] {
+	return ecs.MakeRef[Button](e.Id)
 }
 
-func (e Button) Ref() ButtonRef {
-	return ButtonRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Button) RefFromId(id ecs.Id) ecs.Ref[Button] {
+	return ecs.MakeRef[Button](id)
 }
 
-func (r ButtonRef) ecsStore() *ButtonStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*ButtonStorage)
-	return s
-}
-
-func (r ButtonRef) Get() (Button, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r ButtonRef) getRegistered() (Button, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
-		return s.AsButton(r.Id)
+func (Button) EcsLoad(id ecs.Id) (Button, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *ButtonStorage:
+		return s.load(id)
+	case ButtonStorageI:
+		return s.AsButton(id)
 	}
 	return Button{}, false
 }
 
-func (r ButtonRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r ButtonRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ButtonStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Button) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *ButtonStorage:
+		return s.release(id)
+	case ButtonStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (r ButtonRef) WidgetRef() other.WidgetRef {
-	return other.WidgetRef{
-		Id: r.Id,
-	}
-}
-
-func (Button) EcsLoad(id ecs.Id) (Button, bool) {
-	return ButtonRef{
-		Id: id,
-	}.Get()
-}
-
-func (Button) EcsRelease(id ecs.Id) bool {
-	return ButtonRef{
-		Id: id,
-	}.Release()
 }
 
 func (Button) EcsHeldBy(s any) bool {
 	_, ok := s.(ButtonStorageI)
 	return ok
-}
-
-func ButtonRefOf(id ecs.Id) (ButtonRef, bool) {
-	if id.IsNull() || id.GetType() != _ButtonType.Id {
-		return ButtonRef{}, false
-	}
-	return ButtonRef{
-		Id: id,
-	}, true
 }
 
 func (s *ButtonStorage) AsButton(id ecs.Id) (Button, bool) {
@@ -2083,106 +1951,38 @@ type DeepScreenStorageI interface {
 	AsDeepScreen(id ecs.Id) (DeepScreen, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type DeepScreenRef struct {
-	Id    ecs.Id
-	store *DeepScreenStorage
+
+func (e DeepScreen) Ref() ecs.Ref[DeepScreen] {
+	return ecs.MakeRef[DeepScreen](e.Id)
 }
 
-func (e DeepScreen) Ref() DeepScreenRef {
-	return DeepScreenRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e DeepScreen) RefFromId(id ecs.Id) ecs.Ref[DeepScreen] {
+	return ecs.MakeRef[DeepScreen](id)
 }
 
-func (r DeepScreenRef) ecsStore() *DeepScreenStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DeepScreenStorage)
-	return s
-}
-
-func (r DeepScreenRef) Get() (DeepScreen, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r DeepScreenRef) getRegistered() (DeepScreen, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
-		return s.AsDeepScreen(r.Id)
+func (DeepScreen) EcsLoad(id ecs.Id) (DeepScreen, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *DeepScreenStorage:
+		return s.load(id)
+	case DeepScreenStorageI:
+		return s.AsDeepScreen(id)
 	}
 	return DeepScreen{}, false
 }
 
-func (r DeepScreenRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r DeepScreenRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DeepScreenStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (DeepScreen) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *DeepScreenStorage:
+		return s.release(id)
+	case DeepScreenStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (r DeepScreenRef) SubScreenRef() SubScreenRef {
-	out := SubScreenRef{
-		Id: r.Id,
-	}
-	if r.store != nil {
-		out.store = r.store
-	}
-	return out
-}
-
-func (r DeepScreenRef) ScreenRef() ScreenRef {
-	out := ScreenRef{
-		Id: r.Id,
-	}
-	if r.store != nil {
-		out.store = r.store
-	}
-	return out
-}
-
-func (DeepScreen) EcsLoad(id ecs.Id) (DeepScreen, bool) {
-	return DeepScreenRef{
-		Id: id,
-	}.Get()
-}
-
-func (DeepScreen) EcsRelease(id ecs.Id) bool {
-	return DeepScreenRef{
-		Id: id,
-	}.Release()
 }
 
 func (DeepScreen) EcsHeldBy(s any) bool {
 	_, ok := s.(DeepScreenStorageI)
 	return ok
-}
-
-func DeepScreenRefOf(id ecs.Id) (DeepScreenRef, bool) {
-	if id.IsNull() || id.GetType() != _DeepScreenType.Id {
-		return DeepScreenRef{}, false
-	}
-	return DeepScreenRef{
-		Id: id,
-	}, true
 }
 
 func (s *DeepScreenStorage) AsDeepScreen(id ecs.Id) (DeepScreen, bool) {
@@ -2555,72 +2355,33 @@ type DemoEntityStorageI interface {
 	AsDemoEntity(id ecs.Id) (DemoEntity, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type DemoEntityRef struct {
-	Id    ecs.Id
-	store *DemoEntityStorage
+
+func (e DemoEntity) Ref() ecs.Ref[DemoEntity] {
+	return ecs.MakeRef[DemoEntity](e.Id)
 }
 
-func (e DemoEntity) Ref() DemoEntityRef {
-	return DemoEntityRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e DemoEntity) RefFromId(id ecs.Id) ecs.Ref[DemoEntity] {
+	return ecs.MakeRef[DemoEntity](id)
 }
 
-func (r DemoEntityRef) ecsStore() *DemoEntityStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*DemoEntityStorage)
-	return s
-}
-
-func (r DemoEntityRef) Get() (DemoEntity, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r DemoEntityRef) getRegistered() (DemoEntity, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
-		return s.AsDemoEntity(r.Id)
+func (DemoEntity) EcsLoad(id ecs.Id) (DemoEntity, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *DemoEntityStorage:
+		return s.load(id)
+	case DemoEntityStorageI:
+		return s.AsDemoEntity(id)
 	}
 	return DemoEntity{}, false
 }
 
-func (r DemoEntityRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r DemoEntityRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(DemoEntityStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (DemoEntity) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *DemoEntityStorage:
+		return s.release(id)
+	case DemoEntityStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (DemoEntity) EcsLoad(id ecs.Id) (DemoEntity, bool) {
-	return DemoEntityRef{
-		Id: id,
-	}.Get()
-}
-
-func (DemoEntity) EcsRelease(id ecs.Id) bool {
-	return DemoEntityRef{
-		Id: id,
-	}.Release()
 }
 
 func (DemoEntity) EcsHeldBy(s any) bool {
@@ -2910,72 +2671,33 @@ type ImportedDataStorageI interface {
 	AsImportedData(id ecs.Id) (ImportedData, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type ImportedDataRef struct {
-	Id    ecs.Id
-	store *ImportedDataStorage
+
+func (e ImportedData) Ref() ecs.Ref[ImportedData] {
+	return ecs.MakeRef[ImportedData](e.Id)
 }
 
-func (e ImportedData) Ref() ImportedDataRef {
-	return ImportedDataRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e ImportedData) RefFromId(id ecs.Id) ecs.Ref[ImportedData] {
+	return ecs.MakeRef[ImportedData](id)
 }
 
-func (r ImportedDataRef) ecsStore() *ImportedDataStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*ImportedDataStorage)
-	return s
-}
-
-func (r ImportedDataRef) Get() (ImportedData, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r ImportedDataRef) getRegistered() (ImportedData, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ImportedDataStorageI); ok {
-		return s.AsImportedData(r.Id)
+func (ImportedData) EcsLoad(id ecs.Id) (ImportedData, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *ImportedDataStorage:
+		return s.load(id)
+	case ImportedDataStorageI:
+		return s.AsImportedData(id)
 	}
 	return ImportedData{}, false
 }
 
-func (r ImportedDataRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r ImportedDataRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ImportedDataStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (ImportedData) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *ImportedDataStorage:
+		return s.release(id)
+	case ImportedDataStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (ImportedData) EcsLoad(id ecs.Id) (ImportedData, bool) {
-	return ImportedDataRef{
-		Id: id,
-	}.Get()
-}
-
-func (ImportedData) EcsRelease(id ecs.Id) bool {
-	return ImportedDataRef{
-		Id: id,
-	}.Release()
 }
 
 func (ImportedData) EcsHeldBy(s any) bool {
@@ -3242,98 +2964,38 @@ type KnobStorageI interface {
 	AsKnob(id ecs.Id) (Knob, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type KnobRef struct {
-	Id    ecs.Id
-	store *KnobStorage
+
+func (e Knob) Ref() ecs.Ref[Knob] {
+	return ecs.MakeRef[Knob](e.Id)
 }
 
-func (e Knob) Ref() KnobRef {
-	return KnobRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Knob) RefFromId(id ecs.Id) ecs.Ref[Knob] {
+	return ecs.MakeRef[Knob](id)
 }
 
-func (r KnobRef) ecsStore() *KnobStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*KnobStorage)
-	return s
-}
-
-func (r KnobRef) Get() (Knob, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r KnobRef) getRegistered() (Knob, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
-		return s.AsKnob(r.Id)
+func (Knob) EcsLoad(id ecs.Id) (Knob, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *KnobStorage:
+		return s.load(id)
+	case KnobStorageI:
+		return s.AsKnob(id)
 	}
 	return Knob{}, false
 }
 
-func (r KnobRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r KnobRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(KnobStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Knob) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *KnobStorage:
+		return s.release(id)
+	case KnobStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (r KnobRef) GadgetRef() other.GadgetRef {
-	return other.GadgetRef{
-		Id: r.Id,
-	}
-}
-
-func (r KnobRef) WidgetRef() other.WidgetRef {
-	return other.WidgetRef{
-		Id: r.Id,
-	}
-}
-
-func (Knob) EcsLoad(id ecs.Id) (Knob, bool) {
-	return KnobRef{
-		Id: id,
-	}.Get()
-}
-
-func (Knob) EcsRelease(id ecs.Id) bool {
-	return KnobRef{
-		Id: id,
-	}.Release()
 }
 
 func (Knob) EcsHeldBy(s any) bool {
 	_, ok := s.(KnobStorageI)
 	return ok
-}
-
-func KnobRefOf(id ecs.Id) (KnobRef, bool) {
-	if id.IsNull() || id.GetType() != _KnobType.Id {
-		return KnobRef{}, false
-	}
-	return KnobRef{
-		Id: id,
-	}, true
 }
 
 func (s *KnobStorage) AsKnob(id ecs.Id) (Knob, bool) {
@@ -3568,13 +3230,13 @@ func (s *KnobStorage) Reset() {
 
 var _LinkerType = ecs.TypeId{
 	Name:    "gone.test/demo.Linker",
-	Version: 3,
+	Version: 4,
 }
 var Linker_Type = &_LinkerType
 var _LinkerDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Linker",
 	Kind:    ecs.KindArchetype,
-	Version: 3,
+	Version: 4,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Link",
 		Type:  "*DemoLink",
@@ -3697,72 +3359,33 @@ type LinkerStorageI interface {
 	AsLinker(id ecs.Id) (Linker, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type LinkerRef struct {
-	Id    ecs.Id
-	store *LinkerStorage
+
+func (e Linker) Ref() ecs.Ref[Linker] {
+	return ecs.MakeRef[Linker](e.Id)
 }
 
-func (e Linker) Ref() LinkerRef {
-	return LinkerRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Linker) RefFromId(id ecs.Id) ecs.Ref[Linker] {
+	return ecs.MakeRef[Linker](id)
 }
 
-func (r LinkerRef) ecsStore() *LinkerStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*LinkerStorage)
-	return s
-}
-
-func (r LinkerRef) Get() (Linker, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r LinkerRef) getRegistered() (Linker, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
-		return s.AsLinker(r.Id)
+func (Linker) EcsLoad(id ecs.Id) (Linker, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *LinkerStorage:
+		return s.load(id)
+	case LinkerStorageI:
+		return s.AsLinker(id)
 	}
 	return Linker{}, false
 }
 
-func (r LinkerRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r LinkerRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(LinkerStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Linker) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *LinkerStorage:
+		return s.release(id)
+	case LinkerStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (Linker) EcsLoad(id ecs.Id) (Linker, bool) {
-	return LinkerRef{
-		Id: id,
-	}.Get()
-}
-
-func (Linker) EcsRelease(id ecs.Id) bool {
-	return LinkerRef{
-		Id: id,
-	}.Release()
 }
 
 func (Linker) EcsHeldBy(s any) bool {
@@ -4050,72 +3673,33 @@ type OverlayStorageI interface {
 	AsOverlay(id ecs.Id) (Overlay, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type OverlayRef struct {
-	Id    ecs.Id
-	store *OverlayStorage
+
+func (e Overlay) Ref() ecs.Ref[Overlay] {
+	return ecs.MakeRef[Overlay](e.Id)
 }
 
-func (e Overlay) Ref() OverlayRef {
-	return OverlayRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e Overlay) RefFromId(id ecs.Id) ecs.Ref[Overlay] {
+	return ecs.MakeRef[Overlay](id)
 }
 
-func (r OverlayRef) ecsStore() *OverlayStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*OverlayStorage)
-	return s
-}
-
-func (r OverlayRef) Get() (Overlay, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r OverlayRef) getRegistered() (Overlay, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(OverlayStorageI); ok {
-		return s.AsOverlay(r.Id)
+func (Overlay) EcsLoad(id ecs.Id) (Overlay, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *OverlayStorage:
+		return s.load(id)
+	case OverlayStorageI:
+		return s.AsOverlay(id)
 	}
 	return Overlay{}, false
 }
 
-func (r OverlayRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r OverlayRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(OverlayStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (Overlay) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *OverlayStorage:
+		return s.release(id)
+	case OverlayStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (Overlay) EcsLoad(id ecs.Id) (Overlay, bool) {
-	return OverlayRef{
-		Id: id,
-	}.Get()
-}
-
-func (Overlay) EcsRelease(id ecs.Id) bool {
-	return OverlayRef{
-		Id: id,
-	}.Release()
 }
 
 func (Overlay) EcsHeldBy(s any) bool {
@@ -4411,72 +3995,33 @@ type PairEntityStorageI interface {
 	AsPairEntity(id ecs.Id) (PairEntity, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type PairEntityRef struct {
-	Id    ecs.Id
-	store *PairEntityStorage
+
+func (e PairEntity) Ref() ecs.Ref[PairEntity] {
+	return ecs.MakeRef[PairEntity](e.Id)
 }
 
-func (e PairEntity) Ref() PairEntityRef {
-	return PairEntityRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e PairEntity) RefFromId(id ecs.Id) ecs.Ref[PairEntity] {
+	return ecs.MakeRef[PairEntity](id)
 }
 
-func (r PairEntityRef) ecsStore() *PairEntityStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*PairEntityStorage)
-	return s
-}
-
-func (r PairEntityRef) Get() (PairEntity, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r PairEntityRef) getRegistered() (PairEntity, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PairEntityStorageI); ok {
-		return s.AsPairEntity(r.Id)
+func (PairEntity) EcsLoad(id ecs.Id) (PairEntity, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *PairEntityStorage:
+		return s.load(id)
+	case PairEntityStorageI:
+		return s.AsPairEntity(id)
 	}
 	return PairEntity{}, false
 }
 
-func (r PairEntityRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r PairEntityRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PairEntityStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (PairEntity) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *PairEntityStorage:
+		return s.release(id)
+	case PairEntityStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (PairEntity) EcsLoad(id ecs.Id) (PairEntity, bool) {
-	return PairEntityRef{
-		Id: id,
-	}.Get()
-}
-
-func (PairEntity) EcsRelease(id ecs.Id) bool {
-	return PairEntityRef{
-		Id: id,
-	}.Release()
 }
 
 func (PairEntity) EcsHeldBy(s any) bool {
@@ -4818,96 +4363,38 @@ type PlainScreenStorageI interface {
 	AsPlainScreen(id ecs.Id) (PlainScreen, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type PlainScreenRef struct {
-	Id    ecs.Id
-	store *PlainScreenStorage
+
+func (e PlainScreen) Ref() ecs.Ref[PlainScreen] {
+	return ecs.MakeRef[PlainScreen](e.Id)
 }
 
-func (e PlainScreen) Ref() PlainScreenRef {
-	return PlainScreenRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e PlainScreen) RefFromId(id ecs.Id) ecs.Ref[PlainScreen] {
+	return ecs.MakeRef[PlainScreen](id)
 }
 
-func (r PlainScreenRef) ecsStore() *PlainScreenStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*PlainScreenStorage)
-	return s
-}
-
-func (r PlainScreenRef) Get() (PlainScreen, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r PlainScreenRef) getRegistered() (PlainScreen, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
-		return s.AsPlainScreen(r.Id)
+func (PlainScreen) EcsLoad(id ecs.Id) (PlainScreen, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *PlainScreenStorage:
+		return s.load(id)
+	case PlainScreenStorageI:
+		return s.AsPlainScreen(id)
 	}
 	return PlainScreen{}, false
 }
 
-func (r PlainScreenRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r PlainScreenRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(PlainScreenStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (PlainScreen) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *PlainScreenStorage:
+		return s.release(id)
+	case PlainScreenStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (r PlainScreenRef) ScreenRef() ScreenRef {
-	out := ScreenRef{
-		Id: r.Id,
-	}
-	if r.store != nil {
-		out.store = r.store
-	}
-	return out
-}
-
-func (PlainScreen) EcsLoad(id ecs.Id) (PlainScreen, bool) {
-	return PlainScreenRef{
-		Id: id,
-	}.Get()
-}
-
-func (PlainScreen) EcsRelease(id ecs.Id) bool {
-	return PlainScreenRef{
-		Id: id,
-	}.Release()
 }
 
 func (PlainScreen) EcsHeldBy(s any) bool {
 	_, ok := s.(PlainScreenStorageI)
 	return ok
-}
-
-func PlainScreenRefOf(id ecs.Id) (PlainScreenRef, bool) {
-	if id.IsNull() || id.GetType() != _PlainScreenType.Id {
-		return PlainScreenRef{}, false
-	}
-	return PlainScreenRef{
-		Id: id,
-	}, true
 }
 
 func (s *PlainScreenStorage) AsPlainScreen(id ecs.Id) (PlainScreen, bool) {
@@ -5136,66 +4623,29 @@ type ScreenStorageI interface {
 	AsScreen(id ecs.Id) (Screen, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type ScreenRef struct {
-	Id    ecs.Id
-	store ScreenStorageI
+
+func (e Screen) Ref() ecs.Ref[Screen] {
+	return ecs.MakeRef[Screen](e.Id)
 }
 
-func (e Screen) Ref() ScreenRef {
-	return ScreenRef{
-		Id:    e.Id,
-		store: e._store,
-	}
-}
-
-func (r ScreenRef) ecsStore() ScreenStorageI {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(ScreenStorageI)
-	return s
-}
-
-func (r ScreenRef) Get() (Screen, bool) {
-	if s := r.store; s != nil {
-		return s.AsScreen(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r ScreenRef) getRegistered() (Screen, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return Screen{}, false
-	}
-	return s.AsScreen(r.Id)
-}
-
-func (r ScreenRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.ReleaseId(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r ScreenRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
-	}
-	return s.ReleaseId(r.Id)
+func (e Screen) RefFromId(id ecs.Id) ecs.Ref[Screen] {
+	return ecs.MakeRef[Screen](id)
 }
 
 func (Screen) EcsLoad(id ecs.Id) (Screen, bool) {
-	return ScreenRef{
-		Id: id,
-	}.Get()
+	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(ScreenStorageI)
+	if !ok {
+		return Screen{}, false
+	}
+	return s.AsScreen(id)
 }
 
 func (Screen) EcsRelease(id ecs.Id) bool {
-	return ScreenRef{
-		Id: id,
-	}.Release()
+	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(ScreenStorageI)
+	if !ok {
+		return false
+	}
+	return s.ReleaseId(id)
 }
 
 func (Screen) EcsHeldBy(s any) bool {
@@ -5357,90 +4807,34 @@ type SubScreenStorageI interface {
 	AsSubScreen(id ecs.Id) (SubScreen, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type SubScreenRef struct {
-	Id    ecs.Id
-	store SubScreenStorageI
+
+func (e SubScreen) Ref() ecs.Ref[SubScreen] {
+	return ecs.MakeRef[SubScreen](e.Id)
 }
 
-func (e SubScreen) Ref() SubScreenRef {
-	return SubScreenRef{
-		Id:    e.Id,
-		store: e._store,
-	}
-}
-
-func (r SubScreenRef) ecsStore() SubScreenStorageI {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(SubScreenStorageI)
-	return s
-}
-
-func (r SubScreenRef) Get() (SubScreen, bool) {
-	if s := r.store; s != nil {
-		return s.AsSubScreen(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r SubScreenRef) getRegistered() (SubScreen, bool) {
-	s := r.ecsStore()
-	if s == nil {
-		return SubScreen{}, false
-	}
-	return s.AsSubScreen(r.Id)
-}
-
-func (r SubScreenRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.ReleaseId(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r SubScreenRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s == nil {
-		return false
-	}
-	return s.ReleaseId(r.Id)
-}
-
-func (r SubScreenRef) ScreenRef() ScreenRef {
-	out := ScreenRef{
-		Id: r.Id,
-	}
-	if r.store != nil {
-		out.store = r.store
-	}
-	return out
+func (e SubScreen) RefFromId(id ecs.Id) ecs.Ref[SubScreen] {
+	return ecs.MakeRef[SubScreen](id)
 }
 
 func (SubScreen) EcsLoad(id ecs.Id) (SubScreen, bool) {
-	return SubScreenRef{
-		Id: id,
-	}.Get()
+	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(SubScreenStorageI)
+	if !ok {
+		return SubScreen{}, false
+	}
+	return s.AsSubScreen(id)
 }
 
 func (SubScreen) EcsRelease(id ecs.Id) bool {
-	return SubScreenRef{
-		Id: id,
-	}.Release()
+	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(SubScreenStorageI)
+	if !ok {
+		return false
+	}
+	return s.ReleaseId(id)
 }
 
 func (SubScreen) EcsHeldBy(s any) bool {
 	_, ok := s.(SubScreenStorageI)
 	return ok
-}
-
-func SubScreenRefOf(id ecs.Id) (SubScreenRef, bool) {
-	if id.IsNull() || id.GetType() != _SubScreenType.Id {
-		return SubScreenRef{}, false
-	}
-	return SubScreenRef{
-		Id: id,
-	}, true
 }
 
 func (s *SubScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
@@ -5796,72 +5190,33 @@ type TempEntityStorageI interface {
 	AsTempEntity(id ecs.Id) (TempEntity, bool)
 	ReleaseId(id ecs.Id) bool
 }
-type TempEntityRef struct {
-	Id    ecs.Id
-	store *TempEntityStorage
+
+func (e TempEntity) Ref() ecs.Ref[TempEntity] {
+	return ecs.MakeRef[TempEntity](e.Id)
 }
 
-func (e TempEntity) Ref() TempEntityRef {
-	return TempEntityRef{
-		Id:    e.Id,
-		store: e._store,
-	}
+func (e TempEntity) RefFromId(id ecs.Id) ecs.Ref[TempEntity] {
+	return ecs.MakeRef[TempEntity](id)
 }
 
-func (r TempEntityRef) ecsStore() *TempEntityStorage {
-	if r.store != nil {
-		return r.store
-	}
-	s, _ := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(*TempEntityStorage)
-	return s
-}
-
-func (r TempEntityRef) Get() (TempEntity, bool) {
-	if s := r.store; s != nil {
-		return s.load(r.Id)
-	}
-	return r.getRegistered()
-}
-
-func (r TempEntityRef) getRegistered() (TempEntity, bool) {
-	s := r.ecsStore()
-	if s != nil {
-		return s.load(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(TempEntityStorageI); ok {
-		return s.AsTempEntity(r.Id)
+func (TempEntity) EcsLoad(id ecs.Id) (TempEntity, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *TempEntityStorage:
+		return s.load(id)
+	case TempEntityStorageI:
+		return s.AsTempEntity(id)
 	}
 	return TempEntity{}, false
 }
 
-func (r TempEntityRef) Release() bool {
-	if s := r.store; s != nil {
-		return s.release(r.Id)
-	}
-	return r.releaseRegistered()
-}
-
-func (r TempEntityRef) releaseRegistered() bool {
-	s := r.ecsStore()
-	if s != nil {
-		return s.release(r.Id)
-	}
-	if s, ok := ecs.StorageFor(r.Id.GetWorld(), r.Id.GetType()).(TempEntityStorageI); ok {
-		return s.ReleaseId(r.Id)
+func (TempEntity) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *TempEntityStorage:
+		return s.release(id)
+	case TempEntityStorageI:
+		return s.ReleaseId(id)
 	}
 	return false
-}
-
-func (TempEntity) EcsLoad(id ecs.Id) (TempEntity, bool) {
-	return TempEntityRef{
-		Id: id,
-	}.Get()
-}
-
-func (TempEntity) EcsRelease(id ecs.Id) bool {
-	return TempEntityRef{
-		Id: id,
-	}.Release()
 }
 
 func (TempEntity) EcsHeldBy(s any) bool {
@@ -6782,33 +6137,28 @@ func (e ImportedData) SetKind(v types.Kind) {
 	e.Data.Kind = v
 }
 
-func (e Linker) To() (DemoEntity, bool) {
+func (e Linker) To() DemoEntity {
 	return e.Link.To.Get()
 }
 
-func (e Linker) ToRef() DemoEntityRef {
+func (e Linker) ToRef() ecs.Ref[DemoEntity] {
 	return e.Link.To
 }
 
 func (e Linker) WithTo(fn func(DemoEntity)) bool {
-	if v, ok := e.Link.To.Get(); ok {
-		fn(v)
-		return true
-	}
-	return false
+	return e.Link.To.With(fn)
 }
 
-func (e Linker) SetTo(v DemoEntityRef) {
+func (e Linker) SetTo(v ecs.Ref[DemoEntity]) {
 	e.Link.To = v
 }
 
 func (e *Linker) DeferTo() {
-	e.Link.To.Release()
-	e.Link.To = DemoEntityRef{}
+	e.Link.To = e.Link.To.Defer()
 }
 
 func (e Linker) ResetTo() {
-	e.Link.To = DemoEntityRef{}
+	e.Link.To.Id = ecs.InvalidId
 }
 
 func (e Linker) Gen() DemoEntity {

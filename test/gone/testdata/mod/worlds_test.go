@@ -46,7 +46,7 @@ func TestSaveTemporaryWorld(t *testing.T) {
 		if e.Link.To.Id != ecs.InvalidId {
 			t.Fatalf("ref into the unsaved DemoWorld loaded as %v, want InvalidId", e.Link.To.Id)
 		}
-		if _, ok := e.Link.To.Get(); ok {
+		if _, ok := e.Link.To.Load(); ok {
 			t.Fatal("ref into the unsaved DemoWorld resolved after load")
 		}
 	}
@@ -74,7 +74,7 @@ func TestSaveWorldsTogether(t *testing.T) {
 		t.Fatalf("Load: %v", err)
 	}
 	for e := range ll.Linker.Enum() {
-		got, ok := e.Link.To.Get()
+		got, ok := e.Link.To.Load()
 		if !ok || got.Data.Gold != 7 {
 			t.Fatalf("ref between saved worlds = %+v, %v; want Gold 7", got, ok)
 		}
@@ -107,7 +107,7 @@ func TestSaveLoadWorldMismatch(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), ll); !errors.Is(err, ecs.ErrInvalidSave) {
 		t.Fatalf("Load into a subset of the saved worlds: error %v, want ErrInvalidSave", err)
 	}
-	if ll.Linker.Len() != 1 || !keep.Ref().Release() {
+	if ll.Linker.Len() != 1 || !(Linker{}).EcsRelease(keep.Id) {
 		t.Fatal("rejected Load modified the world")
 	}
 	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), ll, NewMultiWorld()); !errors.Is(err, ecs.ErrInvalidSave) {

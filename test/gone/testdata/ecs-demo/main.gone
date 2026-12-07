@@ -28,7 +28,7 @@ type Velocity struct {
 
 // Target is a component that stores a persistent reference to another entity.
 type Target struct {
-	Enemy enemy.EnemyRef `ecs:"a, dto"`
+	Enemy ecs.Ref[enemy.Enemy] `ecs:"a, dto"`
 }
 
 type Mover entity {
@@ -73,7 +73,7 @@ func UpdateEnemies(w *MainWorld) {
 func main() {
 	w := NewMainWorld()
 
-	var enemyRefs []enemy.EnemyRef
+	var enemyRefs []ecs.Ref[enemy.Enemy]
 	for i := 1; i <= 2; i++ {
 		e := w.Soldier.Make()
 		e.SetHP(50 + i)
@@ -81,7 +81,7 @@ func main() {
 		enemyRefs = append(enemyRefs, e.Ref())
 	}
 
-	var moverRefs []MoverRef
+	var moverRefs []ecs.Ref[Mover]
 	for i := 1; i <= 3; i++ {
 		e := w.Mover.Make()
 		e.SetValue(fmt.Sprintf("mover-%d", i))
@@ -112,7 +112,7 @@ func main() {
 			frame, len(movers), len(players), len(enemies))
 
 		for _, row := range movers {
-			if target, ok := row.Enemy(); ok {
+			if target, ok := row.EnemyRef().Load(); ok {
 				fmt.Printf("  mover  #%d %s pos=(%d,%d) target=#%d\n",
 					row.Id.GetId(), row.Value(), row.X(), row.Y(), target.Id.GetId())
 			} else {
@@ -135,8 +135,8 @@ func main() {
 			staleMover := moverRefs[1]
 			staleTarget := enemyRefs[1]
 
-			moverRefs[1].Release()
-			enemyRefs[1].Release()
+			Mover{}.EcsRelease(moverRefs[1].Id)
+			enemy.Enemy{}.EcsRelease(enemyRefs[1].Id)
 
 			newEnemy := w.Soldier.Make()
 			newEnemy.SetHP(60)
@@ -150,8 +150,8 @@ func main() {
 			newMover.SetDY(8)
 			newMover.SetEnemy(newEnemyRef)
 
-			_, moverOK := staleMover.Get()
-			_, enemyOK := staleTarget.Get()
+			_, moverOK := staleMover.Load()
+			_, enemyOK := staleTarget.Load()
 			fmt.Printf("lifecycle: freed mover-2/enemy-2; stale refs: mover=%t enemy=%t\n",
 				!moverOK, !enemyOK)
 			fmt.Printf("lifecycle: recreated mover-4 target=#%d\n", newEnemy.Id.GetId())

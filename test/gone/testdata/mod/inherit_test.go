@@ -68,26 +68,26 @@ func TestInheritBaseRef(t *testing.T) {
 		title string
 		value int
 	}{{p.Id, "plain", 1}, {s.Id, "sub", 3}, {d.Id, "deep", 6}} {
-		got, ok := ScreenRef{Id: c.id}.Get()
+		got, ok := ecs.MakeRef[Screen](c.id).Load()
 		if !ok || got.Id != c.id || got.View.Title != c.title || got.Model.Value != c.value {
 			t.Fatalf("ScreenRef{%v}.Get() = %+v, %v", c.id, got, ok)
 		}
 	}
 	// The base value carries the storage of the subclass.
-	if got, ok := s.Screen.Ref().Get(); !ok || got.View.Title != "sub" {
+	if got, ok := s.Screen.Ref().Load(); !ok || got.View.Title != "sub" {
 		t.Fatalf("s.Screen.Ref().Get() = %+v, %v", got, ok)
 	}
-	if got, ok := (SubScreenRef{Id: d.Id}).Get(); !ok || got.View.Title != "deep" || got.Model.Extra != 0 {
+	if got, ok := ecs.MakeRef[SubScreen](d.Id).Load(); !ok || got.View.Title != "deep" || got.Model.Extra != 0 {
 		t.Fatalf("SubScreenRef of a DeepScreen = %+v, %v", got, ok)
 	}
 
-	if !(ScreenRef{Id: s.Id}).Release() {
+	if !(Screen{}).EcsRelease(s.Id) {
 		t.Fatal("ScreenRef.Release of a SubScreen returned false")
 	}
 	if w.SubScreen.Len() != 0 || w.PlainScreen.Len() != 1 || w.DeepScreen.Len() != 1 {
 		t.Fatalf("after Release: Len %d %d %d", w.PlainScreen.Len(), w.SubScreen.Len(), w.DeepScreen.Len())
 	}
-	if _, ok := (ScreenRef{Id: s.Id}).Get(); ok {
+	if _, ok := ecs.MakeRef[Screen](s.Id).Load(); ok {
 		t.Fatal("released id still resolves")
 	}
 }
@@ -95,23 +95,23 @@ func TestInheritBaseRef(t *testing.T) {
 func TestInheritCasts(t *testing.T) {
 	_, p, s, d := newScreens(t)
 
-	up := d.Ref().SubScreenRef().ScreenRef()
-	if got, ok := up.Get(); !ok || got.View.Title != "deep" {
-		t.Fatalf("upcast Get() = %+v, %v", got, ok)
+	// ecs.Ref[T] has no typed casts: a ref of a base type takes the id of
+	// any subclass, and a subclass ref rejects ids of other branches.
+	up := ecs.MakeRef[Screen](d.Id)
+	if got, ok := up.Load(); !ok || got.View.Title != "deep" {
+		t.Fatalf("upcast Load() = %+v, %v", got, ok)
 	}
-	if r, ok := SubScreenRefOf(s.Id); !ok || r.Id != s.Id {
-		t.Fatal("SubScreenRefOf a SubScreen id failed")
+	if !ecs.MakeRef[SubScreen](s.Id).IsValid() {
+		t.Fatal("Ref[SubScreen] of a SubScreen id is invalid")
 	}
-	if _, ok := SubScreenRefOf(d.Id); ok {
-		t.Fatal("SubScreenRefOf a DeepScreen id succeeded; the downcast is exact")
+	if !ecs.MakeRef[SubScreen](d.Id).IsValid() {
+		t.Fatal("Ref[SubScreen] of a DeepScreen id is invalid; DeepScreen derives from SubScreen")
 	}
-	if _, ok := SubScreenRefOf(p.Id); ok {
-		t.Fatal("SubScreenRefOf a PlainScreen id succeeded")
+	if ecs.MakeRef[SubScreen](p.Id).IsValid() {
+		t.Fatal("Ref[SubScreen] of a PlainScreen id is valid")
 	}
-	if r, ok := DeepScreenRefOf(d.Id); !ok {
-		t.Fatal("DeepScreenRefOf failed")
-	} else if got, ok := r.Get(); !ok || got.View.Depth != 5 {
-		t.Fatalf("downcast Get() = %+v, %v", got, ok)
+	if got, ok := ecs.MakeRef[DeepScreen](d.Id).Load(); !ok || got.View.Depth != 5 {
+		t.Fatalf("downcast Load() = %+v, %v", got, ok)
 	}
 }
 
@@ -174,11 +174,11 @@ func TestInheritSaveLoad(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	got, ok := (SubScreenRef{Id: s.Id}).Get()
+	got, ok := ecs.MakeRef[SubScreen](s.Id).Load()
 	if !ok || got.View.Foreground != 2 || got.Model.Extra != 4 || got.Screen.View.Title != "sub" {
 		t.Fatalf("loaded SubScreen = %+v, %v", got, ok)
 	}
-	base, ok := ScreenRef{Id: d.Id}.Get()
+	base, ok := ecs.MakeRef[Screen](d.Id).Load()
 	if !ok || base.View.Title != "deep" || base.Layout.W != 7 {
 		t.Fatalf("loaded DeepScreen through ScreenRef = %+v, %v", base, ok)
 	}
