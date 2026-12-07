@@ -417,7 +417,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		slices.Sort(names)
 
 		outSpec := firstSpec
-		alias, ok := gone.ImportAlias(outSpec.File, runtimePath, runtimeName)
+		alias, ok := importAlias(outSpec.File, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(outSpec.Pos(), "ecs: component descriptors: add import %q", runtimePath)
 		} else {
@@ -465,7 +465,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		if !em.abstract {
 			resolveSaved(em, dtos, ext, sink)
 		}
-		alias, ok := gone.ImportAlias(em.spec.File, runtimePath, runtimeName)
+		alias, ok := importAlias(em.spec.File, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %s: add import %q", em.name, runtimePath)
 			continue
@@ -502,7 +502,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			sink.Errorf(spec.Pos(), "ecs: query %q has no source file", spec.Name())
 			continue
 		}
-		alias, ok := gone.ImportAlias(spec.File, runtimePath, runtimeName)
+		alias, ok := importAlias(spec.File, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(spec.Pos(), "ecs: query %s: add import %q", spec.Name(), runtimePath)
 			continue
@@ -546,7 +546,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		}
 	}
 	if regSpec != nil {
-		alias, ok := gone.ImportAlias(regSpec.File, runtimePath, runtimeName)
+		alias, ok := importAlias(regSpec.File, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(regSpec.Pos(), "ecs: %s: add import %q", regSpec.Name(), runtimePath)
 			return outputs, nil
@@ -582,7 +582,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			if ws.File == nil {
 				continue
 			}
-			if _, ok := gone.ImportAlias(ws.File, runtimePath, runtimeName); !ok {
+			if _, ok := importAlias(ws.File, runtimePath, runtimeName); !ok {
 				continue
 			}
 			fmt.Fprintf(&b, "\t_%sId = %s.RegisterWorld(%q)\n", ws.Name(), alias, pkgPath+"."+ws.Name())
@@ -600,7 +600,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		if spec.File == nil {
 			continue
 		}
-		alias, ok := gone.ImportAlias(spec.File, runtimePath, runtimeName)
+		alias, ok := importAlias(spec.File, runtimePath, runtimeName)
 		if !ok {
 			continue
 		}

@@ -120,7 +120,7 @@ func (*Generator) generateAs(
 		for _, af := range fields {
 			af.readOnly = readOnly
 			classifyAsField(&af)
-			alias, ok := gone.ImportAlias(af.file, runtimePath, runtimeName)
+			alias, ok := importAlias(af.file, runtimePath, runtimeName)
 			if !ok {
 				alias = runtimeName
 			}
@@ -561,50 +561,15 @@ func ensureImport(file *syntax.File, path, defaultName string) (string, error) {
 	if file == nil {
 		return "", fmt.Errorf("no file for import %q", path)
 	}
-	if alias, ok := gone.ImportAlias(file, path, defaultName); ok {
+	if alias, ok := importAlias(file, path, defaultName); ok {
 		return alias, nil
 	}
-	for _, d := range file.DeclList {
-		impDecl, ok := d.(*syntax.ImportDecl)
-		if !ok || impDecl.Path == nil {
-			continue
-		}
-		if p, err := strconv.Unquote(impDecl.Path.Value); err == nil && p == path {
-			alias := "."
-			if impDecl.LocalPkgName != nil {
-				alias = impDecl.LocalPkgName.Value
-			}
-			return "", fmt.Errorf("package %q is already imported as %q; accessor needs a named import", path, alias)
-		}
-	}
+	// Not imported, or only as "." or "_": a named import of its own.
 	base := defaultName
 	if base == "" {
 		base = pathpkg.Base(path)
 	}
-	used := make(map[string]bool)
-	for _, d := range file.DeclList {
-		impDecl, ok := d.(*syntax.ImportDecl)
-		if !ok || impDecl.Path == nil {
-			continue
-		}
-		if impDecl.LocalPkgName != nil {
-			used[impDecl.LocalPkgName.Value] = true
-			continue
-		}
-		if p, err := strconv.Unquote(impDecl.Path.Value); err == nil {
-			used[pathpkg.Base(p)] = true
-		}
-	}
-	alias := base
-	for i := 2; used[alias]; i++ {
-		alias = base + "_" + strconv.Itoa(i)
-	}
-	imp := &syntax.ImportDecl{
-		Path:         &syntax.BasicLit{Value: strconv.Quote(path), Kind: syntax.StringLit},
-		LocalPkgName: syntax.NewName(syntax.Pos{}, alias),
-	}
-	file.DeclList = append([]syntax.Decl{imp}, file.DeclList...)
-	return alias, nil
+	return addImport(file, path, base), nil
 }
 
 // parseTypeExpr parses one Go type expression, used for a field type read
