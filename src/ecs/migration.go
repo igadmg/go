@@ -111,3 +111,52 @@ func SkipMigrated(dec Decoder, typeName string) error {
 	}
 	return fn(dec, from, nil)
 }
+
+// removedStorages are the entity types removed from the program whose saved
+// data Load drops (RegisterRemovedStorage).
+var removedStorages = map[string]bool{}
+
+// RegisterRemovedStorage declares that the entity type typeName (the full
+// name, as in SaveStorage.Name) was removed from the program: Load skips
+// its section in an older save instead of failing, and a ref to one of its
+// entities loads as InvalidId. Without it such a save is not loaded: a
+// renamed type would otherwise lose its data silently. It is meant to be
+// called from init.
+func RegisterRemovedStorage(typeName string) {
+	migrationMu.Lock()
+	removedStorages[typeName] = true
+	migrationMu.Unlock()
+}
+
+// IsRemovedStorage reports whether RegisterRemovedStorage was called for
+// typeName.
+func IsRemovedStorage(typeName string) bool {
+	migrationMu.RLock()
+	defer migrationMu.RUnlock()
+	return removedStorages[typeName]
+}
+
+// errRemovedStorage is the error for a saved storage the world does not
+// have and that was not declared removed.
+func errRemovedStorage(world, typeName string) error {
+	return fmt.Errorf("%w: world %s has no storage %s; if the type was removed, call ecs.RegisterRemovedStorage(%q) to drop its saved data", ErrInvalidSave, world, typeName, typeName)
+}
+
+// SkipStorage consumes the section of a saved storage whose entity type was
+// removed (RegisterRemovedStorage): its ids, its blocks and one value per
+// saved component, none of which needs its type to exist. A format 5
+// section does not list its components and cannot be skipped: Load refuses
+// it before. Generated EcsLoadNamed calls it for a storage the world does
+// not declare.
+func SkipStorage(dec Decoder, world WorldT, st SaveStorage) error {
+	if !IsRemovedStorage(st.Name) {
+		name, _ := WorldName(world)
+		return errRemovedStorage(name, st.Name)
+	}
+	for range 2 + len(st.Components) {
+		if err := dec.Decode(nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
