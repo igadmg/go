@@ -73,23 +73,23 @@ type Id bits {
 		got.WriteString("\n")
 	}
 	for _, want := range []string{
-		"IdRemoteBits = 1", "IdRemoteShift = 63", "IdRemoteMask = 0x8000000000000000",
-		"IdKindBits = 5", "IdKindShift = 56", "IdKindMask = 0x1f00000000000000",
-		"IdIndexBits = 56", "IdIndexShift = 0", "IdIndexMask = 0xffffffffffffff",
+		"Id_Remote_Bits = 1", "Id_Remote_Shift = 63", "Id_Remote_Mask = 0x8000000000000000",
+		"Id_Kind_Bits = 5", "Id_Kind_Shift = 56", "Id_Kind_Mask = 0x1f00000000000000",
+		"Id_Index_Bits = 56", "Id_Index_Shift = 0", "Id_Index_Mask = 0xffffffffffffff",
 		"func (x Id) GetRemote() bool",
 		"func (x Id) SetRemote(v bool) Id",
 		// An imported type: both conversions, picked by a folded condition.
-		"func (x Id) GetKind() q.Kind { if v := q.Kind(0); v - 1 < v { return q.Kind(int64(uint64(x.Value) << (64 - IdKindShift - IdKindBits)) >> (64 - IdKindBits)) }; return q.Kind((x.Value & IdKindMask) >> IdKindShift) }",
+		"func (x Id) GetKind() q.Kind { if v := q.Kind(0); v - 1 < v { return q.Kind(int64(uint64(x.Value) << (64 - Id_Kind_Shift - Id_Kind_Bits)) >> (64 - Id_Kind_Bits)) }; return q.Kind((x.Value & Id_Kind_Mask) >> Id_Kind_Shift) }",
 		"func (x Id) SetKind(v q.Kind) Id",
-		"x.Value = x.Value &^ IdKindMask | (uint64(v) << IdKindShift) & IdKindMask",
-		"func (x Id) GetIndex() uint64 { return uint64((x.Value & IdIndexMask) >> IdIndexShift) }",
+		"x.Value = x.Value &^ Id_Kind_Mask | (uint64(v) << Id_Kind_Shift) & Id_Kind_Mask",
+		"func (x Id) GetIndex() uint64 { return uint64((x.Value & Id_Index_Mask) >> Id_Index_Shift) }",
 	} {
 		if !strings.Contains(got.String(), want) {
 			t.Errorf("generated code does not contain %q:\n%s", want, got.String())
 		}
 	}
 	// Padding gets neither constants nor accessors.
-	if strings.Contains(got.String(), "Id_") || strings.Contains(got.String(), "Get_") {
+	if strings.Contains(got.String(), "Id___") || strings.Contains(got.String(), "Get_") {
 		t.Errorf("padding produced declarations:\n%s", got.String())
 	}
 }
@@ -109,10 +109,10 @@ func TestGenerateSignedSmallWord(t *testing.T) {
 		got.WriteString("\n")
 	}
 	for _, want := range []string{
-		"PAShift = 12", "PAMask = 0xf000",
-		"func (x P) GetA() int8 { return int8(int64(uint64(x.Value) << (64 - PAShift - PABits)) >> (64 - PABits)) }",
-		"x.Value = x.Value &^ PAMask | (uint16(v) << PAShift) & PAMask",
-		"func (x P) GetB() uint16 { return uint16((x.Value & PBMask) >> PBShift) }",
+		"P_A_Shift = 12", "P_A_Mask = 0xf000",
+		"func (x P) GetA() int8 { return int8(int64(uint64(x.Value) << (64 - P_A_Shift - P_A_Bits)) >> (64 - P_A_Bits)) }",
+		"x.Value = x.Value &^ P_A_Mask | (uint16(v) << P_A_Shift) & P_A_Mask",
+		"func (x P) GetB() uint16 { return uint16((x.Value & P_B_Mask) >> P_B_Shift) }",
 	} {
 		if !strings.Contains(got.String(), want) {
 			t.Errorf("generated code does not contain %q:\n%s", want, got.String())
@@ -156,9 +156,9 @@ func TestGenerateSkipsBrokenLayout(t *testing.T) {
 }
 
 func TestGenerateDuplicateConstant(t *testing.T) {
-	p, _, s := plan(t, "package p\n\nconst FOnMask = 1\n\ntype F bits {\n\tOn bool : 1\n\t_ uint64\n}\n")
+	p, _, s := plan(t, "package p\n\nconst F_On_Mask = 1\n\ntype F bits {\n\tOn bool : 1\n\t_ uint64\n}\n")
 	p.Generate(nil, s)
-	if len(s.errs) == 0 || !strings.Contains(s.errs[0], `"FOnMask" already exists`) {
+	if len(s.errs) == 0 || !strings.Contains(s.errs[0], "generated F_On_Mask clashes with a declaration of the package") {
 		t.Errorf("errors = %v, want a duplicate declaration error", s.errs)
 	}
 }
@@ -173,7 +173,7 @@ func TestGeneratePositions(t *testing.T) {
 	}
 	for _, d := range outs[0].Decls {
 		want := uint(4) // On
-		if strings.Contains(syntax.String(d), "XN") || strings.Contains(syntax.String(d), "GetN") || strings.Contains(syntax.String(d), "SetN") {
+		if strings.Contains(syntax.String(d), "X_N_") || strings.Contains(syntax.String(d), "GetN") || strings.Contains(syntax.String(d), "SetN") {
 			want = 5
 		}
 		syntax.Inspect(d, func(n syntax.Node) bool {
@@ -186,5 +186,27 @@ func TestGeneratePositions(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// A_B.C and A.B_C would both declare A_B_C_Bits; a generated getter that
+// the type already has is a clash too (D71).
+func TestGenerateNameClashes(t *testing.T) {
+	p, _, s := plan(t, "package p\n\ntype A_B bits {\n\tC uint8 : 4\n\t_ uint8\n}\n\ntype A bits {\n\tB_C uint8 : 4\n\t_ uint8\n}\n\ntype G bits {\n\tN uint8\n}\n\nfunc (g G) GetN() uint8 { return 0 }\n")
+	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(s.errs, "\n")
+	for _, want := range []string{
+		"generated A_B_C_Bits clashes with the one generated for A",
+		"bits: G.N: generated GetN clashes with a method of G",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("errors do not contain %q:\n%s", want, all)
+		}
+	}
+	if len(outs) != 1 {
+		t.Errorf("%d outputs, want only A_B's", len(outs))
 	}
 }

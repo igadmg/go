@@ -6,12 +6,15 @@ package main
 
 import (
 	"bytes"
+	"cmd/internal/quoted"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -83,7 +86,11 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	// Materialization is a dump build, so the go command never caches it.
 	// Cache it here instead: if no source file that can affect the generated
 	// package changed, reuse the previous artifacts and overlay.
-	hash, err := d.sourceHash(pkgs)
+	exports, err := d.depExports(own)
+	if err != nil {
+		return nil, "", err
+	}
+	hash, err := d.sourceHash(pkgs, exports)
 	if err != nil {
 		return nil, "", err
 	}
@@ -192,6 +199,10 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, pkgs []*l
 func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank string) (materializedManifest, error) {
 	dst := filepath.Join(matRoot, sanitize(p.ImportPath))
 	manifestName := filepath.Join(dst, "materialize.json")
+	gcflags, err := materializeGcflags(p.ImportPath, matRoot)
+	if err != nil {
+		return materializedManifest{}, err
+	}
 	build := func(overlay string) (string, error) {
 		if err := os.RemoveAll(dst); err != nil {
 			return "", err
@@ -202,7 +213,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 		}
 		args = append(args,
 			"-o", filepath.Join(objRoot, sanitize(p.ImportPath)+".a"),
-			"-gcflags="+p.ImportPath+"=-gone-materialize="+matRoot+" -gone-pkgpath="+p.ImportPath,
+			"-gcflags="+gcflags,
 			p.ImportPath,
 		)
 		cmd := d.command(args...)
@@ -236,6 +247,21 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 	return m, nil
 }
 
+// materializeGcflags returns the -gcflags value that materializes the
+// package importPath into matRoot. The go command splits the flags after
+// "pattern=" with cmd/internal/quoted, so they are joined with it: matRoot
+// may contain spaces (a user cache directory).
+func materializeGcflags(importPath, matRoot string) (string, error) {
+	flags, err := quoted.Join([]string{
+		"-gone-materialize=" + matRoot,
+		"-gone-pkgpath=" + importPath,
+	})
+	if err != nil {
+		return "", fmt.Errorf("materializing %s: %v", importPath, err)
+	}
+	return importPath + "=" + flags, nil
+}
+
 // reuseMaterialized rebuilds the in-memory package list and the overlay from
 // a previous successful materialization. It fails if any manifest is missing.
 func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage, error) {
@@ -262,9 +288,60 @@ func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage,
 	return mat, nil
 }
 
+// depExports returns "importPath exportFile" for every dependency of the
+// packages with .gone files among own (not for own packages themselves),
+// sorted. Lowering reads the dependencies from their export data, so that
+// is what the materialize cache must key on: the export files of the build
+// cache are named by a hash of their content, so a dependency whose export
+// data changed (a plain Go edit, the generated output of an earlier round,
+// a new gog output) gets a new name. A dependency that does not build has no
+// export file; it is listed with an empty one.
+//
+// It runs go list -export on the imports of those packages only: own
+// packages may not compile yet (they can refer to what a generator has not
+// produced), and the materialize build compiles them anyway.
+func (d *driver) depExports(own []*listPackage) ([]string, error) {
+	ownPaths := make(map[string]bool, len(own))
+	for _, p := range own {
+		ownPaths[p.ImportPath] = true
+	}
+	imports := map[string]bool{}
+	for _, p := range own {
+		if len(p.GoneFiles) == 0 {
+			continue
+		}
+		for _, imp := range p.Imports {
+			if imp != "C" && !ownPaths[imp] {
+				imports[imp] = true
+			}
+		}
+	}
+	if len(imports) == 0 {
+		return nil, nil
+	}
+	args := []string{"list", "-e", "-deps", "-export", "-f", "{{.ImportPath}} {{.Export}}"}
+	args = append(args, slices.Sorted(maps.Keys(imports))...)
+	out, err := d.goOutput(args...)
+	if err != nil && len(bytes.TrimSpace(out)) == 0 {
+		return nil, err
+	}
+	var lines []string
+	for line := range strings.Lines(string(out)) {
+		line = strings.TrimRight(line, "\r\n")
+		path, _, _ := strings.Cut(line, " ")
+		if line == "" || ownPaths[path] {
+			continue
+		}
+		lines = append(lines, line)
+	}
+	sort.Strings(lines)
+	return lines, nil
+}
+
 // sourceHash hashes every input that can change a materialized package: the
-// selected source files, the ECS state files, and the module files.
-func (d *driver) sourceHash(pkgs []*listPackage) (string, error) {
+// selected source files, the ECS state files, the module files, and the
+// export data of the dependencies (exports, see depExports).
+func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, error) {
 	var names []string
 	for _, p := range pkgs {
 		if p.DepOnly && len(p.GoneFiles) == 0 {
@@ -313,6 +390,9 @@ func (d *driver) sourceHash(pkgs []*listPackage) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(h, "%s\x00%s\n", name, sum)
+	}
+	for _, e := range exports {
+		fmt.Fprintf(h, "export %s\n", e)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

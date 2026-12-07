@@ -44,11 +44,9 @@ type generatorState struct {
 	Files   map[string]map[string]string `json:"files"` // import path -> file -> sha256
 }
 
+// generate materializes the packages of patterns (package patterns or .go
+// files, no flags: see generateCmd) and runs the generators on them.
 func (d *driver) generate(patterns []string) error {
-	tags, patterns := extractTags(patterns)
-	if tags != "" {
-		d.tags = tags
-	}
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
@@ -69,6 +67,22 @@ func (d *driver) generate(patterns []string) error {
 	}
 	next := &generatorState{Version: 1, Files: map[string]map[string]string{}}
 	produced := map[string]string{}
+
+	// On an error, the files this run already wrote (in earlier rounds, or
+	// by earlier generators of the round) must stay recorded: otherwise they
+	// are orphans that neither removeStale nor gone clean ever deletes. Save
+	// the union of the previous and the new state. That may list files that
+	// are gone or were never written, which is harmless: removeStale skips
+	// missing files and only deletes files that carry generatedHeader.
+	saved := false
+	defer func() {
+		if saved || len(next.Files) == 0 {
+			return
+		}
+		if err := d.saveState(unionState(prev, next)); err != nil {
+			fmt.Fprintf(os.Stderr, "gone: saving generator state: %v\n", err)
+		}
+	}()
 
 	bins := make([]string, len(d.cfg.Generators))
 	for i, g := range d.cfg.Generators {
@@ -149,7 +163,23 @@ func (d *driver) generate(patterns []string) error {
 			next.Files[pkg] = files
 		}
 	}
+	saved = true
 	return d.saveState(next)
+}
+
+// unionState returns the files of both a and b; b's hash wins for a file in
+// both.
+func unionState(a, b *generatorState) *generatorState {
+	u := &generatorState{Version: 1, Files: map[string]map[string]string{}}
+	for _, st := range []*generatorState{a, b} {
+		for pkg, files := range st.Files {
+			if u.Files[pkg] == nil {
+				u.Files[pkg] = map[string]string{}
+			}
+			maps.Copy(u.Files[pkg], files)
+		}
+	}
+	return u
 }
 
 // generationScope returns the packages one generate run owns and the
@@ -472,8 +502,15 @@ func packagesOrCurrent(pkgs []string) []string {
 	return pkgs
 }
 
+// generateCmd is gone generate: build flags (-tags, -mod, -modfile; the
+// others are accepted and ignored) and package patterns, ./... by default.
+func (d *driver) generateCmd(args []string) error {
+	d.setFlags(args)
+	return d.generate(packageArgs(args))
+}
+
 func (d *driver) build(args []string) error {
-	d.tags, _ = extractTags(args)
+	d.setFlags(args)
 	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
@@ -481,7 +518,7 @@ func (d *driver) build(args []string) error {
 }
 
 func (d *driver) test(args []string) error {
-	d.tags, _ = extractTags(args)
+	d.setFlags(args)
 	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
 		return err
 	}
@@ -489,8 +526,9 @@ func (d *driver) test(args []string) error {
 }
 
 func (d *driver) run(args []string) error {
-	d.tags, _ = extractTags(args)
-	target := runTarget(args)
+	// The flags after the target are the program's.
+	target, goArgs := runTarget(args)
+	d.setFlags(goArgs)
 	if target == "" {
 		target = "."
 	}
@@ -498,25 +536,4 @@ func (d *driver) run(args []string) error {
 		return err
 	}
 	return d.runGo(append([]string{"run"}, args...)...)
-}
-
-// extractTags removes -tags and -tags=value from args, returning the value
-// and the remaining arguments. Only the generation side uses the result; the
-// final go command receives the original args.
-func extractTags(args []string) (string, []string) {
-	var out []string
-	tags := ""
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		switch {
-		case arg == "-tags" && i+1 < len(args):
-			tags = args[i+1]
-			i++
-		case strings.HasPrefix(arg, "-tags="):
-			tags = strings.TrimPrefix(arg, "-tags=")
-		default:
-			out = append(out, arg)
-		}
-	}
-	return tags, out
 }

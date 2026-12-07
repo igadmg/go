@@ -1,6 +1,7 @@
 package net
 
 import (
+	"strings"
 	"testing"
 
 	"ecs"
@@ -26,6 +27,27 @@ func TestRemoteCall(t *testing.T) {
 	}
 	if c.method != 7 || c.params != "params" {
 		t.Fatalf("caller got method=%d params=%v", c.method, c.params)
+	}
+}
+
+func TestCodecSchema(t *testing.T) {
+	var a, b Codec
+	a.AddSchema("p", 1)
+	a.AddSchema("q", 2)
+	b.AddSchema("q", 2)
+	b.AddSchema("p", 1)
+	if err := a.CheckSchema(b.SchemaHash()); err != nil {
+		t.Fatalf("same schemas: %v", err)
+	}
+	b.AddSchema("p", 3)
+	err := a.CheckSchema(b.SchemaHash())
+	if err == nil || !strings.Contains(err.Error(), "rpc schema mismatch") {
+		t.Fatalf("different schemas: %v", err)
+	}
+	var nilCodec *Codec
+	nilCodec.AddSchema("p", 1) // Rpc_Register(nil) must not panic
+	if got := a.Schemas(); got["p"] != 1 || got["q"] != 2 {
+		t.Fatalf("Schemas = %v", got)
 	}
 }
 

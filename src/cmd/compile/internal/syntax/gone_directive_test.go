@@ -90,3 +90,57 @@ func (v V) Add(o V) V { return v }
 		t.Errorf("pragmas = %q, want none", pragmas)
 	}
 }
+
+// With SaveComments (how the compiler parses .gone files) the scanner reports
+// every comment, block comments too; still only //gone: line comments of a
+// .gone file are directives, and /*go:...*/ is not a pragma (O8).
+func TestGoneDirectiveSaveComments(t *testing.T) {
+	const src = `package p
+
+/*gone:operator * (block)*/
+/*go:noinline*/
+//gone:operator +
+//go:nosplit
+func (v V) Add(o V) V { return v }
+`
+	parse := func(name string, mode Mode) (*File, []string) {
+		var pragmas []string
+		f, err := Parse(NewFileBase(name), strings.NewReader(src), func(err error) { t.Error(err) },
+			func(pos Pos, blank bool, text string, old Pragma) Pragma {
+				pragmas = append(pragmas, text)
+				return old
+			}, mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f, pragmas
+	}
+
+	f, pragmas := parse("p.gone", SaveComments|Gone)
+	var dirs []string
+	for _, c := range f.Comments {
+		if c.Directive {
+			dirs = append(dirs, c.Text)
+			if c.Func == nil {
+				t.Errorf("directive %q not attached", c.Text)
+			}
+		}
+	}
+	if strings.Join(dirs, "|") != "gone:operator +" {
+		t.Errorf("directives = %q, want only the line comment", dirs)
+	}
+	if len(f.Comments) != 4 {
+		t.Errorf("File.Comments has %d comments, want all 4", len(f.Comments))
+	}
+	if strings.Join(pragmas, "|") != "go:nosplit" {
+		t.Errorf("pragmas = %q, want only //go:nosplit", pragmas)
+	}
+
+	// In a .go file //gone: is an ordinary comment.
+	f, _ = parse("p.go", SaveComments)
+	for _, c := range f.Comments {
+		if c.Directive {
+			t.Errorf("directive %q in a .go file", c.Text)
+		}
+	}
+}

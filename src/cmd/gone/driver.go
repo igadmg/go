@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"cmd/internal/quoted"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -41,6 +42,11 @@ type driver struct {
 	// tags is the -tags value from the command line. It must reach go list,
 	// materialization and the generator, not only the final go build.
 	tags string
+
+	// flags are the module flags of the command line (-mod, -modfile; see
+	// forwardedFlags) as -name=value. Like tags, the go commands the driver
+	// runs itself get them through GOFLAGS.
+	flags []string
 
 	// toolID identifies the go command and compiler; see toolchainID.
 	toolID string
@@ -144,20 +150,38 @@ func (d *driver) env() []string {
 	if d.tags != "" {
 		env = setEnvFlag(env, "GOFLAGS", "-tags="+d.tags)
 	}
+	for _, f := range d.flags {
+		env = setEnvFlag(env, "GOFLAGS", f)
+	}
 	return env
 }
 
+// setFlags records the flags of a go build/test/run command line that the
+// driver's own go commands need too.
+func (d *driver) setFlags(args []string) {
+	d.tags = extractTags(args)
+	d.flags = forwardedFlags(args)
+}
+
 // setEnvFlag appends one flag to an environment variable made of
-// space-separated flags, replacing the variable if it is absent.
+// space-separated flags (GOFLAGS, split by the go command with
+// cmd/internal/quoted), adding the variable if it is absent. The flag is
+// quoted if it needs to be.
 func setEnvFlag(env []string, key, flag string) []string {
+	quotedFlag, err := quoted.Join([]string{flag})
+	if err != nil {
+		// A flag with both quote characters cannot be quoted; pass it as
+		// it is and let the go command report it.
+		quotedFlag = flag
+	}
 	prefix := key + "="
 	for i, kv := range env {
 		if strings.HasPrefix(kv, prefix) {
-			env[i] = kv + " " + flag
+			env[i] = kv + " " + quotedFlag
 			return env
 		}
 	}
-	return append(env, prefix+flag)
+	return append(env, prefix+quotedFlag)
 }
 
 func (d *driver) command(args ...string) *exec.Cmd {

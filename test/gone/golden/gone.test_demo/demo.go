@@ -1,8 +1,8 @@
 package demo
 
-import types "gone.test/demo/types"
-import fmt "fmt"
-import json "encoding/json"
+import _gone_types "gone.test/demo/types"
+import _gone_fmt "fmt"
+import _gone_json "encoding/json"
 
 import (
 	"ecs"
@@ -225,51 +225,51 @@ type Watcher struct {
 }
 
 const (
-	DemoFlagsVisibleBits  = 1
-	DemoFlagsVisibleShift = 63
-	DemoFlagsVisibleMask  = 0x8000000000000000
+	DemoFlags_Visible_Bits  = 1
+	DemoFlags_Visible_Shift = 63
+	DemoFlags_Visible_Mask  = 0x8000000000000000
 )
 
 const (
-	DemoFlagsLevelBits  = 4
-	DemoFlagsLevelShift = 56
-	DemoFlagsLevelMask  = 0xf00000000000000
+	DemoFlags_Level_Bits  = 4
+	DemoFlags_Level_Shift = 56
+	DemoFlags_Level_Mask  = 0xf00000000000000
 )
 
 const (
-	DemoFlagsCountBits  = 56
-	DemoFlagsCountShift = 0
-	DemoFlagsCountMask  = 0xffffffffffffff
+	DemoFlags_Count_Bits  = 56
+	DemoFlags_Count_Shift = 0
+	DemoFlags_Count_Mask  = 0xffffffffffffff
 )
 
 func (_gone_bits_x DemoFlags) GetVisible() bool {
-	return _gone_bits_x.Value&DemoFlagsVisibleMask != 0
+	return _gone_bits_x.Value&DemoFlags_Visible_Mask != 0
 }
 
 func (_gone_bits_x DemoFlags) SetVisible(_gone_bits_v bool) DemoFlags {
 	if _gone_bits_v {
-		_gone_bits_x.Value |= DemoFlagsVisibleMask
+		_gone_bits_x.Value |= DemoFlags_Visible_Mask
 	} else {
-		_gone_bits_x.Value &^= DemoFlagsVisibleMask
+		_gone_bits_x.Value &^= DemoFlags_Visible_Mask
 	}
 	return _gone_bits_x
 }
 
 func (_gone_bits_x DemoFlags) GetLevel() DemoLevel {
-	return DemoLevel((_gone_bits_x.Value & DemoFlagsLevelMask) >> DemoFlagsLevelShift)
+	return DemoLevel((_gone_bits_x.Value & DemoFlags_Level_Mask) >> DemoFlags_Level_Shift)
 }
 
 func (_gone_bits_x DemoFlags) SetLevel(_gone_bits_v DemoLevel) DemoFlags {
-	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlagsLevelMask | (uint64(_gone_bits_v)<<DemoFlagsLevelShift)&DemoFlagsLevelMask
+	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlags_Level_Mask | (uint64(_gone_bits_v)<<DemoFlags_Level_Shift)&DemoFlags_Level_Mask
 	return _gone_bits_x
 }
 
 func (_gone_bits_x DemoFlags) GetCount() uint64 {
-	return uint64((_gone_bits_x.Value & DemoFlagsCountMask) >> DemoFlagsCountShift)
+	return uint64((_gone_bits_x.Value & DemoFlags_Count_Mask) >> DemoFlags_Count_Shift)
 }
 
 func (_gone_bits_x DemoFlags) SetCount(_gone_bits_v uint64) DemoFlags {
-	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlagsCountMask | (uint64(_gone_bits_v)<<DemoFlagsCountShift)&DemoFlagsCountMask
+	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlags_Count_Mask | (uint64(_gone_bits_v)<<DemoFlags_Count_Shift)&DemoFlags_Count_Mask
 	return _gone_bits_x
 }
 
@@ -553,11 +553,11 @@ func (_gone_ecs_c *Clicks) FromDto(_gone_ecs_d ClicksDto) {
 }
 
 func (_gone_ecs_d ClicksDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d ClicksDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DeepViewDto struct {
@@ -578,11 +578,11 @@ func (_gone_ecs_c *DeepView) FromDto(_gone_ecs_d DeepViewDto) {
 }
 
 func (_gone_ecs_d DeepViewDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d DeepViewDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DemoComponentDto struct {
@@ -600,11 +600,11 @@ func (_gone_ecs_c *DemoComponent) FromDto(_gone_ecs_d DemoComponentDto) {
 }
 
 func (_gone_ecs_d DemoComponentDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d DemoComponentDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DemoLinkDto struct {
@@ -625,11 +625,11 @@ func (_gone_ecs_c *DemoLink) FromDto(_gone_ecs_d DemoLinkDto) {
 }
 
 func (_gone_ecs_d DemoLinkDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d DemoLinkDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type FancyLabelDto struct {
@@ -650,11 +650,11 @@ func (_gone_ecs_c *FancyLabel) FromDto(_gone_ecs_d FancyLabelDto) {
 }
 
 func (_gone_ecs_d FancyLabelDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d FancyLabelDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type PairADto struct {
@@ -672,11 +672,11 @@ func (_gone_ecs_c *PairA) FromDto(_gone_ecs_d PairADto) {
 }
 
 func (_gone_ecs_d PairADto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d PairADto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type PairBDto struct {
@@ -694,11 +694,11 @@ func (_gone_ecs_c *PairB) FromDto(_gone_ecs_d PairBDto) {
 }
 
 func (_gone_ecs_d PairBDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d PairBDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenLayoutDto struct {
@@ -716,11 +716,11 @@ func (_gone_ecs_c *ScreenLayout) FromDto(_gone_ecs_d ScreenLayoutDto) {
 }
 
 func (_gone_ecs_d ScreenLayoutDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d ScreenLayoutDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenModelDto struct {
@@ -738,11 +738,11 @@ func (_gone_ecs_c *ScreenModel) FromDto(_gone_ecs_d ScreenModelDto) {
 }
 
 func (_gone_ecs_d ScreenModelDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d ScreenModelDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenViewDto struct {
@@ -760,11 +760,11 @@ func (_gone_ecs_c *ScreenView) FromDto(_gone_ecs_d ScreenViewDto) {
 }
 
 func (_gone_ecs_d ScreenViewDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d ScreenViewDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SharedPosDto struct {
@@ -782,11 +782,11 @@ func (_gone_ecs_c *SharedPos) FromDto(_gone_ecs_d SharedPosDto) {
 }
 
 func (_gone_ecs_d SharedPosDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d SharedPosDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SubScreenModelDto struct {
@@ -807,11 +807,11 @@ func (_gone_ecs_c *SubScreenModel) FromDto(_gone_ecs_d SubScreenModelDto) {
 }
 
 func (_gone_ecs_d SubScreenModelDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d SubScreenModelDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SubScreenViewDto struct {
@@ -832,11 +832,11 @@ func (_gone_ecs_c *SubScreenView) FromDto(_gone_ecs_d SubScreenViewDto) {
 }
 
 func (_gone_ecs_d SubScreenViewDto) JSON() ([]byte, error) {
-	return json.Marshal(_gone_ecs_d)
+	return _gone_json.Marshal(_gone_ecs_d)
 }
 
 func (_gone_ecs_d SubScreenViewDto) Debug() string {
-	return fmt.Sprintf("%+v", _gone_ecs_d)
+	return _gone_fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 var _AlphaType = ecs.TypeId{
@@ -6020,11 +6020,11 @@ func (_gone_ecs_e ImportedData) SetValue(_gone_ecs_v int) {
 	_gone_ecs_e.Data.Value = _gone_ecs_v
 }
 
-func (_gone_ecs_e ImportedData) Kind() types.Kind {
+func (_gone_ecs_e ImportedData) Kind() _gone_types.Kind {
 	return _gone_ecs_e.Data.Kind
 }
 
-func (_gone_ecs_e ImportedData) SetKind(_gone_ecs_v types.Kind) {
+func (_gone_ecs_e ImportedData) SetKind(_gone_ecs_v _gone_types.Kind) {
 	_gone_ecs_e.Data.Kind = _gone_ecs_v
 }
 

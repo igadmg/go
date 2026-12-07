@@ -120,7 +120,9 @@ func (e E) rpc_Two() (int, int) { return 1, 2 }
 	}
 }
 
-func TestRpcAbstractSkipped(t *testing.T) {
+// An abstract entity gets ids (a derived entity continues them), a proxy and
+// a dispatch helper, but no dispatch entry: it cannot be resolved by id.
+func TestRpcAbstractNoEntry(t *testing.T) {
 	src := `package p
 ` + marker + `
 type E struct {
@@ -131,8 +133,13 @@ type EStorageI interface{ any }
 func (e E) rpc_Ping() {}
 `
 	out := generate(t, src)
-	if out != "" {
-		t.Errorf("abstract entity was generated:\n%s", out)
+	if strings.Contains(out, "_EType") {
+		t.Errorf("abstract entity got a dispatch entry:\n%s", out)
+	}
+	for _, want := range []string{"Rpc_id_E_Ping = iota + 1", "Rpc_id_E_last = Rpc_id_E_Ping", "type Remote_E struct"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
 	}
 }
 

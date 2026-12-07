@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -168,5 +169,37 @@ type PreUpdate struct {
 	out, errs := eventSource(t, nil, src)
 	if len(errs) != 0 || !strings.Contains(out, "type PreUpdateStorage = ecs.Events[PreUpdate]") {
 		t.Fatalf("errors %v, output:\n%s", errs, out)
+	}
+}
+
+// A .go file is plain Go: a struct tagged as an event there is an ordinary
+// struct, and the generator adds nothing to it (D50, O10).
+func TestEventInGoFileIgnored(t *testing.T) {
+	f, err := syntax.Parse(
+		syntax.NewFileBase(filepath.Join(t.TempDir(), "hit.go")),
+		strings.NewReader("package demo\n\nimport \"ecs\"\n\ntype Hit struct {\n\tecs.MetaTag `ecs:\"event\"`\n\tN int\n}\n"),
+		nil, nil, syntax.SaveComments,
+	)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	g := New()
+	if g.Applicable([]*syntax.File{f}) {
+		t.Errorf("Applicable for an event in a .go file")
+	}
+	plan := gone.NewPlan([]*syntax.File{f})
+	plan.Lower(new(allSink))
+	sink := new(allSink)
+	outs, err := g.Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	gone.ResolveOutputs(outs)
+	var b strings.Builder
+	for _, out := range outs {
+		gone.DumpGenerated(&b, out.Decls)
+	}
+	if strings.Contains(b.String(), "HitStorage") {
+		t.Errorf("generated HitStorage for a .go event:\n%s", b.String())
 	}
 }

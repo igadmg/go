@@ -3,7 +3,8 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Verify that every hook listed in gone/hooks.manifest is still present.
+# Verify that every hook listed in gone/hooks.manifest is still present, and
+# that every GONE-HOOK marker in src has its own manifest line.
 #
 # Applied hooks must be found; planned hooks are only reported. This is the
 # safety net for upstream rebases: if upstream moved or deleted the code we
@@ -102,16 +103,59 @@ while IFS='|' read -r status file marker desc; do
 	fi
 done <"$manifest"
 
-# Warn about GONE-HOOK markers that are not in the manifest. Hooks live in
-# the compiler, cmd/go, go/types, go/build and cmd/api, so scan all of src.
-found=$(grep -RFls --include='*.go' "GONE-HOOK" "$root/src" 2>/dev/null || true)
-if [ -n "$found" ]; then
-	for f in $found; do
-		rel=${f#"$root/"}
-		if ! grep -q "^[^#]*|$rel|" "$manifest"; then
-			echo "WARN  unlisted GONE-HOOK in $rel" >&2
-		fi
+# Every GONE-HOOK marker in the source must have its own manifest line for
+# its file. Hooks live in the compiler, cmd/go, go/types, go/build and
+# cmd/api, so scan all of src. The source marker is the comment text after
+# "GONE-HOOK: "; it may go on with a description (" - ..."), a closing
+# parenthesis, a colon, or the rest of the comment, and some names contain
+# parentheses themselves ("operator overloading (binary)"). So a manifest
+# marker matches when it is a prefix of the source text that ends at a word
+# boundary (not followed by a letter, digit, '_' or '.').
+unlisted=$(grep -RHn --include='*.go' -- 'GONE-HOOK: ' "$root/src" 2>/dev/null |
+	awk -v root="$root/" -v manifest="$manifest" '
+	BEGIN {
+		while ((getline line < manifest) > 0) {
+			if (line ~ /^[ \t]*#/ || line == "")
+				continue
+			n = split(line, f, "|")
+			if (n < 3)
+				continue
+			m = f[3]
+			if (substr(m, 1, 11) != "GONE-HOOK: ")
+				continue
+			cnt[f[2]]++
+			mk[f[2], cnt[f[2]]] = substr(m, 12)
+		}
+	}
+	{
+		s = $0
+		if (index(s, root) == 1)
+			s = substr(s, length(root) + 1)
+		c = index(s, ":")
+		path = substr(s, 1, c - 1)
+		rest = substr(s, c + 1)
+		c = index(rest, ":")
+		lineno = substr(rest, 1, c - 1)
+		text = substr(rest, index(rest, "GONE-HOOK: ") + 11)
+		ok = 0
+		for (i = 1; i <= cnt[path]; i++) {
+			m = mk[path, i]
+			if (index(text, m) != 1)
+				continue
+			next_ch = substr(text, length(m) + 1, 1)
+			if (next_ch == "" || next_ch !~ /[A-Za-z0-9_.]/) {
+				ok = 1
+				break
+			}
+		}
+		if (!ok)
+			printf "%s:%s: GONE-HOOK: %s\n", path, lineno, text
+	}' || true)
+if [ -n "$unlisted" ]; then
+	printf '%s\n' "$unlisted" | while IFS= read -r hook; do
+		echo "FAIL  GONE-HOOK marker not in hooks.manifest: $hook" >&2
 	done
+	missing=1
 fi
 
 # Compare with the upstream base (--base, else upstream.lock): every upstream

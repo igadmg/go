@@ -29,7 +29,6 @@ package ecs
 
 import (
 	"fmt"
-	pathpkg "path"
 	"sort"
 	"strconv"
 	"strings"
@@ -501,55 +500,62 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 }
 
 // importedFieldType rewrites the package paths of an exported field type to
-// the import aliases of file. It fails when the file does not import a
-// package the type names.
+// the names file imports them by, importing the packages it does not yet
+// (ensureImport): "example.com/x/realtime.Clock" becomes a CodeAlias marker
+// of that package followed by ".Clock". Only the packages the type names
+// are rewritten, and a path only where a qualifier can start, so a path
+// that ends another one (time, example.com/x/realtime) is not rewritten
+// inside it (O2).
 func importedFieldType(file *syntax.File, typ string, pkgs []gone.ImportedPackage) (string, error) {
 	if typ == "" {
 		return "", fmt.Errorf("type is not available in export data")
 	}
+	type qual struct{ path, code string }
+	var quals []qual
 	for _, pkg := range pkgs {
 		if pkg.Path == "" {
 			continue
 		}
-		if _, err := ensureImport(file, pkg.Path, pkg.Name); err != nil {
+		code, err := ensureImport(file, pkg.Path, pkg.Name)
+		if err != nil {
 			return "", err
 		}
+		quals = append(quals, qual{pkg.Path, code})
 	}
-	type imp struct {
-		path  string
-		alias string
-	}
-	var imps []imp
-	for _, d := range file.DeclList {
-		impDecl, ok := d.(*syntax.ImportDecl)
-		if !ok || impDecl.Path == nil {
-			continue
-		}
-		p, err := strconv.Unquote(impDecl.Path.Value)
-		if err != nil {
-			continue
-		}
-		alias := pathpkg.Base(p)
-		if impDecl.LocalPkgName != nil {
-			alias = impDecl.LocalPkgName.Value
-		}
-		if alias == "." || alias == "_" || alias == "" {
-			if strings.Contains(typ, p+".") {
-				return "", fmt.Errorf("type %s needs an explicitly named import of %q", typ, p)
+	// Longer paths first: example.com/x/time before time.
+	sort.Slice(quals, func(i, j int) bool { return len(quals[i].path) > len(quals[j].path) })
+	var b strings.Builder
+	for i := 0; i < len(typ); {
+		if i == 0 || !isPathByte(typ[i-1]) {
+			matched := false
+			for _, q := range quals {
+				if strings.HasPrefix(typ[i:], q.path+".") {
+					b.WriteString(q.code)
+					b.WriteByte('.')
+					i += len(q.path) + 1
+					matched = true
+					break
+				}
 			}
-			continue
+			if matched {
+				continue
+			}
 		}
-		imps = append(imps, imp{path: p, alias: alias})
+		b.WriteByte(typ[i])
+		i++
 	}
-	sort.Slice(imps, func(i, j int) bool { return len(imps[i].path) > len(imps[j].path) })
-	out := typ
-	for _, im := range imps {
-		out = strings.ReplaceAll(out, im.path+".", im.alias+".")
-	}
+	out := b.String()
 	if strings.Contains(out, "/") {
 		return "", fmt.Errorf("type %s names a package the file does not import", typ)
 	}
 	return out, nil
+}
+
+// isPathByte reports a byte that can be in an import path, so a qualifier
+// cannot start right after it.
+func isPathByte(c byte) bool {
+	return c == '/' || c == '.' || c == '-' || c == '_' || c == '~' ||
+		'0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
 }
 
 // ensureImport adds path to file unless it is already imported and returns
@@ -565,13 +571,9 @@ func ensureImport(file *syntax.File, path, defaultName string) (string, error) {
 		return alias, nil
 	}
 	// Not imported, or only as "." or "_": a named import of its own.
-	base := defaultName
-	if base == "" {
-		base = pathpkg.Base(path)
-	}
-	addImport(file, path, base)
-	alias, _ := gone.CodeAlias(file, path, base)
-	return alias, nil
+	alias := addImport(file, path, defaultName)
+	code, _ := gone.CodeAlias(file, path, alias)
+	return code, nil
 }
 
 // parseTypeExpr parses one Go type expression, used for a field type read

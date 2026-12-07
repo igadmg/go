@@ -37,7 +37,7 @@
 ## 3. Хуки `cmd/go` и компилятора
 | # | Место | Проблема | Что сделать |
 |---|---|---|---|
-| H1 | `work/exec.go:1205` `loadCachedCompiledGoFiles` (f1484f9ab4) | Хук не работает: `srcfiles` собирается на `:836-840` до `append(gofiles, p.GoneFiles...)` (`:957`). Связано с O1 из ревью. [grep] | Откатить хук или добавить `GoneFiles` в `srcfiles` (затрагивает `loadCachedVet`). Рекомендация: откат. |
+| H1 | `work/exec.go:1205` `loadCachedCompiledGoFiles` (f1484f9ab4) | Хук не работает: `srcfiles` собирается на `:836-840` до `append(gofiles, p.GoneFiles...)` (`:957`). Связано с O1 из ревью. [grep] | Откатить хук или добавить `GoneFiles` в `srcfiles` (затрагивает `loadCachedVet`). Рекомендация: откат. ✅ откачен (O1, D73) |
 | H2 | `noder/gone.hook.go:127-130, 171-305` (`goneShallowCheck`, `goneOracle`), `gone/oracle.go`, `Generator.NeedsTypes`, `Plan.NeedsTypes` | Все 4 генератора возвращают `NeedsTypes=false`; в `14.external-generators.md:46` сказано, что Oracle не нужен [grep] | Удалить (~250 строк) вместе с `TestGoneShallowCheckOracle`; `goneImporter` оставить |
 | H3 | `base/flag.go:132-139` | `-gone-dump-gen` и `-gone-write-gen` делают одно и то же (`gone.hook.go:139`) [чт] | Оставить один флаг |
 | H4 | `hooks.manifest` (`base/flag.go`) | Описаны 3 флага, в коде 7 [grep] | Обновить |

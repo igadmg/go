@@ -86,13 +86,17 @@ func (p *parser) init(file *PosBase, r io.Reader, errh ErrorHandler, pragh Pragm
 			// GONE-HOOK: save comments
 			// //gone: directives are kept in .gone files (mode Gone), all
 			// comments with SaveComments; in .go files //gone: is an
-			// ordinary comment.
-			if p.mode&SaveComments != 0 || p.mode&Gone != 0 && IsGoneDirective(text) {
-				p.comments = append(p.comments, SourceComment{Pos: p.posAt(line, col), Text: text, Blank: p.scanner.blank})
+			// ordinary comment. A directive is a line comment, as a //go:
+			// one: /*gone:...*/ is an ordinary comment (O8).
+			directive := p.mode&Gone != 0 && msg[1] == '/' && IsGoneDirective(text)
+			if p.mode&SaveComments != 0 || directive {
+				p.comments = append(p.comments, SourceComment{Pos: p.posAt(line, col), Text: text, Blank: p.scanner.blank, Directive: directive})
 			}
 
 			// go: directive (but be conservative and test)
-			if strings.HasPrefix(text, "go:") {
+			// GONE-HOOK: save comments - with SaveComments the scanner
+			// reports block comments too; /*go:...*/ is not a pragma.
+			if msg[1] == '/' && strings.HasPrefix(text, "go:") {
 				if p.top && strings.HasPrefix(msg, "//go:build") {
 					if x, err := constraint.Parse(msg); err == nil {
 						p.goVersion = constraint.GoVersion(x)

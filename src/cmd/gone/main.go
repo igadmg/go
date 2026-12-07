@@ -17,7 +17,7 @@
 //
 // Usage:
 //
-//	gone generate [packages]
+//	gone generate [-C dir] [build flags] [packages]
 //	gone build [go build arguments]
 //	gone test [go test arguments]
 //	gone run [go run arguments]
@@ -47,6 +47,16 @@ func main() {
 		os.Exit(2)
 	}
 
+	// -C dir must be the first flag, as for the go command. Enter dir before
+	// newDriver computes the working directory, the module root and the
+	// cache, and drop the flag: the go commands then run in dir already.
+	dir, args := chdirFlag(os.Args[2:])
+	if dir != "" {
+		if err := os.Chdir(dir); err != nil {
+			log.Fatal(err)
+		}
+	}
+
 	d, err := newDriver()
 	if err != nil {
 		log.Fatal(err)
@@ -54,13 +64,13 @@ func main() {
 
 	switch os.Args[1] {
 	case "generate":
-		err = d.generate(os.Args[2:])
+		err = d.generateCmd(args)
 	case "build":
-		err = d.build(os.Args[2:])
+		err = d.build(args)
 	case "test":
-		err = d.test(os.Args[2:])
+		err = d.test(args)
 	case "run":
-		err = d.run(os.Args[2:])
+		err = d.run(args)
 	case "clean":
 		err = d.clean()
 	case "list":
@@ -78,12 +88,16 @@ func main() {
 
 func usage() {
 	fmt.Fprintf(os.Stderr, `usage:
-  gone generate [packages]   materialize .gone packages and run external generators
+  gone generate [flags] [packages]
+                             materialize .gone packages and run external generators
+                             (build flags such as -tags, -mod, -modfile apply)
   gone build  [arguments]    generate the named packages and run go build
   gone test   [arguments]    generate the named packages and run go test
   gone run    [arguments]    generate the named package and run go run
   gone clean                 remove the GONE cache and generated files
   gone list                  show the active generators and packages
+
+As with the go command, -C dir must be the first flag after the command.
 
 The driver reads gone.ext from the main module root:
   {"generators": [{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}]}

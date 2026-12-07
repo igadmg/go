@@ -65,10 +65,11 @@ func isEventDecl(td *syntax.TypeDecl) bool {
 }
 
 // hasEventDecl is the cheap check of Applicable: an event type among the
-// top-level declarations.
+// top-level declarations of a .gone file. A .go file is plain Go: a struct
+// tagged as an event there is an ordinary struct (D50, O10).
 func hasEventDecl(files []*syntax.File) bool {
 	for _, f := range files {
-		if f == nil {
+		if f == nil || !gone.IsGoneSource(f) {
 			continue
 		}
 		for _, d := range f.DeclList {

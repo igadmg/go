@@ -207,16 +207,16 @@ func (s *BaseStorage) IsBlock(id int) bool {
 	return false
 }
 
-// maxIdNumber is the largest number an Id holds: the Id field is IdIdBits
+// maxIdNumber is the largest number an Id holds: the Id field is Id_Id_Bits
 // wide. Fresh numbers end there; past it they would be truncated onto the
 // null id and onto numbers in use.
-const maxIdNumber = 1<<IdIdBits - 1
+const maxIdNumber = 1<<Id_Id_Bits - 1
 
 // panicIdOverflow reports that n more fresh numbers do not fit after
 // id_last. It panics, like the other misuses of a storage: the storage is
 // left as it was.
 func (s *BaseStorage) panicIdOverflow(n int) {
-	panic(fmt.Sprintf("ecs: storage of type %d: %d more entities after number %d overflow the %d-bit id", s.typeId, n, s.id_last, IdIdBits))
+	panic(fmt.Sprintf("ecs: storage of type %d: %d more entities after number %d overflow the %d-bit id", s.typeId, n, s.id_last, Id_Id_Bits))
 }
 
 func (s *BaseStorage) ForgeId() (id Id) {

@@ -1202,7 +1202,7 @@ func (b *Builder) loadCachedCompiledGoFiles(a *Action) error {
 	for name := range strings.SplitSeq(string(list), "\n") {
 		if name == "" { // end of list
 			continue
-		} else if !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".gone") { // GONE-HOOK: gone files
+		} else if !strings.HasSuffix(name, ".go") {
 			continue
 		}
 		if strings.HasPrefix(name, "./") {
