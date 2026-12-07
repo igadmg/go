@@ -9,8 +9,8 @@
 |---|-----|-----|----------|
 | A1 | `save_compat.go` целиком (`Packer`, `StorageI`, `StorageSeq`, `StorageOf`) | Вызовов нет. `StorageI` в генераторе — другой тип (`<Entity>StorageI`) | ✅ удалено (O3) |
 | A2 | `main_world.go` (`SetMainWorld`/`MainWorld`) | `SetMainWorld` не вызывается. Единственный потребитель — A1 | ✅ удалено (O3) |
-| A3 | `save.go:76` `storageByType`, `:188` `StorageByType`, ветка в `UnregisterStorage:181-183` | Вызовов нет | Удалить (~15 строк) |
-| A4 | `save.go:133` `sameStorage` | После D62 это просто `a == b` | Встроить |
+| A3 | ~~`storageByType`, `StorageByType`, ветка в `UnregisterStorage`~~ | Вызовов нет | ✅ удалено (`e33328ca23`) |
+| A4 | ~~`sameStorage`~~ | После D62 это просто `a == b` | ✅ встроено (`e33328ca23`) |
 | A5 | `BaseStorage.age`, `AgeT`, `Mature`, `Age`; `query.go:24-70` (`QueryType`, `QueryCache*`) | `Mature` не вызывается, поэтому age всегда 0 и кэш запросов не работает | Удалить (~70 строк) вместе с `TestBaseStorage_Age` |
 | A6 | `ecs.go`: `With` (пустая заглушка), `RefId`, `Saver`/`Loader` (держат зависимость от gobex), `EcsSignature`, `RequestRegisterTypes`, закомментированный `//type Query` | Вызовов нет | Удалить. Исправить опечатку `EcsPacakagesByName`; `registeredTypes []any` → `[]*TypeId` |
 | A7 | `package.go:61` `Package.Register` + метод `PackageI.Register` | Compatibility shim, вызовов нет | Удалить |
@@ -26,7 +26,7 @@
 | B1 | ✅ D68. Позиционный Load. Каждый мир реализует `EcsLoadNamed`, `EcsLoad` — лишь обёртка. Ветки `save_worlds.go:198-207` и вызов в `:222` мертвы | `EcsLoadNamed` → в `SavableWorld`, удалить `EcsLoad`/`StoragesLoader` · низкий |
 | B2 | ✅ D68. API сохранения уровня storage (`Save`, `Load`, `LoadRemap`, `EcsLoadPrepare`; `generator.go:986, 1027`). Эти методы вызывают только друг друга, при этом `Save` пакует все миры (R18 в ревью) | Удалить 4 метода на сущность: golden сократится · низкий |
 | B3 | ~~Чтение формата 5~~ | ✅ D74: читается только формат 6, ветка `all` в генераторе удалена |
-| B4 | Две таблицы storage: плотная `storageTables` и `storageByWorldType sync.Map` (последняя нужна только для надгробий и обхода в `PackWorlds`) | Хранить надгробия в плотной таблице, sync.Map удалить. Заодно уйдёт незащищённый обход (R19) · средний |
+| B4 | ~~Две таблицы storage~~ | ✅ `e33328ca23`: надгробия в плотной таблице, `sync.Map` удалён, `PackWorlds` обходит таблицы; `StorageFor` встраивается (стоимость 41) |
 
 ## C. Генератор
 | # | Что | Действие |
@@ -51,6 +51,7 @@
 | E5 | `block.shift` и `StateIndex` — две формы одного «сколько номеров блоков до n» | Оставить одну; `ordinaryNumbers` и `Loc` выражаются через неё · низкий |
 | E6 | `IdRemap` теперь несёт и перевод type/world, и таблицу reissue (`numbers`) | Разделить: `IdRemap` (заголовок сейва) и `LoadTable` (Id сущностей) · средний |
 | E7 | `denseLayout` в `save_worlds.go` повторяет обход `blocks` из `SavedBlocks`/`EntityIds` | Одна функция раскладки сейва в `storage.go` · низкий |
+| E8 | `Ref[T].Load` → `T.EcsLoad` → `s.load` → `s.entityAt`: сущность (Id + указатели на компоненты, у `Mover` ~40 байт) обнуляется и возвращается по значению через 4 уровня; `t.EcsLoad` в generic-е — косвенный вызов через словарь, не встраивается. `MoverRefs` после `e33328ca23`: 423 µs против 306 µs до D63/XRef (часть разницы — цена отказа от кэша storage в ссылке, кэш не возвращать) | Свести `EcsLoad`/`load`/`entityAt` в один уровень: `EcsLoad` сам проверяет `IsCurrent` и собирает сущность; сгенерированные `load`/`As<X>` — тонкие обёртки. Golden поменяется; замер `ecs-bench.sh` · низкий, **отложено** |
 
 Открытые TODO по дизайну (оставить): `ref.go:219` (Defer → Dispose?), `world.go:72` (AddSystem).
 
