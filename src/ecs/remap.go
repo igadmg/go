@@ -5,9 +5,7 @@
 package ecs
 
 import (
-	"reflect"
 	"slices"
-	"sync"
 )
 
 // SaveFormat is the version of the save stream written by Save. Format 2
@@ -135,117 +133,4 @@ func (m *IdRemap) Id(id Id) Id {
 		return InvalidId
 	}
 	return id.SetType(t).SetWorld(w)
-}
-
-var idType = reflect.TypeFor[Id]()
-
-// Apply rewrites every Id reachable from v, which must be a pointer. It
-// follows exported struct fields, arrays, slices, maps and pointers, which is
-// everything gob encodes. Interface values are not followed.
-func (m *IdRemap) Apply(v any) {
-	if m.IsIdentity() {
-		return
-	}
-	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Pointer || rv.IsNil() {
-		return
-	}
-	m.walk(rv.Elem(), nil)
-}
-
-// walk rewrites the ids in v. dead, if not nil, is set when a valid id
-// becomes InvalidId (its type or world is not in this process).
-func (m *IdRemap) walk(v reflect.Value, dead *bool) {
-	t := v.Type()
-	if !containsId(t) {
-		return
-	}
-	switch v.Kind() {
-	case reflect.Struct:
-		if t == idType {
-			if v.CanSet() {
-				id := v.Interface().(Id)
-				n := m.Id(id)
-				if dead != nil && n == InvalidId && id != InvalidId {
-					*dead = true
-				}
-				v.Set(reflect.ValueOf(n))
-			}
-			return
-		}
-		for i := range t.NumField() {
-			if t.Field(i).IsExported() {
-				m.walk(v.Field(i), dead)
-			}
-		}
-	case reflect.Array, reflect.Slice:
-		for i := range v.Len() {
-			m.walk(v.Index(i), dead)
-		}
-	case reflect.Pointer:
-		if !v.IsNil() {
-			m.walk(v.Elem(), dead)
-		}
-	case reflect.Map:
-		if v.IsNil() || !v.CanSet() {
-			return
-		}
-		out := reflect.MakeMapWithSize(t, v.Len())
-		it := v.MapRange()
-		for it.Next() {
-			k := reflect.New(t.Key()).Elem()
-			k.Set(it.Key())
-			// A key that cannot be resolved is dropped with its value, as
-			// in a save (DF12): several of them would become one.
-			keyDead := false
-			m.walk(k, &keyDead)
-			if keyDead {
-				continue
-			}
-			e := reflect.New(t.Elem()).Elem()
-			e.Set(it.Value())
-			m.walk(e, dead)
-			out.SetMapIndex(k, e)
-		}
-		v.Set(out)
-	}
-}
-
-var containsIdCache sync.Map // reflect.Type -> bool
-
-// containsId reports whether values of type t can hold an Id that Apply
-// would rewrite.
-func containsId(t reflect.Type) bool {
-	if v, ok := containsIdCache.Load(t); ok {
-		return v.(bool)
-	}
-	r := containsIdVisit(t, map[reflect.Type]bool{})
-	containsIdCache.Store(t, r)
-	return r
-}
-
-func containsIdVisit(t reflect.Type, visiting map[reflect.Type]bool) bool {
-	if t == idType {
-		return true
-	}
-	if visiting[t] {
-		// Recursive type: the answer comes from the other branches.
-		return false
-	}
-	visiting[t] = true
-	defer delete(visiting, t)
-
-	switch t.Kind() {
-	case reflect.Struct:
-		for i := range t.NumField() {
-			if f := t.Field(i); f.IsExported() && containsIdVisit(f.Type, visiting) {
-				return true
-			}
-		}
-	case reflect.Array, reflect.Slice, reflect.Pointer:
-		return containsIdVisit(t.Elem(), visiting)
-	case reflect.Map:
-		return containsIdVisit(t.Key(), visiting) || containsIdVisit(t.Elem(), visiting)
-	}
-	return false
 }

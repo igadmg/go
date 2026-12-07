@@ -6,7 +6,6 @@ package ecs
 
 import (
 	"errors"
-	"reflect"
 	"sync"
 	"sync/atomic"
 )
@@ -127,15 +126,12 @@ type deadStorage struct{ ids *BaseStorage }
 
 func (deadStorage) IsCurrent(Id) bool { return false }
 
-// sameStorage reports whether a and b are the same value. Storages are
-// normally pointers; reflect keeps UnregisterStorage from panicking on a
-// hypothetical uncomparable value storage.
+// sameStorage reports whether a and b are the same storage. Registered
+// storages are pointers (generated New<X>Storage, the implicit storages of a
+// world) and tombstones are comparable structs, so the comparison of the
+// interfaces never meets an uncomparable value.
 func sameStorage(a, b any) bool {
-	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
-	if !va.IsValid() || !vb.IsValid() || va.Type() != vb.Type() || !va.Comparable() {
-		return false
-	}
-	return va.Interface() == vb.Interface()
+	return a == b
 }
 
 // RegisterStorage makes a storage discoverable from a saved reference when

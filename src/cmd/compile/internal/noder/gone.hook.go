@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
 	"internal/buildcfg"
 	terrors "internal/types/errors"
@@ -335,6 +336,12 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 		return nil, false
 	}
 	out := &gone.ImportedStruct{PkgName: pkg.Name(), Fields: make([]gone.ImportedField, 0, st.NumFields())}
+	if n, ok := types2.Unalias(tn.Type()).(*types2.Named); ok {
+		for i := 0; i < n.NumMethods(); i++ {
+			out.Methods = append(out.Methods, n.Method(i).Name())
+		}
+		slices.Sort(out.Methods)
+	}
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		var typePkgs []gone.ImportedPackage

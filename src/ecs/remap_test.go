@@ -11,6 +11,10 @@ type remapRef struct {
 	store *int
 }
 
+// The methods below are what the generator emits for these types (D62).
+func (c *remapRef) EcsRemapIds(fn func(Id) Id) { c.Id = fn(c.Id) }
+func (c *remapRef) EcsCloneIds()               {}
+
 type remapComp struct {
 	Target  remapRef
 	Targets []remapRef
@@ -18,7 +22,38 @@ type remapComp struct {
 	Ptr     *remapRef
 	Arr     [2]Id
 	Plain   int
-	private Id
+}
+
+func (c *remapComp) EcsRemapIds(fn func(Id) Id) {
+	c.Target.EcsRemapIds(fn)
+	for i0 := range c.Targets {
+		c.Targets[i0].EcsRemapIds(fn)
+	}
+	for k0, v0 := range c.ByName {
+		v0 = fn(v0)
+		c.ByName[k0] = v0
+	}
+	if c.Ptr != nil {
+		c.Ptr.EcsRemapIds(fn)
+	}
+	for i0 := range c.Arr {
+		c.Arr[i0] = fn(c.Arr[i0])
+	}
+}
+
+func (c *remapComp) EcsCloneIds() {
+	c.Targets = CloneSlice(c.Targets)
+	if c.ByName != nil {
+		m0 := make(map[string]Id, len(c.ByName))
+		for k0, v0 := range c.ByName {
+			m0[k0] = v0
+		}
+		c.ByName = m0
+	}
+	if c.Ptr != nil {
+		p0 := *c.Ptr
+		c.Ptr = &p0
+	}
 }
 
 func TestIdRemap(t *testing.T) {
@@ -72,10 +107,9 @@ func TestIdRemap(t *testing.T) {
 		Ptr:     &remapRef{Id: saved(savedEnemy, 6)},
 		Arr:     [2]Id{saved(savedMover, 7), {}},
 		Plain:   42,
-		private: saved(savedEnemy, 8),
 	}
 	vals := []remapComp{c}
-	m.Apply(&vals)
+	RemapLoaded(vals, m)
 	got := vals[0]
 
 	checks := []struct {
@@ -89,8 +123,6 @@ func TestIdRemap(t *testing.T) {
 		{"Ptr", got.Ptr.Id, want(enemy.Id, 6)},
 		{"Arr[0]", got.Arr[0], want(mover.Id, 7)},
 		{"Arr[1]", got.Arr[1], InvalidId},
-		// Unexported fields are not saved, so they are left alone.
-		{"private", got.private, saved(savedEnemy, 8)},
 	}
 	for _, c := range checks {
 		if c.got != c.want {
@@ -98,7 +130,7 @@ func TestIdRemap(t *testing.T) {
 		}
 	}
 	if got.Plain != 42 || got.Target.store != &store {
-		t.Error("Apply changed fields that hold no ids")
+		t.Error("RemapLoaded changed fields that hold no ids")
 	}
 }
 
@@ -119,7 +151,7 @@ func TestIdRemapIdentity(t *testing.T) {
 
 	var nilRemap *IdRemap
 	vals := []Id{id}
-	nilRemap.Apply(&vals)
+	RemapLoaded(vals, nilRemap)
 	if vals[0] != id {
 		t.Fatal("nil remap changed an id")
 	}

@@ -653,7 +653,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	outputs = append(outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
 	// Every id of world data is rewritten in place when Save packs the
 	// worlds (D60).
-	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, ext, sink)...)
+	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, dtos, ext, sink)...)
 
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts. Neither may a build with
@@ -1018,7 +1018,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		hasSaved = true
 		fmt.Fprintf(&b, "\tvals%d := make([]%s, len(ids))\n", i, c.dto)
 		fmt.Fprintf(&b, "\tfor j, id := range ids {\n\t\tvals%d[j] = s.%s.Item(id.GetIndex()).Dto()\n\t}\n", i, c.field)
-		fmt.Fprintf(&b, "\tfilter.Apply(&vals%d)\n", i)
+		fmt.Fprintf(&b, "\t%s.FilterSaved(vals%d, filter)\n", alias, i)
 		fmt.Fprintf(&b, "\tif err := w.Encode(vals%d); err != nil {\n\t\treturn err\n\t}\n", i)
 	}
 	b.WriteString("\treturn nil\n}\n\n")
@@ -1053,7 +1053,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		fmt.Fprintf(&d, "%sif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n", indent, alias, c.fullName, i)
 		fmt.Fprintf(&d, "%s\treturn nil, err\n%s}\n", indent, indent)
 		fmt.Fprintf(&d, "%sif len(vals%d) != len(ids) {\n%s\treturn nil, %s.ErrInvalidSave\n%s}\n", indent, i, indent, alias, indent)
-		fmt.Fprintf(&d, "%sremap.Apply(&vals%d)\n", indent, i)
+		fmt.Fprintf(&d, "%s%s.RemapLoaded(vals%d, remap)\n", indent, alias, i)
 		return d.String()
 	}
 	if hasSaved {

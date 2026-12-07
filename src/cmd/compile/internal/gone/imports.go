@@ -58,6 +58,20 @@ type Imports interface {
 type ImportedStruct struct {
 	PkgName string // name of the declaring package
 	Fields  []ImportedField
+	// Methods are the names of the methods declared on the type (value
+	// and pointer receivers), sorted. A generator checks with them that a
+	// type of another package has a method it calls (D62).
+	Methods []string
+}
+
+// HasMethod reports whether the type declares the method name.
+func (s *ImportedStruct) HasMethod(name string) bool {
+	for _, m := range s.Methods {
+		if m == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ImportedPackage is a package named by an imported field's type.

@@ -41,9 +41,10 @@ import (
 
 // dtoField is one field of a generated DTO.
 type dtoField struct {
-	name   string // field name in the component and in the DTO
-	typ    string // DTO field type expression
-	nested bool   // an embedded component: converted with Dto/FromDto
+	name   string      // field name in the component and in the DTO
+	typ    string      // DTO field type expression
+	nested bool        // an embedded component: converted with Dto/FromDto
+	expr   syntax.Expr // the DTO field type, for the generated EcsRemapIds (D62)
 }
 
 // localDtos returns the DTO fields of every local struct that has a DTO:
@@ -75,13 +76,13 @@ func localDtos(structDecl map[string]*syntax.TypeDecl, structFile map[string]*sy
 				switch t := f.Type.(type) {
 				case *syntax.Name:
 					if structDecl[t.Value] != nil && len(visit(t.Value, visiting)) > 0 {
-						fields = append(fields, dtoField{name: t.Value, typ: t.Value + "Dto", nested: true})
+						fields = append(fields, dtoField{name: t.Value, typ: t.Value + "Dto", nested: true, expr: syntax.NewName(f.Pos(), t.Value+"Dto")})
 					}
 				case *syntax.SelectorExpr:
 					if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
 						key := importKey(structFile[name], pkg.Value, t.Sel.Value)
 						if ext.hasDto(key) {
-							fields = append(fields, dtoField{name: t.Sel.Value, typ: pkg.Value + "." + t.Sel.Value + "Dto", nested: true})
+							fields = append(fields, dtoField{name: t.Sel.Value, typ: pkg.Value + "." + t.Sel.Value + "Dto", nested: true, expr: syntax.NewSelectorExpr(f.Pos(), syntax.NewName(f.Pos(), pkg.Value), syntax.NewName(f.Pos(), t.Sel.Value+"Dto"))})
 						}
 					}
 				}
@@ -99,7 +100,7 @@ func localDtos(structDecl map[string]*syntax.TypeDecl, structFile map[string]*sy
 				sink.Errorf(f.Pos(), "ecs: component %s field %s is ecs:\"dto\" but unexported; a save cannot write it (D39)", name, f.Name.Value)
 				continue
 			}
-			fields = append(fields, dtoField{name: f.Name.Value, typ: syntax.String(f.Type)})
+			fields = append(fields, dtoField{name: f.Name.Value, typ: syntax.String(f.Type), expr: f.Type})
 		}
 		if len(fields) > 0 && td.TParamList != nil {
 			sink.Errorf(td.Pos(), "ecs: generic component %s cannot have a DTO (D39)", name)
