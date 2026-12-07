@@ -412,6 +412,38 @@ type W world {
 	}
 }
 
+// A type argument is not a value of world data: whether the instance keeps it
+// is the generic declaration's business. Grid keeps its parameter only as an
+// ecs.Ref, so Grid[Unit] is world data; a local generic that stores the
+// parameter itself keeps a handle and is an error (D66).
+func TestWorldDataGenericArguments(t *testing.T) {
+	_, errs, _ := generateSource(t, nil, `package demo
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Unit entity { Pos *Pos }
+
+type Grid[T any] struct{ Start ecs.Ref[T] }
+
+type Wrap[T any] struct{ n int }
+
+type Box[T any] struct{ v T }
+
+type Holder struct {
+	grid Grid[Unit]
+	wrap Wrap[Unit]
+	box  Box[Unit]
+}
+
+type HolderEntity entity { H *Holder }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "Unit is an entity handle") || !strings.Contains(errs[0], "(D66)") {
+		t.Fatalf("errors = %q, want one for Box[Unit]", errs)
+	}
+}
+
 // A map key that reaches refs through a pointer is an error: Save could
 // not copy it and would rewrite the live value (R11, D67). An ecs.Ref key,
 // or a struct key that holds one by value, is fine.

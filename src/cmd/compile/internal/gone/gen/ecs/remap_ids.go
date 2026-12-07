@@ -988,12 +988,16 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 			return
 		}
 		g.checkWorldData(t.X, file, seen, manual)
-		if l, ok := t.Index.(*syntax.ListExpr); ok {
-			for _, a := range l.ElemList {
-				g.checkWorldData(a, file, seen, manual)
+		// A type argument is not a value of world data: whether the instance
+		// keeps it is the generic declaration's business, and what it keeps
+		// is rewritten by the generated methods. A local generic is checked
+		// through the fields that are the parameter itself (Box[T]{v T} with
+		// Box[Unit] keeps a handle); a generic of another package is checked
+		// through genericHas and its methods.
+		if base, ok := t.X.(*syntax.Name); ok {
+			if td := g.generics[base.Value]; td != nil {
+				g.checkGenericArgs(td, g.files[base.Value], t.Index, seen, manual)
 			}
-		} else {
-			g.checkWorldData(t.Index, file, seen, manual)
 		}
 	case *syntax.Operation:
 		if t.Op == syntax.Mul && t.Y == nil {
@@ -1014,6 +1018,66 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 		for _, f := range t.FieldList {
 			if f != nil {
 				g.checkWorldData(f.Type, file, seen, manual)
+			}
+		}
+	}
+}
+
+// checkGenericArgs checks the world data of a local generic instance: an
+// argument that a field stores as the type parameter itself is a value of
+// that type, so it is checked as one. The parameter of a field that holds it
+// inside a container is the separate D64 error of genericHas; a generic of
+// another package declares in its methods what it stores.
+func (g *remapGen) checkGenericArgs(td *syntax.TypeDecl, file *syntax.File, index syntax.Expr, seen map[string]bool, manual bool) {
+	if td == nil || file == nil {
+		return
+	}
+	var params []string
+	for _, p := range td.TParamList {
+		if p != nil && p.Name != nil {
+			params = append(params, p.Name.Value)
+		}
+	}
+	var args []syntax.Expr
+	if l, ok := index.(*syntax.ListExpr); ok {
+		args = l.ElemList
+	} else {
+		args = []syntax.Expr{index}
+	}
+	if len(params) == 0 || len(params) != len(args) {
+		return
+	}
+	subst := make(map[string]syntax.Expr, len(params))
+	for i, p := range params {
+		subst[p] = args[i]
+	}
+	g.checkParamFields(td.Type, file, subst, seen, manual, 0)
+}
+
+// checkParamFields walks the fields of a local declaration with the type
+// arguments substituted: a field that is a parameter itself checks the
+// argument as world data, and a field of a local struct is followed with the
+// same substitution.
+func (g *remapGen) checkParamFields(t syntax.Expr, file *syntax.File, subst map[string]syntax.Expr, seen map[string]bool, manual bool, depth int) {
+	if depth > 8 {
+		return
+	}
+	st, ok := unparen(t).(*syntax.StructType)
+	if !ok {
+		return
+	}
+	for _, f := range st.FieldList {
+		if f == nil {
+			continue
+		}
+		switch x := unparen(f.Type).(type) {
+		case *syntax.Name:
+			if arg, ok := subst[x.Value]; ok {
+				g.checkWorldData(arg, file, seen, manual)
+				continue
+			}
+			if td := g.structs[x.Value]; td != nil {
+				g.checkParamFields(td.Type, g.files[x.Value], subst, seen, manual, depth+1)
 			}
 		}
 	}
