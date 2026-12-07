@@ -134,6 +134,8 @@ func (w *World) applyPendingTasks() {
 }
 
 func (w *World) Update(dt time.Duration) {
+	frames.Add(1) // a frame: no pack, Save or Load until it ends (R19)
+	defer frames.Add(-1)
 	w.FrameTime = dt
 	w.applyPendingTasks()
 

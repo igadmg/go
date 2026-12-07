@@ -111,7 +111,7 @@ func generateEvents(structDecl map[string]*syntax.TypeDecl, structFile map[strin
 	var outputs []gone.Output
 	for _, name := range names {
 		td, file := structDecl[name], structFile[name]
-		alias, ok := gone.ImportAlias(file, runtimePath, runtimeName)
+		alias, ok := importAlias(file, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(td.Pos(), "ecs: event %s: add import %q", name, runtimePath)
 			continue
