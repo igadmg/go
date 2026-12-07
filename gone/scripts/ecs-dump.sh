@@ -78,6 +78,10 @@ bust="$work/trimpath"
 count=0
 while IFS='|' read -r pkg dir name; do
 	[ -n "$pkg" ] || continue
+	# On Windows go list gives D:\...; the script works with /d/... paths.
+	if command -v cygpath >/dev/null 2>&1; then
+		dir=$(cygpath -u "$dir")
+	fi
 	case "$dir" in
 	"$out" | "$out"/*) continue ;;
 	esac
