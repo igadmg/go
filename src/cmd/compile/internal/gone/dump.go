@@ -140,6 +140,11 @@ func WritePackage(files []*syntax.File, dir, pkgPath string) error {
 	return nil
 }
 
+// materializedFormat is the version of materialize.json. Format 2 maps every
+// materialized declaration back to its .gone source with a //line directive;
+// readers must reject a version they do not know.
+const materializedFormat = 2
+
 // MaterializedManifest describes one package materialized for external
 // tools. It is written to materialize.json next to the materialized files.
 //
@@ -177,7 +182,7 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 
 	names := dumpFileNames(files)
 	m := MaterializedManifest{
-		Format:  2,
+		Format:  materializedFormat,
 		Package: pkgPath,
 		Files:   make([]MaterializedFile, 0, len(files)),
 	}
