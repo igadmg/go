@@ -105,27 +105,27 @@ func TestLifecycle(t *testing.T) {
 	e.Data.Gold = 5
 
 	ref := e.Ref()
-	if _, ok := ref.Get(); !ok {
+	if _, ok := ref.Load(); !ok {
 		t.Fatal("fresh ref did not resolve")
 	}
-	if !ref.Release() {
+	if !(DemoEntity{}).EcsRelease(ref.Id) {
 		t.Fatal("Release returned false for a current ref")
 	}
-	if _, ok := ref.Get(); ok {
+	if _, ok := ref.Load(); ok {
 		t.Fatal("stale ref resolved after Release")
 	}
-	if ref.Release() {
+	if (DemoEntity{}).EcsRelease(ref.Id) {
 		t.Fatal("second Release returned true")
 	}
 
 	e2 := w.DemoEntity.Make()
-	if _, ok := e2.Ref().Get(); !ok {
+	if _, ok := e2.Ref().Load(); !ok {
 		t.Fatal("new ref did not resolve")
 	}
 	if e2.Data.Gold != 0 {
 		t.Fatalf("reused component = %d, want 0", e2.Data.Gold)
 	}
-	if _, ok := ref.Get(); ok {
+	if _, ok := ref.Load(); ok {
 		t.Fatal("stale ref resolved after id reuse")
 	}
 	if got, want := w.DemoEntity.Len(), 1; got != want {
@@ -139,13 +139,13 @@ func TestLifecycle(t *testing.T) {
 
 	e3 := w.DemoEntity.Make()
 	ref3 := e3.Ref()
-	if got, ok := ref3.Get(); !ok || got.Id != e3.Id {
+	if got, ok := ref3.Load(); !ok || got.Id != e3.Id {
 		t.Fatalf("Get() = (%v, %v), want id %v", got, ok, e3.Id)
 	}
-	if !ref3.Release() {
+	if !(DemoEntity{}).EcsRelease(ref3.Id) {
 		t.Fatal("Release() returned false")
 	}
-	if ref3.Release() {
+	if (DemoEntity{}).EcsRelease(ref3.Id) {
 		t.Fatal("second Release() returned true")
 	}
 }
@@ -237,11 +237,11 @@ func TestSaveLoad(t *testing.T) {
 
 	// A ref decoded from a save has only its Id (store is not serialized).
 	// Get and Release both resolve the storage from the Id's world and type.
-	ref := DemoEntityRef{Id: e.Id}
-	if got, ok := ref.Get(); !ok || got.Data.Gold != 42 {
+	ref := ecs.MakeRef[DemoEntity](e.Id)
+	if got, ok := ref.Load(); !ok || got.Data.Gold != 42 {
 		t.Fatalf("Get on a store-less ref = %+v, %v", got, ok)
 	}
-	if !ref.Release() {
+	if !(DemoEntity{}).EcsRelease(ref.Id) {
 		t.Fatal("Release on a store-less ref returned false")
 	}
 	if n := loaded.DemoEntity.Len(); n != 0 {

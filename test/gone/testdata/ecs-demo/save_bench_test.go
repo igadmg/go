@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"ecs"
 	"testing"
 
 	"goex/gobex"
@@ -78,15 +79,15 @@ func BenchmarkWorldLoad(b *testing.B) {
 // reused at once (SetFreeDelay(0)), the pre-5s-default behaviour.
 func BenchmarkMoverMakeFreeNoDelay(b *testing.B) {
 	store := NewMoverStorage()
-	store.Make().Ref().Release() // creates the base storage
+	Mover{}.EcsRelease(store.Make().Id) // creates the base storage
 	store.SetFreeDelay(0)
-	refs := make([]MoverRef, benchEntities)
+	refs := make([]ecs.Ref[Mover], benchEntities)
 	cycle := func() {
 		for j := range refs {
 			refs[j] = store.Make().Ref()
 		}
 		for _, r := range refs {
-			r.Release()
+			Mover{}.EcsRelease(r.Id)
 		}
 	}
 	cycle()

@@ -46,7 +46,7 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), ld); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	got, ok := (DemoEntityRef{Id: e.Id}).Get()
+	got, ok := ecs.MakeRef[DemoEntity](e.Id).Load()
 	if !ok || got.Data.Gold != 5 || got.Data.Note != "" {
 		t.Fatalf("loaded Data = %+v, %v; want Gold 5 and no Note", got.Data, ok)
 	}
@@ -68,10 +68,10 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), lm); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if la, ok := (AlphaRef{Id: a.Id}).Get(); !ok || la.Pos.X != 1 {
+	if la, ok := ecs.MakeRef[Alpha](a.Id).Load(); !ok || la.Pos.X != 1 {
 		t.Fatalf("loaded Alpha.Pos = %+v, %v; want X 1", la.Pos, ok)
 	}
-	lb, ok := (BetaRef{Id: b.Id}).Get()
+	lb, ok := ecs.MakeRef[Beta](b.Id).Load()
 	if !ok || lb.Pos == nil || lb.Pos.X != 0 {
 		t.Fatalf("loaded Beta = %+v, %v; want a live entity with a zero Pos", lb.Pos, ok)
 	}

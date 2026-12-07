@@ -42,7 +42,7 @@ func TestWorldSingleInstance(t *testing.T) {
 	}()
 
 	// The rejected constructor must not have overwritten the live storage.
-	if got, ok := (DemoEntityRef{Id: e.Id}).Get(); !ok || got.Data.Gold != 7 {
+	if got, ok := ecs.MakeRef[DemoEntity](e.Id).Load(); !ok || got.Data.Gold != 7 {
 		t.Fatalf("the live world changed after a rejected New: %+v, %v", got, ok)
 	}
 
@@ -52,7 +52,7 @@ func TestWorldSingleInstance(t *testing.T) {
 	if ref.IsValid() {
 		t.Fatal("a Ref to a destroyed world is still valid")
 	}
-	if _, ok := (DemoEntityRef{Id: e.Id}).Get(); ok {
+	if _, ok := ecs.MakeRef[DemoEntity](e.Id).Load(); ok {
 		t.Fatal("a store-less ref to a destroyed world is still valid")
 	}
 
@@ -63,7 +63,7 @@ func TestWorldSingleInstance(t *testing.T) {
 	if w2.DemoEntity.Len() != 0 {
 		t.Fatalf("new world has %d entities, want 0", w2.DemoEntity.Len())
 	}
-	if _, ok := (DemoEntityRef{Id: e.Id}).Get(); ok {
+	if _, ok := ecs.MakeRef[DemoEntity](e.Id).Load(); ok {
 		t.Fatal("a ref to the old world resolves in the new one")
 	}
 }
@@ -89,7 +89,7 @@ func TestWorldRecreateKeepsOldRefsStale(t *testing.T) {
 				if old.IsValid() {
 					t.Fatalf("delay %v: a Ref into the destroyed world is valid again (new id %v, old %v)", delay, n.Id, e.Id)
 				}
-				if got, ok := (DemoEntityRef{Id: e.Id}).Get(); ok {
+				if got, ok := ecs.MakeRef[DemoEntity](e.Id).Load(); ok {
 					t.Fatalf("delay %v: an old ref resolves to a new entity: %+v", delay, got)
 				}
 				w.Destroy()
@@ -112,7 +112,7 @@ func TestStandaloneStorageDoesNotTakeOverWorld(t *testing.T) {
 	if !ref.IsValid() {
 		t.Fatal("a standalone storage made a ref into the live world invalid")
 	}
-	if got, ok := (DemoEntityRef{Id: e.Id}).Get(); !ok || got.Data.Gold != 7 {
+	if got, ok := ecs.MakeRef[DemoEntity](e.Id).Load(); !ok || got.Data.Gold != 7 {
 		t.Fatalf("a store-less ref resolved outside the live world: %+v, %v", got, ok)
 	}
 	w.Destroy()

@@ -11,10 +11,10 @@ import (
 type Toy struct {
 	A      int `ecs:"a"`
 	Name   string
-	Friend PlayerRef
+	Friend ecs.Ref[Player]
 }
 
-func (t *Toy) Init(a int, name string, friend PlayerRef) {
+func (t *Toy) Init(a int, name string, friend ecs.Ref[Player]) {
 	t.A = a
 	t.Name = name
 	t.Friend = friend

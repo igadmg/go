@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"ecs"
 	"gamemath/vector2"
 )
 
@@ -11,13 +12,13 @@ func TestGogLifecycle(t *testing.T) {
 	w := NewMainWorld()
 	defer w.Destroy()
 
-	friend := NewPlayer(&w.Player, 1, "friend", PlayerRef{})
+	friend := NewPlayer(&w.Player, 1, "friend", ecs.Ref[Player]{})
 	p := NewPlayer(&w.Player, 7, "toy", friend.Ref())
 
 	if p.Toy.A != 7 || p.Toy.Name != "toy" {
 		t.Fatalf("component not initialized: %+v", p.Toy)
 	}
-	got, ok := p.Toy.Friend.Get()
+	got, ok := p.Toy.Friend.Load()
 	if !ok || got.Toy.Name != "friend" {
 		t.Fatalf("ref not wired: ok=%v got=%+v", ok, got)
 	}
@@ -30,7 +31,7 @@ func TestNetDispatch(t *testing.T) {
 	w := NewMainWorld()
 	defer w.Destroy()
 
-	friend := NewPlayer(&w.Player, 1, "friend", PlayerRef{})
+	friend := NewPlayer(&w.Player, 1, "friend", ecs.Ref[Player]{})
 	p := NewPlayer(&w.Player, 7, "toy", friend.Ref())
 
 	table := Rpc_Register(nil)
@@ -54,7 +55,7 @@ func TestGogInheritance(t *testing.T) {
 	w := NewMainWorld()
 	defer w.Destroy()
 
-	friend := NewPlayer(&w.Player, 1, "friend", PlayerRef{})
+	friend := NewPlayer(&w.Player, 1, "friend", ecs.Ref[Player]{})
 	d := NewDerived(&w.Derived, 3, "derived", friend.Ref(), 4)
 	if d.Toy.Name != "derived" || d.Toy.A != 3 {
 		t.Fatalf("base component not initialized: %+v", d.Toy)

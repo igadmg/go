@@ -105,7 +105,7 @@ func TestOwnedEntity(t *testing.T) {
 	e.Trail.Peer = peer.Ref()
 
 	seg := e.Trail.Segment
-	d, ok := seg.Get()
+	d, ok := seg.Load()
 	if !ok {
 		t.Fatal("the owned DrawEntity was not created")
 	}
@@ -114,13 +114,13 @@ func TestOwnedEntity(t *testing.T) {
 	}
 
 	e.Defer()
-	if _, ok := seg.Get(); ok {
+	if _, ok := seg.Load(); ok {
 		t.Fatal("Defer did not release the owned DrawEntity")
 	}
 	if !e.Trail.Segment.Id.IsNull() {
 		t.Fatal("Defer did not clear the owned ref")
 	}
-	if _, ok := peer.Ref().Get(); !ok {
+	if _, ok := peer.Ref().Load(); !ok {
 		t.Fatal("Defer released a referenced entity")
 	}
 }
@@ -134,7 +134,7 @@ func TestTransientRestore(t *testing.T) {
 		t.Fatal("ViewComponent was not initialized")
 	}
 	shadow := e.View.Shadow
-	if d, ok := shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+	if d, ok := shadow.Load(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
 		t.Fatal("the transient owned entity was not created")
 	}
 	rendered = 0
@@ -145,7 +145,7 @@ func TestTransientRestore(t *testing.T) {
 
 	r := ecs.MakeRef[ViewEntity](e.Id)
 	r.Store()
-	if _, ok := shadow.Get(); ok || !e.View.Shadow.Id.IsNull() {
+	if _, ok := shadow.Load(); ok || !e.View.Shadow.Id.IsNull() {
 		t.Fatal("Store did not release the transient owned entity")
 	}
 
@@ -156,7 +156,7 @@ func TestTransientRestore(t *testing.T) {
 	if e.View.Draw == nil {
 		t.Fatal("Restore did not initialize the transient draw call")
 	}
-	if d, ok := e.View.Shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+	if d, ok := e.View.Shadow.Load(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
 		t.Fatal("Restore did not create the transient owned entity")
 	}
 	if e.View.Bound.Size.X != 2 {
@@ -216,13 +216,13 @@ func TestBaseComponent(t *testing.T) {
 		t.Fatal("the base component was not initialized through LabelComponent.Init")
 	}
 	shadow := e.Label.Shadow
-	if d, ok := shadow.Get(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
+	if d, ok := shadow.Load(); !ok || d.Draw == nil || d.Draw.DrawCall == nil {
 		t.Fatal("the base component's owned entity was not created")
 	}
 
 	r := ecs.MakeRef[LabelEntity](e.Id)
 	r.Store()
-	if _, ok := shadow.Get(); ok {
+	if _, ok := shadow.Load(); ok {
 		t.Fatal("Store did not release the base component's transient entity")
 	}
 	e.Label.Draw = nil
@@ -230,7 +230,7 @@ func TestBaseComponent(t *testing.T) {
 	if e.Label.Draw == nil {
 		t.Fatal("Restore did not initialize the base component")
 	}
-	if _, ok := e.Label.Shadow.Get(); !ok {
+	if _, ok := e.Label.Shadow.Load(); !ok {
 		t.Fatal("Restore did not create the base component's transient entity")
 	}
 
@@ -241,7 +241,7 @@ func TestBaseComponent(t *testing.T) {
 	}
 	shadow = e.Label.Shadow
 	e.Defer()
-	if _, ok := shadow.Get(); ok {
+	if _, ok := shadow.Load(); ok {
 		t.Fatal("Defer did not release the base component's entity")
 	}
 }
@@ -255,7 +255,7 @@ func TestConstructInitProtocol(t *testing.T) {
 
 	e := w.ViewEntity.Make().Construct()
 	shadow := e.View.Shadow
-	if _, ok := shadow.Get(); !ok {
+	if _, ok := shadow.Load(); !ok {
 		t.Fatal("Construct did not create the transient owned entity")
 	}
 	if e.View.Draw != nil {
@@ -306,7 +306,7 @@ func TestPoolAndBlock(t *testing.T) {
 	if fresh.Id == e.Id || fresh.View.Bound.Size.X != 4 {
 		t.Fatalf("NewFromPool with an empty pool = %v (width %v); want a new entity", fresh.Id, fresh.View.Bound.Size.X)
 	}
-	if _, ok := fresh.View.Shadow.Get(); !ok {
+	if _, ok := fresh.View.Shadow.Load(); !ok {
 		t.Fatal("NewFromPool did not construct the new entity")
 	}
 
@@ -344,7 +344,7 @@ func TestRefSlice(t *testing.T) {
 	if e.Marks.Marks != nil {
 		t.Fatal("Defer did not clear the slice")
 	}
-	if _, ok := a.Ref().Get(); ok {
+	if _, ok := a.Ref().Load(); ok {
 		t.Fatal("Defer did not release the owned entities")
 	}
 }

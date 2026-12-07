@@ -52,31 +52,31 @@ func TestInheritXpkgOverride(t *testing.T) {
 func TestInheritXpkgBaseRef(t *testing.T) {
 	w, b, k := newWidgets(t)
 
-	if got, ok := (other.WidgetRef{Id: b.Id}).Get(); !ok || got.Label.Text != "button" || got.Pos.X != 1 {
+	if got, ok := ecs.MakeRef[other.Widget](b.Id).Load(); !ok || got.Label.Text != "button" || got.Pos.X != 1 {
 		t.Fatalf("WidgetRef of a Button = %+v, %v", got, ok)
 	}
-	if got, ok := (other.WidgetRef{Id: k.Id}).Get(); !ok || got.Label.Text != "knob" {
+	if got, ok := ecs.MakeRef[other.Widget](k.Id).Load(); !ok || got.Label.Text != "knob" {
 		t.Fatalf("WidgetRef of a Knob = %+v, %v", got, ok)
 	}
-	if got, ok := (other.GadgetRef{Id: k.Id}).Get(); !ok || got.Label.Size != 5 || got.Power.Value != 6 {
+	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Label.Size != 5 || got.Power.Value != 6 {
 		t.Fatalf("GadgetRef of a Knob = %+v, %v", got, ok)
 	}
 	// The embedded base has no store (it is unexported in its package):
 	// its ref resolves through the registry.
-	if got, ok := b.Widget.Ref().Get(); !ok || got.Label.Text != "button" {
+	if got, ok := b.Widget.Ref().Load(); !ok || got.Label.Text != "button" {
 		t.Fatalf("b.Widget.Ref().Get() = %+v, %v", got, ok)
 	}
-	if got, ok := b.Ref().WidgetRef().Get(); !ok || got.Pos.X != 1 {
+	if got, ok := ecs.MakeRef[other.Widget](b.Id).Load(); !ok || got.Pos.X != 1 {
 		t.Fatalf("upcast Get() = %+v, %v", got, ok)
 	}
-	if got, ok := k.Ref().GadgetRef().Get(); !ok || got.Power.Value != 6 {
+	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Power.Value != 6 {
 		t.Fatalf("upcast to Gadget Get() = %+v, %v", got, ok)
 	}
 
-	if !(other.GadgetRef{Id: k.Id}).Release() {
+	if !(other.Gadget{}).EcsRelease(k.Id) {
 		t.Fatal("GadgetRef.Release of a Knob returned false")
 	}
-	if !(other.WidgetRef{Id: b.Id}).Release() {
+	if !(other.Widget{}).EcsRelease(b.Id) {
 		t.Fatal("WidgetRef.Release of a Button returned false")
 	}
 	if w.Button.Len() != 0 || w.Knob.Len() != 0 {
@@ -128,10 +128,10 @@ func TestInheritXpkgSaveLoad(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got, ok := (ButtonRef{Id: b.Id}).Get(); !ok || got.Clicks.N != 3 || got.Widget.Label.Text != "button" {
+	if got, ok := ecs.MakeRef[Button](b.Id).Load(); !ok || got.Clicks.N != 3 || got.Widget.Label.Text != "button" {
 		t.Fatalf("loaded Button = %+v, %v", got, ok)
 	}
-	if got, ok := (other.GadgetRef{Id: k.Id}).Get(); !ok || got.Label.Size != 5 {
+	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Label.Size != 5 {
 		t.Fatalf("loaded Knob through GadgetRef = %+v, %v", got, ok)
 	}
 }

@@ -100,8 +100,8 @@ type NestedEntity entity {
 // allocates it in the world of the TrailEntity and initializes it with the
 // drawCall value. Peer is only a reference: it is neither created nor released.
 type TrailComponent struct {
-	Segment DrawEntityRef `gog:"new: drawCall"`
-	Peer    DrawEntityRef `ecs:"reference"`
+	Segment ecs.Ref[DrawEntity] `gog:"new: drawCall"`
+	Peer    ecs.Ref[DrawEntity] `ecs:"reference"`
 }
 
 type TrailEntity entity {
@@ -115,7 +115,7 @@ type TrailEntity entity {
 type ViewComponent struct {
 	Bound  rect2.Float32 `gog:"new"`
 	Draw   DrawCallFn    `ecs:"transient" gog:"new"`
-	Shadow DrawEntityRef `ecs:"transient" gog:"new: '@.Draw'"`
+	Shadow ecs.Ref[DrawEntity] `ecs:"transient" gog:"new: '@.Draw'"`
 }
 
 // ViewEntity binds the transient draw call to an expression: Restore has no
@@ -132,7 +132,7 @@ func (v ViewEntity) Render(source rect2.Float32) { rendered++ }
 type PanelComponent struct {
 	Bound  rect2.Float32 `gog:"new"`
 	Draw   DrawCallFn    `ecs:"transient" gog:"new"`
-	Shadow DrawEntityRef `ecs:"transient" gog:"new: '@.Draw'"`
+	Shadow ecs.Ref[DrawEntity] `ecs:"transient" gog:"new: '@.Draw'"`
 }
 
 var panelPrepared int
@@ -203,7 +203,7 @@ func (m MarkEntity) Prepare() {
 // initializes them (how many is the user's), but Prepare prepares each and
 // Defer releases them all.
 type MarksComponent struct {
-	Marks []MarkEntityRef
+	Marks []ecs.Ref[MarkEntity]
 }
 
 type MarksEntity entity {

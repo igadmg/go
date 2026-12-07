@@ -90,7 +90,7 @@ type MultiWorld world {
 
 // DemoLink is a component with a reference into DemoWorld.
 type DemoLink struct {
-	To   DemoEntityRef         `ecs:"a, dto"`
+	To   ecs.Ref[DemoEntity]   `ecs:"a, dto"`
 	Gen  ecs.Ref[DemoEntity]   `ecs:"a, dto"`
 	Gens []ecs.Ref[DemoEntity] `ecs:"a"`
 }

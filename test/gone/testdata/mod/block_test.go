@@ -76,7 +76,7 @@ func TestFreeBlock(t *testing.T) {
 	if w.DemoEntity.Free(second) {
 		t.Fatal("Free of a block member other than the first succeeded")
 	}
-	if _, ok := secondRef.Get(); !ok {
+	if _, ok := secondRef.Load(); !ok {
 		t.Fatal("block member ref went stale after a rejected Free")
 	}
 
@@ -86,7 +86,7 @@ func TestFreeBlock(t *testing.T) {
 	if w.DemoEntity.Free(start) {
 		t.Fatal("double Free of a block succeeded")
 	}
-	if _, ok := secondRef.Get(); ok {
+	if _, ok := secondRef.Load(); ok {
 		t.Fatal("ref to a member of a freed block still resolves")
 	}
 	if got := w.DemoEntity.Len(); got != 1 {
@@ -107,7 +107,7 @@ func TestFreeBlock(t *testing.T) {
 	if again.Id.GetId() != start.Id.GetId() {
 		t.Fatalf("block range not reused: %v, freed %v", again.Id, start.Id)
 	}
-	if _, ok := secondRef.Get(); ok {
+	if _, ok := secondRef.Load(); ok {
 		t.Fatal("ref to the old block resolves into the reused block")
 	}
 }
@@ -173,7 +173,7 @@ func TestBlockSaveLoad(t *testing.T) {
 	for e := range ll.Linker.Enum() {
 		loadedLink = e
 	}
-	target, ok := loadedLink.Link.To.Get()
+	target, ok := loadedLink.Link.To.Load()
 	if !ok || target.Data.Gold != 3 {
 		t.Fatalf("ref to a block member after load: ok=%v target=%+v", ok, target.Data)
 	}
@@ -188,7 +188,7 @@ func TestBlockSaveLoad(t *testing.T) {
 	if got := ld.DemoEntity.Len(); got != 2 {
 		t.Fatalf("Len() after freeing the loaded block = %d, want 2", got)
 	}
-	if _, ok := loadedLink.Link.To.Get(); ok {
+	if _, ok := loadedLink.Link.To.Load(); ok {
 		t.Fatal("ref to a member of a freed loaded block is still valid")
 	}
 
@@ -234,7 +234,7 @@ func TestMakeBlocksInFreedWindow(t *testing.T) {
 	if count != 10 || w.DemoEntity.Len() != 10 {
 		t.Fatalf("enumerated %d, Len %d; want 10", count, w.DemoEntity.Len())
 	}
-	if _, ok := (DemoEntityRef{Id: big.Id}).Get(); ok {
+	if _, ok := ecs.MakeRef[DemoEntity](big.Id).Load(); ok {
 		t.Fatal("a ref to the freed block resolves to the new one")
 	}
 }
