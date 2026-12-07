@@ -68,6 +68,59 @@ func TestPrepareCommitRestore(t *testing.T) {
 	}
 }
 
+// keyedMaps holds maps keyed by ids, with the methods the generator emits
+// for it (D62): a key is rebuilt, and dropped when one of its ids dies.
+type keyedMaps struct {
+	ById     map[Id]int
+	ByStruct map[keyed]int
+}
+
+type keyed struct{ R filterRef }
+
+func (c *keyed) EcsRemapIds(fn func(Id) Id) { c.R.EcsRemapIds(fn) }
+func (c *keyed) EcsCloneIds()               {}
+
+func (c *keyedMaps) EcsRemapIds(fn func(Id) Id) {
+	if len(c.ById) > 0 {
+		m0 := make(map[Id]int, len(c.ById))
+		for k0, v0 := range c.ById {
+			var ok bool
+			if k0, ok = RemapKey(k0, fn); !ok {
+				continue
+			}
+			m0[k0] = v0
+		}
+		c.ById = m0
+	}
+	if len(c.ByStruct) > 0 {
+		m0 := make(map[keyed]int, len(c.ByStruct))
+		for k0, v0 := range c.ByStruct {
+			if !RemapKeyFunc(fn, func(fn func(Id) Id) { k0.EcsRemapIds(fn) }) {
+				continue
+			}
+			m0[k0] = v0
+		}
+		c.ByStruct = m0
+	}
+}
+
+func (c *keyedMaps) EcsCloneIds() {
+	if c.ById != nil {
+		m0 := make(map[Id]int, len(c.ById))
+		for k0, v0 := range c.ById {
+			m0[k0] = v0
+		}
+		c.ById = m0
+	}
+	if c.ByStruct != nil {
+		m0 := make(map[keyed]int, len(c.ByStruct))
+		for k0, v0 := range c.ByStruct {
+			m0[k0] = v0
+		}
+		c.ByStruct = m0
+	}
+}
+
 // DF12: map keys that a save writes as InvalidId are dropped with their
 // values instead of becoming one key.
 func TestSaveFilterDropsDeadMapKeys(t *testing.T) {
@@ -77,23 +130,23 @@ func TestSaveFilterDropsDeadMapKeys(t *testing.T) {
 	gone1 := MakeIdGenWorld(1, 1, temp, 1, 0).Allocate()
 	gone2 := MakeIdGenWorld(2, 1, temp, 1, 0).Allocate()
 
-	type keyed struct{ R filterRef }
-	live := map[Id]int{in: 1, gone1: 2, gone2: 3, InvalidId: 4}
-	byStruct := map[keyed]int{{filterRef{in}}: 1, {filterRef{gone1}}: 2}
+	live := keyedMaps{
+		ById:     map[Id]int{in: 1, gone1: 2, gone2: 3, InvalidId: 4},
+		ByStruct: map[keyed]int{{filterRef{in}}: 1, {filterRef{gone1}}: 2},
+	}
 	f := &SaveFilter{saved: map[WorldT]bool{saved: true}}
 
-	got := live
-	f.Apply(&got)
-	if len(got) != 2 || got[in] != 1 || got[InvalidId] != 4 {
-		t.Fatalf("filtered = %v, want the live key and the key that was InvalidId already", got)
+	vals := []keyedMaps{live}
+	FilterSaved(vals, f)
+	got := vals[0]
+	if len(got.ById) != 2 || got.ById[in] != 1 || got.ById[InvalidId] != 4 {
+		t.Fatalf("filtered = %v, want the live key and the key that was InvalidId already", got.ById)
 	}
-	if len(live) != 4 {
-		t.Fatal("Apply modified the live map")
+	if len(live.ById) != 4 || len(live.ByStruct) != 2 {
+		t.Fatal("FilterSaved modified the live maps")
 	}
-	gotStruct := byStruct
-	f.Apply(&gotStruct)
-	if len(gotStruct) != 1 || gotStruct[keyed{filterRef{in}}] != 1 {
-		t.Fatalf("filtered struct keys = %v", gotStruct)
+	if len(got.ByStruct) != 1 || got.ByStruct[keyed{filterRef{in}}] != 1 {
+		t.Fatalf("filtered struct keys = %v", got.ByStruct)
 	}
 	if n := f.dropped[temp]; n != 3 {
 		t.Fatalf("dropped[temp] = %d, want 3", n)
@@ -116,10 +169,10 @@ func TestIdRemapDropsDeadMapKeys(t *testing.T) {
 	lost1 := MakeIdGenWorld(1, 500, savedWorld, 1, 0).Allocate()
 	lost2 := MakeIdGenWorld(2, 500, savedWorld, 1, 0).Allocate()
 
-	vals := []map[Id]int{{known: 1, lost1: 2, lost2: 3}}
-	m.Apply(&vals)
+	vals := []keyedMaps{{ById: map[Id]int{known: 1, lost1: 2, lost2: 3}}}
+	RemapLoaded(vals, m)
 	want := MakeIdGenWorld(1, a.Id, world, 1, 0).Allocate()
-	if got := vals[0]; len(got) != 1 || got[want] != 1 {
+	if got := vals[0].ById; len(got) != 1 || got[want] != 1 {
 		t.Fatalf("remapped = %v, want only %v", got, want)
 	}
 }

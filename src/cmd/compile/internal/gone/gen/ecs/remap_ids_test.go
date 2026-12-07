@@ -7,6 +7,8 @@ package ecs
 import (
 	"strings"
 	"testing"
+
+	"cmd/compile/internal/gone"
 )
 
 // Every field that holds an id is rewritten in place, unexported and
@@ -120,5 +122,114 @@ type E entity { L *Link }
 	}
 	if !strings.Contains(out, "s.compLink.Item(i).EcsRemapIds(fn)") {
 		t.Errorf("storage does not call the user method:\n%s", out)
+	}
+}
+
+// D62: no id is rewritten by reflection. Generics, composite map keys,
+// types of other packages and DTOs go through generated methods; EcsCloneIds
+// unshares what holds ids; a type of another package without the methods is
+// an error.
+func TestRemapIdsWithoutReflection(t *testing.T) {
+	imps := fakeImports{
+		"x/plain.Holder": {PkgName: "plain", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Id"}}},
+		"x/gonep.Holder": {PkgName: "gonep", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Id"}}, Methods: []string{"EcsCloneIds", "EcsRemapIds"}},
+	}
+	out, errs := eventSource(t, imps, `package demo
+
+import (
+	"ecs"
+	"x/gonep"
+	"x/plain"
+)
+
+type Data struct{ X int }
+
+type Pair[K comparable, V any] struct {
+	keys []K
+	val  V
+	n    int
+}
+
+type Key struct{ A, B ecs.Id }
+
+type Link struct {
+	Gens  []ecs.Ref[Data]
+	P     *ecs.Id
+	pairs Pair[ecs.Id, int]
+	ints  Pair[int, int]
+	byKey map[Key][]ecs.Id
+	g     gonep.Holder
+	p     plain.Holder
+	To    ecs.Ref[Data]   `+"`ecs:\"dto\"`"+`
+	More  []ecs.Ref[Data] `+"`ecs:\"dto\"`"+`
+}
+
+type Node entity {
+	Link *Link `+"`ecs:\"save\"`"+`
+}
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "x/plain.Holder holds ecs ids but has no EcsRemapIds and EcsCloneIds") {
+		t.Errorf("errors = %v, want one for x/plain.Holder", errs)
+	}
+	for _, want := range []string{
+		"func (c *Pair[K, V]) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for i0 := range c.keys { ecs.RemapAny(&c.keys[i0], fn) }; ecs.RemapAny(&c.val, fn) }",
+		"func (c *Pair[K, V]) EcsCloneIds() { c.keys = ecs.CloneSlice(c.keys); for i0 := range c.keys { ecs.CloneAny(&c.keys[i0]) }; ecs.CloneAny(&c.val) }",
+		"c.pairs.EcsRemapIds(fn)",
+		"if !ecs.RemapKeyFunc(fn, func(fn func(ecs.Id) ecs.Id) { k0.EcsRemapIds(fn) }) { continue }",
+		"c.g.EcsRemapIds(fn)",
+		"func (c *Link) EcsCloneIds() { c.Gens = ecs.CloneSlice(c.Gens); if c.P != nil { p0 := *c.P; c.P = &p0 }; c.pairs.EcsCloneIds(); if c.byKey != nil { m0 := make(map[Key][]ecs.Id, len(c.byKey)); for k0, v0 := range c.byKey { v0 = ecs.CloneSlice(v0); m0[k0] = v0 }; c.byKey = m0 }; c.g.EcsCloneIds(); c.p.EcsCloneIds(); c.More = ecs.CloneSlice(c.More) }",
+		"func (c *LinkDto) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.To.Id = fn(c.To.Id); for i0 := range c.More { c.More[i0].Id = fn(c.More[i0].Id) } }",
+		"func (c *LinkDto) EcsCloneIds() { c.More = ecs.CloneSlice(c.More) }",
+		"ecs.FilterSaved(vals0, filter)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"RemapValue", "c.ints", "c.n", "(c *Data) EcsRemapIds"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output contains %q:\n%s", bad, out)
+		}
+	}
+}
+
+// A generic over a container of a plain Go package is no error: whether it
+// holds ids is known only per instance, so the container is rewritten
+// dynamically. A concrete instance that holds ids must have the methods.
+func TestRemapIdsGenericOverPlainContainer(t *testing.T) {
+	imps := fakeImports{
+		"goex/deque.Of": {PkgName: "deque", Fields: []gone.ImportedField{{Name: "pages", Type: "[][]T"}}},
+	}
+	out, errs := eventSource(t, imps, `package demo
+
+import (
+	"ecs"
+	"goex/deque"
+)
+
+type Cache[T any] struct{ d deque.Of[T] }
+
+type Link struct {
+	ids  Cache[ecs.Id]
+	raw  deque.Of[ecs.Id]
+	ints deque.Of[int]
+}
+
+type Node entity { Link *Link }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "goex/deque.Of holds ecs ids") {
+		t.Errorf("errors = %v, want one for the concrete deque.Of[ecs.Id]", errs)
+	}
+	for _, want := range []string{
+		"func (c *Cache[T]) EcsRemapIds(fn func(ecs.Id) ecs.Id) { ecs.RemapAny(&c.d, fn) }",
+		"c.ids.EcsRemapIds(fn)",
+		"c.raw.EcsRemapIds(fn)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "c.ints") {
+		t.Errorf("deque.Of[int] is rewritten:\n%s", out)
 	}
 }

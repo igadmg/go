@@ -75,7 +75,7 @@ func (q *Events[T]) EcsRemapIds(fn func(Id) Id) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for i := range q.queue {
-		RemapValue(&q.queue[i], fn)
+		RemapAny(&q.queue[i], fn)
 	}
 }
 

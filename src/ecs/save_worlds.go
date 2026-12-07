@@ -7,7 +7,6 @@ package ecs
 import (
 	"fmt"
 	"log/slog"
-	"reflect"
 	"slices"
 )
 
@@ -265,25 +264,6 @@ func (f *SaveFilter) Id(id Id) Id {
 	return InvalidId
 }
 
-// Apply filters every id reachable from v, which must be a pointer; it
-// follows the same values as IdRemap.Apply. Values that hold no filtered id
-// are left alone. A map entry whose key gets InvalidId is dropped. Shared
-// values are never modified in place: a slice, map, pointer or struct
-// holding a filtered id is replaced with a copy, so the live world keeps its
-// references into temporary worlds.
-func (f *SaveFilter) Apply(v any) {
-	if f == nil {
-		return
-	}
-	rv := reflect.ValueOf(v)
-	if rv.Kind() != reflect.Pointer || rv.IsNil() {
-		return
-	}
-	if nv, changed := rewriteIds(rv.Elem(), f.Id); changed {
-		rv.Elem().Set(nv)
-	}
-}
-
 func (f *SaveFilter) report() {
 	worlds := make([]WorldT, 0, len(f.dropped))
 	for w := range f.dropped {
@@ -302,114 +282,4 @@ func (f *SaveFilter) report() {
 		slog.Warn("ecs: save: references to a world that is not saved are written as InvalidId; mark the fields that hold them ecs:\"transient\"",
 			"world", name, "refs", f.dropped[w])
 	}
-}
-
-// rewriteIds returns v with fn applied to every Id reachable from it, and
-// whether anything changed. Unchanged parts are shared with v; changed parts
-// are fresh copies, v itself is not modified.
-func rewriteIds(v reflect.Value, fn func(Id) Id) (reflect.Value, bool) {
-	t := v.Type()
-	if !containsId(t) {
-		return v, false
-	}
-	switch v.Kind() {
-	case reflect.Struct:
-		if t == idType {
-			id := v.Interface().(Id)
-			if n := fn(id); n != id {
-				return reflect.ValueOf(n), true
-			}
-			return v, false
-		}
-		var out reflect.Value
-		for i := range t.NumField() {
-			if !t.Field(i).IsExported() {
-				continue
-			}
-			nf, changed := rewriteIds(v.Field(i), fn)
-			if !changed {
-				continue
-			}
-			if !out.IsValid() {
-				out = reflect.New(t).Elem()
-				out.Set(v)
-			}
-			out.Field(i).Set(nf)
-		}
-		if out.IsValid() {
-			return out, true
-		}
-	case reflect.Array, reflect.Slice:
-		if v.Kind() == reflect.Slice && v.IsNil() {
-			return v, false
-		}
-		var out reflect.Value
-		for i := range v.Len() {
-			ne, changed := rewriteIds(v.Index(i), fn)
-			if !changed {
-				continue
-			}
-			if !out.IsValid() {
-				if v.Kind() == reflect.Slice {
-					out = reflect.MakeSlice(t, v.Len(), v.Len())
-					reflect.Copy(out, v)
-				} else {
-					out = reflect.New(t).Elem()
-					out.Set(v)
-				}
-			}
-			out.Index(i).Set(ne)
-		}
-		if out.IsValid() {
-			return out, true
-		}
-	case reflect.Pointer:
-		if v.IsNil() {
-			return v, false
-		}
-		if ne, changed := rewriteIds(v.Elem(), fn); changed {
-			p := reflect.New(t.Elem())
-			p.Elem().Set(ne)
-			return p, true
-		}
-	case reflect.Map:
-		if v.IsNil() {
-			return v, false
-		}
-		// A key whose id is written as InvalidId is dropped with its
-		// value (DF12): two such keys would become one, and which value
-		// stays would depend on the iteration order. Such an entry is about
-		// an entity that is gone, so a load could not use it anyway.
-		type entry struct{ k, e reflect.Value }
-		var entries []entry
-		changed := false
-		dead := false
-		keyFn := func(id Id) Id {
-			n := fn(id)
-			if n == InvalidId && id != InvalidId {
-				dead = true
-			}
-			return n
-		}
-		it := v.MapRange()
-		for it.Next() {
-			dead = false
-			k, kc := rewriteIds(it.Key(), keyFn)
-			if dead {
-				changed = true
-				continue
-			}
-			e, ec := rewriteIds(it.Value(), fn)
-			changed = changed || kc || ec
-			entries = append(entries, entry{k, e})
-		}
-		if changed {
-			out := reflect.MakeMapWithSize(t, len(entries))
-			for _, en := range entries {
-				out.SetMapIndex(en.k, en.e)
-			}
-			return out, true
-		}
-	}
-	return v, false
 }

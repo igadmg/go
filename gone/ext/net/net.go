@@ -40,6 +40,14 @@ type Remote struct {
 	Caller RemoteCaller
 }
 
+// EcsRemapIds rewrites the id of the proxy when a component holds one (a
+// pack or a load, D60/D62). fn keeps a remote id: an id of another peer
+// changes only when that peer says so.
+func (r *Remote) EcsRemapIds(fn func(ecs.Id) ecs.Id) { r.Id = fn(r.Id) }
+
+// EcsCloneIds does nothing: a Remote is a value.
+func (r *Remote) EcsCloneIds() {}
+
 func (r Remote) Call(method int, params any) (any, error) {
 	if r.Caller == nil {
 		return nil, nil

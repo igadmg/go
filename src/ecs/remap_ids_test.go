@@ -10,14 +10,9 @@ type remapOwn struct{ to Id }
 
 func (c *remapOwn) EcsRemapIds(fn func(Id) Id) { c.to = fn(c.to) }
 
-type remapPlain struct {
-	To   Id
-	ById map[Id]int
-}
-
-// RemapValue uses the type's own EcsRemapIds, unexported fields included,
-// and falls back to reflection; a key that dies is dropped.
-func TestRemapValue(t *testing.T) {
+// The helpers for type parameters are type switches (D62): an Id, a value
+// with EcsRemapIds, anything else holds no id.
+func TestRemapAny(t *testing.T) {
 	a := MakeIdGenWorld(1, 1, 0, 1, 0).Allocate()
 	b := MakeIdGenWorld(2, 1, 0, 1, 0).Allocate()
 	gone := MakeIdGenWorld(3, 1, 0, 1, 0).Allocate()
@@ -32,15 +27,24 @@ func TestRemapValue(t *testing.T) {
 	}
 
 	own := remapOwn{to: a}
-	RemapValue(&own, fn)
+	RemapAny(&own, fn)
 	if own.to != b {
 		t.Errorf("own EcsRemapIds: to = %v, want %v", own.to, b)
 	}
-
-	p := remapPlain{To: a, ById: map[Id]int{a: 1, gone: 2}}
-	RemapValue(&p, fn)
-	if p.To != b || len(p.ById) != 1 || p.ById[b] != 1 {
-		t.Errorf("reflection: got %+v", p)
+	id := a
+	RemapAny(&id, fn)
+	if id != b {
+		t.Errorf("RemapAny(*Id) = %v, want %v", id, b)
+	}
+	ref := Ref[poolEnt]{Id: a}
+	RemapAny(&ref, fn)
+	if ref.Id != b {
+		t.Errorf("RemapAny(*Ref) = %v, want %v", ref.Id, b)
+	}
+	n := 5
+	RemapAny(&n, fn) // holds no id
+	if n != 5 {
+		t.Error("RemapAny changed an int")
 	}
 
 	if _, ok := RemapKey(gone, fn); ok {
@@ -49,9 +53,67 @@ func TestRemapValue(t *testing.T) {
 	if n, ok := RemapKey(InvalidId, fn); !ok || n != InvalidId {
 		t.Error("RemapKey drops the null key")
 	}
+	k := [2]Id{a, gone}
+	if RemapKeyFunc(fn, func(fn func(Id) Id) { k[0], k[1] = fn(k[0]), fn(k[1]) }) {
+		t.Error("RemapKeyFunc keeps a key with an id that died")
+	}
+	k = [2]Id{a, InvalidId}
+	if !RemapKeyFunc(fn, func(fn func(Id) Id) { k[0], k[1] = fn(k[0]), fn(k[1]) }) || k[0] != b {
+		t.Errorf("RemapKeyFunc: ok false or key %v not rewritten", k)
+	}
+
+	if CloneSlice([]Id(nil)) != nil {
+		t.Error("CloneSlice(nil) is not nil")
+	}
+	s := []Id{a}
+	if c := CloneSlice(s); &c[0] == &s[0] || c[0] != a {
+		t.Error("CloneSlice shares or changes the slice")
+	}
+}
+
+// The hand-written methods of package ecs types (D62).
+func TestRuntimeTypesRemapIds(t *testing.T) {
+	a := MakeIdGenWorld(1, 1, 0, 1, 0).Allocate()
+	b := MakeIdGenWorld(2, 1, 0, 1, 0).Allocate()
+	gone := MakeIdGenWorld(3, 1, 0, 1, 0).Allocate()
+	fn := func(id Id) Id {
+		switch id {
+		case a:
+			return b
+		case gone:
+			return InvalidId
+		}
+		return id
+	}
+
+	g := Grid[poolEnt]{Start: Ref[poolEnt]{Id: a}}
+	r := GridRegion[poolEnt]{grid: g}
+	g.EcsRemapIds(fn)
+	r.EcsRemapIds(fn)
+	if g.Start.Id != b || r.grid.Start.Id != b {
+		t.Errorf("grid start %v, region grid start %v, want %v", g.Start.Id, r.grid.Start.Id, b)
+	}
+
+	cg := CellGrid[Id]{Cells: []Id{a, gone}}
+	shared := cg.Cells
+	cg.EcsCloneIds()
+	cg.EcsRemapIds(fn)
+	if cg.Cells[0] != b || cg.Cells[1] != InvalidId || shared[0] != a {
+		t.Errorf("cell grid %v (shared %v)", cg.Cells, shared)
+	}
+
+	p := MakeRefPool()
+	p.pool[1] = []Id{a, gone}
+	p.EcsRemapIds(fn)
+	if got := p.pool[1]; len(got) != 1 || got[0] != b {
+		t.Errorf("ref pool = %v, want [%v]", got, b)
+	}
 }
 
 type remapEvent struct{ To Id }
+
+// EcsRemapIds is what the generator emits for an event type (D62).
+func (e *remapEvent) EcsRemapIds(fn func(Id) Id) { e.To = fn(e.To) }
 
 // An event queue rewrites the ids of the events it holds.
 func TestEventsRemapIds(t *testing.T) {

@@ -4,27 +4,37 @@
 
 package ecs
 
-// EcsRemapIds rewrites every id of a value in place (D60).
+// EcsRemapIds rewrites every id of a value in place (D60); EcsCloneIds
+// unshares what holds them (D62). No id is ever rewritten by reflection.
 //
 // Ids live only in world data: components and events. Save packs the worlds
 // in place and rewrites every id with one pass over the storages, so each
-// component is visited once; a component refers to other entities by id,
-// never by pointer, so nothing is walked through references.
+// component is visited once.
 //
-// Every local struct that holds an id gets
+// Every local struct that holds an id, and every generated DTO that does,
+// gets
 //
 //	func (c *T) EcsRemapIds(fn func(ecs.Id) ecs.Id)
+//	func (c *T) EcsCloneIds()
 //
-// which covers every field: unexported, transient and not saved ones too.
-// It follows ecs.Id, ecs.Ref[T], local structs (their own EcsRemapIds),
-// local named types, pointers, slices, arrays, maps and anonymous structs.
-// A map keyed by an id is rebuilt, and an entry whose key fn turns into
-// InvalidId is dropped. A value of a type of another package goes through
-// ecs.RemapValue: its EcsRemapIds when it has one, reflection otherwise.
-// Interfaces, functions and channels are not followed: D60 does not allow
-// ids in them. A user-declared EcsRemapIds wins.
+// which cover every field: unexported, transient and not saved ones too.
+// They follow ecs.Id, ecs.Ref[T], local structs (their own methods), local
+// named types, pointers, slices, arrays, maps and anonymous structs. A map
+// whose key holds ids is rebuilt, and an entry whose key loses an id (fn
+// turns it into InvalidId) is dropped. EcsCloneIds copies every slice, map
+// and pointer on the way to an id, so Save can filter a DTO, which shares
+// them with the live component, without changing the component.
 //
-// A storage whose components hold ids gets the same method: it rewrites
+// A local generic struct whose fields can hold ids gets the same methods;
+// a field of a type parameter goes through ecs.RemapAny and ecs.CloneAny,
+// type switches on the instantiated type. A type of another package that
+// holds ids must have both methods: its package's generator emits them, a
+// plain Go package declares them by hand. A field of such a type without
+// them is an error, not a value left with stale ids. Interfaces, functions
+// and channels are not followed: ids are not kept in them (D60). A
+// user-declared method wins.
+//
+// A storage whose components hold ids gets EcsRemapIds too: it rewrites
 // every slot of those columns. Free slots are zero, so fn must keep the
 // null id.
 
@@ -38,18 +48,45 @@ import (
 	"cmd/compile/internal/syntax"
 )
 
+const (
+	remapMethod = "EcsRemapIds"
+	cloneMethod = "EcsCloneIds"
+)
+
 type remapGen struct {
-	structs  map[string]*syntax.TypeDecl // local non-generic structs
+	structs  map[string]*syntax.TypeDecl // local non-generic structs and DTOs
+	generics map[string]*syntax.TypeDecl // local generic structs
 	named    map[string]*syntax.TypeDecl // other local non-generic named types
 	files    map[string]*syntax.File
-	srcFiles []*syntax.File
 	user     map[string]bool
 	ext      *importedTypes
+	sink     gone.Sink
 
 	has      map[string]bool // local structs that hold ids
 	foreign  map[string]bool // imported named types that hold ids
 	visiting map[string]bool // local named types being expanded
 	alias    string          // the runtime package in the current file
+
+	clone   bool            // emit EcsCloneIds statements, not EcsRemapIds
+	tparams map[string]bool // type parameters of the generic being emitted
+	tpHold  bool            // a type parameter counts as holding an id
+	pos     syntax.Pos      // the field being emitted, for errors
+	missing map[string]bool // reported types of other packages
+}
+
+func (g *remapGen) method() string {
+	if g.clone {
+		return cloneMethod
+	}
+	return remapMethod
+}
+
+// call is the call of the method on x.
+func (g *remapGen) call(x string) string {
+	if g.clone {
+		return x + "." + cloneMethod + "()"
+	}
+	return x + "." + remapMethod + "(fn)"
 }
 
 func (g *Generator) generateRemapIds(
@@ -57,26 +94,52 @@ func (g *Generator) generateRemapIds(
 	entities []*entityMeta,
 	structDecl map[string]*syntax.TypeDecl,
 	structFile map[string]*syntax.File,
+	dtos map[string][]dtoField,
 	ext *importedTypes,
 	sink gone.Sink,
 ) []gone.Output {
+	if ctx.PkgPath == runtimePath {
+		// Package ecs declares the methods of its types by hand
+		// (remap_runtime.go): generated code there would import itself.
+		return nil
+	}
 	rg := &remapGen{
 		structs:  make(map[string]*syntax.TypeDecl),
+		generics: make(map[string]*syntax.TypeDecl),
 		named:    make(map[string]*syntax.TypeDecl),
 		files:    make(map[string]*syntax.File),
-		srcFiles: ctx.Files,
 		user:     userMethods(ctx.Files),
 		ext:      ext,
+		sink:     sink,
 		has:      make(map[string]bool),
 		foreign:  make(map[string]bool),
 		visiting: make(map[string]bool),
 		alias:    runtimeName,
+		missing:  make(map[string]bool),
 	}
 	for name, td := range structDecl {
 		if len(td.TParamList) == 0 {
 			rg.structs[name] = td
-			rg.files[name] = structFile[name]
+		} else {
+			rg.generics[name] = td
 		}
+		rg.files[name] = structFile[name]
+	}
+	// The DTOs are generated next to their components: the same file, the
+	// fields of the component (D39).
+	for name, fields := range dtos {
+		td := structDecl[name]
+		if td == nil || len(fields) == 0 {
+			continue
+		}
+		st := syntax.NewStructType(td.Pos())
+		for _, f := range fields {
+			st.FieldList = append(st.FieldList, syntax.NewField(td.Pos(), syntax.NewName(td.Pos(), f.name), f.expr))
+		}
+		dto := &syntax.TypeDecl{Name: syntax.NewName(td.Pos(), name+"Dto"), Type: st}
+		dto.SetPos(td.Pos())
+		rg.structs[name+"Dto"] = dto
+		rg.files[name+"Dto"] = structFile[name]
 	}
 	for _, f := range ctx.Files {
 		if f == nil {
@@ -95,15 +158,12 @@ func (g *Generator) generateRemapIds(
 		}
 	}
 
-	var names []string
-	for name := range rg.structs {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	names := sortedKeys(rg.structs)
+	genericNames := sortedKeys(rg.generics)
 
 	// Which structs hold ids: a fixpoint, so recursive types settle.
 	for _, name := range names {
-		if rg.user[name+".EcsRemapIds"] {
+		if rg.user[name+"."+remapMethod] {
 			rg.has[name] = true
 		}
 	}
@@ -142,18 +202,58 @@ func (g *Generator) generateRemapIds(
 		rg.alias = alias
 		return true
 	}
+	// methods emits both methods of the struct type st, with receiver recv,
+	// unless the user declared them.
+	methods := func(name, recv string, st *syntax.StructType, file *syntax.File) {
+		for _, clone := range []bool{false, true} {
+			rg.clone = clone
+			if rg.user[name+"."+rg.method()] {
+				continue
+			}
+			var body strings.Builder
+			rg.emitStruct(&body, "\t", "c", st, file, 0)
+			if clone {
+				add(file, fmt.Sprintf("\nfunc (c *%s) %s() {\n%s}\n", recv, cloneMethod, body.String()))
+			} else {
+				add(file, fmt.Sprintf("\nfunc (c *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", recv, remapMethod, rg.alias, rg.alias, body.String()))
+			}
+		}
+		rg.clone = false
+	}
 
 	for _, name := range names {
-		if !rg.has[name] || rg.user[name+".EcsRemapIds"] {
+		if !rg.has[name] {
 			continue
 		}
 		file := rg.files[name]
 		if file == nil || !runtimeIn(file) {
 			continue
 		}
-		var body strings.Builder
-		rg.emitStruct(&body, "\t", "c", rg.structs[name].Type.(*syntax.StructType), file, 0)
-		add(file, fmt.Sprintf("\nfunc (c *%s) EcsRemapIds(fn func(%s.Id) %s.Id) {\n%s}\n", name, rg.alias, rg.alias, body.String()))
+		methods(name, name, rg.structs[name].Type.(*syntax.StructType), file)
+	}
+
+	// A local generic struct gets the methods when a field can hold an id
+	// for some type arguments: an instance holds ids only for some of them,
+	// and the instances are not all in this package.
+	for _, name := range genericNames {
+		td := rg.generics[name]
+		st, ok := td.Type.(*syntax.StructType)
+		file := rg.files[name]
+		if !ok || file == nil || !rg.localGenericHas(name, true) || !runtimeIn(file) {
+			continue
+		}
+		var params []string
+		for _, p := range td.TParamList {
+			if p != nil && p.Name != nil {
+				params = append(params, p.Name.Value)
+			}
+		}
+		rg.tparams, rg.tpHold = make(map[string]bool), true
+		for _, p := range params {
+			rg.tparams[p] = true
+		}
+		methods(name, name+"["+strings.Join(params, ", ")+"]", st, file)
+		rg.tparams, rg.tpHold = nil, false
 	}
 
 	for _, em := range entities {
@@ -161,9 +261,10 @@ func (g *Generator) generateRemapIds(
 			continue
 		}
 		storage := gone.StorageTypeName(em.name)
-		if rg.user[storage+".EcsRemapIds"] || !runtimeIn(em.spec.File) {
+		if rg.user[storage+"."+remapMethod] || !runtimeIn(em.spec.File) {
 			continue
 		}
+		rg.pos = em.spec.Pos()
 		var body strings.Builder
 		for _, c := range em.components {
 			var call string
@@ -172,9 +273,10 @@ func (g *Generator) generateRemapIds(
 				if !rg.has[c.key] {
 					continue
 				}
-				call = fmt.Sprintf("s.%s.Item(i).EcsRemapIds(fn)", c.field)
+				call = fmt.Sprintf("s.%s.Item(i).%s(fn)", c.field, remapMethod)
 			case rg.foreignHas(c.key):
-				call = fmt.Sprintf("%s.RemapValue(s.%s.Item(i), fn)", rg.alias, c.field)
+				rg.requireMethods(c.key)
+				call = fmt.Sprintf("s.%s.Item(i).%s(fn)", c.field, remapMethod)
 			default:
 				continue
 			}
@@ -183,7 +285,7 @@ func (g *Generator) generateRemapIds(
 		if body.Len() == 0 {
 			continue
 		}
-		add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) EcsRemapIds(fn func(%s.Id) %s.Id) {\n%s}\n", storage, rg.alias, rg.alias, body.String()))
+		add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", storage, remapMethod, rg.alias, rg.alias, body.String()))
 	}
 
 	var outputs []gone.Output
@@ -196,6 +298,34 @@ func (g *Generator) generateRemapIds(
 		outputs = append(outputs, gone.Output{File: f, Decls: decls})
 	}
 	return outputs
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// requireMethods reports, once per type, a type of another package that
+// holds ids but lacks EcsRemapIds or EcsCloneIds: its ids could not be
+// rewritten, and reflection is not used for them (D62).
+func (g *remapGen) requireMethods(key string) {
+	if g.ext == nil || g.ext.imports == nil || g.missing[key] {
+		return
+	}
+	path, name, ok := splitKey(key)
+	if !ok {
+		return
+	}
+	st, ok := g.ext.imports.Struct(path, name)
+	if !ok || st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
+		return
+	}
+	g.missing[key] = true
+	g.sink.Errorf(g.pos, "ecs: %s holds ecs ids but has no %s and %s; its package must declare them (a GONE package generates them), or the ids must not be kept in it (D62)", key, remapMethod, cloneMethod)
 }
 
 // emitStruct writes the statements that rewrite the fields of x, a struct
@@ -215,6 +345,7 @@ func (g *remapGen) emitStruct(b *strings.Builder, ind, x string, st *syntax.Stru
 		if name == "" || name == "_" {
 			continue
 		}
+		g.pos = f.Pos()
 		if g.emit(b, ind, x+"."+name, f.Type, file, depth) {
 			found = true
 		}
@@ -248,27 +379,39 @@ func embeddedFieldName(t syntax.Expr) string {
 	}
 }
 
-// emit writes the statements that rewrite the ids in x, an addressable
-// expression of type t, and reports whether there were any.
+// emit writes the statements that rewrite (or, with g.clone, unshare) the
+// ids in x, an addressable expression of type t, and reports whether x
+// holds ids. A value that holds ids may need no statement to unshare.
 func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *syntax.File, depth int) bool {
 	switch t := t.(type) {
 	case *syntax.ParenExpr:
 		return g.emit(b, ind, x, t.X, file, depth)
 
 	case *syntax.Name:
+		if g.tparams[t.Value] {
+			if !g.tpHold {
+				return false
+			}
+			if g.clone {
+				fmt.Fprintf(b, "%s%s.CloneAny(&%s)\n", ind, g.alias, x)
+			} else {
+				fmt.Fprintf(b, "%s%s.RemapAny(&%s, fn)\n", ind, g.alias, x)
+			}
+			return true
+		}
 		if g.structs[t.Value] != nil {
 			if !g.has[t.Value] {
 				return false
 			}
-			fmt.Fprintf(b, "%s%s.EcsRemapIds(fn)\n", ind, x)
+			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
 			return true
 		}
 		td := g.named[t.Value]
 		if td == nil || g.visiting[t.Value] {
 			return false // builtin, generic or recursive through itself
 		}
-		if g.user[t.Value+".EcsRemapIds"] {
-			fmt.Fprintf(b, "%s%s.EcsRemapIds(fn)\n", ind, x)
+		if g.user[t.Value+"."+g.method()] {
+			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
 			return true
 		}
 		g.visiting[t.Value] = true
@@ -282,24 +425,36 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 		}
 		key := importKey(file, pkg.Value, t.Sel.Value)
 		if key == runtimePath+".Id" {
-			fmt.Fprintf(b, "%s%s = fn(%s)\n", ind, x, x)
+			if !g.clone {
+				fmt.Fprintf(b, "%s%s = fn(%s)\n", ind, x, x)
+			}
 			return true
 		}
 		if g.foreignHas(key) {
-			fmt.Fprintf(b, "%s%s.RemapValue(&%s, fn)\n", ind, g.alias, x)
+			g.requireMethods(key)
+			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
 			return true
 		}
 		return false
 
 	case *syntax.IndexExpr:
 		if _, ok := asRefElem(t, file); ok {
-			fmt.Fprintf(b, "%s%s.Id = fn(%s.Id)\n", ind, x, x)
+			if !g.clone {
+				fmt.Fprintf(b, "%s%s.Id = fn(%s.Id)\n", ind, x, x)
+			}
 			return true
 		}
-		// An instance of a generic type: by reflection, when the type or
-		// one of its arguments may hold an id.
-		if g.genericHas(t, file) {
-			fmt.Fprintf(b, "%s%s.RemapValue(&%s, fn)\n", ind, g.alias, x)
+		// An instance of a generic type: through its own methods.
+		switch g.genericHas(t, file) {
+		case genericMethods:
+			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
+			return true
+		case genericDynamic:
+			if g.clone {
+				fmt.Fprintf(b, "%s%s.CloneAny(&%s)\n", ind, g.alias, x)
+			} else {
+				fmt.Fprintf(b, "%s%s.RemapAny(&%s, fn)\n", ind, g.alias, x)
+			}
 			return true
 		}
 		return false
@@ -307,6 +462,17 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 	case *syntax.Operation:
 		if t.Op != syntax.Mul || t.Y != nil {
 			return false
+		}
+		if g.clone {
+			// The pointee is copied: the value no longer shares it.
+			p := fmt.Sprintf("p%d", depth)
+			var inner strings.Builder
+			if !g.emit(&inner, ind+"\t", p, t.X, file, depth+1) {
+				return false
+			}
+			fmt.Fprintf(b, "%sif %s != nil {\n%s\t%s := *%s\n%s%s\t%s = &%s\n%s}\n",
+				ind, x, ind, p, x, inner.String(), ind, x, p, ind)
+			return true
 		}
 		var inner strings.Builder
 		elem := "(*" + x + ")"
@@ -320,9 +486,29 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 		return true
 
 	case *syntax.SliceType:
-		return g.emitLoop(b, ind, x, t.Elem, file, depth)
+		var inner strings.Builder
+		i := fmt.Sprintf("i%d", depth)
+		if !g.emit(&inner, ind+"\t", x+"["+i+"]", t.Elem, file, depth+1) {
+			return false
+		}
+		if g.clone {
+			fmt.Fprintf(b, "%s%s = %s.CloneSlice(%s)\n", ind, x, g.alias, x)
+		}
+		if inner.Len() > 0 {
+			fmt.Fprintf(b, "%sfor %s := range %s {\n%s%s}\n", ind, i, x, inner.String(), ind)
+		}
+		return true
+
 	case *syntax.ArrayType:
-		return g.emitLoop(b, ind, x, t.Elem, file, depth)
+		var inner strings.Builder
+		i := fmt.Sprintf("i%d", depth)
+		if !g.emit(&inner, ind+"\t", x+"["+i+"]", t.Elem, file, depth+1) {
+			return false
+		}
+		if inner.Len() > 0 {
+			fmt.Fprintf(b, "%sfor %s := range %s {\n%s%s}\n", ind, i, x, inner.String(), ind)
+		}
+		return true
 
 	case *syntax.MapType:
 		return g.emitMap(b, ind, x, t, file, depth)
@@ -334,21 +520,11 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 	return false
 }
 
-func (g *remapGen) emitLoop(b *strings.Builder, ind, x string, elem syntax.Expr, file *syntax.File, depth int) bool {
-	i := fmt.Sprintf("i%d", depth)
-	var inner strings.Builder
-	if !g.emit(&inner, ind+"\t", x+"["+i+"]", elem, file, depth+1) {
-		return false
-	}
-	fmt.Fprintf(b, "%sfor %s := range %s {\n%s%s}\n", ind, i, x, inner.String(), ind)
-	return true
-}
-
 func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType, file *syntax.File, depth int) bool {
-	k, v := fmt.Sprintf("k%d", depth), fmt.Sprintf("v%d", depth)
+	k, v, m := fmt.Sprintf("k%d", depth), fmt.Sprintf("v%d", depth), fmt.Sprintf("m%d", depth)
 
-	// The key: an id or a ref is rewritten and the map rebuilt; another
-	// key type that holds ids is left to reflection.
+	// The key: an id or a ref through RemapKey, another key that holds
+	// ids through its statements and RemapKeyFunc.
 	keyExpr := ""
 	switch kt := unparen(t.Key).(type) {
 	case *syntax.SelectorExpr:
@@ -360,36 +536,52 @@ func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType,
 			keyExpr = k + ".Id"
 		}
 	}
-	if keyExpr == "" {
-		var scratch strings.Builder
-		if g.emit(&scratch, "", k, t.Key, file, depth+1) {
-			fmt.Fprintf(b, "%s%s.RemapValue(&%s, fn)\n", ind, g.alias, x)
-			return true
-		}
+	var key strings.Builder
+	keyHas := keyExpr != ""
+	if !keyHas {
+		clone := g.clone
+		g.clone = false // a key is a value: it is only rewritten
+		keyHas = g.emit(&key, ind+"\t\t\t", k, t.Key, file, depth+1)
+		g.clone = clone
 	}
 
 	var val strings.Builder
 	valInd := ind + "\t"
-	if keyExpr != "" {
+	if keyHas || g.clone {
 		valInd = ind + "\t\t"
 	}
 	hasVal := g.emit(&val, valInd, v, t.Value, file, depth+1)
+	if !keyHas && !hasVal {
+		return false
+	}
 
-	if keyExpr == "" {
-		if !hasVal {
-			return false
-		}
+	if g.clone {
+		// A new map with the same keys; the values are unshared.
+		fmt.Fprintf(b, "%sif %s != nil {\n", ind, x)
+		fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, syntax.String(t), x)
+		fmt.Fprintf(b, "%s\tfor %s, %s := range %s {\n", ind, k, v, x)
+		b.WriteString(val.String())
+		fmt.Fprintf(b, "%s\t\t%s[%s] = %s\n", ind, m, k, v)
+		fmt.Fprintf(b, "%s\t}\n%s\t%s = %s\n%s}\n", ind, ind, x, m, ind)
+		return true
+	}
+
+	if !keyHas {
 		fmt.Fprintf(b, "%sfor %s, %s := range %s {\n%s%s\t%s[%s] = %s\n%s}\n",
 			ind, k, v, x, val.String(), ind, x, k, v, ind)
 		return true
 	}
 
-	m := fmt.Sprintf("m%d", depth)
 	fmt.Fprintf(b, "%sif len(%s) > 0 {\n", ind, x)
 	fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, syntax.String(t), x)
 	fmt.Fprintf(b, "%s\tfor %s, %s := range %s {\n", ind, k, v, x)
-	fmt.Fprintf(b, "%s\t\tvar ok bool\n", ind)
-	fmt.Fprintf(b, "%s\t\tif %s, ok = %s.RemapKey(%s, fn); !ok {\n%s\t\t\tcontinue\n%s\t\t}\n", ind, keyExpr, g.alias, keyExpr, ind, ind)
+	if keyExpr != "" {
+		fmt.Fprintf(b, "%s\t\tvar ok bool\n", ind)
+		fmt.Fprintf(b, "%s\t\tif %s, ok = %s.RemapKey(%s, fn); !ok {\n%s\t\t\tcontinue\n%s\t\t}\n", ind, keyExpr, g.alias, keyExpr, ind, ind)
+	} else {
+		fmt.Fprintf(b, "%s\t\tif !%s.RemapKeyFunc(fn, func(fn func(%s.Id) %s.Id) {\n%s%s\t\t}) {\n%s\t\t\tcontinue\n%s\t\t}\n",
+			ind, g.alias, g.alias, g.alias, key.String(), ind, ind, ind)
+	}
 	b.WriteString(val.String())
 	fmt.Fprintf(b, "%s\t\t%s[%s] = %s\n", ind, m, k, v)
 	fmt.Fprintf(b, "%s\t}\n%s\t%s = %s\n%s}\n", ind, ind, x, m, ind)
@@ -406,53 +598,91 @@ func unparen(t syntax.Expr) syntax.Expr {
 	}
 }
 
-// genericHas reports whether an instance of a generic type may hold an id:
-// one of its type arguments does, or its declaration does.
-func (g *remapGen) genericHas(t *syntax.IndexExpr, file *syntax.File) bool {
+// generic is how an instance of a generic type is rewritten.
+type generic int
+
+const (
+	genericNone    generic = iota // it holds no id
+	genericMethods                // through the methods of the generic type
+	genericDynamic                // through ecs.RemapAny / ecs.CloneAny
+)
+
+// genericHas reports how an instance of a generic type is rewritten. A
+// local generic holds ids when a field does whatever the type arguments
+// are, or when a type argument holds ids and the generic has a field of a
+// type parameter. One of another package holds them when its declaration
+// does, or when a type argument does: then it must have the methods
+// (requireMethods). Inside a generic, an argument that holds ids only as a
+// type parameter is known when the generic is instantiated: the instance
+// of another package is then rewritten dynamically, which does nothing when
+// it has no methods, and is not an error here.
+func (g *remapGen) genericHas(t *syntax.IndexExpr, file *syntax.File) generic {
 	var args []syntax.Expr
 	if l, ok := t.Index.(*syntax.ListExpr); ok {
 		args = l.ElemList
 	} else {
 		args = []syntax.Expr{t.Index}
 	}
+	argHas, argConcrete := false, false
 	for _, a := range args {
 		var scratch strings.Builder
 		if g.emit(&scratch, "", "x", a, file, 0) {
-			return true
+			argHas = true
+			hold := g.tpHold
+			g.tpHold = false
+			if g.emit(&scratch, "", "x", a, file, 0) {
+				argConcrete = true
+			}
+			g.tpHold = hold
 		}
 	}
 	switch base := t.X.(type) {
 	case *syntax.Name:
-		// A local generic type: its fields, with the type parameters
-		// unknown names.
-		return g.localGenericHas(base.Value)
+		if g.generics[base.Value] == nil {
+			return genericNone
+		}
+		if g.localGenericHas(base.Value, false) || argHas && g.localGenericHas(base.Value, true) {
+			return genericMethods
+		}
 	case *syntax.SelectorExpr:
 		if pkg, ok := base.X.(*syntax.Name); ok && base.Sel != nil {
-			return g.foreignHas(importKey(file, pkg.Value, base.Sel.Value))
+			key := importKey(file, pkg.Value, base.Sel.Value)
+			if argConcrete || g.foreignHas(key) {
+				g.requireMethods(key)
+				return genericMethods
+			}
+			if argHas {
+				return genericDynamic
+			}
 		}
 	}
-	return false
+	return genericNone
 }
 
-// localGenericHas reports whether the local generic type name declares a
-// field that holds an id whatever its type arguments are.
-func (g *remapGen) localGenericHas(name string) bool {
-	if g.visiting[name] {
+// localGenericHas reports whether a field of the local generic type name
+// holds ids; with tpHold, a field of a type parameter counts as one.
+func (g *remapGen) localGenericHas(name string, tpHold bool) bool {
+	td := g.generics[name]
+	if td == nil || g.visiting[name] {
 		return false
 	}
-	for _, file := range g.srcFiles {
-		for _, d := range file.DeclList {
-			td, ok := d.(*syntax.TypeDecl)
-			if !ok || td.Name == nil || td.Name.Value != name || len(td.TParamList) == 0 {
-				continue
-			}
-			g.visiting[name] = true
-			defer delete(g.visiting, name)
-			var scratch strings.Builder
-			return g.emit(&scratch, "", "x", td.Type, file, 0)
+	st, ok := td.Type.(*syntax.StructType)
+	if !ok {
+		return false
+	}
+	g.visiting[name] = true
+	saved, savedHold, savedClone, savedPos := g.tparams, g.tpHold, g.clone, g.pos
+	g.tparams, g.tpHold, g.clone = make(map[string]bool), tpHold, false
+	for _, p := range td.TParamList {
+		if p != nil && p.Name != nil {
+			g.tparams[p.Name.Value] = true
 		}
 	}
-	return false
+	var scratch strings.Builder
+	has := g.emitStruct(&scratch, "", "x", st, g.files[name], 0)
+	g.tparams, g.tpHold, g.clone, g.pos = saved, savedHold, savedClone, savedPos
+	delete(g.visiting, name)
+	return has
 }
 
 // runtimeIdRe matches ecs.Id and ecs.Ref in a type string of export data.

@@ -1027,7 +1027,7 @@ func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error
 	for j, id := range ids {
 		vals0[j] = s.compSharedPos.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -1069,7 +1069,7 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -1082,7 +1082,7 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -1638,7 +1638,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	for j, id := range ids {
 		vals0[j] = s.compPos.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -1646,7 +1646,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	for j, id := range ids {
 		vals1[j] = s.compFancyLabel.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -1654,7 +1654,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	for j, id := range ids {
 		vals2[j] = s.compClicks.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals2)
+	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
 		return err
 	}
@@ -1698,21 +1698,21 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals2)
+		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -1727,7 +1727,7 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.FancyLabel":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
@@ -1736,7 +1736,7 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.Clicks":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
@@ -1745,7 +1745,7 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals2)
+				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -2057,7 +2057,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -2065,7 +2065,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals1[j] = s.compDeepView.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -2073,7 +2073,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals2[j] = s.compSubScreenModel.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals2)
+	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
 		return err
 	}
@@ -2117,21 +2117,21 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals2)
+		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -2146,7 +2146,7 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.DeepView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
@@ -2155,7 +2155,7 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.SubScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
@@ -2164,7 +2164,7 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals2)
+				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -2442,7 +2442,7 @@ func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals0[j] = s.compDemoComponent.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -2484,7 +2484,7 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -2497,7 +2497,7 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3064,7 +3064,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	for j, id := range ids {
 		vals0[j] = s.compPos.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -3072,7 +3072,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	for j, id := range ids {
 		vals1[j] = s.compFancyLabel.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -3080,7 +3080,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	for j, id := range ids {
 		vals2[j] = s.compData.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals2)
+	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
 		return err
 	}
@@ -3124,21 +3124,21 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals2)
+		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -3153,7 +3153,7 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.FancyLabel":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
@@ -3162,7 +3162,7 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo/other.Data":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
@@ -3171,7 +3171,7 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals2)
+				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3438,7 +3438,7 @@ func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	for j, id := range ids {
 		vals0[j] = s.compDemoLink.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -3480,7 +3480,7 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -3493,7 +3493,7 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3749,7 +3749,7 @@ func (s *OverlayStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) err
 	for j, id := range ids {
 		vals0[j] = s.compDemoComponent.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -3791,7 +3791,7 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -3804,7 +3804,7 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4070,7 +4070,7 @@ func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals0[j] = s.compPairA.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -4078,7 +4078,7 @@ func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	for j, id := range ids {
 		vals1[j] = s.compPairB.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -4121,14 +4121,14 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4142,7 +4142,7 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.PairB":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
@@ -4151,7 +4151,7 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4446,7 +4446,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	for j, id := range ids {
 		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -4454,7 +4454,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	for j, id := range ids {
 		vals1[j] = s.compScreenView.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -4462,7 +4462,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	for j, id := range ids {
 		vals2[j] = s.compScreenModel.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals2)
+	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
 		return err
 	}
@@ -4506,21 +4506,21 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals2)
+		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4535,7 +4535,7 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.ScreenView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
@@ -4544,7 +4544,7 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.ScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
@@ -4553,7 +4553,7 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals2)
+				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4885,7 +4885,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	for j, id := range ids {
 		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals0)
+	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
 		return err
 	}
@@ -4893,7 +4893,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	for j, id := range ids {
 		vals1[j] = s.compSubScreenView.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals1)
+	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
 		return err
 	}
@@ -4901,7 +4901,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	for j, id := range ids {
 		vals2[j] = s.compSubScreenModel.Item(id.GetIndex()).Dto()
 	}
-	filter.Apply(&vals2)
+	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
 		return err
 	}
@@ -4945,21 +4945,21 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals0)
+		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals1)
+		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		remap.Apply(&vals2)
+		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4974,7 +4974,7 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals0)
+				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.SubScreenView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
@@ -4983,7 +4983,7 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals1)
+				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.SubScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
@@ -4992,7 +4992,7 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				remap.Apply(&vals2)
+				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -6410,9 +6410,22 @@ func (c *DemoLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 	}
 }
 
+func (c *DemoLink) EcsCloneIds() {
+	c.Gens = ecs.CloneSlice(c.Gens)
+}
+
+func (c *DemoLinkDto) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
+	c.To.Id = fn(c.To.Id)
+	c.Gen.Id = fn(c.Gen.Id)
+}
+
+func (c *DemoLinkDto) EcsCloneIds() {}
+
 func (c *TempLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 	c.To.Id = fn(c.To.Id)
 }
+
+func (c *TempLink) EcsCloneIds() {}
 
 func (s *LinkerStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 	for i := range s.compDemoLink.Len() {

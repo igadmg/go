@@ -68,7 +68,7 @@ type Mover entity {
 		"[]PositionDto",
 		// The component fill is in the commit closure, which
 		// syntax.String elides; the golden files show it.
-		"remap.Apply(&vals0)",
+		"ecs.RemapLoaded(vals0, remap)",
 		"PrepareRestore(ids, blocks)",
 	} {
 		if !strings.Contains(out, want) {
