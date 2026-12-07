@@ -74,7 +74,7 @@ type W world {
 	if !strings.Contains(out, "type PingStorage = ecs.Events[Ping]") {
 		t.Fatalf("no queue type for the event:\n%s", out)
 	}
-	for _, fn := range []string{"func NewW()", "func (w *W) EcsStorages()", "func (w *W) EcsPack(", "func (w *W) EcsSave(", "func (w *W) EcsLoadNamed("} {
+	for _, fn := range []string{"func NewW()", "func (w *W) EcsStorages()", "func (w *W) EcsSave(", "func (w *W) EcsLoadNamed("} {
 		body := funcOf(out, fn)
 		if body == "" {
 			t.Fatalf("no %s:\n%s", fn, out)
@@ -88,6 +88,9 @@ type W world {
 	}
 	if d := funcOf(out, "func (w *W) EcsLoad("); !strings.Contains(d, "EcsLoadNamed") {
 		t.Errorf("EcsLoad does not delegate to EcsLoadNamed:\n%s", d)
+	}
+	if d := funcOf(out, "func (w *W) EcsRemapEvents("); !strings.Contains(d, "w.Ping.EcsRemapIds(fn)") || strings.Contains(d, "w.Mover") {
+		t.Errorf("EcsRemapEvents does not rewrite just the event queue:\n%s", d)
 	}
 	if d := funcOf(out, "func (w *W) Destroy()"); !strings.Contains(d, "w.Ping.Reset()") || strings.Contains(d, "w.Ping.TypeId()") {
 		t.Errorf("Destroy does not just reset the event queue:\n%s", d)

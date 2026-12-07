@@ -135,6 +135,9 @@ func TestLoadRejectsDeadWorld(t *testing.T) {
 	saved := buf.Bytes()
 
 	d.Destroy()
+	if err := ecs.Save(gobex.NewEncoder(new(bytes.Buffer)), d); err == nil {
+		t.Error("Save of a destroyed world succeeded")
+	}
 	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(saved)), d); err == nil {
 		t.Error("Load into a destroyed world succeeded")
 	}

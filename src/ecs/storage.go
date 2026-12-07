@@ -49,6 +49,8 @@ type BaseStorage struct {
 
 	freeDelay time.Duration
 	delayed   []delayedId
+
+	pack []packEntry // the pack table while PackWorlds runs
 }
 
 type delayedId struct {
@@ -806,28 +808,4 @@ func (s *ComponentStorage[T]) Clear() {
 	if s.d != nil {
 		s.d.Clear()
 	}
-}
-
-// packEntry is one row of a pack table: the current id of a live entity and
-// its id number after packing.
-type packEntry struct {
-	cur Id
-	n   uint64
-}
-
-// packTable maps every id number of the storage to the number it gets in a
-// save: live entities are renumbered 1..n in EntityIds order, the order in
-// which a storage writes them, so a save has no free slots. Rows of free
-// slots are zero. Save uses it to rewrite the storage's own ids and every
-// reference to its entities (SaveFilter).
-func (s *BaseStorage) packTable() []packEntry {
-	tab := make([]packEntry, s.id_last+1)
-	var n uint64
-	for id := range s.EntityIds() {
-		n++
-		if k := id.GetId(); k < uint64(len(tab)) {
-			tab[k] = packEntry{cur: id, n: n}
-		}
-	}
-	return tab
 }
