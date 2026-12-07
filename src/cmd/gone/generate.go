@@ -517,8 +517,12 @@ func (d *driver) buildGenerator(g GeneratorConfig) (string, error) {
 		return "", err
 	}
 	bin := filepath.Join(dir, g.toolName())
-	args := []string{"build", "-o", bin, g.toolPath(d.root)}
-	cmd := d.command(args...)
+	runDir := d.cwd
+	if runDir == "" {
+		runDir = d.root
+	}
+	args := []string{"build", "-o", bin, g.buildArg(d.root, runDir)}
+	cmd := d.commandIn(runDir, args...)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

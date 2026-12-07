@@ -462,6 +462,45 @@ func TestToolNameExe(t *testing.T) {
 	}
 }
 
+// The go command wants a tool directory relative to the directory it runs in:
+// an absolute path fails when the module root is reached through a symlink
+// (t.TempDir() on darwin is /var/... while getcwd() says /private/var/...).
+func TestBuildArg(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	tool := filepath.Join(root, "internal", "gen")
+	for _, c := range []struct {
+		name string
+		tool string
+		run  string
+	}{
+		{"relative in root", "./internal/gen", root},
+		{"relative below root", "./internal/gen", sub},
+		{"absolute in root", tool, root},
+		{"absolute below root", tool, sub},
+	} {
+		g := GeneratorConfig{Name: "x", Tool: c.tool}
+		arg := g.buildArg(root, c.run)
+		if filepath.IsAbs(arg) {
+			t.Errorf("%s: buildArg = %q, want a path relative to the run directory", c.name, arg)
+			continue
+		}
+		if !strings.HasPrefix(arg, ".") {
+			t.Errorf("%s: buildArg = %q, want an explicit relative path (./x or ../x)", c.name, arg)
+			continue
+		}
+		if got := filepath.Clean(filepath.Join(c.run, arg)); got != filepath.Clean(tool) {
+			t.Errorf("%s: buildArg = %q resolves to %s, want %s", c.name, arg, got, tool)
+		}
+	}
+
+	// An import path is not a directory and reaches the go command untouched.
+	g := GeneratorConfig{Name: "x", Tool: "example.com/tool"}
+	if got := g.buildArg(root, sub); got != "example.com/tool" {
+		t.Errorf("import path: buildArg = %q, want example.com/tool", got)
+	}
+}
+
 func TestGenerationScope(t *testing.T) {
 	mainMod := &listModule{Path: "example.com/m", Main: true}
 	other := &listModule{Path: "example.com/other"}
