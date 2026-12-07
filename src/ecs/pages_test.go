@@ -39,8 +39,8 @@ func TestBlockPagesAndPack(t *testing.T) {
 	if l := s.Loc(c); l.Page != 0 || l.Index != 2 {
 		t.Fatalf("Loc(c) = %+v, want ordinary slot 2 (the block takes no slot)", l)
 	}
-	if col.Len() != 3 {
-		t.Fatalf("ordinary slots = %d, want 3", col.Len())
+	if col.Slots() != 3 {
+		t.Fatalf("ordinary slots = %d, want 3", col.Slots())
 	}
 
 	col.FreeAt(s.Loc(a))
@@ -56,8 +56,8 @@ func TestBlockPagesAndPack(t *testing.T) {
 			ords = append(ords, *col.At(l))
 		}
 	}
-	if len(ords) != 2 || ords[0] != 2 || ords[1] != 3 || col.Len() != 2 {
-		t.Fatalf("ordinary components after pack = %v (%d slots), want [2 3] in 2 slots", ords, col.Len())
+	if len(ords) != 2 || ords[0] != 2 || ords[1] != 3 || col.Slots() != 2 {
+		t.Fatalf("ordinary components after pack = %v (%d slots), want [2 3] in 2 slots", ords, col.Slots())
 	}
 	_ = b
 	for k := range 3 {

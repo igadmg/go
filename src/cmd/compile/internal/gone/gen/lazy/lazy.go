@@ -299,14 +299,14 @@ func render(lt *lazyType, alias string) (string, error) {
 
 	fmt.Fprintf(&b, "package %s\n\n", pkg)
 
-	line(lt.pos, &b)
+	gone.Line(&b, lt.pos)
 	fmt.Fprintf(&b, "type lazy_data_%s struct {\n", lt.base)
 	for _, m := range lt.methods {
 		fmt.Fprintf(&b, "\t%s %s.%s[%s]\n", m.field(), alias, m.lazyType(), m.dataType())
 	}
 	b.WriteString("}\n\n")
 
-	line(lt.pos, &b)
+	gone.Line(&b, lt.pos)
 	fmt.Fprintf(&b, "func (lo *%s) lazy_data_init() {\n", lt.base)
 	for _, m := range lt.methods {
 		fmt.Fprintf(&b, "\tlo.%s = %s.%s((%s).%s)\n", m.field(), alias, m.lazyNew(), m.recv, m.fn.Name.Value)
@@ -314,19 +314,19 @@ func render(lt *lazyType, alias string) (string, error) {
 	b.WriteString("}\n\n")
 
 	for _, m := range lt.methods {
-		line(m.fn.Pos(), &b)
+		gone.Line(&b, m.fn.Pos())
 		fmt.Fprintf(&b, "func (lo %s) %s() %s {\n", m.recv, m.getter, m.returnList())
 		fmt.Fprintf(&b, "\treturn lo.%s.Value(lo)\n}\n\n", m.field())
 
 		if m.ref {
-			line(m.fn.Pos(), &b)
+			gone.Line(&b, m.fn.Pos())
 			fmt.Fprintf(&b, "func (lo %s) %sRef() *%s {\n", m.recv, m.getter, m.returns[0])
 			fmt.Fprintf(&b, "\treturn lo.%s.ValueRef(lo)\n}\n\n", m.field())
 		}
 
 		if len(m.returns) == 1 {
 			if elem := strings.TrimPrefix(m.returns[0], "[]"); elem != m.returns[0] {
-				line(m.fn.Pos(), &b)
+				gone.Line(&b, m.fn.Pos())
 				fmt.Fprintf(&b, "func (lo %s) %sSeq() func(yield func(%s) bool) {\n", m.recv, m.getter, elem)
 				fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", elem)
 				fmt.Fprintf(&b, "\t\tfor _, v := range lo.%s() {\n", m.getter)
@@ -335,7 +335,7 @@ func render(lt *lazyType, alias string) (string, error) {
 		}
 
 		if m.set {
-			line(m.fn.Pos(), &b)
+			gone.Line(&b, m.fn.Pos())
 			if len(m.returns) == 1 {
 				fmt.Fprintf(&b, "func (lo %s) Set%s(value %s) {\n", m.recv, m.getter, m.returns[0])
 				fmt.Fprintf(&b, "\tlo.%s.(%s.OfM[%s]).SetValue(value)\n}\n\n", m.field(), alias, m.returns[0])
@@ -345,25 +345,12 @@ func render(lt *lazyType, alias string) (string, error) {
 			}
 		}
 
-		line(m.fn.Pos(), &b)
+		gone.Line(&b, m.fn.Pos())
 		fmt.Fprintf(&b, "func (lo %s) Reset%s() {\n", m.recv, m.getter)
 		fmt.Fprintf(&b, "\tlo.%s.Reset()\n}\n\n", m.field())
 	}
 
 	return b.String(), nil
-}
-
-// line emits a //line directive so generated code maps back to the source
-// declaration in diagnostics.
-func line(pos syntax.Pos, b *strings.Builder) {
-	if !pos.IsKnown() || pos.Base() == nil {
-		return
-	}
-	name := pos.RelFilename()
-	if name == "" {
-		return
-	}
-	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
 }
 
 func resultTypes(_ *gone.Context, fd *syntax.FuncDecl) ([]string, bool) {

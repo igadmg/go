@@ -422,7 +422,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		} else {
 			var b strings.Builder
 			fmt.Fprintf(&b, "package %s\n\n", packageName(outSpec))
-			line(outSpec.Pos(), &b)
+			gone.Line(&b, outSpec.Pos())
 			for _, name := range names {
 				td := structDecl[name]
 				if td == nil {
@@ -556,7 +556,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "package %s\n\n", packageName(regSpec))
-		line(regSpec.Pos(), &b)
+		gone.Line(&b, regSpec.Pos())
 		fmt.Fprintf(&b, "var EcsPackage *%s.Package\n\n", alias)
 		b.WriteString("func RegisterWorld() {\n")
 		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
@@ -811,7 +811,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
-	line(em.spec.Pos(), &b)
+	gone.Line(&b, em.spec.Pos())
 
 	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, version)
 	// The exported type id, for task barriers (D54): task.Read(X_Type.Id).
@@ -1035,43 +1035,28 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		fmt.Fprintf(&d, "%sif len(vals%d) != len(ids) {\n%s\treturn nil, %s.ErrInvalidSave\n%s}\n", indent, i, indent, alias, indent)
 		return d.String()
 	}
-	if hasSaved {
-		b.WriteString("\tall := len(saved.Components) == 0\n")
-	}
 	for i, c := range em.components {
 		if c.save {
-			fmt.Fprintf(&b, "\tvar vals%d []%s\n", i, c.dto)
+			fmt.Fprintf(&b, "\tvar vals%d []%s\n\tpresent%d := false\n", i, c.dto, i)
 		}
 	}
-	if hasSaved {
-		b.WriteString("\tif all {\n")
-		for i, c := range em.components {
-			if c.save {
-				b.WriteString(decode("\t\t", i, c))
-			}
+	// Sections are read in the order the save lists them (format 6, D74):
+	// a section the storage no longer saves is skipped, a component the
+	// save lacks loads as zero.
+	b.WriteString("\tfor _, name := range saved.Components {\n\t\tswitch name {\n")
+	for i, c := range em.components {
+		if !c.save {
+			continue
 		}
-		b.WriteString("\t} else {\n")
-		for i, c := range em.components {
-			if c.save {
-				fmt.Fprintf(&b, "\t\tpresent%d := false\n", i)
-			}
+		fmt.Fprintf(&b, "\t\tcase %q:\n\t\t\tpresent%d = true\n", c.fullName, i)
+		b.WriteString(decode("\t\t\t", i, c))
+	}
+	b.WriteString("\t\tdefault:\n\t\t\tif err := " + alias + ".SkipMigrated(w, name); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n\t\t}\n\t}\n")
+	for i, c := range em.components {
+		if !c.save {
+			continue
 		}
-		b.WriteString("\t\tfor _, name := range saved.Components {\n\t\t\tswitch name {\n")
-		for i, c := range em.components {
-			if !c.save {
-				continue
-			}
-			fmt.Fprintf(&b, "\t\t\tcase %q:\n\t\t\t\tpresent%d = true\n", c.fullName, i)
-			b.WriteString(decode("\t\t\t\t", i, c))
-		}
-		b.WriteString("\t\t\tdefault:\n\t\t\t\tif err := " + alias + ".SkipMigrated(w, name); err != nil {\n\t\t\t\t\treturn nil, err\n\t\t\t\t}\n\t\t\t}\n\t\t}\n")
-		for i, c := range em.components {
-			if !c.save {
-				continue
-			}
-			fmt.Fprintf(&b, "\t\tif !present%d {\n\t\t\tvals%d = make([]%s, len(ids))\n\t\t}\n", i, i, c.dto)
-		}
-		b.WriteString("\t}\n")
+		fmt.Fprintf(&b, "\tif !present%d {\n\t\tvals%d = make([]%s, len(ids))\n\t}\n", i, i, c.dto)
 	}
 	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)\n")
 	b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
@@ -1170,7 +1155,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
-	line(spec.Pos(), &b)
+	gone.Line(&b, spec.Pos())
 
 	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", version, queryDescFields(fields), ""))
 
@@ -1194,12 +1179,12 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	for i, m := range matches {
 		params[i] = fmt.Sprintf("s%d *%s", i, gone.StorageTypeName(m.entity.name))
 	}
-	line(spec.Pos(), &b)
+	gone.Line(&b, spec.Pos())
 	fmt.Fprintf(&b, "func Each%s(%s) %s.Seq[%s] {\n", name, strings.Join(params, ", "), alias, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
 
 	for i, m := range matches {
-		line(spec.Pos(), &b)
+		gone.Line(&b, spec.Pos())
 		fmt.Fprintf(&b, "\t\tif s%d != nil {\n", i)
 		fmt.Fprintf(&b, "\t\t\tfor e := range s%d.Enum() {\n", i)
 
@@ -1376,7 +1361,7 @@ type worldSaveField struct {
 func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
-	line(spec.Pos(), &b)
+	gone.Line(&b, spec.Pos())
 	fmt.Fprintf(&b, "var _%sId %s.WorldT\n\n", spec.Name(), alias)
 
 	fmt.Fprintf(&b, "func New%s() *%s {\n", spec.Name(), spec.Name())
@@ -1528,17 +1513,6 @@ func packageName(spec *gone.Spec) string {
 		return spec.File.PkgName.Value
 	}
 	return "p"
-}
-
-func line(pos syntax.Pos, b *strings.Builder) {
-	if !pos.IsKnown() || pos.Base() == nil {
-		return
-	}
-	name := pos.RelFilename()
-	if name == "" {
-		return
-	}
-	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
 }
 
 // entityRare reads the options of the entity's own embedded ecs.MetaTag:

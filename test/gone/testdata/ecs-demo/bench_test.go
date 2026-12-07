@@ -8,6 +8,23 @@ import (
 
 const benchEntities = 10000
 
+// newRegisteredStore returns an empty storage registered for the default
+// world id the generated Make uses, so EcsRelease and Ref.Load reach it. An
+// unregistered storage is invisible to them: EcsRelease would free nothing.
+func newRegisteredStore() *MoverStorage {
+	store := NewMoverStorage()
+	ecs.RegisterStorage(0, store)
+	return store
+}
+
+// release frees id through the registry and fails the benchmark if nothing
+// was freed.
+func release(b *testing.B, id ecs.Id) {
+	if !(Mover{}).EcsRelease(id) {
+		b.Fatal("EcsRelease freed nothing: the storage is not registered")
+	}
+}
+
 func newBenchStore() *MoverStorage {
 	store := NewMoverStorage()
 	for i := 0; i < benchEntities; i++ {
@@ -125,14 +142,14 @@ func BenchmarkMoverMake(b *testing.B) {
 // not reused within the 5s window, so the storage keeps growing.
 // BenchmarkMoverMakeFreeNoDelay (save_bench_test.go) measures the reuse.
 func BenchmarkMoverMakeFree(b *testing.B) {
-	store := NewMoverStorage()
+	store := newRegisteredStore()
 	refs := make([]ecs.Ref[Mover], benchEntities)
 	cycle := func() {
 		for j := range refs {
 			refs[j] = store.Make().Ref()
 		}
 		for _, r := range refs {
-			Mover{}.EcsRelease(r.Id)
+			release(b, r.Id)
 		}
 	}
 	cycle() // warm pages and the id pool
@@ -146,13 +163,13 @@ func BenchmarkMoverMakeFree(b *testing.B) {
 // BenchmarkMoverStaleRefs measures Get on refs of freed entities: the
 // generation check must reject all of them.
 func BenchmarkMoverStaleRefs(b *testing.B) {
-	store := NewMoverStorage()
+	store := newRegisteredStore()
 	refs := make([]ecs.Ref[Mover], benchEntities)
 	for j := range refs {
 		refs[j] = store.Make().Ref()
 	}
 	for _, r := range refs {
-		Mover{}.EcsRelease(r.Id)
+		release(b, r.Id)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()

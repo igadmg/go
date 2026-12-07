@@ -78,8 +78,8 @@ func BenchmarkWorldLoad(b *testing.B) {
 // BenchmarkMoverMakeFreeNoDelay is BenchmarkMoverMakeFree with freed ids
 // reused at once (SetFreeDelay(0)), the pre-5s-default behaviour.
 func BenchmarkMoverMakeFreeNoDelay(b *testing.B) {
-	store := NewMoverStorage()
-	Mover{}.EcsRelease(store.Make().Id) // creates the base storage
+	store := newRegisteredStore()
+	release(b, store.Make().Id) // creates the base storage
 	store.SetFreeDelay(0)
 	refs := make([]ecs.Ref[Mover], benchEntities)
 	cycle := func() {
@@ -87,7 +87,7 @@ func BenchmarkMoverMakeFreeNoDelay(b *testing.B) {
 			refs[j] = store.Make().Ref()
 		}
 		for _, r := range refs {
-			Mover{}.EcsRelease(r.Id)
+			release(b, r.Id)
 		}
 	}
 	cycle()

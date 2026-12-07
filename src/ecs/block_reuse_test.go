@@ -152,7 +152,7 @@ func TestCutBlocksSaveRestore(t *testing.T) {
 		packed[i] = id.SetId(uint64(i + 1))
 	}
 	dst := MakeBaseStorageWorld(3, 1)
-	if err := dst.RestoreIDs(packed, src.SavedBlocks()); err != nil {
+	if err := dst.restoreIDs(packed, src.SavedBlocks()); err != nil {
 		t.Fatalf("RestoreIDs: %v", err)
 	}
 	if got := dst.EntitiesCount(); got != 6 || plain.GetId() == 0 {
@@ -199,11 +199,7 @@ func TestFreeAllKeepsIdsStale(t *testing.T) {
 	}
 	blk := s.ForgeBlock(4)
 	old = append(old, blk, blk.Next())
-	age := s.Age()
 	s.FreeAll()
-	if s.Age() == age {
-		t.Fatal("FreeAll did not change Age")
-	}
 	if n := s.EntitiesCount(); n != 0 {
 		t.Fatalf("EntitiesCount after FreeAll = %d, want 0", n)
 	}

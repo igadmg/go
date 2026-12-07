@@ -4,10 +4,6 @@
 
 package ecs
 
-type ArchetypeI[T any] interface {
-	Allocate() T
-}
-
 type Archetype struct {
 	Id Id
 }

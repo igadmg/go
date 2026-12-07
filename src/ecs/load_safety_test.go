@@ -32,7 +32,7 @@ func TestRestoreIDsRejectsBadIds(t *testing.T) {
 		{"blocks overlap", []Id{id(1), id(2), id(2)}, []int{2, 1}},
 	} {
 		s := MakeBaseStorage(1)
-		if err := s.RestoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
+		if err := s.restoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
 			t.Errorf("%s: RestoreIDs = %v, want ErrInvalidSave", tt.name, err)
 		}
 		if len(s.States) != 0 {
@@ -48,7 +48,7 @@ func TestRestoreIDsReissues(t *testing.T) {
 	gen := func(n, g int) Id { return MakeIdGen(n, 1, 1, 0).SetGeneration(uint8(g)).Allocate() }
 	s := MakeBaseStorage(1)
 	ids := []Id{gen(1, 4), gen(2, 2), gen(3, 7), gen(4, 7)}
-	if err := s.RestoreIDs(ids, []int{2}); err != nil {
+	if err := s.restoreIDs(ids, []int{2}); err != nil {
 		t.Fatalf("RestoreIDs: %v", err)
 	}
 	for i, id := range ids {

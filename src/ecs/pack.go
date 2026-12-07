@@ -99,11 +99,7 @@ func (s *BaseStorage) planPack() *packPlan {
 		p.plain = append(p.plain, next)
 		p.perm = append(p.perm, slot)
 	}
-	for i := range s.blocks { // the live blocks keep their numbers
-		b := &s.blocks[i]
-		if b.free {
-			continue
-		}
+	for b := range s.liveBlocks() { // the live blocks keep their numbers
 		for n := b.start; n <= b.end(); n++ {
 			cur := s.blockId(b, n)
 			tab[n] = packEntry{cur: cur, next: cur.SetGeneration(packGen)}
@@ -145,7 +141,6 @@ func (p *packPlan) apply() {
 		}
 	}
 	p.base.commitPack(p)
-	p.base.age++
 }
 
 // commitPack replaces the id state of s with the packed one (see above):
@@ -190,18 +185,17 @@ func PackWorlds() {
 		panic("ecs: PackWorlds called while a frame is running; call it between frames (R19)")
 	}
 	var plans []*packPlan
-	storageByWorldType.Range(func(_, v any) bool {
+	forEachStorage(func(v any) {
 		if _, dead := v.(deadStorage); dead {
-			return true
+			return
 		}
 		b, ok := v.(interface{ EcsBase() *BaseStorage })
 		if !ok {
-			return true
+			return
 		}
 		p := b.EcsBase().planPack()
 		p.owner = v
 		plans = append(plans, p)
-		return true
 	})
 	defer func() {
 		for _, p := range plans {
@@ -246,7 +240,7 @@ func liveWorlds() []any {
 func CompactColumn[T any](c *ComponentStorage[T], perm []int) {
 	vals := make([]T, len(perm))
 	for j, from := range perm {
-		if p := c.Item(from); p != nil {
+		if p := c.Slot(from); p != nil {
 			vals[j] = *p
 		}
 	}
@@ -255,6 +249,6 @@ func CompactColumn[T any](c *ComponentStorage[T], perm []int) {
 	}
 	c.Reserve(len(perm))
 	for j := range vals {
-		*c.Item(j) = vals[j]
+		*c.Slot(j) = vals[j]
 	}
 }

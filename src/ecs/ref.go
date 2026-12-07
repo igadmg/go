@@ -42,24 +42,6 @@ func (t *TypeId) SetTypeId(id TypeT) {
 	t.Id = id
 }
 
-type IsReferable[T Entity[T]] interface {
-	Ref() Ref[T]
-	RefFromId(id Id) Ref[T]
-}
-
-type IsAllocatable[T any] interface {
-	Allocate() T
-}
-
-type IsLoadable[T any] interface {
-	//Load(age uint64, id Id) (latestAge uint64, e T)
-	Load(id Id) (e T)
-}
-
-type IsClearable interface {
-	Clear()
-}
-
 type IsTransientConstructable interface {
 	ConstructTransient(rs ReentrySet)
 }
@@ -83,12 +65,6 @@ type IsFreeable interface {
 type IsStorable interface {
 	Store()
 	Restore()
-}
-
-type IsEntity[T any] interface {
-	IsAllocatable[T]
-	IsStorable
-	IsDeferable
 }
 
 // Entity is what Ref[T] needs of T: loading and releasing the entity an Id
@@ -295,21 +271,6 @@ func Ids[A Entity[A]](s []Ref[A]) iter.Seq[Id] {
 }
 
 // Convert array of Ref[A] to sequence of A
-func IndexedEnum[T Entity[T]](refs []Ref[T]) iter.Seq2[int, T] {
-	return func(yield func(int, T) bool) {
-		for i, ref := range refs {
-			if !ref.IsValid() {
-				continue
-			}
-
-			if !yield(i, ref.Get()) {
-				return
-			}
-		}
-	}
-}
-
-// Convert array of Ref[A] to sequence of A
 func Enum[T Entity[T]](refs []Ref[T]) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		for _, ref := range refs {
@@ -318,28 +279,6 @@ func Enum[T Entity[T]](refs []Ref[T]) iter.Seq[T] {
 			}
 
 			if !yield(ref.Get()) {
-				return
-			}
-		}
-	}
-}
-
-// Convert sequence of Ref[A] to sequence of A
-func EnumSeq[A Entity[A]](s iter.Seq[Ref[A]]) iter.Seq[A] {
-	return func(yield func(A) bool) {
-		for a := range s {
-			if !yield(a.Get()) {
-				return
-			}
-		}
-	}
-}
-
-// Convert sequence of Ref[A] and Ref[B] to sequence of A and B
-func EnumSeq2[A Entity[A], B Entity[B]](s iter.Seq2[Ref[A], Ref[B]]) iter.Seq2[A, B] {
-	return func(yield func(A, B) bool) {
-		for a, b := range s {
-			if !yield(a.Get(), b.Get()) {
 				return
 			}
 		}

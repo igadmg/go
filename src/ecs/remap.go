@@ -15,7 +15,7 @@ import (
 // after its ids, so blocks made by Make(n) stay blocks after a load; format 5
 // writes only the ecs:"save" components of an entity, each as a slice of its
 // generated DTO (the ecs:"dto" fields); format 6 lists the saved components
-// in SaveStorage.Components and reads format 5 for compatibility.
+// in SaveStorage.Components. Only the current format is read (D74).
 const SaveFormat = 6
 
 // SaveTypeId records the numeric id a type had in the process that wrote a
@@ -38,8 +38,8 @@ func SavedTypeIds() []SaveTypeId {
 	registerMu.Lock()
 	defer registerMu.Unlock()
 	var out []SaveTypeId
-	for _, rt := range registeredTypes {
-		if t, ok := rt.(*TypeId); ok && t.Id != 0 {
+	for _, t := range registeredTypes {
+		if t != nil && t.Id != 0 {
 			out = append(out, SaveTypeId{Name: t.Name, Id: t.Id})
 		}
 	}

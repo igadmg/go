@@ -119,8 +119,8 @@ func schemaOf(pkgs []PackageI) Schema {
 
 // CurrentSchema builds the schema of all registered packages.
 func CurrentSchema() Schema {
-	pkgs := make([]PackageI, 0, len(EcsPacakagesByName))
-	for _, p := range EcsPacakagesByName {
+	pkgs := make([]PackageI, 0, len(EcsPackagesByName))
+	for _, p := range EcsPackagesByName {
 		pkgs = append(pkgs, p)
 	}
 	return schemaOf(pkgs)
@@ -182,7 +182,7 @@ func (s Schema) Removed(prev Schema) []string {
 }
 
 func setTypeVersion(name string, version int) {
-	for _, p := range EcsPacakagesByName {
+	for _, p := range EcsPackagesByName {
 		for _, d := range p.TypeDescs() {
 			if d != nil && d.Name == name {
 				d.Version = version

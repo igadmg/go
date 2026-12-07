@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 
@@ -77,10 +78,9 @@ func IsGoneSource(f *syntax.File) bool {
 // ParseGenerated parses a complete Go file produced by a generator and
 // returns its declarations.
 //
-// This is the text->parse emission backend: generators that are ports of the
-// existing .go.el templates can build source text, parse it in memory, and
-// return the declarations. No file is written and no source is re-read from
-// disk. Generated text may contain //line directives to map positions back to
+// This is the text->parse emission backend: a generator builds source text,
+// parses it in memory, and returns the declarations. No file is written
+// and no source is re-read from disk. Generated text may contain //line directives to map positions back to
 // the original declarations.
 //
 // A //line directive positions all the lines after it, up to the next
@@ -182,13 +182,16 @@ func endsInRawString(line string, inRaw bool) bool {
 	return inRaw
 }
 
-// TODO(M2+): add an AST builder backend here.
-//
-// The AST backend needs constructors for nodes with unexported positions. They
-// belong in src/cmd/compile/internal/syntax/builder.go, which is the only
-// package allowed to set those fields.
-//
-// The text->parse backend is the migration path for the existing .go.el
-// templates: print Go text into memory, run syntax.Parse, merge the resulting
-// declarations into the target file. It avoids writing to disk and keeps the
-// templates almost unchanged.
+// Line writes a //line directive for pos to b, so the generated lines after
+// it are positioned at the declaration they come from (see ParseGenerated).
+// It writes nothing for an unknown position or one with no file name.
+func Line(b *strings.Builder, pos syntax.Pos) {
+	if !pos.IsKnown() || pos.Base() == nil {
+		return
+	}
+	name := pos.RelFilename()
+	if name == "" {
+		return
+	}
+	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
+}

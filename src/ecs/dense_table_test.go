@@ -13,16 +13,16 @@ func TestDenseTableCopyOnWrite(t *testing.T) {
 	const world = WorldT(MaxWorlds - 1)
 	t.Cleanup(func() { storageTables[world].Store(nil) })
 
-	storeStorageDense(world, 3, "a")
+	storeStorage(world, 3, "a")
 	before := storageTables[world].Load()
-	storeStorageDense(world, 2, "b") // fits in the published table
+	storeStorage(world, 2, "b") // fits in the published table
 	if (*before)[2] != nil {
 		t.Fatal("a write changed a published table in place")
 	}
-	if got := loadStorageDense(world, 2); got != "b" {
-		t.Fatalf("loadStorageDense = %v, want b", got)
+	if got := StorageFor(world, 2); got != "b" {
+		t.Fatalf("StorageFor = %v, want b", got)
 	}
-	if got := loadStorageDense(world, 3); got != "a" {
-		t.Fatalf("loadStorageDense = %v, want a", got)
+	if got := StorageFor(world, 3); got != "a" {
+		t.Fatalf("StorageFor = %v, want a", got)
 	}
 }

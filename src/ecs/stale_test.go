@@ -22,7 +22,11 @@ func newStaleStorage(t *testing.T, typ TypeT, world WorldT) staleStorage {
 	b := MakeBaseStorageWorld(typ, world)
 	s := staleStorage{&b}
 	RegisterStorage(world, s)
-	t.Cleanup(func() { storageByWorldType.Delete(storageKey{world: world, typ: typ}) })
+	t.Cleanup(func() {
+		storageTableMu.Lock()
+		defer storageTableMu.Unlock()
+		storeStorage(world, typ, nil)
+	})
 	return s
 }
 

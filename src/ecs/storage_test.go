@@ -30,7 +30,6 @@ func TestMakeBaseStorage(t *testing.T) {
 	storage := MakeBaseStorage(typeId)
 
 	assert.Equal(t, typeId, storage.TypeId())
-	assert.Equal(t, AgeT(0), storage.Age())
 	assert.Empty(t, storage.States)
 	assert.Empty(t, storage.blocks)
 	assert.Equal(t, int(0), storage.id_last)
@@ -44,16 +43,6 @@ func TestBaseStorage_TypeId(t *testing.T) {
 	assert.Equal(t, typeId, storage.TypeId())
 }
 
-func TestBaseStorage_Age(t *testing.T) {
-	storage := MakeBaseStorage(1)
-
-	assert.Equal(t, AgeT(0), storage.Age())
-
-	// Age increases with ForgeId
-	storage.ForgeId()
-	assert.Equal(t, AgeT(1), storage.Age())
-}
-
 func TestBaseStorage_ForgeId(t *testing.T) {
 	storage := MakeBaseStorage(1)
 
@@ -62,7 +51,6 @@ func TestBaseStorage_ForgeId(t *testing.T) {
 	assert.True(t, id.IsAllocated())
 	assert.Equal(t, TypeT(1), id.GetType())
 	assert.Equal(t, uint64(1), id.GetId())
-	assert.Equal(t, AgeT(1), storage.Age())
 	assert.Len(t, storage.States, 1)
 	assert.Equal(t, id, storage.States[0])
 }
@@ -75,7 +63,6 @@ func TestBaseStorage_ForgeId_Multiple(t *testing.T) {
 
 	assert.Equal(t, uint64(1), id1.GetId())
 	assert.Equal(t, uint64(2), id2.GetId())
-	assert.Equal(t, AgeT(2), storage.Age())
 	assert.Len(t, storage.States, 2)
 }
 
@@ -90,7 +77,6 @@ func TestBaseStorage_Free(t *testing.T) {
 	assert.False(t, freedId.IsAllocated())
 	assert.Len(t, storage.id_pool, 1)
 	assert.Equal(t, freedId, storage.id_pool[0])
-	assert.Equal(t, AgeT(2), storage.Age())
 }
 
 func TestBaseStorage_EntitiesCount(t *testing.T) {

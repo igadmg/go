@@ -83,66 +83,6 @@ func TestFreeStaleIdKeepsLiveEntity(t *testing.T) {
 	}
 }
 
-func TestRestoreIDRebindsAndRebuildsPool(t *testing.T) {
-	src := MakeBaseStorageWorld(3, 1)
-	a := src.ForgeId()
-	b := src.ForgeId()
-	c := src.ForgeId()
-	src.Free(b)
-
-	// The loading process assigned different type and world ids.
-	dst := MakeBaseStorageWorld(7, 2)
-	for _, id := range []Id{a, c} {
-		got, err := dst.RestoreID(id)
-		if err != nil {
-			t.Fatalf("RestoreID(%v): %v", id, err)
-		}
-		if got.GetType() != 7 || got.GetWorld() != 2 {
-			t.Fatalf("RestoreID(%v) = %v, want type 7 world 2", id, got)
-		}
-		if got.GetId() != id.GetId() || got.GetGeneration() != id.GetGeneration() {
-			t.Fatalf("RestoreID(%v) = %v changed index or generation", id, got)
-		}
-	}
-	dst.FinishRestore()
-
-	if got, want := dst.EntitiesCount(), int64(2); got != want {
-		t.Fatalf("EntitiesCount = %d, want %d", got, want)
-	}
-	// The gap left by b is reused first.
-	if got := dst.ForgeId(); got.GetId() != b.GetId() {
-		t.Fatalf("ForgeId after restore = %v, want index %d", got, b.GetId())
-	}
-	if got := dst.ForgeId(); got.GetId() != 4 {
-		t.Fatalf("second ForgeId after restore = %v, want index 4", got)
-	}
-}
-
-func TestRestoreIDRejectsBadIds(t *testing.T) {
-	s := MakeBaseStorage(1)
-	ok := MakeIdGen(2, 1, 1, 0).Allocate()
-	tests := []struct {
-		name string
-		id   Id
-	}{
-		{"null", InvalidId},
-		{"not allocated", MakeIdGen(1, 1, 1, 0)},
-		{"index zero", Id{}.Allocate().SetType(1)},
-		{"remote", ok.Remote(1)},
-	}
-	for _, tt := range tests {
-		if _, err := s.RestoreID(tt.id); err != ErrInvalidSave {
-			t.Errorf("%s: RestoreID(%v) error = %v, want ErrInvalidSave", tt.name, tt.id, err)
-		}
-	}
-	if _, err := s.RestoreID(ok); err != nil {
-		t.Fatalf("RestoreID(%v): %v", ok, err)
-	}
-	if _, err := s.RestoreID(ok); err != ErrInvalidSave {
-		t.Fatalf("restoring the same id twice: error = %v, want ErrInvalidSave", err)
-	}
-}
-
 type poolEnt struct{ id Id }
 
 const poolEntType TypeT = 9
@@ -266,7 +206,7 @@ func TestRestoreIDsBlocks(t *testing.T) {
 	}
 
 	dst := MakeBaseStorageWorld(7, 2)
-	if err := dst.RestoreIDs(packed, blocks); err != nil {
+	if err := dst.restoreIDs(packed, blocks); err != nil {
 		t.Fatalf("RestoreIDs: %v", err)
 	}
 	if got := dst.EntitiesCount(); got != 5 {
@@ -313,7 +253,7 @@ func TestRestoreIDsRejectsBadBlocks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		s := MakeBaseStorage(1)
-		if err := s.RestoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
+		if err := s.restoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
 			t.Errorf("%s: RestoreIDs = %v, want ErrInvalidSave", tt.name, err)
 		}
 	}

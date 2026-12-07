@@ -119,7 +119,7 @@ func generateEvents(structDecl map[string]*syntax.TypeDecl, structFile map[strin
 		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "package %s\n\n", file.PkgName.Value)
-		line(td.Pos(), &b)
+		gone.Line(&b, td.Pos())
 		fmt.Fprintf(&b, "// %s is the queue of %s events a world holds.\n", gone.StorageTypeName(name), name)
 		fmt.Fprintf(&b, "type %s = %s.Events[%s]\n", gone.StorageTypeName(name), alias, name)
 		decls, err := gone.ParseGenerated(b.String())

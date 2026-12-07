@@ -17,7 +17,7 @@ import (
 //
 // The bits declaration lowers Id to struct{ Value uint64 } (Value stays
 // exported for gob) and generates, for every named field X, the constants
-// IdXBits, IdXShift and IdXMask (mask in place) and the accessors
+// Id_X_Bits, Id_X_Shift and Id_X_Mask (mask in place) and the accessors
 // GetX() and SetX(v) Id. Setters return the updated copy and truncate v to
 // the field width. The layout is documented in gone/doc/09.id-layout.md.
 type Id bits {
@@ -68,7 +68,6 @@ var (
 
 type TypeT uint32
 type WorldT uint8
-type AgeT uint64
 
 const InvalidType = math.MaxUint32
 

@@ -30,18 +30,6 @@ func Reuse[T interface {
 	return
 }
 
-func (p RefPool) IsPooled(id Id) bool {
-	if a, ok := p.pool[id.GetType()]; ok {
-		for _, i := range a {
-			if i == id {
-				return true
-			}
-		}
-	}
-
-	return false
-}
-
 func (p RefPool) Store(ids ...Id) RefPool {
 	for _, id := range ids {
 		if id.IsNull() || !id.IsAllocated() {
@@ -62,15 +50,6 @@ func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
 	}
 
 	return p
-}
-
-// GetFromPool takes a pooled T out of p.
-func GetFromPool[T interface {
-	HasTypeId
-	Entity[T]
-}](p *RefPool) (r Ref[T], ok bool) {
-	var t T
-	return GetFromPoolOf[T](p, t.TypeId())
 }
 
 // GetFromPoolOf takes an entity of type typ out of p. GONE entities have no

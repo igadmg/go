@@ -14,7 +14,7 @@ package ecs
 // of an entity value points into the embedded part of that component, so
 // the data is shared:
 //
-//	e.View = s.compSubScreenView.Item(index)
+//	e.View = s.compSubScreenView.At(loc)
 //	e.ScreenEntity.View = &e.View.ScreenView
 
 import (
@@ -341,7 +341,7 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 func renderAbstract(em *entityMeta, alias string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
-	line(em.spec.Pos(), &b)
+	gone.Line(&b, em.spec.Pos())
 	renderStorageInterface(&b, em, alias)
 	renderRef(&b, em, alias)
 	return b.String()

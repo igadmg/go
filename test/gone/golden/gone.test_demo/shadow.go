@@ -240,6 +240,14 @@ func (_gone_ecs_s *ShadowEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w c.Decode
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		default:
+			if _gone_ecs_err := c.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+		}
+	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
 		return nil, _gone_ecs_err

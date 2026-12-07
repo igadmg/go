@@ -30,24 +30,26 @@ type Loc struct {
 
 // Loc returns where the components of id are, or a Loc with Index -1 for
 // a null id or a member of a free window. It is called on every entity
-// access: one search of the blocks finds both a block member and the state
-// slot of an ordinary number (the block numbers before it are the shift and
-// the length of the last block that starts before it).
+// access, so the common case, a storage without blocks, is small enough to
+// inline: the state slot is the id number minus one (-1 for the null id,
+// whose number is 0). Otherwise loc searches the blocks.
 func (s *BaseStorage) Loc(id Id) Loc {
+	if len(s.blocks) != 0 {
+		return s.loc(id)
+	}
+	return Loc{Index: int(id.Value&Id_Id_Mask) - 1} // GetId, two cost units cheaper
+}
+
+// loc is Loc for a storage with blocks: one search of the blocks (locate)
+// finds both a block member and the state slot of an ordinary number.
+func (s *BaseStorage) loc(id Id) Loc {
 	n := int(id.GetId())
 	if n <= 0 {
 		return Loc{Index: -1}
 	}
-	if len(s.blocks) == 0 {
-		return Loc{Index: n - 1}
-	}
-	bi := s.BlockIndex(n)
-	if bi < 0 {
-		return Loc{Index: n - 1} // before every block
-	}
-	b := &s.blocks[bi]
-	if !b.contain(n) {
-		return Loc{Index: n - b.shift - b.length - 1}
+	b, slot := s.locate(n)
+	if b == nil {
+		return Loc{Index: slot}
 	}
 	if b.page == 0 {
 		return Loc{Index: -1}

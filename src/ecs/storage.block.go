@@ -162,7 +162,6 @@ func (s *BaseStorage) freeBlock(id Id) int {
 		b.freedAt = time.Now()
 	}
 	s.freedBlockLen += length
-	s.age++
 	s.mergeFree(s.BlockIndex(n))
 	return length
 }
