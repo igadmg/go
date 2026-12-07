@@ -155,71 +155,16 @@ func TestEmptyStorageInWorld(t *testing.T) {
 	}
 }
 
-// A world has a storage of every entity type, declared or not (D59). An
-// entity of a type the world does not declare is saved and loaded with the
-// world, and a saved reference to it is packed against the storage the save
-// writes, so it names the same entity after the load.
-func TestImplicitStorageSaved(t *testing.T) {
+// A world has the storages it declares and no other (D65): LinkWorld does
+// not declare DemoEntity, so it has no storage of it, and saves only Linker.
+func TestUndeclaredEntityHasNoStorage(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	l := NewLinkWorld()
-	s, ok := ecs.StorageFor(l.EcsWorldId(), _DemoEntityType.Id).(*DemoEntityStorage)
-	if !ok {
-		t.Fatal("LinkWorld has no DemoEntity storage")
+	if s := ecs.StorageFor(l.EcsWorldId(), _DemoEntityType.Id); s != nil {
+		t.Fatalf("LinkWorld has a storage of DemoEntity (%T), which it does not declare", s)
 	}
-	// A freed entity before the target makes packing renumber it.
-	gone := s.Make()
-	target := s.Make()
-	target.Data.Gold = 42
-	s.Free(gone)
-	link := l.Linker.Make()
-	link.Link.To = target.Ref()
-
-	var buf bytes.Buffer
-	if err := ecs.Save(gobex.NewEncoder(&buf), l); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	l.Destroy()
-
-	loaded := NewLinkWorld()
-	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	n := 0
-	for e := range loaded.Linker.Enum() {
-		n++
-		got, ok := e.Link.To.Load()
-		if !ok {
-			t.Fatalf("ref to the implicit DemoEntity did not resolve after load (%v)", e.Link.To.Id)
-		}
-		if got.Data.Gold != 42 {
-			t.Fatalf("ref resolved to Gold %d, want 42", got.Data.Gold)
-		}
-	}
-	if n != 1 {
-		t.Fatalf("loaded %d linkers, want 1", n)
-	}
-}
-
-// Destroy drops the implicit storages with the world; a new instance gets
-// fresh ones that do not reuse the numbers and generations of the old
-// entities (D48).
-func TestImplicitStorageDestroyed(t *testing.T) {
-	t.Cleanup(ecs.DestroyAllWorlds)
-	l := NewLinkWorld()
-	s := ecs.StorageFor(l.EcsWorldId(), _DemoEntityType.Id).(*DemoEntityStorage)
-	old := s.Make().Ref()
-	l.Destroy()
-	if _, ok := ecs.StorageFor(l.EcsWorldId(), _DemoEntityType.Id).(*DemoEntityStorage); ok {
-		t.Fatal("a destroyed world still has its implicit storage")
-	}
-
-	l = NewLinkWorld()
-	s = ecs.StorageFor(l.EcsWorldId(), _DemoEntityType.Id).(*DemoEntityStorage)
-	fresh := s.Make()
-	if fresh.Id == old.Id {
-		t.Fatalf("the new instance reused the id %v of a destroyed entity", old.Id)
-	}
-	if _, ok := old.Load(); ok {
-		t.Fatal("a ref into the destroyed instance resolves in the new one")
+	storages := l.EcsStorages()
+	if len(storages) != 1 {
+		t.Fatalf("LinkWorld saves %d storages, want 1 (Linker)", len(storages))
 	}
 }

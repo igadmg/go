@@ -52,6 +52,9 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 		if pkg.Types == nil {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
 		}
+		if err := checkWorlds(pkg.Types); err != nil {
+			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
+		}
 		// A package without entities may still have components that entities
 		// of other packages use (ui.LayoutComponent); generatePackage returns
 		// nothing when there is nothing to generate.
