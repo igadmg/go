@@ -6,61 +6,125 @@ package ecs
 
 import "slices"
 
-// In-place pack (D60).
+// In-place pack (D60, D61).
 //
 // Ids live only in world data: the components of the storages and the
 // event queues of the worlds. PackWorlds renumbers the live entities of
 // every registered storage 1..n, rewrites every id of world data to match
-// and moves the components, so a storage has no free slots and its ids are
-// what a save writes. A reference to an entity that is no longer alive
-// becomes InvalidId, and a map entry keyed by one is dropped.
+// and moves the components, so the live ids of a storage are what a save
+// writes. A reference to an entity that is no longer alive becomes
+// InvalidId, and a map entry keyed by one is dropped.
 //
 // The new numbers follow EntityIds: the ordinary entities first, then the
 // members of each live block in a row. That is the layout Load restores
-// (RestoreIDs), and the id state of a packed storage is built by the same
-// code: no free slot, empty pools, no free delay pending. The delay guards
-// against stale ids, and none are left.
+// (RestoreIDs).
+//
+// An id kept outside world data is not rewritten; the pack keeps it stale
+// instead (D61). An entity that changes its number gets it the way a reuse
+// of that number would: with a generation that no id issued for the number
+// before the pack has (the one after the number's last generation; for a
+// block, one outside the stale generations of all its new numbers). An
+// entity that keeps its number keeps its id. The numbers after the packed
+// ones keep their last generations, all free: ordinary numbers go to the
+// pool and are reused with the next generation, block numbers become free
+// windows with their stale generations. So no id from before the pack names
+// another entity after it, within the 4-bit generation limit (D25).
 //
 // Entity values and component pointers taken before the pack point into the
 // old slots: PackWorlds runs between frames, when no system holds one.
 
 // packEntry is one row of a pack table: the current id of a live entity and
-// its id number after packing.
+// its id after packing.
 type packEntry struct {
-	cur Id
-	n   uint64
+	cur  Id
+	next Id
+}
+
+// packBlock is a live block after packing.
+type packBlock struct {
+	start, length int
+	gen           uint8
+	stale         uint16
 }
 
 // packPlan is the pack of one storage.
 type packPlan struct {
 	base   *BaseStorage
-	owner  any   // the registered storage: EcsRemapIds, EcsCompact
-	ids    []Id  // the new ids, in EntityIds order
-	perm   []int // perm[j]: the old component index of new index j
-	blocks []int // SavedBlocks
-	dense  bool  // already packed: the ids do not change
+	owner  any         // the registered storage: EcsRemapIds, EcsCompact
+	plain  []Id        // the new ids of the ordinary entities: numbers 1..len
+	blocks []packBlock // the live blocks, right after the ordinary entities
+	end    int         // the last packed number
+	perm   []int       // perm[j]: the old component index of new index j
+	dense  bool        // already packed: no id changes
 }
 
-// planPack builds the pack table of s and the plan to apply it.
+// numberHistory returns the last generation issued for the id number n and
+// the set of generations that ids of n issued so far may have.
+func (s *BaseStorage) numberHistory(n int) (gen uint8, issued uint16) {
+	if b := s.blockAt(n); b != nil {
+		return b.gen, b.stale | 1<<b.gen
+	}
+	if n > s.id_last {
+		return 0, 0 // never issued: the next generation is 1, as for a fresh number
+	}
+	if i := s.StateIndex(n) - 1; i >= 0 && i < len(s.States) {
+		g := s.States[i].GetGeneration()
+		return g, 1 << g
+	}
+	return 0, 1
+}
+
+// planPack builds the pack table of s and the plan to apply it. It reads
+// the id state of s only; apply changes it.
 func (s *BaseStorage) planPack() *packPlan {
-	p := &packPlan{base: s, blocks: s.SavedBlocks(), dense: true}
+	p := &packPlan{base: s, dense: true}
 	tab := make([]packEntry, s.id_last+1)
-	var n uint64
-	for id := range s.EntityIds() {
+	n := 0
+	for _, id := range s.States { // EntityIds: the ordinary entities first
+		if !id.IsAllocated() || id.IsStored() {
+			continue
+		}
 		n++
-		k := id.GetId()
-		if k < uint64(len(tab)) {
-			tab[k] = packEntry{cur: id, n: n}
-		}
-		if k != n {
+		next := id
+		if int(id.GetId()) != n {
 			p.dense = false
+			gen, issued := s.numberHistory(n)
+			next = id.SetId(uint64(n)).SetGeneration(nextBlockGen(gen, issued))
 		}
-		p.ids = append(p.ids, id.SetId(n))
+		if k := id.GetId(); k < uint64(len(tab)) {
+			tab[k] = packEntry{cur: id, next: next}
+		}
+		p.plain = append(p.plain, next)
 		p.perm = append(p.perm, id.GetIndex())
 	}
-	if n != uint64(s.id_last) || len(s.id_pool) != 0 || len(s.delayed) != 0 || s.freedBlockLen != 0 {
-		p.dense = false
+	for i := range s.blocks { // then the members of each live block
+		b := &s.blocks[i]
+		if b.free {
+			continue
+		}
+		nb := packBlock{start: n + 1, length: b.length, gen: b.gen, stale: b.stale}
+		if b.start != nb.start {
+			p.dense = false
+			var issued uint16
+			for m := nb.start; m < nb.start+nb.length; m++ {
+				_, h := s.numberHistory(m)
+				issued |= h
+			}
+			nb.gen = nextBlockGen(b.gen, issued)
+			nb.stale = issued
+		}
+		for j := range b.length {
+			cur := s.blockId(b, b.start+j)
+			next := MakeIdGenWorld(nb.start+j, s.typeId, s.world, nb.gen, 0).Allocate().Restore()
+			if k := cur.GetId(); k < uint64(len(tab)) {
+				tab[k] = packEntry{cur: cur, next: next}
+			}
+			p.perm = append(p.perm, cur.GetIndex())
+		}
+		p.blocks = append(p.blocks, nb)
+		n += b.length
 	}
+	p.end = n
 	s.pack = tab
 	return p
 }
@@ -79,8 +143,11 @@ func packedId(id Id) Id {
 	}
 	tab := b.EcsBase().pack
 	if k := id.GetId(); id.IsAllocated() && k < uint64(len(tab)) {
-		if e := tab[k]; e.n != 0 && e.cur == id.Restore() {
-			return id.SetId(e.n)
+		if e := tab[k]; !e.next.IsNull() && e.cur == id.Restore() {
+			if id.IsStored() {
+				return e.next.Store()
+			}
+			return e.next
 		}
 	}
 	return InvalidId
@@ -94,13 +161,53 @@ func (p *packPlan) apply() {
 	if c, ok := p.owner.(interface{ EcsCompact(perm []int) }); ok {
 		c.EcsCompact(p.perm)
 	}
-	r, err := p.base.PrepareRestore(slices.Clone(p.ids), p.blocks)
-	if err != nil {
-		// The ids come from the storage itself: 1..n, blocks at the tail.
-		panic("ecs: internal error: pack: " + err.Error())
-	}
-	p.base.CommitRestore(r)
+	p.base.commitPack(p)
 	p.base.age++
+}
+
+// commitPack replaces the id state of s with the packed one: the ordinary
+// entities and the live blocks of p, then the numbers after them with the
+// history they had, all free (see above). id_last does not change. No free
+// delay is pending: a reused number gets a generation no stale id of it has.
+func (s *BaseStorage) commitPack(p *packPlan) {
+	states := make([]Id, 0, len(p.plain)+max(0, s.id_last-p.end))
+	states = append(states, p.plain...)
+	var blocks []block
+	shift := 0
+	for _, nb := range p.blocks {
+		blocks = append(blocks, block{start: nb.start, length: nb.length, shift: shift, gen: nb.gen, stale: nb.stale})
+		shift += nb.length
+	}
+	var pool []Id
+	freed := 0
+	for n := p.end + 1; n <= s.id_last; {
+		if b := s.blockAt(n); b != nil {
+			// The rest of an old block, live or free: a free window.
+			w := block{start: n, length: b.end() - n + 1, shift: shift, gen: b.gen, stale: b.stale | 1<<b.gen, free: true}
+			if last := len(blocks) - 1; last >= 0 && blocks[last].free && blocks[last].end()+1 == n {
+				blocks[last].length += w.length
+				blocks[last].stale |= w.stale
+			} else {
+				blocks = append(blocks, w)
+			}
+			shift += w.length
+			freed += w.length
+			n += w.length
+			continue
+		}
+		gen, _ := s.numberHistory(n)
+		id := MakeIdGenWorld(n, s.typeId, s.world, gen, 0) // free
+		states = append(states, id)
+		pool = append(pool, id)
+		n++
+	}
+	// PopId takes from the end: the lowest number is reused first.
+	slices.Reverse(pool)
+	s.States = states
+	s.blocks = blocks
+	s.id_pool = pool
+	s.delayed = nil
+	s.freedBlockLen = freed
 }
 
 // PackWorlds packs every registered storage of every world in place and
