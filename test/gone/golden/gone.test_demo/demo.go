@@ -242,35 +242,35 @@ const (
 	DemoFlagsCountMask  = 0xffffffffffffff
 )
 
-func (x DemoFlags) GetVisible() bool {
-	return x.Value&DemoFlagsVisibleMask != 0
+func (_gone_bits_x DemoFlags) GetVisible() bool {
+	return _gone_bits_x.Value&DemoFlagsVisibleMask != 0
 }
 
-func (x DemoFlags) SetVisible(v bool) DemoFlags {
-	if v {
-		x.Value |= DemoFlagsVisibleMask
+func (_gone_bits_x DemoFlags) SetVisible(_gone_bits_v bool) DemoFlags {
+	if _gone_bits_v {
+		_gone_bits_x.Value |= DemoFlagsVisibleMask
 	} else {
-		x.Value &^= DemoFlagsVisibleMask
+		_gone_bits_x.Value &^= DemoFlagsVisibleMask
 	}
-	return x
+	return _gone_bits_x
 }
 
-func (x DemoFlags) GetLevel() DemoLevel {
-	return DemoLevel((x.Value & DemoFlagsLevelMask) >> DemoFlagsLevelShift)
+func (_gone_bits_x DemoFlags) GetLevel() DemoLevel {
+	return DemoLevel((_gone_bits_x.Value & DemoFlagsLevelMask) >> DemoFlagsLevelShift)
 }
 
-func (x DemoFlags) SetLevel(v DemoLevel) DemoFlags {
-	x.Value = x.Value&^DemoFlagsLevelMask | (uint64(v)<<DemoFlagsLevelShift)&DemoFlagsLevelMask
-	return x
+func (_gone_bits_x DemoFlags) SetLevel(_gone_bits_v DemoLevel) DemoFlags {
+	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlagsLevelMask | (uint64(_gone_bits_v)<<DemoFlagsLevelShift)&DemoFlagsLevelMask
+	return _gone_bits_x
 }
 
-func (x DemoFlags) GetCount() uint64 {
-	return uint64((x.Value & DemoFlagsCountMask) >> DemoFlagsCountShift)
+func (_gone_bits_x DemoFlags) GetCount() uint64 {
+	return uint64((_gone_bits_x.Value & DemoFlagsCountMask) >> DemoFlagsCountShift)
 }
 
-func (x DemoFlags) SetCount(v uint64) DemoFlags {
-	x.Value = x.Value&^DemoFlagsCountMask | (uint64(v)<<DemoFlagsCountShift)&DemoFlagsCountMask
-	return x
+func (_gone_bits_x DemoFlags) SetCount(_gone_bits_v uint64) DemoFlags {
+	_gone_bits_x.Value = _gone_bits_x.Value&^DemoFlagsCountMask | (uint64(_gone_bits_v)<<DemoFlagsCountShift)&DemoFlagsCountMask
+	return _gone_bits_x
 }
 
 var _ClicksDesc = &ecs.TypeDesc{
@@ -433,6 +433,28 @@ var ScreenView_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.ScreenView",
 	Version: 2,
 }
+var _ShadowedDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Shadowed",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "At",
+		Type:  "loc",
+		Flags: 0,
+	}, {
+		Name:  "ByRef",
+		Type:  "map[c.Ref[DemoEntity]]int",
+		Flags: 0,
+	}, {
+		Name:  "To",
+		Type:  "c.Ref[DemoEntity]",
+		Flags: 0,
+	}},
+}
+var Shadowed_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Shadowed",
+	Version: 1,
+}
 var _SharedPosDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SharedPos",
 	Kind:    ecs.KindComponent,
@@ -520,22 +542,22 @@ type ClicksDto struct {
 	N int
 }
 
-func (c *Clicks) Dto() ClicksDto {
+func (_gone_ecs_c *Clicks) Dto() ClicksDto {
 	return ClicksDto{
-		N: c.N,
+		N: _gone_ecs_c.N,
 	}
 }
 
-func (c *Clicks) FromDto(d ClicksDto) {
-	c.N = d.N
+func (_gone_ecs_c *Clicks) FromDto(_gone_ecs_d ClicksDto) {
+	_gone_ecs_c.N = _gone_ecs_d.N
 }
 
-func (d ClicksDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d ClicksDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d ClicksDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d ClicksDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DeepViewDto struct {
@@ -543,46 +565,46 @@ type DeepViewDto struct {
 	Depth         int
 }
 
-func (c *DeepView) Dto() DeepViewDto {
+func (_gone_ecs_c *DeepView) Dto() DeepViewDto {
 	return DeepViewDto{
-		SubScreenView: c.SubScreenView.Dto(),
-		Depth:         c.Depth,
+		SubScreenView: _gone_ecs_c.SubScreenView.Dto(),
+		Depth:         _gone_ecs_c.Depth,
 	}
 }
 
-func (c *DeepView) FromDto(d DeepViewDto) {
-	c.SubScreenView.FromDto(d.SubScreenView)
-	c.Depth = d.Depth
+func (_gone_ecs_c *DeepView) FromDto(_gone_ecs_d DeepViewDto) {
+	_gone_ecs_c.SubScreenView.FromDto(_gone_ecs_d.SubScreenView)
+	_gone_ecs_c.Depth = _gone_ecs_d.Depth
 }
 
-func (d DeepViewDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d DeepViewDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d DeepViewDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d DeepViewDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DemoComponentDto struct {
 	Gold int
 }
 
-func (c *DemoComponent) Dto() DemoComponentDto {
+func (_gone_ecs_c *DemoComponent) Dto() DemoComponentDto {
 	return DemoComponentDto{
-		Gold: c.Gold,
+		Gold: _gone_ecs_c.Gold,
 	}
 }
 
-func (c *DemoComponent) FromDto(d DemoComponentDto) {
-	c.Gold = d.Gold
+func (_gone_ecs_c *DemoComponent) FromDto(_gone_ecs_d DemoComponentDto) {
+	_gone_ecs_c.Gold = _gone_ecs_d.Gold
 }
 
-func (d DemoComponentDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d DemoComponentDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d DemoComponentDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d DemoComponentDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type DemoLinkDto struct {
@@ -590,24 +612,24 @@ type DemoLinkDto struct {
 	Gen ecs.Ref[DemoEntity]
 }
 
-func (c *DemoLink) Dto() DemoLinkDto {
+func (_gone_ecs_c *DemoLink) Dto() DemoLinkDto {
 	return DemoLinkDto{
-		To:  c.To,
-		Gen: c.Gen,
+		To:  _gone_ecs_c.To,
+		Gen: _gone_ecs_c.Gen,
 	}
 }
 
-func (c *DemoLink) FromDto(d DemoLinkDto) {
-	c.To = d.To
-	c.Gen = d.Gen
+func (_gone_ecs_c *DemoLink) FromDto(_gone_ecs_d DemoLinkDto) {
+	_gone_ecs_c.To = _gone_ecs_d.To
+	_gone_ecs_c.Gen = _gone_ecs_d.Gen
 }
 
-func (d DemoLinkDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d DemoLinkDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d DemoLinkDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d DemoLinkDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type FancyLabelDto struct {
@@ -615,156 +637,156 @@ type FancyLabelDto struct {
 	Color    int
 }
 
-func (c *FancyLabel) Dto() FancyLabelDto {
+func (_gone_ecs_c *FancyLabel) Dto() FancyLabelDto {
 	return FancyLabelDto{
-		BigLabel: c.BigLabel.Dto(),
-		Color:    c.Color,
+		BigLabel: _gone_ecs_c.BigLabel.Dto(),
+		Color:    _gone_ecs_c.Color,
 	}
 }
 
-func (c *FancyLabel) FromDto(d FancyLabelDto) {
-	c.BigLabel.FromDto(d.BigLabel)
-	c.Color = d.Color
+func (_gone_ecs_c *FancyLabel) FromDto(_gone_ecs_d FancyLabelDto) {
+	_gone_ecs_c.BigLabel.FromDto(_gone_ecs_d.BigLabel)
+	_gone_ecs_c.Color = _gone_ecs_d.Color
 }
 
-func (d FancyLabelDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d FancyLabelDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d FancyLabelDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d FancyLabelDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type PairADto struct {
 	X int
 }
 
-func (c *PairA) Dto() PairADto {
+func (_gone_ecs_c *PairA) Dto() PairADto {
 	return PairADto{
-		X: c.X,
+		X: _gone_ecs_c.X,
 	}
 }
 
-func (c *PairA) FromDto(d PairADto) {
-	c.X = d.X
+func (_gone_ecs_c *PairA) FromDto(_gone_ecs_d PairADto) {
+	_gone_ecs_c.X = _gone_ecs_d.X
 }
 
-func (d PairADto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d PairADto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d PairADto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d PairADto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type PairBDto struct {
 	Y int
 }
 
-func (c *PairB) Dto() PairBDto {
+func (_gone_ecs_c *PairB) Dto() PairBDto {
 	return PairBDto{
-		Y: c.Y,
+		Y: _gone_ecs_c.Y,
 	}
 }
 
-func (c *PairB) FromDto(d PairBDto) {
-	c.Y = d.Y
+func (_gone_ecs_c *PairB) FromDto(_gone_ecs_d PairBDto) {
+	_gone_ecs_c.Y = _gone_ecs_d.Y
 }
 
-func (d PairBDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d PairBDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d PairBDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d PairBDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenLayoutDto struct {
 	W int
 }
 
-func (c *ScreenLayout) Dto() ScreenLayoutDto {
+func (_gone_ecs_c *ScreenLayout) Dto() ScreenLayoutDto {
 	return ScreenLayoutDto{
-		W: c.W,
+		W: _gone_ecs_c.W,
 	}
 }
 
-func (c *ScreenLayout) FromDto(d ScreenLayoutDto) {
-	c.W = d.W
+func (_gone_ecs_c *ScreenLayout) FromDto(_gone_ecs_d ScreenLayoutDto) {
+	_gone_ecs_c.W = _gone_ecs_d.W
 }
 
-func (d ScreenLayoutDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d ScreenLayoutDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d ScreenLayoutDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d ScreenLayoutDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenModelDto struct {
 	Value int
 }
 
-func (c *ScreenModel) Dto() ScreenModelDto {
+func (_gone_ecs_c *ScreenModel) Dto() ScreenModelDto {
 	return ScreenModelDto{
-		Value: c.Value,
+		Value: _gone_ecs_c.Value,
 	}
 }
 
-func (c *ScreenModel) FromDto(d ScreenModelDto) {
-	c.Value = d.Value
+func (_gone_ecs_c *ScreenModel) FromDto(_gone_ecs_d ScreenModelDto) {
+	_gone_ecs_c.Value = _gone_ecs_d.Value
 }
 
-func (d ScreenModelDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d ScreenModelDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d ScreenModelDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d ScreenModelDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type ScreenViewDto struct {
 	Title string
 }
 
-func (c *ScreenView) Dto() ScreenViewDto {
+func (_gone_ecs_c *ScreenView) Dto() ScreenViewDto {
 	return ScreenViewDto{
-		Title: c.Title,
+		Title: _gone_ecs_c.Title,
 	}
 }
 
-func (c *ScreenView) FromDto(d ScreenViewDto) {
-	c.Title = d.Title
+func (_gone_ecs_c *ScreenView) FromDto(_gone_ecs_d ScreenViewDto) {
+	_gone_ecs_c.Title = _gone_ecs_d.Title
 }
 
-func (d ScreenViewDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d ScreenViewDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d ScreenViewDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d ScreenViewDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SharedPosDto struct {
 	X int
 }
 
-func (c *SharedPos) Dto() SharedPosDto {
+func (_gone_ecs_c *SharedPos) Dto() SharedPosDto {
 	return SharedPosDto{
-		X: c.X,
+		X: _gone_ecs_c.X,
 	}
 }
 
-func (c *SharedPos) FromDto(d SharedPosDto) {
-	c.X = d.X
+func (_gone_ecs_c *SharedPos) FromDto(_gone_ecs_d SharedPosDto) {
+	_gone_ecs_c.X = _gone_ecs_d.X
 }
 
-func (d SharedPosDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d SharedPosDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d SharedPosDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d SharedPosDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SubScreenModelDto struct {
@@ -772,24 +794,24 @@ type SubScreenModelDto struct {
 	Extra       int
 }
 
-func (c *SubScreenModel) Dto() SubScreenModelDto {
+func (_gone_ecs_c *SubScreenModel) Dto() SubScreenModelDto {
 	return SubScreenModelDto{
-		ScreenModel: c.ScreenModel.Dto(),
-		Extra:       c.Extra,
+		ScreenModel: _gone_ecs_c.ScreenModel.Dto(),
+		Extra:       _gone_ecs_c.Extra,
 	}
 }
 
-func (c *SubScreenModel) FromDto(d SubScreenModelDto) {
-	c.ScreenModel.FromDto(d.ScreenModel)
-	c.Extra = d.Extra
+func (_gone_ecs_c *SubScreenModel) FromDto(_gone_ecs_d SubScreenModelDto) {
+	_gone_ecs_c.ScreenModel.FromDto(_gone_ecs_d.ScreenModel)
+	_gone_ecs_c.Extra = _gone_ecs_d.Extra
 }
 
-func (d SubScreenModelDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d SubScreenModelDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d SubScreenModelDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d SubScreenModelDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 type SubScreenViewDto struct {
@@ -797,24 +819,24 @@ type SubScreenViewDto struct {
 	Foreground int
 }
 
-func (c *SubScreenView) Dto() SubScreenViewDto {
+func (_gone_ecs_c *SubScreenView) Dto() SubScreenViewDto {
 	return SubScreenViewDto{
-		ScreenView: c.ScreenView.Dto(),
-		Foreground: c.Foreground,
+		ScreenView: _gone_ecs_c.ScreenView.Dto(),
+		Foreground: _gone_ecs_c.Foreground,
 	}
 }
 
-func (c *SubScreenView) FromDto(d SubScreenViewDto) {
-	c.ScreenView.FromDto(d.ScreenView)
-	c.Foreground = d.Foreground
+func (_gone_ecs_c *SubScreenView) FromDto(_gone_ecs_d SubScreenViewDto) {
+	_gone_ecs_c.ScreenView.FromDto(_gone_ecs_d.ScreenView)
+	_gone_ecs_c.Foreground = _gone_ecs_d.Foreground
 }
 
-func (d SubScreenViewDto) JSON() ([]byte, error) {
-	return json.Marshal(d)
+func (_gone_ecs_d SubScreenViewDto) JSON() ([]byte, error) {
+	return json.Marshal(_gone_ecs_d)
 }
 
-func (d SubScreenViewDto) Debug() string {
-	return fmt.Sprintf("%+v", d)
+func (_gone_ecs_d SubScreenViewDto) Debug() string {
+	return fmt.Sprintf("%+v", _gone_ecs_d)
 }
 
 var _AlphaType = ecs.TypeId{
@@ -833,12 +855,12 @@ var _AlphaDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *AlphaStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *AlphaStorage) EcsDesc() *ecs.TypeDesc {
 	return _AlphaDesc
 }
 
-func (e Alpha) EcsFields() []any {
-	return []any{e.Pos}
+func (_gone_ecs_e Alpha) EcsFields() []any {
+	return []any{_gone_ecs_e.Pos}
 }
 
 type AlphaStorage struct {
@@ -848,98 +870,98 @@ type AlphaStorage struct {
 }
 
 func NewAlphaStorage() *AlphaStorage {
-	s := &AlphaStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &AlphaStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *AlphaStorage) initBase() {
+func (_gone_ecs_s *AlphaStorage) initBase() {
 	if _AlphaType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_AlphaType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_AlphaType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *AlphaStorage) TypeName() string {
+func (_gone_ecs_s *AlphaStorage) TypeName() string {
 	return _AlphaType.Name
 }
 
-func (s *AlphaStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *AlphaStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *AlphaStorage) Version() int {
+func (_gone_ecs_s *AlphaStorage) Version() int {
 	return _AlphaDesc.Version
 }
 
-func (s *AlphaStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *AlphaStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.SharedPos"},
 	}
 }
 
-func (s *AlphaStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *AlphaStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *AlphaStorage) Make(size ...int) Alpha {
-	if len(size) > 1 {
+func (_gone_ecs_s *AlphaStorage) Make(_gone_ecs_size ...int) Alpha {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Alpha.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Alpha.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compSharedPos.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compSharedPos.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compSharedPos.ReserveAt(loc)
-	*s.compSharedPos.At(loc) = *new(SharedPos)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compSharedPos.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compSharedPos.At(_gone_ecs_loc) = *new(SharedPos)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *AlphaStorage) entityAt(id ecs.Id) Alpha {
-	e := Alpha{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Pos = s.compSharedPos.At(loc)
-	return e
+func (_gone_ecs_s *AlphaStorage) entityAt(_gone_ecs_id ecs.Id) Alpha {
+	_gone_ecs_e := Alpha{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compSharedPos.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *AlphaStorage) Enum() func(yield func(Alpha) bool) {
-	return func(yield func(Alpha) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *AlphaStorage) Enum() func(yield func(Alpha) bool) {
+	return func(_gone_ecs_yield func(Alpha) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *AlphaStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *AlphaStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *AlphaStorage) Each(fn func(Alpha)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *AlphaStorage) Each(_gone_ecs_fn func(Alpha)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -948,157 +970,157 @@ type AlphaStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Alpha) Ref() ecs.Ref[Alpha] {
-	return ecs.MakeRef[Alpha](e.Id)
+func (_gone_ecs_e Alpha) Ref() ecs.Ref[Alpha] {
+	return ecs.MakeRef[Alpha](_gone_ecs_e.Id)
 }
 
-func (e Alpha) RefFromId(id ecs.Id) ecs.Ref[Alpha] {
-	return ecs.MakeRef[Alpha](id)
+func (_gone_ecs_e Alpha) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Alpha] {
+	return ecs.MakeRef[Alpha](_gone_ecs_id)
 }
 
-func (Alpha) EcsLoad(id ecs.Id) (Alpha, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Alpha) EcsLoad(_gone_ecs_id ecs.Id) (Alpha, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *AlphaStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case AlphaStorageI:
-		return s.AsAlpha(id)
+		return _gone_ecs_s.AsAlpha(_gone_ecs_id)
 	}
 	return Alpha{}, false
 }
 
-func (Alpha) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Alpha) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *AlphaStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case AlphaStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Alpha) EcsHeldBy(s any) bool {
-	_, ok := s.(AlphaStorageI)
-	return ok
+func (Alpha) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(AlphaStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *AlphaStorage) AsAlpha(id ecs.Id) (Alpha, bool) {
-	return s.load(id)
+func (_gone_ecs_s *AlphaStorage) AsAlpha(_gone_ecs_id ecs.Id) (Alpha, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *AlphaStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *AlphaStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *AlphaStorage) load(_gone_ecs_id ecs.Id) (Alpha, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Alpha{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *AlphaStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *AlphaStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compSharedPos.FreeAt(loc)
+	_gone_ecs_s.compSharedPos.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *AlphaStorage) Free(e Alpha) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *AlphaStorage) Free(_gone_ecs_e Alpha) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *AlphaStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compSharedPos, perm)
+func (_gone_ecs_s *AlphaStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compSharedPos, _gone_ecs_perm)
 }
 
-func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *AlphaStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]SharedPosDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compSharedPos.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]SharedPosDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compSharedPos.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *AlphaStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []SharedPosDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.SharedPos", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []SharedPosDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SharedPos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.SharedPos":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.SharedPos", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SharedPos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]SharedPosDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]SharedPosDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compSharedPos.ReserveAt(loc)
-			s.compSharedPos.At(loc).FromDto(vals0[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compSharedPos.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compSharedPos.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *AlphaStorage) Reset() {
-	s.FreeAll()
-	s.compSharedPos.Clear()
+func (_gone_ecs_s *AlphaStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compSharedPos.Clear()
 }
 
 var _BetaType = ecs.TypeId{
@@ -1117,12 +1139,12 @@ var _BetaDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *BetaStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *BetaStorage) EcsDesc() *ecs.TypeDesc {
 	return _BetaDesc
 }
 
-func (e Beta) EcsFields() []any {
-	return []any{e.Pos}
+func (_gone_ecs_e Beta) EcsFields() []any {
+	return []any{_gone_ecs_e.Pos}
 }
 
 type BetaStorage struct {
@@ -1132,98 +1154,98 @@ type BetaStorage struct {
 }
 
 func NewBetaStorage() *BetaStorage {
-	s := &BetaStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &BetaStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *BetaStorage) initBase() {
+func (_gone_ecs_s *BetaStorage) initBase() {
 	if _BetaType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_BetaType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_BetaType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *BetaStorage) TypeName() string {
+func (_gone_ecs_s *BetaStorage) TypeName() string {
 	return _BetaType.Name
 }
 
-func (s *BetaStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *BetaStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *BetaStorage) Version() int {
+func (_gone_ecs_s *BetaStorage) Version() int {
 	return _BetaDesc.Version
 }
 
-func (s *BetaStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *BetaStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{},
 	}
 }
 
-func (s *BetaStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *BetaStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *BetaStorage) Make(size ...int) Beta {
-	if len(size) > 1 {
+func (_gone_ecs_s *BetaStorage) Make(_gone_ecs_size ...int) Beta {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Beta.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Beta.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compSharedPos.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compSharedPos.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compSharedPos.ReserveAt(loc)
-	*s.compSharedPos.At(loc) = *new(SharedPos)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compSharedPos.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compSharedPos.At(_gone_ecs_loc) = *new(SharedPos)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *BetaStorage) entityAt(id ecs.Id) Beta {
-	e := Beta{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Pos = s.compSharedPos.At(loc)
-	return e
+func (_gone_ecs_s *BetaStorage) entityAt(_gone_ecs_id ecs.Id) Beta {
+	_gone_ecs_e := Beta{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compSharedPos.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *BetaStorage) Enum() func(yield func(Beta) bool) {
-	return func(yield func(Beta) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *BetaStorage) Enum() func(yield func(Beta) bool) {
+	return func(_gone_ecs_yield func(Beta) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *BetaStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *BetaStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *BetaStorage) Each(fn func(Beta)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *BetaStorage) Each(_gone_ecs_fn func(Beta)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -1232,127 +1254,127 @@ type BetaStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Beta) Ref() ecs.Ref[Beta] {
-	return ecs.MakeRef[Beta](e.Id)
+func (_gone_ecs_e Beta) Ref() ecs.Ref[Beta] {
+	return ecs.MakeRef[Beta](_gone_ecs_e.Id)
 }
 
-func (e Beta) RefFromId(id ecs.Id) ecs.Ref[Beta] {
-	return ecs.MakeRef[Beta](id)
+func (_gone_ecs_e Beta) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Beta] {
+	return ecs.MakeRef[Beta](_gone_ecs_id)
 }
 
-func (Beta) EcsLoad(id ecs.Id) (Beta, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Beta) EcsLoad(_gone_ecs_id ecs.Id) (Beta, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *BetaStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case BetaStorageI:
-		return s.AsBeta(id)
+		return _gone_ecs_s.AsBeta(_gone_ecs_id)
 	}
 	return Beta{}, false
 }
 
-func (Beta) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Beta) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *BetaStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case BetaStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Beta) EcsHeldBy(s any) bool {
-	_, ok := s.(BetaStorageI)
-	return ok
+func (Beta) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(BetaStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *BetaStorage) AsBeta(id ecs.Id) (Beta, bool) {
-	return s.load(id)
+func (_gone_ecs_s *BetaStorage) AsBeta(_gone_ecs_id ecs.Id) (Beta, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *BetaStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *BetaStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *BetaStorage) load(_gone_ecs_id ecs.Id) (Beta, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Beta{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *BetaStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *BetaStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compSharedPos.FreeAt(loc)
+	_gone_ecs_s.compSharedPos.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *BetaStorage) Free(e Beta) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *BetaStorage) Free(_gone_ecs_e Beta) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *BetaStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compSharedPos, perm)
+func (_gone_ecs_s *BetaStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compSharedPos, _gone_ecs_perm)
 }
 
-func (s *BetaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *BetaStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *BetaStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for _, id := range ids {
-			loc := s.Loc(id)
-			s.compSharedPos.ReserveAt(loc)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compSharedPos.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
 
-func (s *BetaStorage) Reset() {
-	s.FreeAll()
-	s.compSharedPos.Clear()
+func (_gone_ecs_s *BetaStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compSharedPos.Clear()
 }
 
 var _ButtonType = ecs.TypeId{
 	Name:    "gone.test/demo.Button",
-	Version: 2,
+	Version: 4,
 }
 var Button_Type = &_ButtonType
 var _ButtonDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Button",
 	Kind:    ecs.KindArchetype,
-	Version: 2,
+	Version: 4,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Pos",
 		Type:  "*other.Pos",
@@ -1369,12 +1391,12 @@ var _ButtonDesc = &ecs.TypeDesc{
 	Base: "gone.test/demo/other.Widget",
 }
 
-func (s *ButtonStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *ButtonStorage) EcsDesc() *ecs.TypeDesc {
 	return _ButtonDesc
 }
 
-func (e Button) EcsFields() []any {
-	return []any{e.Pos, e.Label, e.Clicks}
+func (_gone_ecs_e Button) EcsFields() []any {
+	return []any{_gone_ecs_e.Pos, _gone_ecs_e.Label, _gone_ecs_e.Clicks}
 }
 
 type ButtonStorage struct {
@@ -1386,107 +1408,107 @@ type ButtonStorage struct {
 }
 
 func NewButtonStorage() *ButtonStorage {
-	s := &ButtonStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &ButtonStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *ButtonStorage) initBase() {
+func (_gone_ecs_s *ButtonStorage) initBase() {
 	if _ButtonType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_ButtonType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_ButtonType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *ButtonStorage) TypeName() string {
+func (_gone_ecs_s *ButtonStorage) TypeName() string {
 	return _ButtonType.Name
 }
 
-func (s *ButtonStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *ButtonStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *ButtonStorage) Version() int {
+func (_gone_ecs_s *ButtonStorage) Version() int {
 	return _ButtonDesc.Version
 }
 
-func (s *ButtonStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *ButtonStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo/other.Pos", "gone.test/demo.FancyLabel", "gone.test/demo.Clicks"},
 	}
 }
 
-func (s *ButtonStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *ButtonStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *ButtonStorage) Make(size ...int) Button {
-	if len(size) > 1 {
+func (_gone_ecs_s *ButtonStorage) Make(_gone_ecs_size ...int) Button {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Button.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Button.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compPos.NewBlock(loc)
-		s.compFancyLabel.NewBlock(loc)
-		s.compClicks.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compPos.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compFancyLabel.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compClicks.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compPos.ReserveAt(loc)
-	*s.compPos.At(loc) = *new(other.Pos)
-	s.compFancyLabel.ReserveAt(loc)
-	*s.compFancyLabel.At(loc) = *new(FancyLabel)
-	s.compClicks.ReserveAt(loc)
-	*s.compClicks.At(loc) = *new(Clicks)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compPos.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compPos.At(_gone_ecs_loc) = *new(other.Pos)
+	_gone_ecs_s.compFancyLabel.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compFancyLabel.At(_gone_ecs_loc) = *new(FancyLabel)
+	_gone_ecs_s.compClicks.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compClicks.At(_gone_ecs_loc) = *new(Clicks)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *ButtonStorage) entityAt(id ecs.Id) Button {
-	e := Button{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Pos = s.compPos.At(loc)
-	e.Label = s.compFancyLabel.At(loc)
-	e.Clicks = s.compClicks.At(loc)
-	e.Widget.Label = &e.Label.BigLabel.Label
-	return e
+func (_gone_ecs_s *ButtonStorage) entityAt(_gone_ecs_id ecs.Id) Button {
+	_gone_ecs_e := Button{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+	_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+	_gone_ecs_e.Clicks = _gone_ecs_s.compClicks.At(_gone_ecs_loc)
+	_gone_ecs_e.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+	return _gone_ecs_e
 }
 
-func (s *ButtonStorage) Enum() func(yield func(Button) bool) {
-	return func(yield func(Button) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *ButtonStorage) Enum() func(yield func(Button) bool) {
+	return func(_gone_ecs_yield func(Button) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *ButtonStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *ButtonStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *ButtonStorage) Each(fn func(Button)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *ButtonStorage) Each(_gone_ecs_fn func(Button)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -1496,231 +1518,231 @@ type ButtonStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Button) Ref() ecs.Ref[Button] {
-	return ecs.MakeRef[Button](e.Id)
+func (_gone_ecs_e Button) Ref() ecs.Ref[Button] {
+	return ecs.MakeRef[Button](_gone_ecs_e.Id)
 }
 
-func (e Button) RefFromId(id ecs.Id) ecs.Ref[Button] {
-	return ecs.MakeRef[Button](id)
+func (_gone_ecs_e Button) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Button] {
+	return ecs.MakeRef[Button](_gone_ecs_id)
 }
 
-func (Button) EcsLoad(id ecs.Id) (Button, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Button) EcsLoad(_gone_ecs_id ecs.Id) (Button, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ButtonStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case ButtonStorageI:
-		return s.AsButton(id)
+		return _gone_ecs_s.AsButton(_gone_ecs_id)
 	}
 	return Button{}, false
 }
 
-func (Button) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Button) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ButtonStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case ButtonStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Button) EcsHeldBy(s any) bool {
-	_, ok := s.(ButtonStorageI)
-	return ok
+func (Button) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(ButtonStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *ButtonStorage) AsButton(id ecs.Id) (Button, bool) {
-	return s.load(id)
+func (_gone_ecs_s *ButtonStorage) AsButton(_gone_ecs_id ecs.Id) (Button, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *ButtonStorage) AsWidget(id ecs.Id) (other.Widget, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *ButtonStorage) AsWidget(_gone_ecs_id ecs.Id) (other.Widget, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return other.Widget{}, false
 	}
-	return e.Widget, true
+	return _gone_ecs_e.Widget, true
 }
 
-func (s *ButtonStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *ButtonStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *ButtonStorage) load(id ecs.Id) (Button, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *ButtonStorage) load(_gone_ecs_id ecs.Id) (Button, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Button{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *ButtonStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *ButtonStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compPos.FreeAt(loc)
-	s.compFancyLabel.FreeAt(loc)
-	s.compClicks.FreeAt(loc)
+	_gone_ecs_s.compPos.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compFancyLabel.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compClicks.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *ButtonStorage) Free(e Button) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *ButtonStorage) Free(_gone_ecs_e Button) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *ButtonStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compPos, perm)
-	ecs.CompactColumn(&s.compFancyLabel, perm)
-	ecs.CompactColumn(&s.compClicks, perm)
+func (_gone_ecs_s *ButtonStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compPos, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compFancyLabel, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compClicks, _gone_ecs_perm)
 }
 
-func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *ButtonStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]other.PosDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compPos.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]other.PosDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compPos.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]FancyLabelDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compFancyLabel.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]FancyLabelDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compFancyLabel.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals2 := make([]ClicksDto, len(ids))
-	for j, id := range ids {
-		vals2[j] = s.compClicks.At(s.Loc(id)).Dto()
+	_gone_ecs_vals2 := make([]ClicksDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals2[_gone_ecs_j] = _gone_ecs_s.compClicks.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals2, filter)
-	if err := w.Encode(vals2); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals2, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals2); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *ButtonStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []other.PosDto
-	var vals1 []FancyLabelDto
-	var vals2 []ClicksDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []other.PosDto
+	var _gone_ecs_vals1 []FancyLabelDto
+	var _gone_ecs_vals2 []ClicksDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.Clicks", &_gone_ecs_vals2); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals2) != len(ids) {
+		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		present2 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		_gone_ecs_present2 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo/other.Pos":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.FancyLabel":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.Clicks":
-				present2 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
-					return nil, err
+				_gone_ecs_present2 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.Clicks", &_gone_ecs_vals2); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals2) != len(ids) {
+				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]other.PosDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]FancyLabelDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
 		}
-		if !present2 {
-			vals2 = make([]ClicksDto, len(ids))
+		if !_gone_ecs_present2 {
+			_gone_ecs_vals2 = make([]ClicksDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		ecs.RemapLoaded(vals2, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compPos.ReserveAt(loc)
-			s.compPos.At(loc).FromDto(vals0[i])
-			s.compFancyLabel.ReserveAt(loc)
-			s.compFancyLabel.At(loc).FromDto(vals1[i])
-			s.compClicks.ReserveAt(loc)
-			s.compClicks.At(loc).FromDto(vals2[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals2, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compPos.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compPos.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compFancyLabel.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compFancyLabel.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
+			_gone_ecs_s.compClicks.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compClicks.At(_gone_ecs_loc).FromDto(_gone_ecs_vals2[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *ButtonStorage) Reset() {
-	s.FreeAll()
-	s.compPos.Clear()
-	s.compFancyLabel.Clear()
-	s.compClicks.Clear()
+func (_gone_ecs_s *ButtonStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compPos.Clear()
+	_gone_ecs_s.compFancyLabel.Clear()
+	_gone_ecs_s.compClicks.Clear()
 }
 
 var _DeepScreenType = ecs.TypeId{
@@ -1748,12 +1770,12 @@ var _DeepScreenDesc = &ecs.TypeDesc{
 	Base: "gone.test/demo.SubScreen",
 }
 
-func (s *DeepScreenStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *DeepScreenStorage) EcsDesc() *ecs.TypeDesc {
 	return _DeepScreenDesc
 }
 
-func (e DeepScreen) EcsFields() []any {
-	return []any{e.Layout, e.View, e.Model}
+func (_gone_ecs_e DeepScreen) EcsFields() []any {
+	return []any{_gone_ecs_e.Layout, _gone_ecs_e.View, _gone_ecs_e.Model}
 }
 
 type DeepScreenStorage struct {
@@ -1765,109 +1787,109 @@ type DeepScreenStorage struct {
 }
 
 func NewDeepScreenStorage() *DeepScreenStorage {
-	s := &DeepScreenStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &DeepScreenStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *DeepScreenStorage) initBase() {
+func (_gone_ecs_s *DeepScreenStorage) initBase() {
 	if _DeepScreenType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *DeepScreenStorage) TypeName() string {
+func (_gone_ecs_s *DeepScreenStorage) TypeName() string {
 	return _DeepScreenType.Name
 }
 
-func (s *DeepScreenStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *DeepScreenStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *DeepScreenStorage) Version() int {
+func (_gone_ecs_s *DeepScreenStorage) Version() int {
 	return _DeepScreenDesc.Version
 }
 
-func (s *DeepScreenStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *DeepScreenStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.ScreenLayout", "gone.test/demo.DeepView", "gone.test/demo.SubScreenModel"},
 	}
 }
 
-func (s *DeepScreenStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *DeepScreenStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *DeepScreenStorage) Make(size ...int) DeepScreen {
-	if len(size) > 1 {
+func (_gone_ecs_s *DeepScreenStorage) Make(_gone_ecs_size ...int) DeepScreen {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: DeepScreen.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: DeepScreen.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compScreenLayout.NewBlock(loc)
-		s.compDeepView.NewBlock(loc)
-		s.compSubScreenModel.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compScreenLayout.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compDeepView.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compSubScreenModel.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compScreenLayout.ReserveAt(loc)
-	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
-	s.compDeepView.ReserveAt(loc)
-	*s.compDeepView.At(loc) = *new(DeepView)
-	s.compSubScreenModel.ReserveAt(loc)
-	*s.compSubScreenModel.At(loc) = *new(SubScreenModel)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc) = *new(ScreenLayout)
+	_gone_ecs_s.compDeepView.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compDeepView.At(_gone_ecs_loc) = *new(DeepView)
+	_gone_ecs_s.compSubScreenModel.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc) = *new(SubScreenModel)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *DeepScreenStorage) entityAt(id ecs.Id) DeepScreen {
-	e := DeepScreen{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Layout = s.compScreenLayout.At(loc)
-	e.View = s.compDeepView.At(loc)
-	e.Model = s.compSubScreenModel.At(loc)
-	e.SubScreen.View = &e.View.SubScreenView
-	e.SubScreen.Screen.View = &e.View.SubScreenView.ScreenView
-	e.SubScreen.Screen.Model = &e.Model.ScreenModel
-	return e
+func (_gone_ecs_s *DeepScreenStorage) entityAt(_gone_ecs_id ecs.Id) DeepScreen {
+	_gone_ecs_e := DeepScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compDeepView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.SubScreen.View = &_gone_ecs_e.View.SubScreenView
+	_gone_ecs_e.SubScreen.Screen.View = &_gone_ecs_e.View.SubScreenView.ScreenView
+	_gone_ecs_e.SubScreen.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+	return _gone_ecs_e
 }
 
-func (s *DeepScreenStorage) Enum() func(yield func(DeepScreen) bool) {
-	return func(yield func(DeepScreen) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *DeepScreenStorage) Enum() func(yield func(DeepScreen) bool) {
+	return func(_gone_ecs_yield func(DeepScreen) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *DeepScreenStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *DeepScreenStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *DeepScreenStorage) Each(fn func(DeepScreen)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *DeepScreenStorage) Each(_gone_ecs_fn func(DeepScreen)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -1877,239 +1899,239 @@ type DeepScreenStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e DeepScreen) Ref() ecs.Ref[DeepScreen] {
-	return ecs.MakeRef[DeepScreen](e.Id)
+func (_gone_ecs_e DeepScreen) Ref() ecs.Ref[DeepScreen] {
+	return ecs.MakeRef[DeepScreen](_gone_ecs_e.Id)
 }
 
-func (e DeepScreen) RefFromId(id ecs.Id) ecs.Ref[DeepScreen] {
-	return ecs.MakeRef[DeepScreen](id)
+func (_gone_ecs_e DeepScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DeepScreen] {
+	return ecs.MakeRef[DeepScreen](_gone_ecs_id)
 }
 
-func (DeepScreen) EcsLoad(id ecs.Id) (DeepScreen, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (DeepScreen) EcsLoad(_gone_ecs_id ecs.Id) (DeepScreen, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DeepScreenStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case DeepScreenStorageI:
-		return s.AsDeepScreen(id)
+		return _gone_ecs_s.AsDeepScreen(_gone_ecs_id)
 	}
 	return DeepScreen{}, false
 }
 
-func (DeepScreen) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (DeepScreen) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DeepScreenStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case DeepScreenStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (DeepScreen) EcsHeldBy(s any) bool {
-	_, ok := s.(DeepScreenStorageI)
-	return ok
+func (DeepScreen) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(DeepScreenStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *DeepScreenStorage) AsDeepScreen(id ecs.Id) (DeepScreen, bool) {
-	return s.load(id)
+func (_gone_ecs_s *DeepScreenStorage) AsDeepScreen(_gone_ecs_id ecs.Id) (DeepScreen, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *DeepScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *DeepScreenStorage) AsSubScreen(_gone_ecs_id ecs.Id) (SubScreen, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return SubScreen{}, false
 	}
-	return e.SubScreen, true
+	return _gone_ecs_e.SubScreen, true
 }
 
-func (s *DeepScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *DeepScreenStorage) AsScreen(_gone_ecs_id ecs.Id) (Screen, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return Screen{}, false
 	}
-	return e.SubScreen.Screen, true
+	return _gone_ecs_e.SubScreen.Screen, true
 }
 
-func (s *DeepScreenStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *DeepScreenStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *DeepScreenStorage) load(id ecs.Id) (DeepScreen, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *DeepScreenStorage) load(_gone_ecs_id ecs.Id) (DeepScreen, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return DeepScreen{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *DeepScreenStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *DeepScreenStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compScreenLayout.FreeAt(loc)
-	s.compDeepView.FreeAt(loc)
-	s.compSubScreenModel.FreeAt(loc)
+	_gone_ecs_s.compScreenLayout.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compDeepView.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compSubScreenModel.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *DeepScreenStorage) Free(e DeepScreen) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *DeepScreenStorage) Free(_gone_ecs_e DeepScreen) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *DeepScreenStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compScreenLayout, perm)
-	ecs.CompactColumn(&s.compDeepView, perm)
-	ecs.CompactColumn(&s.compSubScreenModel, perm)
+func (_gone_ecs_s *DeepScreenStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compScreenLayout, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compDeepView, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compSubScreenModel, _gone_ecs_perm)
 }
 
-func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *DeepScreenStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]ScreenLayoutDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compScreenLayout.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]DeepViewDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compDeepView.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]DeepViewDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compDeepView.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals2 := make([]SubScreenModelDto, len(ids))
-	for j, id := range ids {
-		vals2[j] = s.compSubScreenModel.At(s.Loc(id)).Dto()
+	_gone_ecs_vals2 := make([]SubScreenModelDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals2[_gone_ecs_j] = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals2, filter)
-	if err := w.Encode(vals2); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals2, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals2); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *DeepScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []ScreenLayoutDto
-	var vals1 []DeepViewDto
-	var vals2 []SubScreenModelDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []ScreenLayoutDto
+	var _gone_ecs_vals1 []DeepViewDto
+	var _gone_ecs_vals2 []SubScreenModelDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DeepView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals2) != len(ids) {
+		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		present2 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		_gone_ecs_present2 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.ScreenLayout":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.DeepView":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DeepView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.SubScreenModel":
-				present2 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
-					return nil, err
+				_gone_ecs_present2 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals2) != len(ids) {
+				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]ScreenLayoutDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]DeepViewDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]DeepViewDto, len(_gone_ecs_ids))
 		}
-		if !present2 {
-			vals2 = make([]SubScreenModelDto, len(ids))
+		if !_gone_ecs_present2 {
+			_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		ecs.RemapLoaded(vals2, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compScreenLayout.ReserveAt(loc)
-			s.compScreenLayout.At(loc).FromDto(vals0[i])
-			s.compDeepView.ReserveAt(loc)
-			s.compDeepView.At(loc).FromDto(vals1[i])
-			s.compSubScreenModel.ReserveAt(loc)
-			s.compSubScreenModel.At(loc).FromDto(vals2[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals2, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compDeepView.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compDeepView.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
+			_gone_ecs_s.compSubScreenModel.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc).FromDto(_gone_ecs_vals2[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *DeepScreenStorage) Reset() {
-	s.FreeAll()
-	s.compScreenLayout.Clear()
-	s.compDeepView.Clear()
-	s.compSubScreenModel.Clear()
+func (_gone_ecs_s *DeepScreenStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compScreenLayout.Clear()
+	_gone_ecs_s.compDeepView.Clear()
+	_gone_ecs_s.compSubScreenModel.Clear()
 }
 
 var _DemoEntityType = ecs.TypeId{
@@ -2132,12 +2154,12 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *DemoEntityStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *DemoEntityStorage) EcsDesc() *ecs.TypeDesc {
 	return _DemoEntityDesc
 }
 
-func (e DemoEntity) EcsFields() []any {
-	return []any{e.Data, e.When}
+func (_gone_ecs_e DemoEntity) EcsFields() []any {
+	return []any{_gone_ecs_e.Data, _gone_ecs_e.When}
 }
 
 type DemoEntityStorage struct {
@@ -2148,102 +2170,102 @@ type DemoEntityStorage struct {
 }
 
 func NewDemoEntityStorage() *DemoEntityStorage {
-	s := &DemoEntityStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &DemoEntityStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *DemoEntityStorage) initBase() {
+func (_gone_ecs_s *DemoEntityStorage) initBase() {
 	if _DemoEntityType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_DemoEntityType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_DemoEntityType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *DemoEntityStorage) TypeName() string {
+func (_gone_ecs_s *DemoEntityStorage) TypeName() string {
 	return _DemoEntityType.Name
 }
 
-func (s *DemoEntityStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *DemoEntityStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *DemoEntityStorage) Version() int {
+func (_gone_ecs_s *DemoEntityStorage) Version() int {
 	return _DemoEntityDesc.Version
 }
 
-func (s *DemoEntityStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *DemoEntityStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.DemoComponent"},
 	}
 }
 
-func (s *DemoEntityStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *DemoEntityStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *DemoEntityStorage) Make(size ...int) DemoEntity {
-	if len(size) > 1 {
+func (_gone_ecs_s *DemoEntityStorage) Make(_gone_ecs_size ...int) DemoEntity {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: DemoEntity.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: DemoEntity.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compDemoComponent.NewBlock(loc)
-		s.compTime.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compDemoComponent.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compTime.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compDemoComponent.ReserveAt(loc)
-	*s.compDemoComponent.At(loc) = *new(DemoComponent)
-	s.compTime.ReserveAt(loc)
-	*s.compTime.At(loc) = *new(time.Time)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compDemoComponent.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compDemoComponent.At(_gone_ecs_loc) = *new(DemoComponent)
+	_gone_ecs_s.compTime.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compTime.At(_gone_ecs_loc) = *new(time.Time)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
-	e := DemoEntity{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Data = s.compDemoComponent.At(loc)
-	e.When = s.compTime.At(loc)
-	return e
+func (_gone_ecs_s *DemoEntityStorage) entityAt(_gone_ecs_id ecs.Id) DemoEntity {
+	_gone_ecs_e := DemoEntity{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Data = _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc)
+	_gone_ecs_e.When = _gone_ecs_s.compTime.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
-	return func(yield func(DemoEntity) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
+	return func(_gone_ecs_yield func(DemoEntity) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *DemoEntityStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *DemoEntityStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *DemoEntityStorage) Each(fn func(DemoEntity)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *DemoEntityStorage) Each(_gone_ecs_fn func(DemoEntity)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -2252,161 +2274,161 @@ type DemoEntityStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e DemoEntity) Ref() ecs.Ref[DemoEntity] {
-	return ecs.MakeRef[DemoEntity](e.Id)
+func (_gone_ecs_e DemoEntity) Ref() ecs.Ref[DemoEntity] {
+	return ecs.MakeRef[DemoEntity](_gone_ecs_e.Id)
 }
 
-func (e DemoEntity) RefFromId(id ecs.Id) ecs.Ref[DemoEntity] {
-	return ecs.MakeRef[DemoEntity](id)
+func (_gone_ecs_e DemoEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DemoEntity] {
+	return ecs.MakeRef[DemoEntity](_gone_ecs_id)
 }
 
-func (DemoEntity) EcsLoad(id ecs.Id) (DemoEntity, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (DemoEntity) EcsLoad(_gone_ecs_id ecs.Id) (DemoEntity, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DemoEntityStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case DemoEntityStorageI:
-		return s.AsDemoEntity(id)
+		return _gone_ecs_s.AsDemoEntity(_gone_ecs_id)
 	}
 	return DemoEntity{}, false
 }
 
-func (DemoEntity) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (DemoEntity) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DemoEntityStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case DemoEntityStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (DemoEntity) EcsHeldBy(s any) bool {
-	_, ok := s.(DemoEntityStorageI)
-	return ok
+func (DemoEntity) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(DemoEntityStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *DemoEntityStorage) AsDemoEntity(id ecs.Id) (DemoEntity, bool) {
-	return s.load(id)
+func (_gone_ecs_s *DemoEntityStorage) AsDemoEntity(_gone_ecs_id ecs.Id) (DemoEntity, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *DemoEntityStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *DemoEntityStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *DemoEntityStorage) load(_gone_ecs_id ecs.Id) (DemoEntity, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return DemoEntity{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *DemoEntityStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *DemoEntityStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compDemoComponent.FreeAt(loc)
-	s.compTime.FreeAt(loc)
+	_gone_ecs_s.compDemoComponent.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compTime.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *DemoEntityStorage) Free(e DemoEntity) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *DemoEntityStorage) Free(_gone_ecs_e DemoEntity) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *DemoEntityStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compDemoComponent, perm)
-	ecs.CompactColumn(&s.compTime, perm)
+func (_gone_ecs_s *DemoEntityStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compDemoComponent, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compTime, _gone_ecs_perm)
 }
 
-func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *DemoEntityStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]DemoComponentDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compDemoComponent.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]DemoComponentDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compDemoComponent.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *DemoEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []DemoComponentDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []DemoComponentDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.DemoComponent":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]DemoComponentDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compDemoComponent.ReserveAt(loc)
-			s.compDemoComponent.At(loc).FromDto(vals0[i])
-			s.compTime.ReserveAt(loc)
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compDemoComponent.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compDemoComponent.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compTime.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
 
-func (s *DemoEntityStorage) Reset() {
-	s.FreeAll()
-	s.compDemoComponent.Clear()
-	s.compTime.Clear()
+func (_gone_ecs_s *DemoEntityStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compDemoComponent.Clear()
+	_gone_ecs_s.compTime.Clear()
 }
 
 var _ImportedDataType = ecs.TypeId{
@@ -2425,12 +2447,12 @@ var _ImportedDataDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *ImportedDataStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *ImportedDataStorage) EcsDesc() *ecs.TypeDesc {
 	return _ImportedDataDesc
 }
 
-func (e ImportedData) EcsFields() []any {
-	return []any{e.Data}
+func (_gone_ecs_e ImportedData) EcsFields() []any {
+	return []any{_gone_ecs_e.Data}
 }
 
 type ImportedDataStorage struct {
@@ -2440,98 +2462,98 @@ type ImportedDataStorage struct {
 }
 
 func NewImportedDataStorage() *ImportedDataStorage {
-	s := &ImportedDataStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &ImportedDataStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *ImportedDataStorage) initBase() {
+func (_gone_ecs_s *ImportedDataStorage) initBase() {
 	if _ImportedDataType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_ImportedDataType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_ImportedDataType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *ImportedDataStorage) TypeName() string {
+func (_gone_ecs_s *ImportedDataStorage) TypeName() string {
 	return _ImportedDataType.Name
 }
 
-func (s *ImportedDataStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *ImportedDataStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *ImportedDataStorage) Version() int {
+func (_gone_ecs_s *ImportedDataStorage) Version() int {
 	return _ImportedDataDesc.Version
 }
 
-func (s *ImportedDataStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *ImportedDataStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{},
 	}
 }
 
-func (s *ImportedDataStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *ImportedDataStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *ImportedDataStorage) Make(size ...int) ImportedData {
-	if len(size) > 1 {
+func (_gone_ecs_s *ImportedDataStorage) Make(_gone_ecs_size ...int) ImportedData {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: ImportedData.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: ImportedData.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compAccessComponent.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compAccessComponent.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compAccessComponent.ReserveAt(loc)
-	*s.compAccessComponent.At(loc) = *new(other.AccessComponent)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compAccessComponent.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compAccessComponent.At(_gone_ecs_loc) = *new(other.AccessComponent)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *ImportedDataStorage) entityAt(id ecs.Id) ImportedData {
-	e := ImportedData{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Data = s.compAccessComponent.At(loc)
-	return e
+func (_gone_ecs_s *ImportedDataStorage) entityAt(_gone_ecs_id ecs.Id) ImportedData {
+	_gone_ecs_e := ImportedData{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Data = _gone_ecs_s.compAccessComponent.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *ImportedDataStorage) Enum() func(yield func(ImportedData) bool) {
-	return func(yield func(ImportedData) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *ImportedDataStorage) Enum() func(yield func(ImportedData) bool) {
+	return func(_gone_ecs_yield func(ImportedData) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *ImportedDataStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *ImportedDataStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *ImportedDataStorage) Each(fn func(ImportedData)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *ImportedDataStorage) Each(_gone_ecs_fn func(ImportedData)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -2540,127 +2562,127 @@ type ImportedDataStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e ImportedData) Ref() ecs.Ref[ImportedData] {
-	return ecs.MakeRef[ImportedData](e.Id)
+func (_gone_ecs_e ImportedData) Ref() ecs.Ref[ImportedData] {
+	return ecs.MakeRef[ImportedData](_gone_ecs_e.Id)
 }
 
-func (e ImportedData) RefFromId(id ecs.Id) ecs.Ref[ImportedData] {
-	return ecs.MakeRef[ImportedData](id)
+func (_gone_ecs_e ImportedData) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[ImportedData] {
+	return ecs.MakeRef[ImportedData](_gone_ecs_id)
 }
 
-func (ImportedData) EcsLoad(id ecs.Id) (ImportedData, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (ImportedData) EcsLoad(_gone_ecs_id ecs.Id) (ImportedData, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ImportedDataStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case ImportedDataStorageI:
-		return s.AsImportedData(id)
+		return _gone_ecs_s.AsImportedData(_gone_ecs_id)
 	}
 	return ImportedData{}, false
 }
 
-func (ImportedData) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (ImportedData) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ImportedDataStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case ImportedDataStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (ImportedData) EcsHeldBy(s any) bool {
-	_, ok := s.(ImportedDataStorageI)
-	return ok
+func (ImportedData) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(ImportedDataStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *ImportedDataStorage) AsImportedData(id ecs.Id) (ImportedData, bool) {
-	return s.load(id)
+func (_gone_ecs_s *ImportedDataStorage) AsImportedData(_gone_ecs_id ecs.Id) (ImportedData, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *ImportedDataStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *ImportedDataStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *ImportedDataStorage) load(id ecs.Id) (ImportedData, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *ImportedDataStorage) load(_gone_ecs_id ecs.Id) (ImportedData, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return ImportedData{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *ImportedDataStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *ImportedDataStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compAccessComponent.FreeAt(loc)
+	_gone_ecs_s.compAccessComponent.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *ImportedDataStorage) Free(e ImportedData) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *ImportedDataStorage) Free(_gone_ecs_e ImportedData) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *ImportedDataStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compAccessComponent, perm)
+func (_gone_ecs_s *ImportedDataStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compAccessComponent, _gone_ecs_perm)
 }
 
-func (s *ImportedDataStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *ImportedDataStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *ImportedDataStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for _, id := range ids {
-			loc := s.Loc(id)
-			s.compAccessComponent.ReserveAt(loc)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compAccessComponent.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
 
-func (s *ImportedDataStorage) Reset() {
-	s.FreeAll()
-	s.compAccessComponent.Clear()
+func (_gone_ecs_s *ImportedDataStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compAccessComponent.Clear()
 }
 
 var _KnobType = ecs.TypeId{
 	Name:    "gone.test/demo.Knob",
-	Version: 2,
+	Version: 4,
 }
 var Knob_Type = &_KnobType
 var _KnobDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Knob",
 	Kind:    ecs.KindArchetype,
-	Version: 2,
+	Version: 4,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Pos",
 		Type:  "*other.Pos",
@@ -2677,12 +2699,12 @@ var _KnobDesc = &ecs.TypeDesc{
 	Base: "gone.test/demo/other.Gadget",
 }
 
-func (s *KnobStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *KnobStorage) EcsDesc() *ecs.TypeDesc {
 	return _KnobDesc
 }
 
-func (e Knob) EcsFields() []any {
-	return []any{e.Pos, e.Label, e.Power}
+func (_gone_ecs_e Knob) EcsFields() []any {
+	return []any{_gone_ecs_e.Pos, _gone_ecs_e.Label, _gone_ecs_e.Power}
 }
 
 type KnobStorage struct {
@@ -2694,108 +2716,108 @@ type KnobStorage struct {
 }
 
 func NewKnobStorage() *KnobStorage {
-	s := &KnobStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &KnobStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *KnobStorage) initBase() {
+func (_gone_ecs_s *KnobStorage) initBase() {
 	if _KnobType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_KnobType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_KnobType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *KnobStorage) TypeName() string {
+func (_gone_ecs_s *KnobStorage) TypeName() string {
 	return _KnobType.Name
 }
 
-func (s *KnobStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *KnobStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *KnobStorage) Version() int {
+func (_gone_ecs_s *KnobStorage) Version() int {
 	return _KnobDesc.Version
 }
 
-func (s *KnobStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *KnobStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo/other.Pos", "gone.test/demo.FancyLabel", "gone.test/demo/other.Data"},
 	}
 }
 
-func (s *KnobStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *KnobStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *KnobStorage) Make(size ...int) Knob {
-	if len(size) > 1 {
+func (_gone_ecs_s *KnobStorage) Make(_gone_ecs_size ...int) Knob {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Knob.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Knob.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compPos.NewBlock(loc)
-		s.compFancyLabel.NewBlock(loc)
-		s.compData.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compPos.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compFancyLabel.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compData.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compPos.ReserveAt(loc)
-	*s.compPos.At(loc) = *new(other.Pos)
-	s.compFancyLabel.ReserveAt(loc)
-	*s.compFancyLabel.At(loc) = *new(FancyLabel)
-	s.compData.ReserveAt(loc)
-	*s.compData.At(loc) = *new(other.Data)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compPos.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compPos.At(_gone_ecs_loc) = *new(other.Pos)
+	_gone_ecs_s.compFancyLabel.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compFancyLabel.At(_gone_ecs_loc) = *new(FancyLabel)
+	_gone_ecs_s.compData.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compData.At(_gone_ecs_loc) = *new(other.Data)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *KnobStorage) entityAt(id ecs.Id) Knob {
-	e := Knob{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Pos = s.compPos.At(loc)
-	e.Label = s.compFancyLabel.At(loc)
-	e.Power = s.compData.At(loc)
-	e.Gadget.Label = &e.Label.BigLabel
-	e.Gadget.Widget.Label = &e.Label.BigLabel.Label
-	return e
+func (_gone_ecs_s *KnobStorage) entityAt(_gone_ecs_id ecs.Id) Knob {
+	_gone_ecs_e := Knob{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+	_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+	_gone_ecs_e.Power = _gone_ecs_s.compData.At(_gone_ecs_loc)
+	_gone_ecs_e.Gadget.Label = &_gone_ecs_e.Label.BigLabel
+	_gone_ecs_e.Gadget.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+	return _gone_ecs_e
 }
 
-func (s *KnobStorage) Enum() func(yield func(Knob) bool) {
-	return func(yield func(Knob) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *KnobStorage) Enum() func(yield func(Knob) bool) {
+	return func(_gone_ecs_yield func(Knob) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *KnobStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *KnobStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *KnobStorage) Each(fn func(Knob)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *KnobStorage) Each(_gone_ecs_fn func(Knob)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -2805,239 +2827,239 @@ type KnobStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Knob) Ref() ecs.Ref[Knob] {
-	return ecs.MakeRef[Knob](e.Id)
+func (_gone_ecs_e Knob) Ref() ecs.Ref[Knob] {
+	return ecs.MakeRef[Knob](_gone_ecs_e.Id)
 }
 
-func (e Knob) RefFromId(id ecs.Id) ecs.Ref[Knob] {
-	return ecs.MakeRef[Knob](id)
+func (_gone_ecs_e Knob) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Knob] {
+	return ecs.MakeRef[Knob](_gone_ecs_id)
 }
 
-func (Knob) EcsLoad(id ecs.Id) (Knob, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Knob) EcsLoad(_gone_ecs_id ecs.Id) (Knob, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *KnobStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case KnobStorageI:
-		return s.AsKnob(id)
+		return _gone_ecs_s.AsKnob(_gone_ecs_id)
 	}
 	return Knob{}, false
 }
 
-func (Knob) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Knob) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *KnobStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case KnobStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Knob) EcsHeldBy(s any) bool {
-	_, ok := s.(KnobStorageI)
-	return ok
+func (Knob) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(KnobStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *KnobStorage) AsKnob(id ecs.Id) (Knob, bool) {
-	return s.load(id)
+func (_gone_ecs_s *KnobStorage) AsKnob(_gone_ecs_id ecs.Id) (Knob, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *KnobStorage) AsGadget(id ecs.Id) (other.Gadget, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *KnobStorage) AsGadget(_gone_ecs_id ecs.Id) (other.Gadget, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return other.Gadget{}, false
 	}
-	return e.Gadget, true
+	return _gone_ecs_e.Gadget, true
 }
 
-func (s *KnobStorage) AsWidget(id ecs.Id) (other.Widget, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *KnobStorage) AsWidget(_gone_ecs_id ecs.Id) (other.Widget, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return other.Widget{}, false
 	}
-	return e.Gadget.Widget, true
+	return _gone_ecs_e.Gadget.Widget, true
 }
 
-func (s *KnobStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *KnobStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *KnobStorage) load(id ecs.Id) (Knob, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *KnobStorage) load(_gone_ecs_id ecs.Id) (Knob, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Knob{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *KnobStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *KnobStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compPos.FreeAt(loc)
-	s.compFancyLabel.FreeAt(loc)
-	s.compData.FreeAt(loc)
+	_gone_ecs_s.compPos.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compFancyLabel.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compData.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *KnobStorage) Free(e Knob) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *KnobStorage) Free(_gone_ecs_e Knob) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *KnobStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compPos, perm)
-	ecs.CompactColumn(&s.compFancyLabel, perm)
-	ecs.CompactColumn(&s.compData, perm)
+func (_gone_ecs_s *KnobStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compPos, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compFancyLabel, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compData, _gone_ecs_perm)
 }
 
-func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *KnobStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]other.PosDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compPos.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]other.PosDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compPos.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]FancyLabelDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compFancyLabel.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]FancyLabelDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compFancyLabel.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals2 := make([]other.DataDto, len(ids))
-	for j, id := range ids {
-		vals2[j] = s.compData.At(s.Loc(id)).Dto()
+	_gone_ecs_vals2 := make([]other.DataDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals2[_gone_ecs_j] = _gone_ecs_s.compData.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals2, filter)
-	if err := w.Encode(vals2); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals2, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals2); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *KnobStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []other.PosDto
-	var vals1 []FancyLabelDto
-	var vals2 []other.DataDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []other.PosDto
+	var _gone_ecs_vals1 []FancyLabelDto
+	var _gone_ecs_vals2 []other.DataDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Data", &_gone_ecs_vals2); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals2) != len(ids) {
+		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		present2 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		_gone_ecs_present2 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo/other.Pos":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Pos", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.FancyLabel":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo/other.Data":
-				present2 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
-					return nil, err
+				_gone_ecs_present2 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Data", &_gone_ecs_vals2); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals2) != len(ids) {
+				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]other.PosDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]FancyLabelDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
 		}
-		if !present2 {
-			vals2 = make([]other.DataDto, len(ids))
+		if !_gone_ecs_present2 {
+			_gone_ecs_vals2 = make([]other.DataDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		ecs.RemapLoaded(vals2, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compPos.ReserveAt(loc)
-			s.compPos.At(loc).FromDto(vals0[i])
-			s.compFancyLabel.ReserveAt(loc)
-			s.compFancyLabel.At(loc).FromDto(vals1[i])
-			s.compData.ReserveAt(loc)
-			s.compData.At(loc).FromDto(vals2[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals2, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compPos.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compPos.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compFancyLabel.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compFancyLabel.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
+			_gone_ecs_s.compData.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compData.At(_gone_ecs_loc).FromDto(_gone_ecs_vals2[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *KnobStorage) Reset() {
-	s.FreeAll()
-	s.compPos.Clear()
-	s.compFancyLabel.Clear()
-	s.compData.Clear()
+func (_gone_ecs_s *KnobStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compPos.Clear()
+	_gone_ecs_s.compFancyLabel.Clear()
+	_gone_ecs_s.compData.Clear()
 }
 
 var _LinkerType = ecs.TypeId{
@@ -3056,12 +3078,12 @@ var _LinkerDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *LinkerStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *LinkerStorage) EcsDesc() *ecs.TypeDesc {
 	return _LinkerDesc
 }
 
-func (e Linker) EcsFields() []any {
-	return []any{e.Link}
+func (_gone_ecs_e Linker) EcsFields() []any {
+	return []any{_gone_ecs_e.Link}
 }
 
 type LinkerStorage struct {
@@ -3071,98 +3093,98 @@ type LinkerStorage struct {
 }
 
 func NewLinkerStorage() *LinkerStorage {
-	s := &LinkerStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &LinkerStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *LinkerStorage) initBase() {
+func (_gone_ecs_s *LinkerStorage) initBase() {
 	if _LinkerType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_LinkerType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_LinkerType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *LinkerStorage) TypeName() string {
+func (_gone_ecs_s *LinkerStorage) TypeName() string {
 	return _LinkerType.Name
 }
 
-func (s *LinkerStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *LinkerStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *LinkerStorage) Version() int {
+func (_gone_ecs_s *LinkerStorage) Version() int {
 	return _LinkerDesc.Version
 }
 
-func (s *LinkerStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *LinkerStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.DemoLink"},
 	}
 }
 
-func (s *LinkerStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *LinkerStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *LinkerStorage) Make(size ...int) Linker {
-	if len(size) > 1 {
+func (_gone_ecs_s *LinkerStorage) Make(_gone_ecs_size ...int) Linker {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Linker.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Linker.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compDemoLink.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compDemoLink.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compDemoLink.ReserveAt(loc)
-	*s.compDemoLink.At(loc) = *new(DemoLink)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compDemoLink.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compDemoLink.At(_gone_ecs_loc) = *new(DemoLink)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *LinkerStorage) entityAt(id ecs.Id) Linker {
-	e := Linker{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Link = s.compDemoLink.At(loc)
-	return e
+func (_gone_ecs_s *LinkerStorage) entityAt(_gone_ecs_id ecs.Id) Linker {
+	_gone_ecs_e := Linker{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Link = _gone_ecs_s.compDemoLink.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *LinkerStorage) Enum() func(yield func(Linker) bool) {
-	return func(yield func(Linker) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *LinkerStorage) Enum() func(yield func(Linker) bool) {
+	return func(_gone_ecs_yield func(Linker) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *LinkerStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *LinkerStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *LinkerStorage) Each(fn func(Linker)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *LinkerStorage) Each(_gone_ecs_fn func(Linker)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -3171,157 +3193,157 @@ type LinkerStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Linker) Ref() ecs.Ref[Linker] {
-	return ecs.MakeRef[Linker](e.Id)
+func (_gone_ecs_e Linker) Ref() ecs.Ref[Linker] {
+	return ecs.MakeRef[Linker](_gone_ecs_e.Id)
 }
 
-func (e Linker) RefFromId(id ecs.Id) ecs.Ref[Linker] {
-	return ecs.MakeRef[Linker](id)
+func (_gone_ecs_e Linker) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Linker] {
+	return ecs.MakeRef[Linker](_gone_ecs_id)
 }
 
-func (Linker) EcsLoad(id ecs.Id) (Linker, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Linker) EcsLoad(_gone_ecs_id ecs.Id) (Linker, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *LinkerStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case LinkerStorageI:
-		return s.AsLinker(id)
+		return _gone_ecs_s.AsLinker(_gone_ecs_id)
 	}
 	return Linker{}, false
 }
 
-func (Linker) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Linker) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *LinkerStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case LinkerStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Linker) EcsHeldBy(s any) bool {
-	_, ok := s.(LinkerStorageI)
-	return ok
+func (Linker) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(LinkerStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *LinkerStorage) AsLinker(id ecs.Id) (Linker, bool) {
-	return s.load(id)
+func (_gone_ecs_s *LinkerStorage) AsLinker(_gone_ecs_id ecs.Id) (Linker, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *LinkerStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *LinkerStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *LinkerStorage) load(id ecs.Id) (Linker, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *LinkerStorage) load(_gone_ecs_id ecs.Id) (Linker, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Linker{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *LinkerStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *LinkerStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compDemoLink.FreeAt(loc)
+	_gone_ecs_s.compDemoLink.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *LinkerStorage) Free(e Linker) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *LinkerStorage) Free(_gone_ecs_e Linker) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *LinkerStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compDemoLink, perm)
+func (_gone_ecs_s *LinkerStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compDemoLink, _gone_ecs_perm)
 }
 
-func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *LinkerStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]DemoLinkDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compDemoLink.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]DemoLinkDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compDemoLink.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *LinkerStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []DemoLinkDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoLink", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []DemoLinkDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoLink", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.DemoLink":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoLink", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoLink", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]DemoLinkDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]DemoLinkDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compDemoLink.ReserveAt(loc)
-			s.compDemoLink.At(loc).FromDto(vals0[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compDemoLink.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compDemoLink.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *LinkerStorage) Reset() {
-	s.FreeAll()
-	s.compDemoLink.Clear()
+func (_gone_ecs_s *LinkerStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compDemoLink.Clear()
 }
 
 var _OverlayType = ecs.TypeId{
@@ -3340,12 +3362,12 @@ var _OverlayDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *OverlayStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *OverlayStorage) EcsDesc() *ecs.TypeDesc {
 	return _OverlayDesc
 }
 
-func (e Overlay) EcsFields() []any {
-	return []any{e.Data}
+func (_gone_ecs_e Overlay) EcsFields() []any {
+	return []any{_gone_ecs_e.Data}
 }
 
 type OverlayStorage struct {
@@ -3355,99 +3377,99 @@ type OverlayStorage struct {
 }
 
 func NewOverlayStorage() *OverlayStorage {
-	s := &OverlayStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &OverlayStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *OverlayStorage) initBase() {
+func (_gone_ecs_s *OverlayStorage) initBase() {
 	if _OverlayType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_OverlayType.Id, s.world)
-		s.BaseStorage = &b
-		s.compDemoComponent.SetRare(2)
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_OverlayType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
+		_gone_ecs_s.compDemoComponent.SetRare(2)
 	}
 }
 
-func (s *OverlayStorage) TypeName() string {
+func (_gone_ecs_s *OverlayStorage) TypeName() string {
 	return _OverlayType.Name
 }
 
-func (s *OverlayStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *OverlayStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *OverlayStorage) Version() int {
+func (_gone_ecs_s *OverlayStorage) Version() int {
 	return _OverlayDesc.Version
 }
 
-func (s *OverlayStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *OverlayStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.DemoComponent"},
 	}
 }
 
-func (s *OverlayStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *OverlayStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *OverlayStorage) Make(size ...int) Overlay {
-	if len(size) > 1 {
+func (_gone_ecs_s *OverlayStorage) Make(_gone_ecs_size ...int) Overlay {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Overlay.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Overlay.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compDemoComponent.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compDemoComponent.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compDemoComponent.ReserveAt(loc)
-	*s.compDemoComponent.At(loc) = *new(DemoComponent)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compDemoComponent.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compDemoComponent.At(_gone_ecs_loc) = *new(DemoComponent)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *OverlayStorage) entityAt(id ecs.Id) Overlay {
-	e := Overlay{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Data = s.compDemoComponent.At(loc)
-	return e
+func (_gone_ecs_s *OverlayStorage) entityAt(_gone_ecs_id ecs.Id) Overlay {
+	_gone_ecs_e := Overlay{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Data = _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *OverlayStorage) Enum() func(yield func(Overlay) bool) {
-	return func(yield func(Overlay) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *OverlayStorage) Enum() func(yield func(Overlay) bool) {
+	return func(_gone_ecs_yield func(Overlay) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *OverlayStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *OverlayStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *OverlayStorage) Each(fn func(Overlay)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *OverlayStorage) Each(_gone_ecs_fn func(Overlay)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -3456,157 +3478,157 @@ type OverlayStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Overlay) Ref() ecs.Ref[Overlay] {
-	return ecs.MakeRef[Overlay](e.Id)
+func (_gone_ecs_e Overlay) Ref() ecs.Ref[Overlay] {
+	return ecs.MakeRef[Overlay](_gone_ecs_e.Id)
 }
 
-func (e Overlay) RefFromId(id ecs.Id) ecs.Ref[Overlay] {
-	return ecs.MakeRef[Overlay](id)
+func (_gone_ecs_e Overlay) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Overlay] {
+	return ecs.MakeRef[Overlay](_gone_ecs_id)
 }
 
-func (Overlay) EcsLoad(id ecs.Id) (Overlay, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Overlay) EcsLoad(_gone_ecs_id ecs.Id) (Overlay, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *OverlayStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case OverlayStorageI:
-		return s.AsOverlay(id)
+		return _gone_ecs_s.AsOverlay(_gone_ecs_id)
 	}
 	return Overlay{}, false
 }
 
-func (Overlay) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Overlay) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *OverlayStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case OverlayStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Overlay) EcsHeldBy(s any) bool {
-	_, ok := s.(OverlayStorageI)
-	return ok
+func (Overlay) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(OverlayStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *OverlayStorage) AsOverlay(id ecs.Id) (Overlay, bool) {
-	return s.load(id)
+func (_gone_ecs_s *OverlayStorage) AsOverlay(_gone_ecs_id ecs.Id) (Overlay, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *OverlayStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *OverlayStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *OverlayStorage) load(id ecs.Id) (Overlay, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *OverlayStorage) load(_gone_ecs_id ecs.Id) (Overlay, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Overlay{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *OverlayStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *OverlayStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compDemoComponent.FreeAt(loc)
+	_gone_ecs_s.compDemoComponent.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *OverlayStorage) Free(e Overlay) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *OverlayStorage) Free(_gone_ecs_e Overlay) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *OverlayStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compDemoComponent, perm)
+func (_gone_ecs_s *OverlayStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compDemoComponent, _gone_ecs_perm)
 }
 
-func (s *OverlayStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *OverlayStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]DemoComponentDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compDemoComponent.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]DemoComponentDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compDemoComponent.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *OverlayStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []DemoComponentDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []DemoComponentDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.DemoComponent":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.DemoComponent", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]DemoComponentDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compDemoComponent.ReserveAt(loc)
-			s.compDemoComponent.At(loc).FromDto(vals0[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compDemoComponent.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compDemoComponent.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *OverlayStorage) Reset() {
-	s.FreeAll()
-	s.compDemoComponent.Clear()
+func (_gone_ecs_s *OverlayStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compDemoComponent.Clear()
 }
 
 var _PairEntityType = ecs.TypeId{
@@ -3629,12 +3651,12 @@ var _PairEntityDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *PairEntityStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *PairEntityStorage) EcsDesc() *ecs.TypeDesc {
 	return _PairEntityDesc
 }
 
-func (e PairEntity) EcsFields() []any {
-	return []any{e.A, e.B}
+func (_gone_ecs_e PairEntity) EcsFields() []any {
+	return []any{_gone_ecs_e.A, _gone_ecs_e.B}
 }
 
 type PairEntityStorage struct {
@@ -3645,102 +3667,102 @@ type PairEntityStorage struct {
 }
 
 func NewPairEntityStorage() *PairEntityStorage {
-	s := &PairEntityStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &PairEntityStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *PairEntityStorage) initBase() {
+func (_gone_ecs_s *PairEntityStorage) initBase() {
 	if _PairEntityType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_PairEntityType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_PairEntityType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *PairEntityStorage) TypeName() string {
+func (_gone_ecs_s *PairEntityStorage) TypeName() string {
 	return _PairEntityType.Name
 }
 
-func (s *PairEntityStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *PairEntityStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *PairEntityStorage) Version() int {
+func (_gone_ecs_s *PairEntityStorage) Version() int {
 	return _PairEntityDesc.Version
 }
 
-func (s *PairEntityStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *PairEntityStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.PairA", "gone.test/demo.PairB"},
 	}
 }
 
-func (s *PairEntityStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *PairEntityStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *PairEntityStorage) Make(size ...int) PairEntity {
-	if len(size) > 1 {
+func (_gone_ecs_s *PairEntityStorage) Make(_gone_ecs_size ...int) PairEntity {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: PairEntity.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: PairEntity.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compPairA.NewBlock(loc)
-		s.compPairB.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compPairA.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compPairB.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compPairA.ReserveAt(loc)
-	*s.compPairA.At(loc) = *new(PairA)
-	s.compPairB.ReserveAt(loc)
-	*s.compPairB.At(loc) = *new(PairB)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compPairA.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compPairA.At(_gone_ecs_loc) = *new(PairA)
+	_gone_ecs_s.compPairB.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compPairB.At(_gone_ecs_loc) = *new(PairB)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *PairEntityStorage) entityAt(id ecs.Id) PairEntity {
-	e := PairEntity{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.A = s.compPairA.At(loc)
-	e.B = s.compPairB.At(loc)
-	return e
+func (_gone_ecs_s *PairEntityStorage) entityAt(_gone_ecs_id ecs.Id) PairEntity {
+	_gone_ecs_e := PairEntity{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.A = _gone_ecs_s.compPairA.At(_gone_ecs_loc)
+	_gone_ecs_e.B = _gone_ecs_s.compPairB.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *PairEntityStorage) Enum() func(yield func(PairEntity) bool) {
-	return func(yield func(PairEntity) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *PairEntityStorage) Enum() func(yield func(PairEntity) bool) {
+	return func(_gone_ecs_yield func(PairEntity) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *PairEntityStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *PairEntityStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *PairEntityStorage) Each(fn func(PairEntity)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *PairEntityStorage) Each(_gone_ecs_fn func(PairEntity)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -3749,190 +3771,190 @@ type PairEntityStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e PairEntity) Ref() ecs.Ref[PairEntity] {
-	return ecs.MakeRef[PairEntity](e.Id)
+func (_gone_ecs_e PairEntity) Ref() ecs.Ref[PairEntity] {
+	return ecs.MakeRef[PairEntity](_gone_ecs_e.Id)
 }
 
-func (e PairEntity) RefFromId(id ecs.Id) ecs.Ref[PairEntity] {
-	return ecs.MakeRef[PairEntity](id)
+func (_gone_ecs_e PairEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PairEntity] {
+	return ecs.MakeRef[PairEntity](_gone_ecs_id)
 }
 
-func (PairEntity) EcsLoad(id ecs.Id) (PairEntity, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (PairEntity) EcsLoad(_gone_ecs_id ecs.Id) (PairEntity, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PairEntityStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case PairEntityStorageI:
-		return s.AsPairEntity(id)
+		return _gone_ecs_s.AsPairEntity(_gone_ecs_id)
 	}
 	return PairEntity{}, false
 }
 
-func (PairEntity) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (PairEntity) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PairEntityStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case PairEntityStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (PairEntity) EcsHeldBy(s any) bool {
-	_, ok := s.(PairEntityStorageI)
-	return ok
+func (PairEntity) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(PairEntityStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *PairEntityStorage) AsPairEntity(id ecs.Id) (PairEntity, bool) {
-	return s.load(id)
+func (_gone_ecs_s *PairEntityStorage) AsPairEntity(_gone_ecs_id ecs.Id) (PairEntity, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *PairEntityStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *PairEntityStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *PairEntityStorage) load(id ecs.Id) (PairEntity, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *PairEntityStorage) load(_gone_ecs_id ecs.Id) (PairEntity, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return PairEntity{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *PairEntityStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *PairEntityStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compPairA.FreeAt(loc)
-	s.compPairB.FreeAt(loc)
+	_gone_ecs_s.compPairA.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compPairB.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *PairEntityStorage) Free(e PairEntity) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *PairEntityStorage) Free(_gone_ecs_e PairEntity) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *PairEntityStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compPairA, perm)
-	ecs.CompactColumn(&s.compPairB, perm)
+func (_gone_ecs_s *PairEntityStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compPairA, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compPairB, _gone_ecs_perm)
 }
 
-func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *PairEntityStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]PairADto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compPairA.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]PairADto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compPairA.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]PairBDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compPairB.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]PairBDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compPairB.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *PairEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []PairADto
-	var vals1 []PairBDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairA", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []PairADto
+	var _gone_ecs_vals1 []PairBDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairA", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairB", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.PairA":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairA", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairA", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.PairB":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairB", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]PairADto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]PairADto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]PairBDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]PairBDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compPairA.ReserveAt(loc)
-			s.compPairA.At(loc).FromDto(vals0[i])
-			s.compPairB.ReserveAt(loc)
-			s.compPairB.At(loc).FromDto(vals1[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compPairA.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compPairA.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compPairB.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compPairB.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *PairEntityStorage) Reset() {
-	s.FreeAll()
-	s.compPairA.Clear()
-	s.compPairB.Clear()
+func (_gone_ecs_s *PairEntityStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compPairA.Clear()
+	_gone_ecs_s.compPairB.Clear()
 }
 
 var _PlainScreenType = ecs.TypeId{
@@ -3960,12 +3982,12 @@ var _PlainScreenDesc = &ecs.TypeDesc{
 	Base: "gone.test/demo.Screen",
 }
 
-func (s *PlainScreenStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *PlainScreenStorage) EcsDesc() *ecs.TypeDesc {
 	return _PlainScreenDesc
 }
 
-func (e PlainScreen) EcsFields() []any {
-	return []any{e.Layout, e.View, e.Model}
+func (_gone_ecs_e PlainScreen) EcsFields() []any {
+	return []any{_gone_ecs_e.Layout, _gone_ecs_e.View, _gone_ecs_e.Model}
 }
 
 type PlainScreenStorage struct {
@@ -3977,107 +3999,107 @@ type PlainScreenStorage struct {
 }
 
 func NewPlainScreenStorage() *PlainScreenStorage {
-	s := &PlainScreenStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &PlainScreenStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *PlainScreenStorage) initBase() {
+func (_gone_ecs_s *PlainScreenStorage) initBase() {
 	if _PlainScreenType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *PlainScreenStorage) TypeName() string {
+func (_gone_ecs_s *PlainScreenStorage) TypeName() string {
 	return _PlainScreenType.Name
 }
 
-func (s *PlainScreenStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *PlainScreenStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *PlainScreenStorage) Version() int {
+func (_gone_ecs_s *PlainScreenStorage) Version() int {
 	return _PlainScreenDesc.Version
 }
 
-func (s *PlainScreenStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *PlainScreenStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.ScreenLayout", "gone.test/demo.ScreenView", "gone.test/demo.ScreenModel"},
 	}
 }
 
-func (s *PlainScreenStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *PlainScreenStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *PlainScreenStorage) Make(size ...int) PlainScreen {
-	if len(size) > 1 {
+func (_gone_ecs_s *PlainScreenStorage) Make(_gone_ecs_size ...int) PlainScreen {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: PlainScreen.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: PlainScreen.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compScreenLayout.NewBlock(loc)
-		s.compScreenView.NewBlock(loc)
-		s.compScreenModel.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compScreenLayout.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compScreenView.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compScreenModel.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compScreenLayout.ReserveAt(loc)
-	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
-	s.compScreenView.ReserveAt(loc)
-	*s.compScreenView.At(loc) = *new(ScreenView)
-	s.compScreenModel.ReserveAt(loc)
-	*s.compScreenModel.At(loc) = *new(ScreenModel)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc) = *new(ScreenLayout)
+	_gone_ecs_s.compScreenView.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compScreenView.At(_gone_ecs_loc) = *new(ScreenView)
+	_gone_ecs_s.compScreenModel.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compScreenModel.At(_gone_ecs_loc) = *new(ScreenModel)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *PlainScreenStorage) entityAt(id ecs.Id) PlainScreen {
-	e := PlainScreen{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Layout = s.compScreenLayout.At(loc)
-	e.View = s.compScreenView.At(loc)
-	e.Model = s.compScreenModel.At(loc)
-	e.Screen.Model = e.Model
-	return e
+func (_gone_ecs_s *PlainScreenStorage) entityAt(_gone_ecs_id ecs.Id) PlainScreen {
+	_gone_ecs_e := PlainScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compScreenView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.Screen.Model = _gone_ecs_e.Model
+	return _gone_ecs_e
 }
 
-func (s *PlainScreenStorage) Enum() func(yield func(PlainScreen) bool) {
-	return func(yield func(PlainScreen) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *PlainScreenStorage) Enum() func(yield func(PlainScreen) bool) {
+	return func(_gone_ecs_yield func(PlainScreen) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *PlainScreenStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *PlainScreenStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *PlainScreenStorage) Each(fn func(PlainScreen)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *PlainScreenStorage) Each(_gone_ecs_fn func(PlainScreen)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -4087,231 +4109,231 @@ type PlainScreenStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e PlainScreen) Ref() ecs.Ref[PlainScreen] {
-	return ecs.MakeRef[PlainScreen](e.Id)
+func (_gone_ecs_e PlainScreen) Ref() ecs.Ref[PlainScreen] {
+	return ecs.MakeRef[PlainScreen](_gone_ecs_e.Id)
 }
 
-func (e PlainScreen) RefFromId(id ecs.Id) ecs.Ref[PlainScreen] {
-	return ecs.MakeRef[PlainScreen](id)
+func (_gone_ecs_e PlainScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PlainScreen] {
+	return ecs.MakeRef[PlainScreen](_gone_ecs_id)
 }
 
-func (PlainScreen) EcsLoad(id ecs.Id) (PlainScreen, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (PlainScreen) EcsLoad(_gone_ecs_id ecs.Id) (PlainScreen, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PlainScreenStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case PlainScreenStorageI:
-		return s.AsPlainScreen(id)
+		return _gone_ecs_s.AsPlainScreen(_gone_ecs_id)
 	}
 	return PlainScreen{}, false
 }
 
-func (PlainScreen) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (PlainScreen) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PlainScreenStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case PlainScreenStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (PlainScreen) EcsHeldBy(s any) bool {
-	_, ok := s.(PlainScreenStorageI)
-	return ok
+func (PlainScreen) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(PlainScreenStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *PlainScreenStorage) AsPlainScreen(id ecs.Id) (PlainScreen, bool) {
-	return s.load(id)
+func (_gone_ecs_s *PlainScreenStorage) AsPlainScreen(_gone_ecs_id ecs.Id) (PlainScreen, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *PlainScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *PlainScreenStorage) AsScreen(_gone_ecs_id ecs.Id) (Screen, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return Screen{}, false
 	}
-	return e.Screen, true
+	return _gone_ecs_e.Screen, true
 }
 
-func (s *PlainScreenStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *PlainScreenStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *PlainScreenStorage) load(id ecs.Id) (PlainScreen, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *PlainScreenStorage) load(_gone_ecs_id ecs.Id) (PlainScreen, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return PlainScreen{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *PlainScreenStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *PlainScreenStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compScreenLayout.FreeAt(loc)
-	s.compScreenView.FreeAt(loc)
-	s.compScreenModel.FreeAt(loc)
+	_gone_ecs_s.compScreenLayout.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compScreenView.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compScreenModel.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *PlainScreenStorage) Free(e PlainScreen) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *PlainScreenStorage) Free(_gone_ecs_e PlainScreen) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *PlainScreenStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compScreenLayout, perm)
-	ecs.CompactColumn(&s.compScreenView, perm)
-	ecs.CompactColumn(&s.compScreenModel, perm)
+func (_gone_ecs_s *PlainScreenStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compScreenLayout, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compScreenView, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compScreenModel, _gone_ecs_perm)
 }
 
-func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *PlainScreenStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]ScreenLayoutDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compScreenLayout.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]ScreenViewDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compScreenView.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]ScreenViewDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compScreenView.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals2 := make([]ScreenModelDto, len(ids))
-	for j, id := range ids {
-		vals2[j] = s.compScreenModel.At(s.Loc(id)).Dto()
+	_gone_ecs_vals2 := make([]ScreenModelDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals2[_gone_ecs_j] = _gone_ecs_s.compScreenModel.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals2, filter)
-	if err := w.Encode(vals2); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals2, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals2); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *PlainScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []ScreenLayoutDto
-	var vals1 []ScreenViewDto
-	var vals2 []ScreenModelDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []ScreenLayoutDto
+	var _gone_ecs_vals1 []ScreenViewDto
+	var _gone_ecs_vals2 []ScreenModelDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals2) != len(ids) {
+		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		present2 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		_gone_ecs_present2 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.ScreenLayout":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.ScreenView":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.ScreenModel":
-				present2 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
-					return nil, err
+				_gone_ecs_present2 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals2) != len(ids) {
+				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]ScreenLayoutDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]ScreenViewDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]ScreenViewDto, len(_gone_ecs_ids))
 		}
-		if !present2 {
-			vals2 = make([]ScreenModelDto, len(ids))
+		if !_gone_ecs_present2 {
+			_gone_ecs_vals2 = make([]ScreenModelDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		ecs.RemapLoaded(vals2, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compScreenLayout.ReserveAt(loc)
-			s.compScreenLayout.At(loc).FromDto(vals0[i])
-			s.compScreenView.ReserveAt(loc)
-			s.compScreenView.At(loc).FromDto(vals1[i])
-			s.compScreenModel.ReserveAt(loc)
-			s.compScreenModel.At(loc).FromDto(vals2[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals2, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compScreenView.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compScreenView.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
+			_gone_ecs_s.compScreenModel.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compScreenModel.At(_gone_ecs_loc).FromDto(_gone_ecs_vals2[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *PlainScreenStorage) Reset() {
-	s.FreeAll()
-	s.compScreenLayout.Clear()
-	s.compScreenView.Clear()
-	s.compScreenModel.Clear()
+func (_gone_ecs_s *PlainScreenStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compScreenLayout.Clear()
+	_gone_ecs_s.compScreenView.Clear()
+	_gone_ecs_s.compScreenModel.Clear()
 }
 
 type ScreenStorageI interface {
@@ -4319,33 +4341,33 @@ type ScreenStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Screen) Ref() ecs.Ref[Screen] {
-	return ecs.MakeRef[Screen](e.Id)
+func (_gone_ecs_e Screen) Ref() ecs.Ref[Screen] {
+	return ecs.MakeRef[Screen](_gone_ecs_e.Id)
 }
 
-func (e Screen) RefFromId(id ecs.Id) ecs.Ref[Screen] {
-	return ecs.MakeRef[Screen](id)
+func (_gone_ecs_e Screen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Screen] {
+	return ecs.MakeRef[Screen](_gone_ecs_id)
 }
 
-func (Screen) EcsLoad(id ecs.Id) (Screen, bool) {
-	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(ScreenStorageI)
-	if !ok {
+func (Screen) EcsLoad(_gone_ecs_id ecs.Id) (Screen, bool) {
+	_gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(ScreenStorageI)
+	if !_gone_ecs_ok {
 		return Screen{}, false
 	}
-	return s.AsScreen(id)
+	return _gone_ecs_s.AsScreen(_gone_ecs_id)
 }
 
-func (Screen) EcsRelease(id ecs.Id) bool {
-	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(ScreenStorageI)
-	if !ok {
+func (Screen) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(ScreenStorageI)
+	if !_gone_ecs_ok {
 		return false
 	}
-	return s.ReleaseId(id)
+	return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 }
 
-func (Screen) EcsHeldBy(s any) bool {
-	_, ok := s.(ScreenStorageI)
-	return ok
+func (Screen) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(ScreenStorageI)
+	return _gone_ecs_ok
 }
 
 var _SubScreenType = ecs.TypeId{
@@ -4373,12 +4395,12 @@ var _SubScreenDesc = &ecs.TypeDesc{
 	Base: "gone.test/demo.Screen",
 }
 
-func (s *SubScreenStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *SubScreenStorage) EcsDesc() *ecs.TypeDesc {
 	return _SubScreenDesc
 }
 
-func (e SubScreen) EcsFields() []any {
-	return []any{e.Layout, e.View, e.Model}
+func (_gone_ecs_e SubScreen) EcsFields() []any {
+	return []any{_gone_ecs_e.Layout, _gone_ecs_e.View, _gone_ecs_e.Model}
 }
 
 type SubScreenStorage struct {
@@ -4390,108 +4412,108 @@ type SubScreenStorage struct {
 }
 
 func NewSubScreenStorage() *SubScreenStorage {
-	s := &SubScreenStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &SubScreenStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *SubScreenStorage) initBase() {
+func (_gone_ecs_s *SubScreenStorage) initBase() {
 	if _SubScreenType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_SubScreenType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_SubScreenType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *SubScreenStorage) TypeName() string {
+func (_gone_ecs_s *SubScreenStorage) TypeName() string {
 	return _SubScreenType.Name
 }
 
-func (s *SubScreenStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *SubScreenStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *SubScreenStorage) Version() int {
+func (_gone_ecs_s *SubScreenStorage) Version() int {
 	return _SubScreenDesc.Version
 }
 
-func (s *SubScreenStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *SubScreenStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{"gone.test/demo.ScreenLayout", "gone.test/demo.SubScreenView", "gone.test/demo.SubScreenModel"},
 	}
 }
 
-func (s *SubScreenStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *SubScreenStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *SubScreenStorage) Make(size ...int) SubScreen {
-	if len(size) > 1 {
+func (_gone_ecs_s *SubScreenStorage) Make(_gone_ecs_size ...int) SubScreen {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: SubScreen.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: SubScreen.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compScreenLayout.NewBlock(loc)
-		s.compSubScreenView.NewBlock(loc)
-		s.compSubScreenModel.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compScreenLayout.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compSubScreenView.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compSubScreenModel.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compScreenLayout.ReserveAt(loc)
-	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
-	s.compSubScreenView.ReserveAt(loc)
-	*s.compSubScreenView.At(loc) = *new(SubScreenView)
-	s.compSubScreenModel.ReserveAt(loc)
-	*s.compSubScreenModel.At(loc) = *new(SubScreenModel)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc) = *new(ScreenLayout)
+	_gone_ecs_s.compSubScreenView.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compSubScreenView.At(_gone_ecs_loc) = *new(SubScreenView)
+	_gone_ecs_s.compSubScreenModel.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc) = *new(SubScreenModel)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *SubScreenStorage) entityAt(id ecs.Id) SubScreen {
-	e := SubScreen{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Layout = s.compScreenLayout.At(loc)
-	e.View = s.compSubScreenView.At(loc)
-	e.Model = s.compSubScreenModel.At(loc)
-	e.Screen.View = &e.View.ScreenView
-	e.Screen.Model = &e.Model.ScreenModel
-	return e
+func (_gone_ecs_s *SubScreenStorage) entityAt(_gone_ecs_id ecs.Id) SubScreen {
+	_gone_ecs_e := SubScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compSubScreenView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.Screen.View = &_gone_ecs_e.View.ScreenView
+	_gone_ecs_e.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+	return _gone_ecs_e
 }
 
-func (s *SubScreenStorage) Enum() func(yield func(SubScreen) bool) {
-	return func(yield func(SubScreen) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *SubScreenStorage) Enum() func(yield func(SubScreen) bool) {
+	return func(_gone_ecs_yield func(SubScreen) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *SubScreenStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *SubScreenStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *SubScreenStorage) Each(fn func(SubScreen)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *SubScreenStorage) Each(_gone_ecs_fn func(SubScreen)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -4501,227 +4523,227 @@ type SubScreenStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e SubScreen) Ref() ecs.Ref[SubScreen] {
-	return ecs.MakeRef[SubScreen](e.Id)
+func (_gone_ecs_e SubScreen) Ref() ecs.Ref[SubScreen] {
+	return ecs.MakeRef[SubScreen](_gone_ecs_e.Id)
 }
 
-func (e SubScreen) RefFromId(id ecs.Id) ecs.Ref[SubScreen] {
-	return ecs.MakeRef[SubScreen](id)
+func (_gone_ecs_e SubScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[SubScreen] {
+	return ecs.MakeRef[SubScreen](_gone_ecs_id)
 }
 
-func (SubScreen) EcsLoad(id ecs.Id) (SubScreen, bool) {
-	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(SubScreenStorageI)
-	if !ok {
+func (SubScreen) EcsLoad(_gone_ecs_id ecs.Id) (SubScreen, bool) {
+	_gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(SubScreenStorageI)
+	if !_gone_ecs_ok {
 		return SubScreen{}, false
 	}
-	return s.AsSubScreen(id)
+	return _gone_ecs_s.AsSubScreen(_gone_ecs_id)
 }
 
-func (SubScreen) EcsRelease(id ecs.Id) bool {
-	s, ok := ecs.StorageFor(id.GetWorld(), id.GetType()).(SubScreenStorageI)
-	if !ok {
+func (SubScreen) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(SubScreenStorageI)
+	if !_gone_ecs_ok {
 		return false
 	}
-	return s.ReleaseId(id)
+	return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 }
 
-func (SubScreen) EcsHeldBy(s any) bool {
-	_, ok := s.(SubScreenStorageI)
-	return ok
+func (SubScreen) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(SubScreenStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *SubScreenStorage) AsSubScreen(id ecs.Id) (SubScreen, bool) {
-	return s.load(id)
+func (_gone_ecs_s *SubScreenStorage) AsSubScreen(_gone_ecs_id ecs.Id) (SubScreen, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *SubScreenStorage) AsScreen(id ecs.Id) (Screen, bool) {
-	e, ok := s.load(id)
-	if !ok {
+func (_gone_ecs_s *SubScreenStorage) AsScreen(_gone_ecs_id ecs.Id) (Screen, bool) {
+	_gone_ecs_e, _gone_ecs_ok := _gone_ecs_s.load(_gone_ecs_id)
+	if !_gone_ecs_ok {
 		return Screen{}, false
 	}
-	return e.Screen, true
+	return _gone_ecs_e.Screen, true
 }
 
-func (s *SubScreenStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *SubScreenStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *SubScreenStorage) load(id ecs.Id) (SubScreen, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *SubScreenStorage) load(_gone_ecs_id ecs.Id) (SubScreen, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return SubScreen{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *SubScreenStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *SubScreenStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compScreenLayout.FreeAt(loc)
-	s.compSubScreenView.FreeAt(loc)
-	s.compSubScreenModel.FreeAt(loc)
+	_gone_ecs_s.compScreenLayout.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compSubScreenView.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compSubScreenModel.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *SubScreenStorage) Free(e SubScreen) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *SubScreenStorage) Free(_gone_ecs_e SubScreen) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *SubScreenStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compScreenLayout, perm)
-	ecs.CompactColumn(&s.compSubScreenView, perm)
-	ecs.CompactColumn(&s.compSubScreenModel, perm)
+func (_gone_ecs_s *SubScreenStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compScreenLayout, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compSubScreenView, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compSubScreenModel, _gone_ecs_perm)
 }
 
-func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *SubScreenStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals0 := make([]ScreenLayoutDto, len(ids))
-	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
+	_gone_ecs_vals0 := make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals0[_gone_ecs_j] = _gone_ecs_s.compScreenLayout.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals0, filter)
-	if err := w.Encode(vals0); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals0, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals0); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals1 := make([]SubScreenViewDto, len(ids))
-	for j, id := range ids {
-		vals1[j] = s.compSubScreenView.At(s.Loc(id)).Dto()
+	_gone_ecs_vals1 := make([]SubScreenViewDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals1[_gone_ecs_j] = _gone_ecs_s.compSubScreenView.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals1, filter)
-	if err := w.Encode(vals1); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals1, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals1); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	vals2 := make([]SubScreenModelDto, len(ids))
-	for j, id := range ids {
-		vals2[j] = s.compSubScreenModel.At(s.Loc(id)).Dto()
+	_gone_ecs_vals2 := make([]SubScreenModelDto, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_vals2[_gone_ecs_j] = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_s.Loc(_gone_ecs_id)).Dto()
 	}
-	ecs.FilterSaved(vals2, filter)
-	if err := w.Encode(vals2); err != nil {
-		return err
+	ecs.FilterSaved(_gone_ecs_vals2, _gone_ecs_filter)
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_vals2); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *SubScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	all := len(saved.Components) == 0
-	var vals0 []ScreenLayoutDto
-	var vals1 []SubScreenViewDto
-	var vals2 []SubScreenModelDto
-	if all {
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-			return nil, err
+	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
+	var _gone_ecs_vals0 []ScreenLayoutDto
+	var _gone_ecs_vals1 []SubScreenViewDto
+	var _gone_ecs_vals2 []SubScreenModelDto
+	if _gone_ecs_all {
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals0) != len(ids) {
+		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals1) != len(ids) {
+		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
-			return nil, err
+		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+			return nil, _gone_ecs_err
 		}
-		if len(vals2) != len(ids) {
+		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 			return nil, ecs.ErrInvalidSave
 		}
 	} else {
-		present0 := false
-		present1 := false
-		present2 := false
-		for _, name := range saved.Components {
-			switch name {
+		_gone_ecs_present0 := false
+		_gone_ecs_present1 := false
+		_gone_ecs_present2 := false
+		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+			switch _gone_ecs_name {
 			case "gone.test/demo.ScreenLayout":
-				present0 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenLayout", &vals0); err != nil {
-					return nil, err
+				_gone_ecs_present0 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals0) != len(ids) {
+				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.SubScreenView":
-				present1 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
-					return nil, err
+				_gone_ecs_present1 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals1) != len(ids) {
+				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			case "gone.test/demo.SubScreenModel":
-				present2 = true
-				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
-					return nil, err
+				_gone_ecs_present2 = true
+				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
-				if len(vals2) != len(ids) {
+				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
 					return nil, ecs.ErrInvalidSave
 				}
 			default:
-				if err := ecs.SkipMigrated(w, name); err != nil {
-					return nil, err
+				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+					return nil, _gone_ecs_err
 				}
 			}
 		}
-		if !present0 {
-			vals0 = make([]ScreenLayoutDto, len(ids))
+		if !_gone_ecs_present0 {
+			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
 		}
-		if !present1 {
-			vals1 = make([]SubScreenViewDto, len(ids))
+		if !_gone_ecs_present1 {
+			_gone_ecs_vals1 = make([]SubScreenViewDto, len(_gone_ecs_ids))
 		}
-		if !present2 {
-			vals2 = make([]SubScreenModelDto, len(ids))
+		if !_gone_ecs_present2 {
+			_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		ecs.RemapLoaded(vals0, remap)
-		ecs.RemapLoaded(vals1, remap)
-		ecs.RemapLoaded(vals2, remap)
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for i, id := range ids {
-			loc := s.Loc(id)
-			s.compScreenLayout.ReserveAt(loc)
-			s.compScreenLayout.At(loc).FromDto(vals0[i])
-			s.compSubScreenView.ReserveAt(loc)
-			s.compSubScreenView.At(loc).FromDto(vals1[i])
-			s.compSubScreenModel.ReserveAt(loc)
-			s.compSubScreenModel.At(loc).FromDto(vals2[i])
+		ecs.RemapLoaded(_gone_ecs_vals0, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals1, _gone_ecs_remap)
+		ecs.RemapLoaded(_gone_ecs_vals2, _gone_ecs_remap)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _gone_ecs_i, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compScreenLayout.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compScreenLayout.At(_gone_ecs_loc).FromDto(_gone_ecs_vals0[_gone_ecs_i])
+			_gone_ecs_s.compSubScreenView.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compSubScreenView.At(_gone_ecs_loc).FromDto(_gone_ecs_vals1[_gone_ecs_i])
+			_gone_ecs_s.compSubScreenModel.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc).FromDto(_gone_ecs_vals2[_gone_ecs_i])
 		}
 	}, nil
 }
 
-func (s *SubScreenStorage) Reset() {
-	s.FreeAll()
-	s.compScreenLayout.Clear()
-	s.compSubScreenView.Clear()
-	s.compSubScreenModel.Clear()
+func (_gone_ecs_s *SubScreenStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compScreenLayout.Clear()
+	_gone_ecs_s.compSubScreenView.Clear()
+	_gone_ecs_s.compSubScreenModel.Clear()
 }
 
 var _TempEntityType = ecs.TypeId{
@@ -4740,12 +4762,12 @@ var _TempEntityDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *TempEntityStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *TempEntityStorage) EcsDesc() *ecs.TypeDesc {
 	return _TempEntityDesc
 }
 
-func (e TempEntity) EcsFields() []any {
-	return []any{e.Link}
+func (_gone_ecs_e TempEntity) EcsFields() []any {
+	return []any{_gone_ecs_e.Link}
 }
 
 type TempEntityStorage struct {
@@ -4755,98 +4777,98 @@ type TempEntityStorage struct {
 }
 
 func NewTempEntityStorage() *TempEntityStorage {
-	s := &TempEntityStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &TempEntityStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *TempEntityStorage) initBase() {
+func (_gone_ecs_s *TempEntityStorage) initBase() {
 	if _TempEntityType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_TempEntityType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_TempEntityType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *TempEntityStorage) TypeName() string {
+func (_gone_ecs_s *TempEntityStorage) TypeName() string {
 	return _TempEntityType.Name
 }
 
-func (s *TempEntityStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *TempEntityStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *TempEntityStorage) Version() int {
+func (_gone_ecs_s *TempEntityStorage) Version() int {
 	return _TempEntityDesc.Version
 }
 
-func (s *TempEntityStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *TempEntityStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{},
 	}
 }
 
-func (s *TempEntityStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *TempEntityStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *TempEntityStorage) Make(size ...int) TempEntity {
-	if len(size) > 1 {
+func (_gone_ecs_s *TempEntityStorage) Make(_gone_ecs_size ...int) TempEntity {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: TempEntity.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: TempEntity.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compTempLink.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compTempLink.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compTempLink.ReserveAt(loc)
-	*s.compTempLink.At(loc) = *new(TempLink)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compTempLink.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compTempLink.At(_gone_ecs_loc) = *new(TempLink)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *TempEntityStorage) entityAt(id ecs.Id) TempEntity {
-	e := TempEntity{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.Link = s.compTempLink.At(loc)
-	return e
+func (_gone_ecs_s *TempEntityStorage) entityAt(_gone_ecs_id ecs.Id) TempEntity {
+	_gone_ecs_e := TempEntity{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Link = _gone_ecs_s.compTempLink.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *TempEntityStorage) Enum() func(yield func(TempEntity) bool) {
-	return func(yield func(TempEntity) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *TempEntityStorage) Enum() func(yield func(TempEntity) bool) {
+	return func(_gone_ecs_yield func(TempEntity) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *TempEntityStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *TempEntityStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *TempEntityStorage) Each(fn func(TempEntity)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *TempEntityStorage) Each(_gone_ecs_fn func(TempEntity)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -4855,116 +4877,116 @@ type TempEntityStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e TempEntity) Ref() ecs.Ref[TempEntity] {
-	return ecs.MakeRef[TempEntity](e.Id)
+func (_gone_ecs_e TempEntity) Ref() ecs.Ref[TempEntity] {
+	return ecs.MakeRef[TempEntity](_gone_ecs_e.Id)
 }
 
-func (e TempEntity) RefFromId(id ecs.Id) ecs.Ref[TempEntity] {
-	return ecs.MakeRef[TempEntity](id)
+func (_gone_ecs_e TempEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[TempEntity] {
+	return ecs.MakeRef[TempEntity](_gone_ecs_id)
 }
 
-func (TempEntity) EcsLoad(id ecs.Id) (TempEntity, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (TempEntity) EcsLoad(_gone_ecs_id ecs.Id) (TempEntity, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *TempEntityStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case TempEntityStorageI:
-		return s.AsTempEntity(id)
+		return _gone_ecs_s.AsTempEntity(_gone_ecs_id)
 	}
 	return TempEntity{}, false
 }
 
-func (TempEntity) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (TempEntity) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *TempEntityStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case TempEntityStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (TempEntity) EcsHeldBy(s any) bool {
-	_, ok := s.(TempEntityStorageI)
-	return ok
+func (TempEntity) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(TempEntityStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *TempEntityStorage) AsTempEntity(id ecs.Id) (TempEntity, bool) {
-	return s.load(id)
+func (_gone_ecs_s *TempEntityStorage) AsTempEntity(_gone_ecs_id ecs.Id) (TempEntity, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *TempEntityStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *TempEntityStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *TempEntityStorage) load(id ecs.Id) (TempEntity, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *TempEntityStorage) load(_gone_ecs_id ecs.Id) (TempEntity, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return TempEntity{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *TempEntityStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *TempEntityStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compTempLink.FreeAt(loc)
+	_gone_ecs_s.compTempLink.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *TempEntityStorage) Free(e TempEntity) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *TempEntityStorage) Free(_gone_ecs_e TempEntity) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *TempEntityStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compTempLink, perm)
+func (_gone_ecs_s *TempEntityStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compTempLink, _gone_ecs_perm)
 }
 
-func (s *TempEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *TempEntityStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *TempEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for _, id := range ids {
-			loc := s.Loc(id)
-			s.compTempLink.ReserveAt(loc)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compTempLink.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
 
-func (s *TempEntityStorage) Reset() {
-	s.FreeAll()
-	s.compTempLink.Clear()
+func (_gone_ecs_s *TempEntityStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compTempLink.Clear()
 }
 
 var _WatcherType = ecs.TypeId{
@@ -4983,12 +5005,12 @@ var _WatcherDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (s *WatcherStorage) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_s *WatcherStorage) EcsDesc() *ecs.TypeDesc {
 	return _WatcherDesc
 }
 
-func (e Watcher) EcsFields() []any {
-	return []any{e.W}
+func (_gone_ecs_e Watcher) EcsFields() []any {
+	return []any{_gone_ecs_e.W}
 }
 
 type WatcherStorage struct {
@@ -4998,98 +5020,98 @@ type WatcherStorage struct {
 }
 
 func NewWatcherStorage() *WatcherStorage {
-	s := &WatcherStorage{}
-	s.initBase()
-	return s
+	_gone_ecs_s := &WatcherStorage{}
+	_gone_ecs_s.initBase()
+	return _gone_ecs_s
 }
 
-func (s *WatcherStorage) initBase() {
+func (_gone_ecs_s *WatcherStorage) initBase() {
 	if _WatcherType.Id == 0 {
 		RegisterWorld()
 	}
-	if s.BaseStorage == nil {
-		b := ecs.MakeBaseStorageWorld(_WatcherType.Id, s.world)
-		s.BaseStorage = &b
+	if _gone_ecs_s.BaseStorage == nil {
+		_gone_ecs_b := ecs.MakeBaseStorageWorld(_WatcherType.Id, _gone_ecs_s.world)
+		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
 }
 
-func (s *WatcherStorage) TypeName() string {
+func (_gone_ecs_s *WatcherStorage) TypeName() string {
 	return _WatcherType.Name
 }
 
-func (s *WatcherStorage) SetWorld(world ecs.WorldT) {
-	if s.BaseStorage != nil && s.world != world {
-		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+func (_gone_ecs_s *WatcherStorage) SetWorld(_gone_ecs_world ecs.WorldT) {
+	if _gone_ecs_s.BaseStorage != nil && _gone_ecs_s.world != _gone_ecs_world {
+		ecs.UnregisterStorage(_gone_ecs_s.world, _gone_ecs_s.TypeId(), _gone_ecs_s)
 	}
-	s.world = world
-	s.initBase()
-	s.BaseStorage.SetWorld(world)
-	ecs.RegisterStorage(world, s)
+	_gone_ecs_s.world = _gone_ecs_world
+	_gone_ecs_s.initBase()
+	_gone_ecs_s.BaseStorage.SetWorld(_gone_ecs_world)
+	ecs.RegisterStorage(_gone_ecs_world, _gone_ecs_s)
 }
 
-func (s *WatcherStorage) Version() int {
+func (_gone_ecs_s *WatcherStorage) Version() int {
 	return _WatcherDesc.Version
 }
 
-func (s *WatcherStorage) EcsSaveStorage() ecs.SaveStorage {
+func (_gone_ecs_s *WatcherStorage) EcsSaveStorage() ecs.SaveStorage {
 	return ecs.SaveStorage{
-		Name:       s.TypeName(),
-		Version:    s.Version(),
-		Hash:       s.EcsDesc().Fingerprint(),
+		Name:       _gone_ecs_s.TypeName(),
+		Version:    _gone_ecs_s.Version(),
+		Hash:       _gone_ecs_s.EcsDesc().Fingerprint(),
 		Components: []string{},
 	}
 }
 
-func (s *WatcherStorage) ClearAll() {
-	s.Reset()
+func (_gone_ecs_s *WatcherStorage) ClearAll() {
+	_gone_ecs_s.Reset()
 }
 
-func (s *WatcherStorage) Make(size ...int) Watcher {
-	if len(size) > 1 {
+func (_gone_ecs_s *WatcherStorage) Make(_gone_ecs_size ...int) Watcher {
+	if len(_gone_ecs_size) > 1 {
 		panic("ecs: Watcher.Make: at most one block size")
 	}
-	if len(size) == 1 {
-		n := size[0]
-		if n <= 0 {
+	if len(_gone_ecs_size) == 1 {
+		_gone_ecs_n := _gone_ecs_size[0]
+		if _gone_ecs_n <= 0 {
 			panic("ecs: Watcher.Make: block size must be positive")
 		}
-		block := s.ForgeBlock(n)
-		loc := s.Loc(block)
-		s.compWatched.NewBlock(loc)
-		return s.entityAt(block)
+		_gone_ecs_block := _gone_ecs_s.ForgeBlock(_gone_ecs_n)
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
+		_gone_ecs_s.compWatched.NewBlock(_gone_ecs_loc)
+		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
-	id := s.ForgeId()
-	loc := s.Loc(id)
-	s.compWatched.ReserveAt(loc)
-	*s.compWatched.At(loc) = *new(Watched)
-	return s.entityAt(id)
+	_gone_ecs_id := _gone_ecs_s.ForgeId()
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_s.compWatched.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compWatched.At(_gone_ecs_loc) = *new(Watched)
+	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
-func (s *WatcherStorage) entityAt(id ecs.Id) Watcher {
-	e := Watcher{}
-	e.Id = id
-	loc := s.Loc(id)
-	e.W = s.compWatched.At(loc)
-	return e
+func (_gone_ecs_s *WatcherStorage) entityAt(_gone_ecs_id ecs.Id) Watcher {
+	_gone_ecs_e := Watcher{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.W = _gone_ecs_s.compWatched.At(_gone_ecs_loc)
+	return _gone_ecs_e
 }
 
-func (s *WatcherStorage) Enum() func(yield func(Watcher) bool) {
-	return func(yield func(Watcher) bool) {
-		for id := range s.EntityIds() {
-			if !yield(s.entityAt(id)) {
+func (_gone_ecs_s *WatcherStorage) Enum() func(yield func(Watcher) bool) {
+	return func(_gone_ecs_yield func(Watcher) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
 				return
 			}
 		}
 	}
 }
 
-func (s *WatcherStorage) Len() int {
-	return int(s.EntitiesCount())
+func (_gone_ecs_s *WatcherStorage) Len() int {
+	return int(_gone_ecs_s.EntitiesCount())
 }
 
-func (s *WatcherStorage) Each(fn func(Watcher)) {
-	for e := range s.Enum() {
-		fn(e)
+func (_gone_ecs_s *WatcherStorage) Each(_gone_ecs_fn func(Watcher)) {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_fn(_gone_ecs_e)
 	}
 }
 
@@ -5098,116 +5120,116 @@ type WatcherStorageI interface {
 	ReleaseId(id ecs.Id) bool
 }
 
-func (e Watcher) Ref() ecs.Ref[Watcher] {
-	return ecs.MakeRef[Watcher](e.Id)
+func (_gone_ecs_e Watcher) Ref() ecs.Ref[Watcher] {
+	return ecs.MakeRef[Watcher](_gone_ecs_e.Id)
 }
 
-func (e Watcher) RefFromId(id ecs.Id) ecs.Ref[Watcher] {
-	return ecs.MakeRef[Watcher](id)
+func (_gone_ecs_e Watcher) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Watcher] {
+	return ecs.MakeRef[Watcher](_gone_ecs_id)
 }
 
-func (Watcher) EcsLoad(id ecs.Id) (Watcher, bool) {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Watcher) EcsLoad(_gone_ecs_id ecs.Id) (Watcher, bool) {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *WatcherStorage:
-		return s.load(id)
+		return _gone_ecs_s.load(_gone_ecs_id)
 	case WatcherStorageI:
-		return s.AsWatcher(id)
+		return _gone_ecs_s.AsWatcher(_gone_ecs_id)
 	}
 	return Watcher{}, false
 }
 
-func (Watcher) EcsRelease(id ecs.Id) bool {
-	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+func (Watcher) EcsRelease(_gone_ecs_id ecs.Id) bool {
+	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *WatcherStorage:
-		return s.release(id)
+		return _gone_ecs_s.release(_gone_ecs_id)
 	case WatcherStorageI:
-		return s.ReleaseId(id)
+		return _gone_ecs_s.ReleaseId(_gone_ecs_id)
 	}
 	return false
 }
 
-func (Watcher) EcsHeldBy(s any) bool {
-	_, ok := s.(WatcherStorageI)
-	return ok
+func (Watcher) EcsHeldBy(_gone_ecs_s any) bool {
+	_, _gone_ecs_ok := _gone_ecs_s.(WatcherStorageI)
+	return _gone_ecs_ok
 }
 
-func (s *WatcherStorage) AsWatcher(id ecs.Id) (Watcher, bool) {
-	return s.load(id)
+func (_gone_ecs_s *WatcherStorage) AsWatcher(_gone_ecs_id ecs.Id) (Watcher, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
-func (s *WatcherStorage) ReleaseId(id ecs.Id) bool {
-	return s.release(id)
+func (_gone_ecs_s *WatcherStorage) ReleaseId(_gone_ecs_id ecs.Id) bool {
+	return _gone_ecs_s.release(_gone_ecs_id)
 }
 
-func (s *WatcherStorage) load(id ecs.Id) (Watcher, bool) {
-	if !s.BaseStorage.IsCurrent(id) {
+func (_gone_ecs_s *WatcherStorage) load(_gone_ecs_id ecs.Id) (Watcher, bool) {
+	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Watcher{}, false
 	}
-	return s.entityAt(id), true
+	return _gone_ecs_s.entityAt(_gone_ecs_id), true
 }
 
-func (s *WatcherStorage) release(id ecs.Id) bool {
-	loc := s.Loc(id)
-	if s.BaseStorage.FreeEntity(id) == 0 {
+func (_gone_ecs_s *WatcherStorage) release(_gone_ecs_id ecs.Id) bool {
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	if _gone_ecs_s.BaseStorage.FreeEntity(_gone_ecs_id) == 0 {
 		return false
 	}
-	s.compWatched.FreeAt(loc)
+	_gone_ecs_s.compWatched.FreeAt(_gone_ecs_loc)
 	return true
 }
 
-func (s *WatcherStorage) Free(e Watcher) bool {
-	return s.release(e.Id)
+func (_gone_ecs_s *WatcherStorage) Free(_gone_ecs_e Watcher) bool {
+	return _gone_ecs_s.release(_gone_ecs_e.Id)
 }
 
-func (s *WatcherStorage) EcsCompact(perm []int) {
-	ecs.CompactColumn(&s.compWatched, perm)
+func (_gone_ecs_s *WatcherStorage) EcsCompact(_gone_ecs_perm []int) {
+	ecs.CompactColumn(&_gone_ecs_s.compWatched, _gone_ecs_perm)
 }
 
-func (s *WatcherStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
-	ids := make([]ecs.Id, 0, s.Len())
-	for id := range s.EntityIds() {
-		ids = append(ids, id)
+func (_gone_ecs_s *WatcherStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	_gone_ecs_ids := make([]ecs.Id, 0, _gone_ecs_s.Len())
+	for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+		_gone_ecs_ids = append(_gone_ecs_ids, _gone_ecs_id)
 	}
-	saved := make([]ecs.Id, len(ids))
-	for j, id := range ids {
-		saved[j] = filter.Id(id)
+	_gone_ecs_saved := make([]ecs.Id, len(_gone_ecs_ids))
+	for _gone_ecs_j, _gone_ecs_id := range _gone_ecs_ids {
+		_gone_ecs_saved[_gone_ecs_j] = _gone_ecs_filter.Id(_gone_ecs_id)
 	}
-	if err := w.Encode(saved); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_saved); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Encode(s.SavedBlocks()); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Encode(_gone_ecs_s.SavedBlocks()); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (s *WatcherStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
-	remap = remap.OrLocal()
-	var ids []ecs.Id
-	if err := w.Decode(&ids); err != nil {
-		return nil, err
+func (_gone_ecs_s *WatcherStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved ecs.SaveStorage) (func(), error) {
+	_gone_ecs_remap = _gone_ecs_remap.OrLocal()
+	var _gone_ecs_ids []ecs.Id
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_ids); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	var blocks []int
-	if err := w.Decode(&blocks); err != nil {
-		return nil, err
+	var _gone_ecs_blocks []int
+	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
-	if err != nil {
-		return nil, err
+	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
+	if _gone_ecs_err != nil {
+		return nil, _gone_ecs_err
 	}
 	return func() {
-		s.Reset()
-		s.BaseStorage.CommitRestore(restored)
-		for _, id := range ids {
-			loc := s.Loc(id)
-			s.compWatched.ReserveAt(loc)
+		_gone_ecs_s.Reset()
+		_gone_ecs_s.BaseStorage.CommitRestore(_gone_ecs_restored)
+		for _, _gone_ecs_id := range _gone_ecs_ids {
+			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+			_gone_ecs_s.compWatched.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
 
-func (s *WatcherStorage) Reset() {
-	s.FreeAll()
-	s.compWatched.Clear()
+func (_gone_ecs_s *WatcherStorage) Reset() {
+	_gone_ecs_s.FreeAll()
+	_gone_ecs_s.compWatched.Clear()
 }
 
 var _DemoQueryDesc = &ecs.TypeDesc{
@@ -5225,25 +5247,25 @@ var _DemoQueryDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (q DemoQuery) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_q DemoQuery) EcsDesc() *ecs.TypeDesc {
 	return _DemoQueryDesc
 }
 
-func (q DemoQuery) EcsFields() []any {
-	return []any{q.Data, q.When}
+func (_gone_ecs_q DemoQuery) EcsFields() []any {
+	return []any{_gone_ecs_q.Data, _gone_ecs_q.When}
 }
 
-func EachDemoQuery(s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
-	return func(yield func(DemoQuery) bool) {
-		if s0 != nil {
-			for e := range s0.Enum() {
-				if !(e.Data == nil || e.When == nil) {
-					if !yield(DemoQuery{
+func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
+	return func(_gone_ecs_yield func(DemoQuery) bool) {
+		if _gone_ecs_s0 != nil {
+			for _gone_ecs_e := range _gone_ecs_s0.Enum() {
+				if !(_gone_ecs_e.Data == nil || _gone_ecs_e.When == nil) {
+					if !_gone_ecs_yield(DemoQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						Data: e.Data,
-						When: e.When,
+						Data: _gone_ecs_e.Data,
+						When: _gone_ecs_e.When,
 					}) {
 						return
 					}
@@ -5264,38 +5286,38 @@ var _LabelQueryDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (q LabelQuery) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_q LabelQuery) EcsDesc() *ecs.TypeDesc {
 	return _LabelQueryDesc
 }
 
-func (q LabelQuery) EcsFields() []any {
-	return []any{q.Label}
+func (_gone_ecs_q LabelQuery) EcsFields() []any {
+	return []any{_gone_ecs_q.Label}
 }
 
-func EachLabelQuery(s0 *ButtonStorage, s1 *KnobStorage) ecs.Seq[LabelQuery] {
-	return func(yield func(LabelQuery) bool) {
-		if s0 != nil {
-			for e := range s0.Enum() {
-				if !(e.Label == nil) {
-					if !yield(LabelQuery{
+func EachLabelQuery(_gone_ecs_s0 *ButtonStorage, _gone_ecs_s1 *KnobStorage) ecs.Seq[LabelQuery] {
+	return func(_gone_ecs_yield func(LabelQuery) bool) {
+		if _gone_ecs_s0 != nil {
+			for _gone_ecs_e := range _gone_ecs_s0.Enum() {
+				if !(_gone_ecs_e.Label == nil) {
+					if !_gone_ecs_yield(LabelQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						Label: &e.Label.BigLabel.Label,
+						Label: &_gone_ecs_e.Label.BigLabel.Label,
 					}) {
 						return
 					}
 				}
 			}
 		}
-		if s1 != nil {
-			for e := range s1.Enum() {
-				if !(e.Label == nil) {
-					if !yield(LabelQuery{
+		if _gone_ecs_s1 != nil {
+			for _gone_ecs_e := range _gone_ecs_s1.Enum() {
+				if !(_gone_ecs_e.Label == nil) {
+					if !_gone_ecs_yield(LabelQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						Label: &e.Label.BigLabel.Label,
+						Label: &_gone_ecs_e.Label.BigLabel.Label,
 					}) {
 						return
 					}
@@ -5320,55 +5342,55 @@ var _ScreenQueryDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (q ScreenQuery) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_q ScreenQuery) EcsDesc() *ecs.TypeDesc {
 	return _ScreenQueryDesc
 }
 
-func (q ScreenQuery) EcsFields() []any {
-	return []any{q.View, q.Model}
+func (_gone_ecs_q ScreenQuery) EcsFields() []any {
+	return []any{_gone_ecs_q.View, _gone_ecs_q.Model}
 }
 
-func EachScreenQuery(s0 *DeepScreenStorage, s1 *PlainScreenStorage, s2 *SubScreenStorage) ecs.Seq[ScreenQuery] {
-	return func(yield func(ScreenQuery) bool) {
-		if s0 != nil {
-			for e := range s0.Enum() {
-				if !(e.View == nil || e.Model == nil) {
-					if !yield(ScreenQuery{
+func EachScreenQuery(_gone_ecs_s0 *DeepScreenStorage, _gone_ecs_s1 *PlainScreenStorage, _gone_ecs_s2 *SubScreenStorage) ecs.Seq[ScreenQuery] {
+	return func(_gone_ecs_yield func(ScreenQuery) bool) {
+		if _gone_ecs_s0 != nil {
+			for _gone_ecs_e := range _gone_ecs_s0.Enum() {
+				if !(_gone_ecs_e.View == nil || _gone_ecs_e.Model == nil) {
+					if !_gone_ecs_yield(ScreenQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						View:  &e.View.SubScreenView.ScreenView,
-						Model: &e.Model.ScreenModel,
+						View:  &_gone_ecs_e.View.SubScreenView.ScreenView,
+						Model: &_gone_ecs_e.Model.ScreenModel,
 					}) {
 						return
 					}
 				}
 			}
 		}
-		if s1 != nil {
-			for e := range s1.Enum() {
-				if !(e.View == nil || e.Model == nil) {
-					if !yield(ScreenQuery{
+		if _gone_ecs_s1 != nil {
+			for _gone_ecs_e := range _gone_ecs_s1.Enum() {
+				if !(_gone_ecs_e.View == nil || _gone_ecs_e.Model == nil) {
+					if !_gone_ecs_yield(ScreenQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						View:  e.View,
-						Model: e.Model,
+						View:  _gone_ecs_e.View,
+						Model: _gone_ecs_e.Model,
 					}) {
 						return
 					}
 				}
 			}
 		}
-		if s2 != nil {
-			for e := range s2.Enum() {
-				if !(e.View == nil || e.Model == nil) {
-					if !yield(ScreenQuery{
+		if _gone_ecs_s2 != nil {
+			for _gone_ecs_e := range _gone_ecs_s2.Enum() {
+				if !(_gone_ecs_e.View == nil || _gone_ecs_e.Model == nil) {
+					if !_gone_ecs_yield(ScreenQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						View:  &e.View.ScreenView,
-						Model: &e.Model.ScreenModel,
+						View:  &_gone_ecs_e.View.ScreenView,
+						Model: &_gone_ecs_e.Model.ScreenModel,
 					}) {
 						return
 					}
@@ -5389,38 +5411,38 @@ var _SharedQueryDesc = &ecs.TypeDesc{
 	}},
 }
 
-func (q SharedQuery) EcsDesc() *ecs.TypeDesc {
+func (_gone_ecs_q SharedQuery) EcsDesc() *ecs.TypeDesc {
 	return _SharedQueryDesc
 }
 
-func (q SharedQuery) EcsFields() []any {
-	return []any{q.Pos}
+func (_gone_ecs_q SharedQuery) EcsFields() []any {
+	return []any{_gone_ecs_q.Pos}
 }
 
-func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
-	return func(yield func(SharedQuery) bool) {
-		if s0 != nil {
-			for e := range s0.Enum() {
-				if !(e.Pos == nil) {
-					if !yield(SharedQuery{
+func EachSharedQuery(_gone_ecs_s0 *AlphaStorage, _gone_ecs_s1 *BetaStorage) ecs.Seq[SharedQuery] {
+	return func(_gone_ecs_yield func(SharedQuery) bool) {
+		if _gone_ecs_s0 != nil {
+			for _gone_ecs_e := range _gone_ecs_s0.Enum() {
+				if !(_gone_ecs_e.Pos == nil) {
+					if !_gone_ecs_yield(SharedQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						Pos: e.Pos,
+						Pos: _gone_ecs_e.Pos,
 					}) {
 						return
 					}
 				}
 			}
 		}
-		if s1 != nil {
-			for e := range s1.Enum() {
-				if !(e.Pos == nil) {
-					if !yield(SharedQuery{
+		if _gone_ecs_s1 != nil {
+			for _gone_ecs_e := range _gone_ecs_s1.Enum() {
+				if !(_gone_ecs_e.Pos == nil) {
+					if !_gone_ecs_yield(SharedQuery{
 						Query: ecs.Query{
-							Id: e.Id,
+							Id: _gone_ecs_e.Id,
 						},
-						Pos: e.Pos,
+						Pos: _gone_ecs_e.Pos,
 					}) {
 						return
 					}
@@ -5433,8 +5455,8 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
-	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Watched_Type})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_ShadowEntityType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _ShadowedDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _ShadowEntityDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, Shadowed_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Watched_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
@@ -5450,755 +5472,755 @@ func init() {
 var _DemoWorldId ecs.WorldT
 
 func NewDemoWorld() *DemoWorld {
-	w := &DemoWorld{}
-	ecs.ClaimWorld(_DemoWorldId, w)
-	w.DemoEntity.SetWorld(_DemoWorldId)
-	w.Watcher.SetWorld(_DemoWorldId)
-	return w
+	_gone_ecs_w := &DemoWorld{}
+	ecs.ClaimWorld(_DemoWorldId, _gone_ecs_w)
+	_gone_ecs_w.DemoEntity.SetWorld(_DemoWorldId)
+	_gone_ecs_w.Watcher.SetWorld(_DemoWorldId)
+	return _gone_ecs_w
 }
 
-func (w *DemoWorld) Destroy() {
-	if !ecs.ReleaseWorld(_DemoWorldId, w) {
+func (_gone_ecs_w *DemoWorld) Destroy() {
+	if !ecs.ReleaseWorld(_DemoWorldId, _gone_ecs_w) {
 		return
 	}
-	w.DemoEntity.Reset()
-	ecs.UnregisterStorage(_DemoWorldId, w.DemoEntity.TypeId(), &w.DemoEntity)
-	w.Watcher.Reset()
-	ecs.UnregisterStorage(_DemoWorldId, w.Watcher.TypeId(), &w.Watcher)
+	_gone_ecs_w.DemoEntity.Reset()
+	ecs.UnregisterStorage(_DemoWorldId, _gone_ecs_w.DemoEntity.TypeId(), &_gone_ecs_w.DemoEntity)
+	_gone_ecs_w.Watcher.Reset()
+	ecs.UnregisterStorage(_DemoWorldId, _gone_ecs_w.Watcher.TypeId(), &_gone_ecs_w.Watcher)
 }
 
-func (w *DemoWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *DemoWorld) EcsWorldId() ecs.WorldT {
 	return _DemoWorldId
 }
 
-func (w *DemoWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.DemoEntity.EcsSaveStorage(), w.Watcher.EcsSaveStorage()}
+func (_gone_ecs_w *DemoWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.DemoEntity.EcsSaveStorage(), _gone_ecs_w.Watcher.EcsSaveStorage()}
 }
 
-func (w *DemoWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *DemoWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.DemoEntity.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *DemoWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.DemoEntity.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Watcher.SaveFiltered(enc, filter); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Watcher.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *DemoWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.DemoEntity":
-			commit, err := w.DemoEntity.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.DemoEntity.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		case "gone.test/demo.Watcher":
-			commit, err := w.Watcher.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Watcher.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _DemoWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _DemoWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.DemoEntity"] {
-		commits = append(commits, func() {
-			w.DemoEntity.Reset()
+	if !_gone_ecs_seen["gone.test/demo.DemoEntity"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.DemoEntity.Reset()
 		})
 	}
-	if !seen["gone.test/demo.Watcher"] {
-		commits = append(commits, func() {
-			w.Watcher.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Watcher"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Watcher.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *DemoWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *DemoWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *DemoWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *DemoWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
 var _LinkWorldId ecs.WorldT
 
 func NewLinkWorld() *LinkWorld {
-	w := &LinkWorld{}
-	ecs.ClaimWorld(_LinkWorldId, w)
-	w.Linker.SetWorld(_LinkWorldId)
-	return w
+	_gone_ecs_w := &LinkWorld{}
+	ecs.ClaimWorld(_LinkWorldId, _gone_ecs_w)
+	_gone_ecs_w.Linker.SetWorld(_LinkWorldId)
+	return _gone_ecs_w
 }
 
-func (w *LinkWorld) Destroy() {
-	if !ecs.ReleaseWorld(_LinkWorldId, w) {
+func (_gone_ecs_w *LinkWorld) Destroy() {
+	if !ecs.ReleaseWorld(_LinkWorldId, _gone_ecs_w) {
 		return
 	}
-	w.Linker.Reset()
-	ecs.UnregisterStorage(_LinkWorldId, w.Linker.TypeId(), &w.Linker)
+	_gone_ecs_w.Linker.Reset()
+	ecs.UnregisterStorage(_LinkWorldId, _gone_ecs_w.Linker.TypeId(), &_gone_ecs_w.Linker)
 }
 
-func (w *LinkWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *LinkWorld) EcsWorldId() ecs.WorldT {
 	return _LinkWorldId
 }
 
-func (w *LinkWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Linker.EcsSaveStorage()}
+func (_gone_ecs_w *LinkWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.Linker.EcsSaveStorage()}
 }
 
-func (w *LinkWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *LinkWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.Linker.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *LinkWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.Linker.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *LinkWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *LinkWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.Linker":
-			commit, err := w.Linker.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Linker.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _LinkWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _LinkWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.Linker"] {
-		commits = append(commits, func() {
-			w.Linker.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Linker"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Linker.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *LinkWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *LinkWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *LinkWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *LinkWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
 var _MultiWorldId ecs.WorldT
 
 func NewMultiWorld() *MultiWorld {
-	w := &MultiWorld{}
-	ecs.ClaimWorld(_MultiWorldId, w)
-	w.Alpha.SetWorld(_MultiWorldId)
-	w.Beta.SetWorld(_MultiWorldId)
-	return w
+	_gone_ecs_w := &MultiWorld{}
+	ecs.ClaimWorld(_MultiWorldId, _gone_ecs_w)
+	_gone_ecs_w.Alpha.SetWorld(_MultiWorldId)
+	_gone_ecs_w.Beta.SetWorld(_MultiWorldId)
+	return _gone_ecs_w
 }
 
-func (w *MultiWorld) Destroy() {
-	if !ecs.ReleaseWorld(_MultiWorldId, w) {
+func (_gone_ecs_w *MultiWorld) Destroy() {
+	if !ecs.ReleaseWorld(_MultiWorldId, _gone_ecs_w) {
 		return
 	}
-	w.Alpha.Reset()
-	ecs.UnregisterStorage(_MultiWorldId, w.Alpha.TypeId(), &w.Alpha)
-	w.Beta.Reset()
-	ecs.UnregisterStorage(_MultiWorldId, w.Beta.TypeId(), &w.Beta)
+	_gone_ecs_w.Alpha.Reset()
+	ecs.UnregisterStorage(_MultiWorldId, _gone_ecs_w.Alpha.TypeId(), &_gone_ecs_w.Alpha)
+	_gone_ecs_w.Beta.Reset()
+	ecs.UnregisterStorage(_MultiWorldId, _gone_ecs_w.Beta.TypeId(), &_gone_ecs_w.Beta)
 }
 
-func (w *MultiWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *MultiWorld) EcsWorldId() ecs.WorldT {
 	return _MultiWorldId
 }
 
-func (w *MultiWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Alpha.EcsSaveStorage(), w.Beta.EcsSaveStorage()}
+func (_gone_ecs_w *MultiWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.Alpha.EcsSaveStorage(), _gone_ecs_w.Beta.EcsSaveStorage()}
 }
 
-func (w *MultiWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *MultiWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.Alpha.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *MultiWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.Alpha.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Beta.SaveFiltered(enc, filter); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Beta.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *MultiWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.Alpha":
-			commit, err := w.Alpha.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Alpha.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		case "gone.test/demo.Beta":
-			commit, err := w.Beta.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Beta.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _MultiWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _MultiWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.Alpha"] {
-		commits = append(commits, func() {
-			w.Alpha.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Alpha"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Alpha.Reset()
 		})
 	}
-	if !seen["gone.test/demo.Beta"] {
-		commits = append(commits, func() {
-			w.Beta.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Beta"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Beta.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *MultiWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *MultiWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *MultiWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *MultiWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
 var _OverlayWorldId ecs.WorldT
 
 func NewOverlayWorld() *OverlayWorld {
-	w := &OverlayWorld{}
-	ecs.ClaimWorld(_OverlayWorldId, w)
-	w.Overlay.SetWorld(_OverlayWorldId)
-	return w
+	_gone_ecs_w := &OverlayWorld{}
+	ecs.ClaimWorld(_OverlayWorldId, _gone_ecs_w)
+	_gone_ecs_w.Overlay.SetWorld(_OverlayWorldId)
+	return _gone_ecs_w
 }
 
-func (w *OverlayWorld) Destroy() {
-	if !ecs.ReleaseWorld(_OverlayWorldId, w) {
+func (_gone_ecs_w *OverlayWorld) Destroy() {
+	if !ecs.ReleaseWorld(_OverlayWorldId, _gone_ecs_w) {
 		return
 	}
-	w.Overlay.Reset()
-	ecs.UnregisterStorage(_OverlayWorldId, w.Overlay.TypeId(), &w.Overlay)
+	_gone_ecs_w.Overlay.Reset()
+	ecs.UnregisterStorage(_OverlayWorldId, _gone_ecs_w.Overlay.TypeId(), &_gone_ecs_w.Overlay)
 }
 
-func (w *OverlayWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *OverlayWorld) EcsWorldId() ecs.WorldT {
 	return _OverlayWorldId
 }
 
-func (w *OverlayWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Overlay.EcsSaveStorage()}
+func (_gone_ecs_w *OverlayWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.Overlay.EcsSaveStorage()}
 }
 
-func (w *OverlayWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *OverlayWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.Overlay.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *OverlayWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.Overlay.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *OverlayWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *OverlayWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.Overlay":
-			commit, err := w.Overlay.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Overlay.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _OverlayWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _OverlayWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.Overlay"] {
-		commits = append(commits, func() {
-			w.Overlay.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Overlay"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Overlay.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *OverlayWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *OverlayWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *OverlayWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *OverlayWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
 var _ScreenWorldId ecs.WorldT
 
 func NewScreenWorld() *ScreenWorld {
-	w := &ScreenWorld{}
-	ecs.ClaimWorld(_ScreenWorldId, w)
-	w.PlainScreen.SetWorld(_ScreenWorldId)
-	w.SubScreen.SetWorld(_ScreenWorldId)
-	w.DeepScreen.SetWorld(_ScreenWorldId)
-	return w
+	_gone_ecs_w := &ScreenWorld{}
+	ecs.ClaimWorld(_ScreenWorldId, _gone_ecs_w)
+	_gone_ecs_w.PlainScreen.SetWorld(_ScreenWorldId)
+	_gone_ecs_w.SubScreen.SetWorld(_ScreenWorldId)
+	_gone_ecs_w.DeepScreen.SetWorld(_ScreenWorldId)
+	return _gone_ecs_w
 }
 
-func (w *ScreenWorld) Destroy() {
-	if !ecs.ReleaseWorld(_ScreenWorldId, w) {
+func (_gone_ecs_w *ScreenWorld) Destroy() {
+	if !ecs.ReleaseWorld(_ScreenWorldId, _gone_ecs_w) {
 		return
 	}
-	w.PlainScreen.Reset()
-	ecs.UnregisterStorage(_ScreenWorldId, w.PlainScreen.TypeId(), &w.PlainScreen)
-	w.SubScreen.Reset()
-	ecs.UnregisterStorage(_ScreenWorldId, w.SubScreen.TypeId(), &w.SubScreen)
-	w.DeepScreen.Reset()
-	ecs.UnregisterStorage(_ScreenWorldId, w.DeepScreen.TypeId(), &w.DeepScreen)
+	_gone_ecs_w.PlainScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, _gone_ecs_w.PlainScreen.TypeId(), &_gone_ecs_w.PlainScreen)
+	_gone_ecs_w.SubScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, _gone_ecs_w.SubScreen.TypeId(), &_gone_ecs_w.SubScreen)
+	_gone_ecs_w.DeepScreen.Reset()
+	ecs.UnregisterStorage(_ScreenWorldId, _gone_ecs_w.DeepScreen.TypeId(), &_gone_ecs_w.DeepScreen)
 }
 
-func (w *ScreenWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *ScreenWorld) EcsWorldId() ecs.WorldT {
 	return _ScreenWorldId
 }
 
-func (w *ScreenWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.PlainScreen.EcsSaveStorage(), w.SubScreen.EcsSaveStorage(), w.DeepScreen.EcsSaveStorage()}
+func (_gone_ecs_w *ScreenWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.PlainScreen.EcsSaveStorage(), _gone_ecs_w.SubScreen.EcsSaveStorage(), _gone_ecs_w.DeepScreen.EcsSaveStorage()}
 }
 
-func (w *ScreenWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *ScreenWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.PlainScreen.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *ScreenWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.PlainScreen.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.SubScreen.SaveFiltered(enc, filter); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.SubScreen.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.DeepScreen.SaveFiltered(enc, filter); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.DeepScreen.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *ScreenWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.PlainScreen":
-			commit, err := w.PlainScreen.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.PlainScreen.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		case "gone.test/demo.SubScreen":
-			commit, err := w.SubScreen.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.SubScreen.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		case "gone.test/demo.DeepScreen":
-			commit, err := w.DeepScreen.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.DeepScreen.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _ScreenWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _ScreenWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.PlainScreen"] {
-		commits = append(commits, func() {
-			w.PlainScreen.Reset()
+	if !_gone_ecs_seen["gone.test/demo.PlainScreen"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.PlainScreen.Reset()
 		})
 	}
-	if !seen["gone.test/demo.SubScreen"] {
-		commits = append(commits, func() {
-			w.SubScreen.Reset()
+	if !_gone_ecs_seen["gone.test/demo.SubScreen"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.SubScreen.Reset()
 		})
 	}
-	if !seen["gone.test/demo.DeepScreen"] {
-		commits = append(commits, func() {
-			w.DeepScreen.Reset()
+	if !_gone_ecs_seen["gone.test/demo.DeepScreen"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.DeepScreen.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *ScreenWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *ScreenWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *ScreenWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *ScreenWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
 var _WidgetsWorldId ecs.WorldT
 
 func NewWidgetsWorld() *WidgetsWorld {
-	w := &WidgetsWorld{}
-	ecs.ClaimWorld(_WidgetsWorldId, w)
-	w.Button.SetWorld(_WidgetsWorldId)
-	w.Knob.SetWorld(_WidgetsWorldId)
-	return w
+	_gone_ecs_w := &WidgetsWorld{}
+	ecs.ClaimWorld(_WidgetsWorldId, _gone_ecs_w)
+	_gone_ecs_w.Button.SetWorld(_WidgetsWorldId)
+	_gone_ecs_w.Knob.SetWorld(_WidgetsWorldId)
+	return _gone_ecs_w
 }
 
-func (w *WidgetsWorld) Destroy() {
-	if !ecs.ReleaseWorld(_WidgetsWorldId, w) {
+func (_gone_ecs_w *WidgetsWorld) Destroy() {
+	if !ecs.ReleaseWorld(_WidgetsWorldId, _gone_ecs_w) {
 		return
 	}
-	w.Button.Reset()
-	ecs.UnregisterStorage(_WidgetsWorldId, w.Button.TypeId(), &w.Button)
-	w.Knob.Reset()
-	ecs.UnregisterStorage(_WidgetsWorldId, w.Knob.TypeId(), &w.Knob)
+	_gone_ecs_w.Button.Reset()
+	ecs.UnregisterStorage(_WidgetsWorldId, _gone_ecs_w.Button.TypeId(), &_gone_ecs_w.Button)
+	_gone_ecs_w.Knob.Reset()
+	ecs.UnregisterStorage(_WidgetsWorldId, _gone_ecs_w.Knob.TypeId(), &_gone_ecs_w.Knob)
 }
 
-func (w *WidgetsWorld) EcsWorldId() ecs.WorldT {
+func (_gone_ecs_w *WidgetsWorld) EcsWorldId() ecs.WorldT {
 	return _WidgetsWorldId
 }
 
-func (w *WidgetsWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Button.EcsSaveStorage(), w.Knob.EcsSaveStorage()}
+func (_gone_ecs_w *WidgetsWorld) EcsStorages() []ecs.SaveStorage {
+	return []ecs.SaveStorage{_gone_ecs_w.Button.EcsSaveStorage(), _gone_ecs_w.Knob.EcsSaveStorage()}
 }
 
-func (w *WidgetsWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
+func (_gone_ecs_w *WidgetsWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
-func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
-	if err := w.Button.SaveFiltered(enc, filter); err != nil {
-		return err
+func (_gone_ecs_w *WidgetsWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
+	if _gone_ecs_err := _gone_ecs_w.Button.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
-	if err := w.Knob.SaveFiltered(enc, filter); err != nil {
-		return err
+	if _gone_ecs_err := _gone_ecs_w.Knob.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
 	}
 	return nil
 }
 
-func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
-	seen := map[string]bool{}
-	var commits []func()
-	for _, st := range saved {
-		if seen[st.Name] {
+func (_gone_ecs_w *WidgetsWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_remap *ecs.IdRemap, _gone_ecs_saved []ecs.SaveStorage) (func(), error) {
+	_gone_ecs_seen := map[string]bool{}
+	var _gone_ecs_commits []func()
+	for _, _gone_ecs_st := range _gone_ecs_saved {
+		if _gone_ecs_seen[_gone_ecs_st.Name] {
 			return nil, ecs.ErrInvalidSave
 		}
-		seen[st.Name] = true
-		switch st.Name {
+		_gone_ecs_seen[_gone_ecs_st.Name] = true
+		switch _gone_ecs_st.Name {
 		case "gone.test/demo.Button":
-			commit, err := w.Button.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Button.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		case "gone.test/demo.Knob":
-			commit, err := w.Knob.EcsLoadPrepareNamed(dec, remap, st)
-			if err != nil {
-				return nil, err
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Knob.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
-			commits = append(commits, commit)
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
-			if err := ecs.SkipStorage(dec, _WidgetsWorldId, st); err != nil {
-				return nil, err
+			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _WidgetsWorldId, _gone_ecs_st); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
 	}
-	if !seen["gone.test/demo.Button"] {
-		commits = append(commits, func() {
-			w.Button.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Button"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Button.Reset()
 		})
 	}
-	if !seen["gone.test/demo.Knob"] {
-		commits = append(commits, func() {
-			w.Knob.Reset()
+	if !_gone_ecs_seen["gone.test/demo.Knob"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Knob.Reset()
 		})
 	}
 	return func() {
-		for _, commit := range commits {
-			commit()
+		for _, _gone_ecs_commit := range _gone_ecs_commits {
+			_gone_ecs_commit()
 		}
 	}, nil
 }
 
-func (w *WidgetsWorld) Save(enc ecs.Encoder) error {
-	return ecs.Save(enc, w)
+func (_gone_ecs_w *WidgetsWorld) Save(_gone_ecs_enc ecs.Encoder) error {
+	return ecs.Save(_gone_ecs_enc, _gone_ecs_w)
 }
 
-func (w *WidgetsWorld) Load(dec ecs.Decoder) error {
-	return ecs.Load(dec, w)
+func (_gone_ecs_w *WidgetsWorld) Load(_gone_ecs_dec ecs.Decoder) error {
+	return ecs.Load(_gone_ecs_dec, _gone_ecs_w)
 }
 
-func (e DemoEntity) Gold() int {
-	return e.Data.Gold
+func (_gone_ecs_e DemoEntity) Gold() int {
+	return _gone_ecs_e.Data.Gold
 }
 
-func (e DemoEntity) SetGold(v int) {
-	e.Data.Gold = v
+func (_gone_ecs_e DemoEntity) SetGold(_gone_ecs_v int) {
+	_gone_ecs_e.Data.Gold = _gone_ecs_v
 }
 
-func (e ImportedData) Value() int {
-	return e.Data.Value
+func (_gone_ecs_e ImportedData) Value() int {
+	return _gone_ecs_e.Data.Value
 }
 
-func (e ImportedData) SetValue(v int) {
-	e.Data.Value = v
+func (_gone_ecs_e ImportedData) SetValue(_gone_ecs_v int) {
+	_gone_ecs_e.Data.Value = _gone_ecs_v
 }
 
-func (e ImportedData) Kind() types.Kind {
-	return e.Data.Kind
+func (_gone_ecs_e ImportedData) Kind() types.Kind {
+	return _gone_ecs_e.Data.Kind
 }
 
-func (e ImportedData) SetKind(v types.Kind) {
-	e.Data.Kind = v
+func (_gone_ecs_e ImportedData) SetKind(_gone_ecs_v types.Kind) {
+	_gone_ecs_e.Data.Kind = _gone_ecs_v
 }
 
-func (e Linker) To() DemoEntity {
-	return e.Link.To.Get()
+func (_gone_ecs_e Linker) To() DemoEntity {
+	return _gone_ecs_e.Link.To.Get()
 }
 
-func (e Linker) ToRef() ecs.Ref[DemoEntity] {
-	return e.Link.To
+func (_gone_ecs_e Linker) ToRef() ecs.Ref[DemoEntity] {
+	return _gone_ecs_e.Link.To
 }
 
-func (e Linker) WithTo(fn func(DemoEntity)) bool {
-	return e.Link.To.With(fn)
+func (_gone_ecs_e Linker) WithTo(_gone_ecs_fn func(DemoEntity)) bool {
+	return _gone_ecs_e.Link.To.With(_gone_ecs_fn)
 }
 
-func (e Linker) SetTo(v ecs.Ref[DemoEntity]) {
-	e.Link.To = v
+func (_gone_ecs_e Linker) SetTo(_gone_ecs_v ecs.Ref[DemoEntity]) {
+	_gone_ecs_e.Link.To = _gone_ecs_v
 }
 
-func (e *Linker) DeferTo() {
-	e.Link.To = e.Link.To.Defer()
+func (_gone_ecs_e *Linker) DeferTo() {
+	_gone_ecs_e.Link.To = _gone_ecs_e.Link.To.Defer()
 }
 
-func (e Linker) ResetTo() {
-	e.Link.To.Id = ecs.InvalidId
+func (_gone_ecs_e Linker) ResetTo() {
+	_gone_ecs_e.Link.To.Id = ecs.InvalidId
 }
 
-func (e Linker) Gen() DemoEntity {
-	return e.Link.Gen.Get()
+func (_gone_ecs_e Linker) Gen() DemoEntity {
+	return _gone_ecs_e.Link.Gen.Get()
 }
 
-func (e Linker) GenRef() ecs.Ref[DemoEntity] {
-	return e.Link.Gen
+func (_gone_ecs_e Linker) GenRef() ecs.Ref[DemoEntity] {
+	return _gone_ecs_e.Link.Gen
 }
 
-func (e Linker) WithGen(fn func(DemoEntity)) bool {
-	return e.Link.Gen.With(fn)
+func (_gone_ecs_e Linker) WithGen(_gone_ecs_fn func(DemoEntity)) bool {
+	return _gone_ecs_e.Link.Gen.With(_gone_ecs_fn)
 }
 
-func (e Linker) SetGen(v ecs.Ref[DemoEntity]) {
-	e.Link.Gen = v
+func (_gone_ecs_e Linker) SetGen(_gone_ecs_v ecs.Ref[DemoEntity]) {
+	_gone_ecs_e.Link.Gen = _gone_ecs_v
 }
 
-func (e *Linker) DeferGen() {
-	e.Link.Gen = e.Link.Gen.Defer()
+func (_gone_ecs_e *Linker) DeferGen() {
+	_gone_ecs_e.Link.Gen = _gone_ecs_e.Link.Gen.Defer()
 }
 
-func (e Linker) ResetGen() {
-	e.Link.Gen.Id = ecs.InvalidId
+func (_gone_ecs_e Linker) ResetGen() {
+	_gone_ecs_e.Link.Gen.Id = ecs.InvalidId
 }
 
-func (e Linker) Gens() []ecs.Ref[DemoEntity] {
-	return e.Link.Gens
+func (_gone_ecs_e Linker) Gens() []ecs.Ref[DemoEntity] {
+	return _gone_ecs_e.Link.Gens
 }
 
-func (e Linker) GensSeq() ecs.Seq[DemoEntity] {
-	return func(yield func(DemoEntity) bool) {
-		for _, u := range e.Link.Gens {
-			if !yield(u.Get()) {
+func (_gone_ecs_e Linker) GensSeq() ecs.Seq[DemoEntity] {
+	return func(_gone_ecs_yield func(DemoEntity) bool) {
+		for _, _gone_ecs_u := range _gone_ecs_e.Link.Gens {
+			if !_gone_ecs_yield(_gone_ecs_u.Get()) {
 				return
 			}
 		}
 	}
 }
 
-func (e Linker) GetGens(i int) DemoEntity {
-	return e.Link.Gens[i].Get()
+func (_gone_ecs_e Linker) GetGens(_gone_ecs_i int) DemoEntity {
+	return _gone_ecs_e.Link.Gens[_gone_ecs_i].Get()
 }
 
-func (e Linker) GetGensRef(i int) ecs.Ref[DemoEntity] {
-	return e.Link.Gens[i]
+func (_gone_ecs_e Linker) GetGensRef(_gone_ecs_i int) ecs.Ref[DemoEntity] {
+	return _gone_ecs_e.Link.Gens[_gone_ecs_i]
 }
 
-func (e Linker) SetGens(i int, v ecs.Ref[DemoEntity]) {
-	e.Link.Gens[i] = v
+func (_gone_ecs_e Linker) SetGens(_gone_ecs_i int, _gone_ecs_v ecs.Ref[DemoEntity]) {
+	_gone_ecs_e.Link.Gens[_gone_ecs_i] = _gone_ecs_v
 }
 
-func (e Linker) AppendGens(v ecs.Ref[DemoEntity]) {
-	e.Link.Gens = append(e.Link.Gens, v)
+func (_gone_ecs_e Linker) AppendGens(_gone_ecs_v ecs.Ref[DemoEntity]) {
+	_gone_ecs_e.Link.Gens = append(_gone_ecs_e.Link.Gens, _gone_ecs_v)
 }
 
-func (e Linker) DeleteGens(v ecs.Ref[DemoEntity]) bool {
-	r := e.Link.Gens
-	for i := range r {
-		if r[i].Id == v.Id {
-			e.Link.Gens = append(r[:i], r[i+1:]...)
+func (_gone_ecs_e Linker) DeleteGens(_gone_ecs_v ecs.Ref[DemoEntity]) bool {
+	_gone_ecs_r := _gone_ecs_e.Link.Gens
+	for _gone_ecs_i := range _gone_ecs_r {
+		if _gone_ecs_r[_gone_ecs_i].Id == _gone_ecs_v.Id {
+			_gone_ecs_e.Link.Gens = append(_gone_ecs_r[:_gone_ecs_i], _gone_ecs_r[_gone_ecs_i+1:]...)
 			return true
 		}
 	}
 	return false
 }
 
-func (e Linker) ResetGens(v []ecs.Ref[DemoEntity]) {
-	e.Link.Gens = v
+func (_gone_ecs_e Linker) ResetGens(_gone_ecs_v []ecs.Ref[DemoEntity]) {
+	_gone_ecs_e.Link.Gens = _gone_ecs_v
 }
 
-func (e Overlay) Gold() int {
-	return e.Data.Gold
+func (_gone_ecs_e Overlay) Gold() int {
+	return _gone_ecs_e.Data.Gold
 }
 
-func (e Overlay) SetGold(v int) {
-	e.Data.Gold = v
+func (_gone_ecs_e Overlay) SetGold(_gone_ecs_v int) {
+	_gone_ecs_e.Data.Gold = _gone_ecs_v
 }
 
-func (q DemoQuery) Gold() int {
-	return q.Data.Gold
+func (_gone_ecs_q DemoQuery) Gold() int {
+	return _gone_ecs_q.Data.Gold
 }
 
-func (q DemoQuery) SetGold(v int) {
-	q.Data.Gold = v
+func (_gone_ecs_q DemoQuery) SetGold(_gone_ecs_v int) {
+	_gone_ecs_q.Data.Gold = _gone_ecs_v
 }
 
-func (e *TempLink) ClearSaveRefs() {
-	e.EcsRemapIds(func(ecs.Id) ecs.Id {
+func (_gone_ecs_e *TempLink) ClearSaveRefs() {
+	_gone_ecs_e.EcsRemapIds(func(ecs.Id) ecs.Id {
 		return ecs.InvalidId
 	})
 }
 
-func (e *Watched) ClearSaveRefs() {
-	e.EcsRemapIds(func(ecs.Id) ecs.Id {
+func (_gone_ecs_e *Watched) ClearSaveRefs() {
+	_gone_ecs_e.EcsRemapIds(func(ecs.Id) ecs.Id {
 		return ecs.InvalidId
 	})
 }
 
-func (e TempEntity) ClearSaveRefs() {
-	if e.Link != nil {
-		e.Link.ClearSaveRefs()
+func (_gone_ecs_e TempEntity) ClearSaveRefs() {
+	if _gone_ecs_e.Link != nil {
+		_gone_ecs_e.Link.ClearSaveRefs()
 	}
 }
 
-func (s *TempEntityStorage) ClearSaveRefs() {
-	for e := range s.Enum() {
-		e.ClearSaveRefs()
+func (_gone_ecs_s *TempEntityStorage) ClearSaveRefs() {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_e.ClearSaveRefs()
 	}
 }
 
-func (e Watcher) ClearSaveRefs() {
-	if e.W != nil {
-		e.W.ClearSaveRefs()
+func (_gone_ecs_e Watcher) ClearSaveRefs() {
+	if _gone_ecs_e.W != nil {
+		_gone_ecs_e.W.ClearSaveRefs()
 	}
 }
 
-func (s *WatcherStorage) ClearSaveRefs() {
-	for e := range s.Enum() {
-		e.ClearSaveRefs()
+func (_gone_ecs_s *WatcherStorage) ClearSaveRefs() {
+	for _gone_ecs_e := range _gone_ecs_s.Enum() {
+		_gone_ecs_e.ClearSaveRefs()
 	}
 }
 
-func (c *DemoLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	c.To.Id = fn(c.To.Id)
-	c.Gen.Id = fn(c.Gen.Id)
-	for i0 := range c.Gens {
-		c.Gens[i0].Id = fn(c.Gens[i0].Id)
+func (_gone_ecs_c *DemoLink) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	_gone_ecs_c.To.Id = _gone_ecs_fn(_gone_ecs_c.To.Id)
+	_gone_ecs_c.Gen.Id = _gone_ecs_fn(_gone_ecs_c.Gen.Id)
+	for _gone_ecs_i0 := range _gone_ecs_c.Gens {
+		_gone_ecs_c.Gens[_gone_ecs_i0].Id = _gone_ecs_fn(_gone_ecs_c.Gens[_gone_ecs_i0].Id)
 	}
 }
 
-func (c *DemoLink) EcsCloneIds() {
-	c.Gens = ecs.CloneSlice(c.Gens)
+func (_gone_ecs_c *DemoLink) EcsCloneIds() {
+	_gone_ecs_c.Gens = ecs.CloneSlice(_gone_ecs_c.Gens)
 }
 
-func (c *DemoLinkDto) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	c.To.Id = fn(c.To.Id)
-	c.Gen.Id = fn(c.Gen.Id)
+func (_gone_ecs_c *DemoLinkDto) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	_gone_ecs_c.To.Id = _gone_ecs_fn(_gone_ecs_c.To.Id)
+	_gone_ecs_c.Gen.Id = _gone_ecs_fn(_gone_ecs_c.Gen.Id)
 }
 
-func (c *DemoLinkDto) EcsCloneIds() {}
+func (_gone_ecs_c *DemoLinkDto) EcsCloneIds() {}
 
-func (c *TempLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	c.To.Id = fn(c.To.Id)
+func (_gone_ecs_c *TempLink) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	_gone_ecs_c.To.Id = _gone_ecs_fn(_gone_ecs_c.To.Id)
 }
 
-func (c *TempLink) EcsCloneIds() {}
+func (_gone_ecs_c *TempLink) EcsCloneIds() {}
 
-func (c *Watched) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	c.Things.EcsRemapIds(fn)
+func (_gone_ecs_c *Watched) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	_gone_ecs_c.Things.EcsRemapIds(_gone_ecs_fn)
 }
 
-func (c *Watched) EcsCloneIds() {
-	c.Things.EcsCloneIds()
+func (_gone_ecs_c *Watched) EcsCloneIds() {
+	_gone_ecs_c.Things.EcsCloneIds()
 }
 
-func (s *LinkerStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	for c := range s.compDemoLink.All() {
-		c.EcsRemapIds(fn)
+func (_gone_ecs_s *LinkerStorage) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	for _gone_ecs_c := range _gone_ecs_s.compDemoLink.All() {
+		_gone_ecs_c.EcsRemapIds(_gone_ecs_fn)
 	}
 }
 
-func (s *TempEntityStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	for c := range s.compTempLink.All() {
-		c.EcsRemapIds(fn)
+func (_gone_ecs_s *TempEntityStorage) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	for _gone_ecs_c := range _gone_ecs_s.compTempLink.All() {
+		_gone_ecs_c.EcsRemapIds(_gone_ecs_fn)
 	}
 }
 
-func (s *WatcherStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	for c := range s.compWatched.All() {
-		c.EcsRemapIds(fn)
+func (_gone_ecs_s *WatcherStorage) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	for _gone_ecs_c := range _gone_ecs_s.compWatched.All() {
+		_gone_ecs_c.EcsRemapIds(_gone_ecs_fn)
 	}
 }
 
@@ -6209,63 +6231,63 @@ type lazy_data_DemoLazy struct {
 	_pair  lazy.Of2[string, int]
 }
 
-func (lo *DemoLazy) lazy_data_init() {
-	lo._count = lazy.NewRefFn((*DemoLazy).lazy_Count)
-	lo._items = lazy.NewRefFn((*DemoLazy).lazy_Items)
-	lo._name = lazy.NewRefFn((*DemoLazy).lazy_Name)
-	lo._pair = lazy.New2RefFn((*DemoLazy).lazy_Pair)
+func (_gone_lazy_lo *DemoLazy) lazy_data_init() {
+	_gone_lazy_lo._count = lazy.NewRefFn((*DemoLazy).lazy_Count)
+	_gone_lazy_lo._items = lazy.NewRefFn((*DemoLazy).lazy_Items)
+	_gone_lazy_lo._name = lazy.NewRefFn((*DemoLazy).lazy_Name)
+	_gone_lazy_lo._pair = lazy.New2RefFn((*DemoLazy).lazy_Pair)
 }
 
-func (lo *DemoLazy) Count() int {
-	return lo._count.Value(lo)
+func (_gone_lazy_lo *DemoLazy) Count() int {
+	return _gone_lazy_lo._count.Value(_gone_lazy_lo)
 }
 
-func (lo *DemoLazy) CountRef() *int {
-	return lo._count.ValueRef(lo)
+func (_gone_lazy_lo *DemoLazy) CountRef() *int {
+	return _gone_lazy_lo._count.ValueRef(_gone_lazy_lo)
 }
 
-func (lo *DemoLazy) SetCount(value int) {
-	lo._count.(lazy.OfM[int]).SetValue(value)
+func (_gone_lazy_lo *DemoLazy) SetCount(_gone_lazy_value int) {
+	_gone_lazy_lo._count.(lazy.OfM[int]).SetValue(_gone_lazy_value)
 }
 
-func (lo *DemoLazy) ResetCount() {
-	lo._count.Reset()
+func (_gone_lazy_lo *DemoLazy) ResetCount() {
+	_gone_lazy_lo._count.Reset()
 }
 
-func (lo *DemoLazy) Items() []string {
-	return lo._items.Value(lo)
+func (_gone_lazy_lo *DemoLazy) Items() []string {
+	return _gone_lazy_lo._items.Value(_gone_lazy_lo)
 }
 
-func (lo *DemoLazy) ItemsSeq() func(yield func(string) bool) {
-	return func(yield func(string) bool) {
-		for _, v := range lo.Items() {
-			if !yield(v) {
+func (_gone_lazy_lo *DemoLazy) ItemsSeq() func(yield func(string) bool) {
+	return func(_gone_lazy_yield func(string) bool) {
+		for _, _gone_lazy_v := range _gone_lazy_lo.Items() {
+			if !_gone_lazy_yield(_gone_lazy_v) {
 				return
 			}
 		}
 	}
 }
 
-func (lo *DemoLazy) ResetItems() {
-	lo._items.Reset()
+func (_gone_lazy_lo *DemoLazy) ResetItems() {
+	_gone_lazy_lo._items.Reset()
 }
 
-func (lo *DemoLazy) Name() string {
-	return lo._name.Value(lo)
+func (_gone_lazy_lo *DemoLazy) Name() string {
+	return _gone_lazy_lo._name.Value(_gone_lazy_lo)
 }
 
-func (lo *DemoLazy) ResetName() {
-	lo._name.Reset()
+func (_gone_lazy_lo *DemoLazy) ResetName() {
+	_gone_lazy_lo._name.Reset()
 }
 
-func (lo *DemoLazy) Pair() (string, int) {
-	return lo._pair.Value(lo)
+func (_gone_lazy_lo *DemoLazy) Pair() (string, int) {
+	return _gone_lazy_lo._pair.Value(_gone_lazy_lo)
 }
 
-func (lo *DemoLazy) SetPair(value1 string, value2 int) {
-	lo._pair.(lazy.Of2M[string, int]).SetValue(value1, value2)
+func (_gone_lazy_lo *DemoLazy) SetPair(_gone_lazy_value1 string, _gone_lazy_value2 int) {
+	_gone_lazy_lo._pair.(lazy.Of2M[string, int]).SetValue(_gone_lazy_value1, _gone_lazy_value2)
 }
 
-func (lo *DemoLazy) ResetPair() {
-	lo._pair.Reset()
+func (_gone_lazy_lo *DemoLazy) ResetPair() {
+	_gone_lazy_lo._pair.Reset()
 }

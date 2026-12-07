@@ -80,6 +80,7 @@ func (d *Demo) lazy_Count() int { return d.Seed }
 	}
 
 	outs, err := g.Generate(&gone.Context{Files: []*syntax.File{f}}, nil)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -131,6 +132,7 @@ func (d *Demo) lazy_Name() string { return "demo" }
 
 	s := new(sink)
 	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{f}}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -198,6 +200,7 @@ func (d *Demo) lazy_B() *strings.Builder { return nil }
 
 	s := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{a, b}}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -230,6 +233,7 @@ func (d *Demo) lazy_B() string { return "" }
 
 	s := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{a, b}}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -262,6 +266,7 @@ func (d *Demo) lazy_name() string { return "" }
 
 	s := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{f}}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -288,6 +293,7 @@ func (d *Demo) lazy_() string { return "" }
 
 	s := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: []*syntax.File{f}}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

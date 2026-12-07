@@ -52,6 +52,7 @@ func generateInherit(t *testing.T, src string) (names []string, errs []string) {
 	plan.Lower(new(allSink))
 	sink := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -224,6 +225,7 @@ type Clicks struct{ N int }
 	plan.Lower(new(allSink))
 	sink := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, Imports: imports, DumpOnly: true}, sink)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

@@ -143,9 +143,6 @@ func (g *Generator) generateRemapIds(
 		if spec != nil && (spec.Kind == syntax.GoneEntity || spec.Kind == syntax.GoneQuery) && spec.Name() != "" {
 			rg.handles[spec.Name()] = spec.Kind
 		}
-		if spec != nil && spec.Kind != syntax.GoneBits && reservedLocal(spec.Name()) {
-			sink.Errorf(spec.Pos(), "ecs: %s %s has the name of a local of generated code, which would shadow it; rename it (D69)", spec.Kind.Keyword(), spec.Name())
-		}
 	}
 	for name, td := range structDecl {
 		switch {
@@ -977,10 +974,6 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 			return
 		}
 		seen[key] = true
-		if reservedLocal(t.Value) && !g.reported[td.Pos()] {
-			g.reported[td.Pos()] = true
-			g.sink.Errorf(td.Pos(), "ecs: type %s of world data has the name of a local of generated code, which would shadow it; rename it (D69)", t.Value)
-		}
 		g.checkWorldData(td.Type, g.files[t.Value], seen, manual)
 	case *syntax.SelectorExpr:
 		pkg, ok := t.X.(*syntax.Name)
@@ -1078,12 +1071,9 @@ func (g *remapGen) importedHandle(key string) (syntax.GoneKind, bool) {
 }
 
 // typeIn writes t, a type declared in file, as the target file names it:
-// the qualifiers of file become imports of the target (R9) that no local of
-// generated code shadows (R10).
+// the qualifiers of file become imports of the target (R9).
 func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
-	// The target's own imports too: an alias that a local of the method
-	// shadows is replaced (R10).
-	if g.target == nil || file == nil {
+	if g.target == nil || file == nil || file == g.target {
 		return syntax.String(t)
 	}
 	type rename struct {
@@ -1105,9 +1095,6 @@ func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
 			return false // not an import of file
 		}
 		alias, err := ensureImport(g.target, path, pathpkg.Base(path))
-		if alias == pkg.Value {
-			return false
-		}
 		if err != nil {
 			g.sink.Errorf(sel.Pos(), "ecs: generated EcsRemapIds: %v", err)
 			return false

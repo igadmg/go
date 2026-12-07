@@ -20,6 +20,7 @@ func generatedSource(t *testing.T, src string, sink gone.Sink) string {
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(sink)
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

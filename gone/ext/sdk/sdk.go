@@ -116,7 +116,15 @@ func Main(g Generator) {
 	if err != nil {
 		fatal(fmt.Errorf("%s: %v", g.Name(), err))
 	}
+	prefix := LocalPrefix(g.Name())
 	for i := range files {
+		// The locals of generated functions shadow no name of the
+		// package (D70).
+		src, err := PrefixFileLocals(files[i].Content, prefix)
+		if err != nil {
+			fatal(fmt.Errorf("%s: %s: %v", g.Name(), files[i].Name, err))
+		}
+		files[i].Content = src
 		if !strings.HasPrefix(files[i].Content, Header) {
 			files[i].Content = Header + g.Name() + "; DO NOT EDIT.\n\n" + files[i].Content
 		}

@@ -235,6 +235,18 @@
       ]
     },
     {
+      "name": "gone.test/demo.ShadowEntity",
+      "local": "ShadowEntity",
+      "storage": "ShadowEntityStorage",
+      "components": [
+        {
+          "field": "S",
+          "key": "gone.test/demo.Shadowed",
+          "type": "*Shadowed"
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.SubScreen",
       "local": "SubScreen",
       "storage": "SubScreenStorage",

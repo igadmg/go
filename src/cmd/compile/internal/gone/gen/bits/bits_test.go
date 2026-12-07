@@ -59,6 +59,7 @@ type Id bits {
 }
 `)
 	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil || len(s.errs) != 0 {
 		t.Fatalf("Generate: %v %v", err, s.errs)
 	}
@@ -98,6 +99,7 @@ type Id bits {
 func TestGenerateSignedSmallWord(t *testing.T) {
 	p, _, s := plan(t, "package p\n\ntype P bits {\n\tA int8 : 4\n\tB uint16 : 12\n}\n")
 	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil || len(s.errs) != 0 || len(outs) != 1 {
 		t.Fatalf("Generate: %v %v", err, s.errs)
 	}
@@ -147,6 +149,7 @@ func TestGenerateSkipsBrokenLayout(t *testing.T) {
 		t.Fatal("no layout error for an incomplete word")
 	}
 	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil || len(outs) != 0 {
 		t.Errorf("Generate = %d outputs, %v; want none", len(outs), err)
 	}
@@ -164,6 +167,7 @@ func TestGenerateDuplicateConstant(t *testing.T) {
 func TestGeneratePositions(t *testing.T) {
 	p, _, s := plan(t, "package p\n\ntype X bits {\n\tOn bool : 1\n\tN  uint8 : 3\n\t_  uint8\n}\n")
 	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
+	gone.ResolveOutputs(outs)
 	if err != nil || len(s.errs) != 0 || len(outs) != 1 {
 		t.Fatalf("Generate: %v %v", err, s.errs)
 	}

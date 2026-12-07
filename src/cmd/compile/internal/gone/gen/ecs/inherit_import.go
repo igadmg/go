@@ -130,7 +130,7 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 	if !ok || !isEntityStruct(st) {
 		return nil
 	}
-	alias, ok := importAlias(file, path, st.PkgName)
+	alias, ok := gone.ImportAlias(file, path, st.PkgName)
 	if !ok {
 		t.sink.Errorf(pos, "ecs: base entity %s: add import %q", key, path)
 		return nil
@@ -154,7 +154,7 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 			t.sink.Errorf(pos, "ecs: base entity %s field %s: unsupported type (use *Struct or *pkg.Struct)", alias+"."+name, f.Name)
 			continue
 		}
-		typeAlias, ok := importAlias(file, f.TypePath, f.TypePkgName)
+		typeAlias, ok := gone.ImportAlias(file, f.TypePath, f.TypePkgName)
 		if !ok {
 			t.sink.Errorf(pos, "ecs: base entity %s field %s: add import %q", alias+"."+name, f.Name, f.TypePath)
 			continue

@@ -28,8 +28,10 @@ cp -a "$fixture/gone" "$work/gone"
 )
 # Accessors only: gogen also emits the standard ECS API and implicit
 # <Entity>Query rows; compare the entity/query receivers GONE declares.
-grep -hE '^func \([eq] [A-Za-z0-9_]+\) ' \
-	"$work"/gone-gen/example.com_gonediff/*.go 2>/dev/null |
+# Locals of generated functions carry their generator's prefix (D70).
+cat "$work"/gone-gen/example.com_gonediff/*.go 2>/dev/null |
+	sed -E 's/_gone_[a-z]+_//g' |
+	grep -E '^func \([eq] [A-Za-z0-9_]+\) ' |
 	grep -vE ' (Allocate|AllocateBlock|Clear|ClearSaveRefs|EcsDesc|EcsFields|Free|FreeAll|Enum|Each|Get|IsValid|Len|Load|Make|Ref|RefFromId|Restore|Save|Store|TypeId|TypeName)\(' |
 	sed -E 's/^func \([eq] ([A-Za-z0-9_]+)\)/func (e \1)/; s/ \{$//; s/ecs\.Seq\[/iter.Seq[/g' | sort >"$work/gone.txt"
 
