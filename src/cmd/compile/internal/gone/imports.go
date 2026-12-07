@@ -6,6 +6,8 @@ package gone
 
 import (
 	"strconv"
+	"strings"
+	"sync"
 
 	"cmd/compile/internal/syntax"
 )
@@ -130,4 +132,83 @@ type ImportedField struct {
 	TypePath    string
 	TypePkgName string
 	TypeName    string
+}
+
+// Generated code names an imported package by a marker, not by the name
+// the file imports it by: a local of generated code may have that name
+// (import c "ecs" and a receiver c). Plan.Generate prefixes the locals of
+// generated functions first and then replaces every marker with the
+// import's name (D70), so a name of generated code is never ambiguous.
+const codeMarkerPrefix = "_gone_pkg_"
+
+var codeMarkers struct {
+	sync.Mutex
+	index map[codeAlias]int
+	list  []codeAlias
+}
+
+type codeAlias struct{ path, name string }
+
+func codeMarker(path, defaultName string) string {
+	codeMarkers.Lock()
+	defer codeMarkers.Unlock()
+	if codeMarkers.index == nil {
+		codeMarkers.index = make(map[codeAlias]int)
+	}
+	k := codeAlias{path, defaultName}
+	i, ok := codeMarkers.index[k]
+	if !ok {
+		i = len(codeMarkers.list)
+		codeMarkers.index[k] = i
+		codeMarkers.list = append(codeMarkers.list, k)
+	}
+	return codeMarkerPrefix + strconv.Itoa(i)
+}
+
+// CodeAlias is ImportAlias for generated code: the name generated code
+// writes for package path, which f imports by a name. It is a marker that
+// Plan.Generate (or ResolveCodeAliases) replaces with that name.
+func CodeAlias(f *syntax.File, path, defaultName string) (string, bool) {
+	if _, ok := ImportAlias(f, path, defaultName); !ok {
+		return "", false
+	}
+	return codeMarker(path, defaultName), true
+}
+
+// ResolveOutputs resolves the CodeAlias markers of a generator's outputs,
+// as Plan.Generate does; for tests that call a generator directly.
+func ResolveOutputs(outs []Output) {
+	for _, out := range outs {
+		for _, d := range out.Decls {
+			if d != nil {
+				ResolveCodeAliases(d, out.File)
+			}
+		}
+	}
+}
+
+// ResolveCodeAliases replaces the CodeAlias markers in d, a declaration
+// generated for file f, with the names f imports the packages by. A marker
+// of a package f does not import by a name is left: the compiler reports it.
+func ResolveCodeAliases(d syntax.Decl, f *syntax.File) {
+	syntax.Inspect(d, func(n syntax.Node) bool {
+		name, ok := n.(*syntax.Name)
+		if !ok || !strings.HasPrefix(name.Value, codeMarkerPrefix) {
+			return true
+		}
+		i, err := strconv.Atoi(name.Value[len(codeMarkerPrefix):])
+		if err != nil {
+			return true
+		}
+		codeMarkers.Lock()
+		var k codeAlias
+		if i < len(codeMarkers.list) {
+			k = codeMarkers.list[i]
+		}
+		codeMarkers.Unlock()
+		if alias, ok := ImportAlias(f, k.path, k.name); ok {
+			name.Value = alias
+		}
+		return true
+	})
 }

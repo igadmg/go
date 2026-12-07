@@ -235,6 +235,7 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 			continue
 		}
 
+		prefix := LocalPrefix(g.Name())
 		for _, out := range outputs {
 			if out.File == nil {
 				goneErrorf(sink, firstFilePos(p.Files), "%s: generated declarations without a target file", g.Name())
@@ -244,6 +245,11 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 				if d == nil {
 					continue
 				}
+				// The locals of generated functions shadow no name of
+				// the package; the packages generated code names are
+				// put in after them (D70).
+				PrefixLocals(d, prefix)
+				ResolveCodeAliases(d, out.File)
 				if key, ok := methodKey(d); ok {
 					if userMethods[key] {
 						continue

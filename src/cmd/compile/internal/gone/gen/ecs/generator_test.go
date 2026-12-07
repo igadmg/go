@@ -76,6 +76,7 @@ type MainWorld world {
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(testSink))
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, new(testSink))
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
@@ -139,6 +140,7 @@ type MainWorld world {
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(testSink))
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, new(testSink))
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

@@ -1,0 +1,19 @@
+package demo
+
+// The locals of generated code shadow no name of the package (D70): ecs is
+// imported as c, the receiver of generated methods, and a type of world
+// data is named loc, a local of generated storage methods.
+
+import c "ecs"
+
+type loc struct{ X int }
+
+type Shadowed struct {
+	At    loc
+	ByRef map[c.Ref[DemoEntity]]int
+	To    c.Ref[DemoEntity]
+}
+
+type ShadowEntity entity {
+	S *Shadowed
+}

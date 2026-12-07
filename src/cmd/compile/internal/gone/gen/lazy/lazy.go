@@ -148,7 +148,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 			continue
 		}
 
-		alias, ok := gone.ImportAlias(lt.file, runtimePath, runtimeName)
+		alias, ok := gone.CodeAlias(lt.file, runtimePath, runtimeName)
 		if !ok {
 			errf(sink, lt.pos, "lazy: add import lazy %q to this file", runtimePath)
 			continue

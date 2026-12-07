@@ -60,6 +60,8 @@ world ScreenWorld
   embedded PlainScreen
   embedded SubScreen
   embedded DeepScreen
+entity ShadowEntity
+  field S *Shadowed
 query SharedQuery
   field Pos *SharedPos
 entity SubScreen

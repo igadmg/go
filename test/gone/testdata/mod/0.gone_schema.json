@@ -9,7 +9,7 @@
       "hash": "75ff51fceedc25a590fe79e91c32084d"
     },
     "gone.test/demo.Button": {
-      "version": 2,
+      "version": 4,
       "hash": "4878093d5efc5c80248cd187e77b2200"
     },
     "gone.test/demo.Clicks": {
@@ -49,7 +49,7 @@
       "hash": "a79f891e04d9b3d46ec46e9fcf23d1c8"
     },
     "gone.test/demo.Knob": {
-      "version": 2,
+      "version": 4,
       "hash": "ab26e24abc6f1d24cb647fa86e18a56a"
     },
     "gone.test/demo.LabelQuery": {
@@ -95,6 +95,14 @@
     "gone.test/demo.ScreenView": {
       "version": 2,
       "hash": "cbe94bf4fbaf8efe32f5a790feed070e"
+    },
+    "gone.test/demo.ShadowEntity": {
+      "version": 1,
+      "hash": "97345ebf9852880518989bb7d7808b1b"
+    },
+    "gone.test/demo.Shadowed": {
+      "version": 1,
+      "hash": "03958b2f7f851241616a02edce7b0a79"
     },
     "gone.test/demo.SharedPos": {
       "version": 2,

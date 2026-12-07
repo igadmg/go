@@ -27,6 +27,7 @@ func generateSource(t *testing.T, imports gone.Imports, src string) (string, []s
 	plan.Lower(new(allSink))
 	sink := new(allSink)
 	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, Imports: imports, DumpOnly: true}, sink)
+	gone.ResolveOutputs(outs)
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}

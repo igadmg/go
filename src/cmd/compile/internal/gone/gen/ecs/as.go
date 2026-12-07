@@ -120,7 +120,7 @@ func (*Generator) generateAs(
 		for _, af := range fields {
 			af.readOnly = readOnly
 			classifyAsField(&af)
-			alias, ok := importAlias(af.file, runtimePath, runtimeName)
+			alias, ok := gone.CodeAlias(af.file, runtimePath, runtimeName)
 			if !ok {
 				alias = runtimeName
 			}
@@ -561,7 +561,7 @@ func ensureImport(file *syntax.File, path, defaultName string) (string, error) {
 	if file == nil {
 		return "", fmt.Errorf("no file for import %q", path)
 	}
-	if alias, ok := importAlias(file, path, defaultName); ok {
+	if alias, ok := gone.CodeAlias(file, path, defaultName); ok {
 		return alias, nil
 	}
 	// Not imported, or only as "." or "_": a named import of its own.
@@ -569,7 +569,9 @@ func ensureImport(file *syntax.File, path, defaultName string) (string, error) {
 	if base == "" {
 		base = pathpkg.Base(path)
 	}
-	return addImport(file, path, base), nil
+	addImport(file, path, base)
+	alias, _ := gone.CodeAlias(file, path, base)
+	return alias, nil
 }
 
 // parseTypeExpr parses one Go type expression, used for a field type read
