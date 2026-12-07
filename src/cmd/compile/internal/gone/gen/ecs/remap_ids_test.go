@@ -13,7 +13,7 @@ import (
 
 // Every field that holds a ref is rewritten in place, unexported and
 // transient ones too; a storage rewrites the columns that hold refs. A raw
-// ecs.Id is not rewritten: the generator warns about it (D64).
+// ecs.Id is not rewritten: it is an error (D64, D66).
 func TestRemapIds(t *testing.T) {
 	out, errs, warns := generateSource(t, nil, `package demo
 
@@ -55,15 +55,15 @@ type Node entity {
 	Pos  *Pos
 }
 `)
-	if len(errs) != 0 {
-		t.Fatalf("errors: %v", errs)
+	if len(warns) != 0 {
+		t.Errorf("warnings: %q", warns)
 	}
-	if len(warns) != 4 {
-		t.Errorf("warnings = %q, want 4: raw, rawMap, rawArr, Ids", warns)
+	if len(errs) != 4 {
+		t.Errorf("errors = %q, want 4: raw, rawMap, rawArr, Ids", errs)
 	}
-	for _, w := range warns {
-		if !strings.Contains(w, "raw ecs.Id in world data is not supported") {
-			t.Errorf("warning %q", w)
+	for _, e := range errs {
+		if !strings.Contains(e, "raw ecs.Id in world data is not supported") {
+			t.Errorf("error %q", e)
 		}
 	}
 	for _, want := range []string{
@@ -319,5 +319,94 @@ type E entity { L *Link }
 `)
 	if len(errs) != 1 || !strings.Contains(errs[0], "Link declares only one of EcsRemapIds and EcsCloneIds") {
 		t.Errorf("errors = %q, want one for Link", errs)
+	}
+}
+
+// World data keeps no handle: a value of an entity or query type points into
+// storage pages that pack moves (D66). A type with its own methods may keep
+// a raw id, not a handle.
+func TestWorldDataHandles(t *testing.T) {
+	_, errs, warns := generateSource(t, baseImports, `package demo
+
+import (
+	"ecs"
+	"x/base"
+)
+
+type Pos struct{ X int }
+
+type Unit entity {
+	Pos *Pos
+}
+
+type UnitQuery query {
+	Pos *Pos
+}
+
+type Own struct {
+	id   ecs.Id
+	unit Unit
+}
+
+func (c *Own) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.id = fn(c.id) }
+func (c *Own) EcsCloneIds()                       {}
+
+type Holder struct {
+	unit   Unit
+	ptr    *Unit
+	list   []Unit
+	byName map[string]UnitQuery
+	q      UnitQuery
+	ext    base.Widget
+	own    Own
+	ok     ecs.Ref[Unit]
+}
+
+type Ping struct {
+	ecs.MetaTag `+"`ecs:\"event\"`"+`
+	Who Unit
+}
+
+type Box entity {
+	H *Holder
+}
+
+type W world {
+	Unit
+	Box
+	Ping
+}
+`)
+	if len(warns) != 0 {
+		t.Errorf("warnings: %q", warns)
+	}
+	want := []string{
+		"Unit is an entity handle",    // Holder.unit
+		"Unit is an entity handle",    // Holder.ptr
+		"Unit is an entity handle",    // Holder.list
+		"UnitQuery is a query handle", // Holder.byName
+		"UnitQuery is a query handle", // Holder.q
+		"base.Widget is an entity handle",
+		"Unit is an entity handle", // Own.unit
+		"Unit is an entity handle", // Ping.Who
+	}
+	if len(errs) != len(want) {
+		t.Fatalf("errors = %q, want %d", errs, len(want))
+	}
+	for _, w := range want {
+		found := false
+		for _, e := range errs {
+			if strings.Contains(e, "ecs: "+w) && strings.Contains(e, "(D66)") {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no error %q in %q", w, errs)
+		}
+	}
+	for _, e := range errs {
+		if strings.Contains(e, "raw ecs.Id") {
+			t.Errorf("raw id in a type with its own methods reported: %q", e)
+		}
 	}
 }

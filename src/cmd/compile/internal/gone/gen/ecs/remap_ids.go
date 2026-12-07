@@ -25,10 +25,12 @@ package ecs
 // and pointer on the way to an id, so Save can filter a DTO, which shares
 // them with the live component, without changing the component.
 //
-// An entity is referenced by ecs.Ref[T] only (D64). A raw ecs.Id kept in
-// world data is not supported: it is not rewritten, and the generator warns
-// about it in components and events. A type that keeps one on purpose
-// declares both methods itself.
+// An entity is referenced by ecs.Ref[T] only (D64, D66). In components and
+// events the generator reports as errors a raw ecs.Id, which is not
+// rewritten, and a handle: a value of an entity or query type, which
+// points into storage pages that pack moves. A handle lives only in a
+// system or a call. A type that keeps a raw id on purpose declares both
+// methods itself; a handle is an error there too.
 //
 // A local generic type whose fields can hold ids gets the same methods;
 // a field of a type parameter goes through ecs.RemapAny and ecs.CloneAny,
@@ -47,6 +49,7 @@ package ecs
 
 import (
 	"fmt"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -74,12 +77,14 @@ type remapGen struct {
 	visiting map[string]bool // local named types being expanded
 	alias    string          // the runtime package in the current file
 
-	clone   bool            // emit EcsCloneIds statements, not EcsRemapIds
-	tparams map[string]bool // type parameters of the generic being emitted
-	tpHold  bool            // a type parameter counts as holding an id
+	clone    bool                // emit EcsCloneIds statements, not EcsRemapIds
+	tparams  map[string]bool     // type parameters of the generic being emitted
+	tpHold   bool                // a type parameter counts as holding an id
 	pos      syntax.Pos          // the field being emitted, for errors
 	missing  map[string]bool     // reported types of other packages
-	reported map[syntax.Pos]bool // reported type arguments and raw ids
+	reported map[syntax.Pos]bool // reported type arguments, raw ids and handles
+
+	handles map[string]syntax.GoneKind // local entities and queries
 }
 
 func (g *remapGen) method() string {
@@ -126,6 +131,12 @@ func (g *Generator) generateRemapIds(
 		alias:    runtimeName,
 		missing:  make(map[string]bool),
 		reported: make(map[syntax.Pos]bool),
+		handles:  make(map[string]syntax.GoneKind),
+	}
+	for _, spec := range ctx.Specs {
+		if spec != nil && (spec.Kind == syntax.GoneEntity || spec.Kind == syntax.GoneQuery) && spec.Name() != "" {
+			rg.handles[spec.Name()] = spec.Kind
+		}
 	}
 	for name, td := range structDecl {
 		switch {
@@ -222,7 +233,8 @@ func (g *Generator) generateRemapIds(
 		}
 	}
 
-	// Raw ids in world data are not rewritten (D64): say where they are.
+	// World data keeps neither raw ids, which are not rewritten (D64), nor
+	// handles, which point into pages that pack moves (D66).
 	var roots []string
 	for _, em := range entities {
 		if em.spec == nil || em.abstract || em.imported {
@@ -236,7 +248,7 @@ func (g *Generator) generateRemapIds(
 	seen := make(map[string]bool)
 	for _, name := range roots {
 		if !strings.Contains(name, ".") {
-			rg.warnRawIds(syntax.NewName(syntax.Pos{}, name), rg.files[name], seen)
+			rg.checkWorldData(syntax.NewName(syntax.Pos{}, name), rg.files[name], seen, false)
 		}
 	}
 
@@ -895,15 +907,29 @@ func (g *remapGen) anyReaches(a syntax.Expr) bool {
 	return false
 }
 
-// warnRawIds warns about every raw ecs.Id that a value of type t keeps,
-// once per field: it is not rewritten on Save, Load and pack (D64). A type
-// that declares the methods itself takes care of its ids.
-func (g *remapGen) warnRawIds(t syntax.Expr, file *syntax.File, seen map[string]bool) {
+// checkWorldData reports every raw ecs.Id and every handle that a value of
+// type t keeps, once per field: a raw id is not rewritten on Save, Load and
+// pack (D64), a handle points into storage pages that pack moves (D66).
+// Inside a type that declares the methods itself (manual) raw ids are its
+// own business; handles are not.
+func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[string]bool, manual bool) {
 	switch t := t.(type) {
 	case *syntax.ParenExpr:
-		g.warnRawIds(t.X, file, seen)
+		g.checkWorldData(t.X, file, seen, manual)
 	case *syntax.Name:
-		if g.tparams[t.Value] || seen[t.Value] {
+		if g.tparams[t.Value] {
+			return
+		}
+		if kind, ok := g.handles[t.Value]; ok {
+			g.reportHandle(t.Pos(), t.Value, kind)
+			return
+		}
+		manual = manual || g.user[t.Value+"."+remapMethod]
+		key := t.Value
+		if manual {
+			key += "/manual"
+		}
+		if seen[key] {
 			return
 		}
 		td := g.structs[t.Value]
@@ -913,46 +939,98 @@ func (g *remapGen) warnRawIds(t syntax.Expr, file *syntax.File, seen map[string]
 		if td == nil {
 			td = g.generics[t.Value]
 		}
-		if td == nil || g.user[t.Value+"."+remapMethod] {
+		if td == nil {
 			return
 		}
-		seen[t.Value] = true
-		g.warnRawIds(td.Type, g.files[t.Value], seen)
+		seen[key] = true
+		g.checkWorldData(td.Type, g.files[t.Value], seen, manual)
 	case *syntax.SelectorExpr:
 		pkg, ok := t.X.(*syntax.Name)
-		if !ok || t.Sel == nil || importKey(file, pkg.Value, t.Sel.Value) != runtimePath+".Id" || g.reported[t.Pos()] {
+		if !ok || t.Sel == nil {
 			return
 		}
-		g.reported[t.Pos()] = true
-		gone.Warnf(g.sink, t.Pos(), "ecs: a raw ecs.Id in world data is not supported: it is not rewritten on Save, Load and pack, and names another entity after them; keep an ecs.Ref[T] (D64)")
+		key := importKey(file, pkg.Value, t.Sel.Value)
+		if key == runtimePath+".Id" {
+			if manual || g.reported[t.Pos()] {
+				return
+			}
+			g.reported[t.Pos()] = true
+			g.sink.Errorf(t.Pos(), "ecs: a raw ecs.Id in world data is not supported: it is not rewritten on Save, Load and pack, and names another entity after them; keep an ecs.Ref[T] (D64, D66)")
+			return
+		}
+		if kind, ok := g.importedHandle(key); ok {
+			g.reportHandle(t.Pos(), syntax.String(t), kind)
+		}
 	case *syntax.IndexExpr:
 		if _, ok := asRefElem(t, file); ok {
 			return
 		}
-		g.warnRawIds(t.X, file, seen)
+		g.checkWorldData(t.X, file, seen, manual)
 		if l, ok := t.Index.(*syntax.ListExpr); ok {
 			for _, a := range l.ElemList {
-				g.warnRawIds(a, file, seen)
+				g.checkWorldData(a, file, seen, manual)
 			}
 		} else {
-			g.warnRawIds(t.Index, file, seen)
+			g.checkWorldData(t.Index, file, seen, manual)
 		}
 	case *syntax.Operation:
 		if t.Op == syntax.Mul && t.Y == nil {
-			g.warnRawIds(t.X, file, seen)
+			g.checkWorldData(t.X, file, seen, manual)
 		}
 	case *syntax.SliceType:
-		g.warnRawIds(t.Elem, file, seen)
+		g.checkWorldData(t.Elem, file, seen, manual)
 	case *syntax.ArrayType:
-		g.warnRawIds(t.Elem, file, seen)
+		g.checkWorldData(t.Elem, file, seen, manual)
 	case *syntax.MapType:
-		g.warnRawIds(t.Key, file, seen)
-		g.warnRawIds(t.Value, file, seen)
+		g.checkWorldData(t.Key, file, seen, manual)
+		g.checkWorldData(t.Value, file, seen, manual)
 	case *syntax.StructType:
 		for _, f := range t.FieldList {
 			if f != nil {
-				g.warnRawIds(f.Type, file, seen)
+				g.checkWorldData(f.Type, file, seen, manual)
 			}
 		}
 	}
+}
+
+// reportHandle reports, once per position, a handle kept in world data.
+func (g *remapGen) reportHandle(pos syntax.Pos, name string, kind syntax.GoneKind) {
+	if g.reported[pos] {
+		return
+	}
+	g.reported[pos] = true
+	what := "an entity handle"
+	if kind == syntax.GoneQuery {
+		what = "a query handle"
+	}
+	g.sink.Errorf(pos, "ecs: %s is %s: it points into storage pages that pack moves, so it lives only in a system or a call; world data keeps an ecs.Ref[T] (D66)", name, what)
+}
+
+// importedHandle reports whether the imported type key is an entity or a
+// query: GONE lowered it with ecs.MetaTag tagged archetype or query.
+func (g *remapGen) importedHandle(key string) (syntax.GoneKind, bool) {
+	if g.ext == nil || g.ext.imports == nil {
+		return 0, false
+	}
+	path, name, ok := splitKey(key)
+	if !ok {
+		return 0, false
+	}
+	st, ok := g.ext.imports.Struct(path, name)
+	if !ok {
+		return 0, false
+	}
+	for _, f := range st.Fields {
+		if f.Embedded && f.TypePath == runtimePath && f.TypeName == "MetaTag" {
+			kind, _, _ := strings.Cut(reflect.StructTag(f.Tag).Get("ecs"), ",")
+			switch strings.TrimSpace(kind) {
+			case "archetype":
+				return syntax.GoneEntity, true
+			case syntax.GoneQuery.Keyword():
+				return syntax.GoneQuery, true
+			}
+			return 0, false
+		}
+	}
+	return 0, false
 }
