@@ -127,6 +127,14 @@
     "gone.test/demo.TempRef": {
       "version": 1,
       "hash": "482bf6d992465edfcfb40f49fdb94cc2"
+    },
+    "gone.test/demo.Watched": {
+      "version": 1,
+      "hash": "353a27320a628105d05446e8282989d2"
+    },
+    "gone.test/demo.Watcher": {
+      "version": 1,
+      "hash": "4667008cfba372bccb79231ee1e78ee7"
     }
   }
 }

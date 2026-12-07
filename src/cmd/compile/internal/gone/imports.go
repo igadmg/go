@@ -54,6 +54,38 @@ type Imports interface {
 	Struct(path, name string) (*ImportedStruct, bool)
 }
 
+// NamedTypes is implemented by an Imports that sees the types of imported
+// packages, as the compiler's does. It describes any named type, not only a
+// struct, from its types rather than from type strings (R12).
+type NamedTypes interface {
+	// Named describes the named type name of package path. The second
+	// result is false if there is none.
+	Named(path, name string) (ImportedNamed, bool)
+}
+
+// ImportedNamed is what a generator needs of an imported named type.
+type ImportedNamed struct {
+	// Methods are the names of the methods declared on the type, sorted.
+	Methods []string
+	// HoldsRefs reports a value that holds ecs ids the way EcsRemapIds
+	// follows them: the type has EcsRemapIds and EcsCloneIds, or an
+	// ecs.Ref, or a type that has both, is reached through fields (all of
+	// them), pointers, slices, arrays and maps. Functions, channels,
+	// interfaces, type parameters and a raw ecs.Id are not followed (D60,
+	// D64).
+	HoldsRefs bool
+}
+
+// HasMethod reports whether the type declares the method name.
+func (n ImportedNamed) HasMethod(name string) bool {
+	for _, m := range n.Methods {
+		if m == name {
+			return true
+		}
+	}
+	return false
+}
+
 // ImportedStruct is the field list of an imported named struct type.
 type ImportedStruct struct {
 	PkgName string // name of the declaring package

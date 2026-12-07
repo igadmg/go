@@ -29,6 +29,7 @@ type DemoQuery struct {
 }
 type DemoWorld struct {
 	DemoEntity DemoEntityStorage
+	Watcher    WatcherStorage
 }
 type DemoLevel uint8
 type DemoFlags struct {
@@ -212,6 +213,15 @@ type LabelQuery struct {
 type WidgetsWorld struct {
 	Button ButtonStorage
 	Knob   KnobStorage
+}
+type Watched struct {
+	Things other.Things
+	Fn     other.ThingFunc
+}
+type Watcher struct {
+	ecs.MetaTag `ecs:"archetype"`
+	ecs.Archetype
+	W *Watched
 }
 
 const (
@@ -485,6 +495,24 @@ var _TempLinkDesc = &ecs.TypeDesc{
 }
 var TempLink_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.TempLink",
+	Version: 1,
+}
+var _WatchedDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Watched",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Things",
+		Type:  "other.Things",
+		Flags: 0,
+	}, {
+		Name:  "Fn",
+		Type:  "other.ThingFunc",
+		Flags: 0,
+	}},
+}
+var Watched_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Watched",
 	Version: 1,
 }
 
@@ -5225,6 +5253,271 @@ func (s *TempEntityStorage) Reset() {
 	s.compTempLink.Clear()
 }
 
+var _WatcherType = ecs.TypeId{
+	Name:    "gone.test/demo.Watcher",
+	Version: 1,
+}
+var Watcher_Type = &_WatcherType
+var _WatcherDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Watcher",
+	Kind:    ecs.KindArchetype,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "W",
+		Type:  "*Watched",
+		Flags: 0,
+	}},
+}
+
+func (s *WatcherStorage) EcsDesc() *ecs.TypeDesc {
+	return _WatcherDesc
+}
+
+func (e Watcher) EcsFields() []any {
+	return []any{e.W}
+}
+
+type WatcherStorage struct {
+	*ecs.BaseStorage
+	world       ecs.WorldT
+	compWatched ecs.ComponentStorage[Watched]
+}
+
+func NewWatcherStorage() *WatcherStorage {
+	s := &WatcherStorage{}
+	s.initBase()
+	return s
+}
+
+func (s *WatcherStorage) initBase() {
+	if _WatcherType.Id == 0 {
+		RegisterWorld()
+	}
+	if s.BaseStorage == nil {
+		b := ecs.MakeBaseStorageWorld(_WatcherType.Id, s.world)
+		s.BaseStorage = &b
+	}
+}
+
+func (s *WatcherStorage) TypeName() string {
+	return _WatcherType.Name
+}
+
+func (s *WatcherStorage) SetWorld(world ecs.WorldT) {
+	if s.BaseStorage != nil && s.world != world {
+		ecs.UnregisterStorage(s.world, s.TypeId(), s)
+	}
+	s.world = world
+	s.initBase()
+	s.BaseStorage.SetWorld(world)
+	ecs.RegisterStorage(world, s)
+}
+
+func (s *WatcherStorage) Version() int {
+	return _WatcherDesc.Version
+}
+
+func (s *WatcherStorage) EcsSaveStorage() ecs.SaveStorage {
+	return ecs.SaveStorage{
+		Name:       s.TypeName(),
+		Version:    s.Version(),
+		Hash:       s.EcsDesc().Fingerprint(),
+		Components: []string{},
+	}
+}
+
+func (s *WatcherStorage) ClearAll() {
+	s.Reset()
+}
+
+func (s *WatcherStorage) Make(size ...int) Watcher {
+	if len(size) > 1 {
+		panic("ecs: Watcher.Make: at most one block size")
+	}
+	if len(size) == 1 {
+		n := size[0]
+		if n <= 0 {
+			panic("ecs: Watcher.Make: block size must be positive")
+		}
+		block := s.ForgeBlock(n)
+		loc := s.Loc(block)
+		s.compWatched.NewBlock(loc)
+		return s.entityAt(block)
+	}
+	id := s.ForgeId()
+	loc := s.Loc(id)
+	s.compWatched.ReserveAt(loc)
+	*s.compWatched.At(loc) = *new(Watched)
+	return s.entityAt(id)
+}
+
+func (s *WatcherStorage) entityAt(id ecs.Id) Watcher {
+	e := Watcher{}
+	e.Id = id
+	loc := s.Loc(id)
+	e.W = s.compWatched.At(loc)
+	return e
+}
+
+func (s *WatcherStorage) Enum() func(yield func(Watcher) bool) {
+	return func(yield func(Watcher) bool) {
+		for id := range s.EntityIds() {
+			if !yield(s.entityAt(id)) {
+				return
+			}
+		}
+	}
+}
+
+func (s *WatcherStorage) Len() int {
+	return int(s.EntitiesCount())
+}
+
+func (s *WatcherStorage) Each(fn func(Watcher)) {
+	for e := range s.Enum() {
+		fn(e)
+	}
+}
+
+type WatcherStorageI interface {
+	AsWatcher(id ecs.Id) (Watcher, bool)
+	ReleaseId(id ecs.Id) bool
+}
+
+func (e Watcher) Ref() ecs.Ref[Watcher] {
+	return ecs.MakeRef[Watcher](e.Id)
+}
+
+func (e Watcher) RefFromId(id ecs.Id) ecs.Ref[Watcher] {
+	return ecs.MakeRef[Watcher](id)
+}
+
+func (Watcher) EcsLoad(id ecs.Id) (Watcher, bool) {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *WatcherStorage:
+		return s.load(id)
+	case WatcherStorageI:
+		return s.AsWatcher(id)
+	}
+	return Watcher{}, false
+}
+
+func (Watcher) EcsRelease(id ecs.Id) bool {
+	switch s := ecs.StorageFor(id.GetWorld(), id.GetType()).(type) {
+	case *WatcherStorage:
+		return s.release(id)
+	case WatcherStorageI:
+		return s.ReleaseId(id)
+	}
+	return false
+}
+
+func (Watcher) EcsHeldBy(s any) bool {
+	_, ok := s.(WatcherStorageI)
+	return ok
+}
+
+func (s *WatcherStorage) AsWatcher(id ecs.Id) (Watcher, bool) {
+	return s.load(id)
+}
+
+func (s *WatcherStorage) ReleaseId(id ecs.Id) bool {
+	return s.release(id)
+}
+
+func (s *WatcherStorage) load(id ecs.Id) (Watcher, bool) {
+	if !s.BaseStorage.IsCurrent(id) {
+		return Watcher{}, false
+	}
+	return s.entityAt(id), true
+}
+
+func (s *WatcherStorage) release(id ecs.Id) bool {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
+		return false
+	}
+	s.compWatched.FreeAt(loc)
+	return true
+}
+
+func (s *WatcherStorage) Free(e Watcher) bool {
+	return s.release(e.Id)
+}
+
+func (s *WatcherStorage) Save(w ecs.Encoder) error {
+	ecs.PackWorlds()
+	return s.SaveFiltered(w, nil)
+}
+
+func (s *WatcherStorage) EcsCompact(perm []int) {
+	ecs.CompactColumn(&s.compWatched, perm)
+}
+
+func (s *WatcherStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error {
+	ids := make([]ecs.Id, 0, s.Len())
+	for id := range s.EntityIds() {
+		ids = append(ids, id)
+	}
+	saved := make([]ecs.Id, len(ids))
+	for j, id := range ids {
+		saved[j] = filter.Id(id)
+	}
+	if err := w.Encode(saved); err != nil {
+		return err
+	}
+	if err := w.Encode(s.SavedBlocks()); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *WatcherStorage) Load(w ecs.Decoder) error {
+	return s.LoadRemap(w, nil)
+}
+
+func (s *WatcherStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
+	commit, err := s.EcsLoadPrepare(w, remap)
+	if err != nil {
+		return err
+	}
+	commit()
+	return nil
+}
+
+func (s *WatcherStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
+	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
+}
+
+func (s *WatcherStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
+	var ids []ecs.Id
+	if err := w.Decode(&ids); err != nil {
+		return nil, err
+	}
+	var blocks []int
+	if err := w.Decode(&blocks); err != nil {
+		return nil, err
+	}
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		s.Reset()
+		s.BaseStorage.CommitRestore(restored)
+		for _, id := range ids {
+			loc := s.Loc(id)
+			s.compWatched.ReserveAt(loc)
+		}
+	}, nil
+}
+
+func (s *WatcherStorage) Reset() {
+	s.FreeAll()
+	s.compWatched.Clear()
+}
+
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
@@ -5448,8 +5741,8 @@ func EachSharedQuery(s0 *AlphaStorage, s1 *BetaStorage) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_SubScreenType, &_TempEntityType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _SubScreenDesc, _TempEntityDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
-	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Watched_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
@@ -5468,6 +5761,7 @@ func NewDemoWorld() *DemoWorld {
 	w := &DemoWorld{}
 	ecs.ClaimWorld(_DemoWorldId, w)
 	w.DemoEntity.SetWorld(_DemoWorldId)
+	w.Watcher.SetWorld(_DemoWorldId)
 	return w
 }
 
@@ -5477,6 +5771,8 @@ func (w *DemoWorld) Destroy() {
 	}
 	w.DemoEntity.Reset()
 	ecs.UnregisterStorage(_DemoWorldId, w.DemoEntity.TypeId(), &w.DemoEntity)
+	w.Watcher.Reset()
+	ecs.UnregisterStorage(_DemoWorldId, w.Watcher.TypeId(), &w.Watcher)
 }
 
 func (w *DemoWorld) EcsWorldId() ecs.WorldT {
@@ -5484,13 +5780,16 @@ func (w *DemoWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *DemoWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.DemoEntity.EcsSaveStorage()}
+	return []ecs.SaveStorage{w.DemoEntity.EcsSaveStorage(), w.Watcher.EcsSaveStorage()}
 }
 
 func (w *DemoWorld) EcsRemapEvents(fn func(ecs.Id) ecs.Id) {}
 
 func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.DemoEntity.SaveFiltered(enc, filter); err != nil {
+		return err
+	}
+	if err := w.Watcher.SaveFiltered(enc, filter); err != nil {
 		return err
 	}
 	return nil
@@ -5515,6 +5814,12 @@ func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 				return nil, err
 			}
 			commits = append(commits, commit)
+		case "gone.test/demo.Watcher":
+			commit, err := w.Watcher.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		default:
 			if err := ecs.SkipStorage(dec, _DemoWorldId, st); err != nil {
 				return nil, err
@@ -5524,6 +5829,11 @@ func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 	if !seen["gone.test/demo.DemoEntity"] {
 		commits = append(commits, func() {
 			w.DemoEntity.Reset()
+		})
+	}
+	if !seen["gone.test/demo.Watcher"] {
+		commits = append(commits, func() {
+			w.Watcher.Reset()
 		})
 	}
 	return func() {
@@ -6143,6 +6453,12 @@ func (e *TempLink) ClearSaveRefs() {
 	})
 }
 
+func (e *Watched) ClearSaveRefs() {
+	e.EcsRemapIds(func(ecs.Id) ecs.Id {
+		return ecs.InvalidId
+	})
+}
+
 func (e TempEntity) ClearSaveRefs() {
 	if e.Link != nil {
 		e.Link.ClearSaveRefs()
@@ -6150,6 +6466,18 @@ func (e TempEntity) ClearSaveRefs() {
 }
 
 func (s *TempEntityStorage) ClearSaveRefs() {
+	for e := range s.Enum() {
+		e.ClearSaveRefs()
+	}
+}
+
+func (e Watcher) ClearSaveRefs() {
+	if e.W != nil {
+		e.W.ClearSaveRefs()
+	}
+}
+
+func (s *WatcherStorage) ClearSaveRefs() {
 	for e := range s.Enum() {
 		e.ClearSaveRefs()
 	}
@@ -6180,6 +6508,14 @@ func (c *TempLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 
 func (c *TempLink) EcsCloneIds() {}
 
+func (c *Watched) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
+	c.Things.EcsRemapIds(fn)
+}
+
+func (c *Watched) EcsCloneIds() {
+	c.Things.EcsCloneIds()
+}
+
 func (s *LinkerStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 	for c := range s.compDemoLink.All() {
 		c.EcsRemapIds(fn)
@@ -6188,6 +6524,12 @@ func (s *LinkerStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 
 func (s *TempEntityStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 	for c := range s.compTempLink.All() {
+		c.EcsRemapIds(fn)
+	}
+}
+
+func (s *WatcherStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
+	for c := range s.compWatched.All() {
 		c.EcsRemapIds(fn)
 	}
 }

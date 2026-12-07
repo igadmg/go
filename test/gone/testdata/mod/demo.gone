@@ -31,6 +31,7 @@ type DemoQuery query {
 // DemoWorld lists the entities that belong to it.
 type DemoWorld world {
 	DemoEntity
+	Watcher
 }
 
 // DemoLevel is a named field type of DemoFlags.
@@ -244,4 +245,14 @@ type LabelQuery query {
 type WidgetsWorld world {
 	Button
 	Knob
+}
+
+// Watcher holds refs through a non-struct type of package other (R12).
+type Watched struct {
+	Things other.Things
+	Fn     other.ThingFunc
+}
+
+type Watcher entity {
+	W *Watched
 }

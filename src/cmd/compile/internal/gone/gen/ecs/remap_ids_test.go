@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"cmd/compile/internal/gone"
+	"cmd/compile/internal/syntax"
 )
 
 // Every field that holds a ref is rewritten in place, unexported and
@@ -409,4 +410,162 @@ type W world {
 			t.Errorf("raw id in a type with its own methods reported: %q", e)
 		}
 	}
+}
+
+// A map key that reaches refs through a pointer is an error: Save could
+// not copy it and would rewrite the live value (R11, D67). An ecs.Ref key,
+// or a struct key that holds one by value, is fine.
+func TestMapKeyThroughPointer(t *testing.T) {
+	_, errs, _ := generateSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+type Edge struct{ To ecs.Ref[Data] }
+type Pair struct{ A, B ecs.Ref[Data] }
+type Wrap struct{ e *Edge }
+type Plain struct{ n *int }
+
+type Graph struct {
+	byPtr   map[*Edge]int
+	byWrap  map[Wrap]int
+	byArr   map[[2]*Edge]int
+	byRef   map[ecs.Ref[Data]]int
+	byPair  map[Pair]int
+	byPlain map[*Plain]int
+}
+
+type G entity { G *Graph }
+`)
+	want := []string{"map key *Edge", "map key Wrap", "map key [2]*Edge"}
+	if len(errs) != len(want) {
+		t.Fatalf("errors = %q, want %d", errs, len(want))
+	}
+	for i, w := range want {
+		if !strings.Contains(errs[i], "ecs: "+w+" reaches ecs ids through a pointer") || !strings.Contains(errs[i], "(D67)") {
+			t.Errorf("error %d = %q, want %q", i, errs[i], w)
+		}
+	}
+}
+
+// make names the map type the way the file of the generated method can:
+// a named map type by its name, another one with that file's imports (R9).
+func TestRemapMapTypeInOtherFile(t *testing.T) {
+	out, errs := generateFiles(t, nil, `package demo
+
+import (
+	e "ecs"
+	g "math"
+)
+
+type Data struct{ X int }
+
+type ByRef = map[e.Ref[Data]]int
+
+type Inline = struct{ m map[e.Ref[Data]]g.Float64Bits }
+
+var _ = g.Pi
+`, `package demo
+
+import "ecs"
+
+type Holder struct {
+	m  ByRef
+	in Inline
+	_r ecs.Ref[Data]
+}
+
+type Box entity { H *Holder }
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	for _, want := range []string{
+		"m0 := make(ByRef, len(c.m))",
+		"m0 := make(map[ecs.Ref[Data]]math.Float64Bits, len(c.in.m))",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "e.Ref") {
+		t.Errorf("output names the other file's import e:\n%s", out)
+	}
+}
+
+// namedImports adds gone.NamedTypes to fakeImports, as the compiler's
+// imports have it.
+type namedImports struct {
+	fakeImports
+	named map[string]gone.ImportedNamed
+}
+
+func (n namedImports) Named(path, name string) (gone.ImportedNamed, bool) {
+	v, ok := n.named[path+"."+name]
+	return v, ok
+}
+
+// With the compiler's imports a type of another package is judged by its
+// types (R12): a non-struct with the methods is rewritten, a struct whose
+// refs are only behind a function is not, and needs no methods.
+func TestForeignHasFromTypes(t *testing.T) {
+	both := []string{"EcsCloneIds", "EcsRemapIds"}
+	imps := namedImports{
+		fakeImports: fakeImports{
+			"x/o.Cb": {PkgName: "o", Fields: []gone.ImportedField{{Name: "F", Exported: true, Type: "func() ecs.Ref[x/o.T]"}}},
+		},
+		named: map[string]gone.ImportedNamed{
+			"x/o.Refs": {Methods: both, HoldsRefs: true},
+			"x/o.Cb":   {},
+			"x/o.Bare": {HoldsRefs: true}, // refs, but no methods
+		},
+	}
+	out, errs := eventSource(t, imps, `package demo
+
+import (
+	"ecs"
+	"x/o"
+)
+
+type Data struct{ X int }
+type H struct {
+	refs o.Refs
+	cb   o.Cb
+	bare o.Bare
+	_r   ecs.Ref[Data]
+}
+type E entity { H *H }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "x/o.Bare holds ecs ids but has no EcsRemapIds and EcsCloneIds") {
+		t.Errorf("errors = %q, want one about x/o.Bare", errs)
+	}
+	if !strings.Contains(out, "c.refs.EcsRemapIds(fn)") {
+		t.Errorf("o.Refs is not rewritten:\n%s", out)
+	}
+	if strings.Contains(out, "c.cb.") {
+		t.Errorf("o.Cb is rewritten:\n%s", out)
+	}
+}
+
+// generateFiles is eventSource for a package of several files.
+func generateFiles(t *testing.T, imports gone.Imports, srcs ...string) (string, []string) {
+	t.Helper()
+	var files []*syntax.File
+	for _, src := range srcs {
+		files = append(files, parse(t, src))
+	}
+	plan := gone.NewPlan(files)
+	plan.Lower(new(allSink))
+	sink := new(allSink)
+	outs, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, Imports: imports, DumpOnly: true}, sink)
+	if err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	var b strings.Builder
+	for _, out := range outs {
+		if err := gone.DumpGenerated(&b, out.Decls); err != nil {
+			t.Fatalf("DumpGenerated: %v", err)
+		}
+	}
+	return b.String(), sink.errs
 }
