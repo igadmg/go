@@ -778,8 +778,8 @@ func TestWriteMaterialized(t *testing.T) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatalf("materialize.json: %v\n%s", err, data)
 	}
-	if m.Format != 1 || m.Package != "example.com/p" {
-		t.Errorf("manifest = %+v, want format 1, package example.com/p", m)
+	if m.Format != materializedFormat || m.Package != "example.com/p" {
+		t.Errorf("manifest = %+v, want format %d, package example.com/p", m, materializedFormat)
 	}
 	want := []MaterializedFile{
 		{Source: "a.gone", Output: "a_1.go"},
