@@ -185,36 +185,6 @@ func TestPackRenumbers(t *testing.T) {
 	}
 }
 
-// A storage saved on its own is packed as well.
-func TestStorageSavePacks(t *testing.T) {
-	t.Cleanup(ecs.DestroyAllWorlds)
-	w := NewDemoWorld()
-	a := w.DemoEntity.Make()
-	b := w.DemoEntity.Make()
-	b.Data.Gold = 3
-	w.DemoEntity.Free(a)
-
-	var buf bytes.Buffer
-	if err := w.DemoEntity.Save(gobex.NewEncoder(&buf)); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	w.Destroy()
-	lw := NewDemoWorld()
-	if err := lw.DemoEntity.Load(gobex.NewDecoder(&buf)); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	n := 0
-	for e := range lw.DemoEntity.Enum() {
-		n++
-		if e.Id.GetId() != 1 || e.Data.Gold != 3 {
-			t.Fatalf("loaded %v Gold %d; want number 1, Gold 3", e.Id, e.Data.Gold)
-		}
-	}
-	if n != 1 {
-		t.Fatalf("loaded %d entities, want 1", n)
-	}
-}
-
 // onLoadCalls counts MultiWorld.OnLoad calls; onLoadErr is what it returns.
 var (
 	onLoadCalls int

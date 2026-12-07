@@ -93,8 +93,9 @@ type W world {
 			t.Errorf("%s handles the event queue as a storage:\n%s", fn, body)
 		}
 	}
-	if d := funcOf(out, "func (w *W) EcsLoad("); !strings.Contains(d, "EcsLoadNamed") {
-		t.Errorf("EcsLoad does not delegate to EcsLoadNamed:\n%s", d)
+	// A world is loaded by its storage names only (D68).
+	if strings.Contains(out, "func (w *W) EcsLoad(") {
+		t.Errorf("a positional EcsLoad is generated:\n%s", out)
 	}
 	if d := funcOf(out, "func (w *W) EcsRemapEvents("); !strings.Contains(d, "w.Ping.EcsRemapIds(fn)") || strings.Contains(d, "w.Mover") {
 		t.Errorf("EcsRemapEvents does not rewrite just the event queue:\n%s", d)
@@ -140,8 +141,8 @@ type W world {
 	if body := funcOf(out, "func (w *W) EcsStorages()"); strings.Contains(body, "w.PreUpdate") {
 		t.Errorf("the imported event queue is saved:\n%s", body)
 	}
-	if d := funcOf(out, "func (w *W) EcsLoad("); !strings.Contains(d, "EcsLoadNamed") {
-		t.Errorf("EcsLoad does not delegate to EcsLoadNamed:\n%s", d)
+	if d := funcOf(out, "func (w *W) EcsLoadNamed("); d == "" || strings.Contains(d, "w.PreUpdate") {
+		t.Errorf("EcsLoadNamed reads the imported event queue as a storage:\n%s", d)
 	}
 	if d := funcOf(out, "func (w *W) Destroy()"); !strings.Contains(d, "w.PreUpdate.Reset()") {
 		t.Errorf("Destroy does not reset the imported event queue:\n%s", d)

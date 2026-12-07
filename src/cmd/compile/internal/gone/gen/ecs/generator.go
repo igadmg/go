@@ -969,12 +969,6 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
 	b.WriteString("\treturn s.release(e.Id)\n}\n\n")
 
-	// A storage saved on its own is packed first, as ecs.Save packs: a load
-	// expects the dense form (D60).
-	fmt.Fprintf(&b, "func (s *%s) Save(w %s.Encoder) error {\n", storage, alias)
-	fmt.Fprintf(&b, "\t%s.PackWorlds()\n", alias)
-	b.WriteString("\treturn s.SaveFiltered(w, nil)\n}\n\n")
-
 	// EcsCompact moves the components to their packed slots (PackWorlds):
 	// new slot j gets old slot perm[j].
 	fmt.Fprintf(&b, "func (s *%s) EcsCompact(perm []int) {\n", storage)
@@ -983,6 +977,11 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	}
 	b.WriteString("}\n\n")
 
+	// A storage is saved and loaded only as a part of its worlds (ecs.Save,
+	// ecs.Load, D68): the save header, the shared id remap and the packing
+	// belong to the worlds. SaveFiltered and EcsLoadPrepareNamed are the
+	// storage's sections of the world's EcsSave and EcsLoadNamed.
+	//
 	// SaveFiltered writes the storage, packed already, in the dense form of
 	// a save (D61): its ids and the ids inside components go through filter,
 	// which numbers them without holes, drops refs to worlds that are not
@@ -1013,25 +1012,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 
-	fmt.Fprintf(&b, "func (s *%s) Load(w %s.Decoder) error {\n", storage, alias)
-	b.WriteString("\treturn s.LoadRemap(w, nil)\n}\n\n")
-
-	// LoadRemap reads what Save wrote and replaces the storage with it.
-	fmt.Fprintf(&b, "func (s *%s) LoadRemap(w %s.Decoder, remap *%s.IdRemap) error {\n", storage, alias, alias)
-	b.WriteString("\tcommit, err := s.EcsLoadPrepare(w, remap)\n")
-	b.WriteString("\tif err != nil {\n\t\treturn err\n\t}\n")
-	b.WriteString("\tcommit()\n\treturn nil\n}\n\n")
-
-	// EcsLoadPrepare reads what Save wrote without changing the storage and
-	// returns the function that puts it in (DF6): ecs.Load reads every
+	// EcsLoadPrepareNamed reads what SaveFiltered wrote without changing the
+	// storage and returns the function that puts it in (DF6): ecs.Load reads every
 	// storage first, so a broken save leaves the worlds as they were. Ids of
 	// the storage itself, blocks included, are rebound to it by
 	// PrepareRestore, with new numbers (a load reissues ids, D61), and the
 	// mapping from the saved ids is added to remap. Ids inside components
 	// (refs to other entities) are translated with remap when the load
 	// commits: by then every storage of the save has added its mapping.
-	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepare(w %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", storage, alias, alias)
-	fmt.Fprintf(&b, "\treturn s.EcsLoadPrepareNamed(w, remap, %s.SaveStorage{})\n}\n\n", alias)
 	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepareNamed(w %s.Decoder, remap *%s.IdRemap, saved %s.SaveStorage) (func(), error) {\n", storage, alias, alias, alias)
 	b.WriteString("\tremap = remap.OrLocal()\n")
 	b.WriteString("\tvar ids []" + alias + ".Id\n")
@@ -1452,14 +1440,12 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	}
 	b.WriteString("\treturn nil\n}\n\n")
 
-	// EcsLoad reads the storage sections named in the save. A storage added
+	// EcsLoadNamed reads the storage sections named in the save. A storage added
 	// to the world after the save has no section and is reset; a saved
 	// storage missing from the world is skipped if its type was declared
 	// removed (ecs.RegisterRemovedStorage, R5), else the save is invalid
 	// (DF4). Nothing is
 	// changed before the returned function is called (DF6).
-	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", name, alias, alias)
-	fmt.Fprintf(&b, "\treturn w.EcsLoadNamed(dec, remap, w.EcsStorages())\n}\n\n")
 	fmt.Fprintf(&b, "func (w *%s) EcsLoadNamed(dec %s.Decoder, remap *%s.IdRemap, saved []%s.SaveStorage) (func(), error) {\n", name, alias, alias, alias)
 	b.WriteString("\tseen := map[string]bool{}\n")
 	b.WriteString("\tvar commits []func()\n")

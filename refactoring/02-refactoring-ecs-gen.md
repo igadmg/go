@@ -23,8 +23,8 @@
 ## B. Save/Load: пути, вытесненные D57/D60/D62
 | # | Что | Действие · риск |
 |---|-----|-----------------|
-| B1 | Позиционный Load. Каждый мир реализует `EcsLoadNamed`, `EcsLoad` — лишь обёртка. Ветки `save_worlds.go:198-207` и вызов в `:222` мертвы | `EcsLoadNamed` → в `SavableWorld`, удалить `EcsLoad`/`StoragesLoader` · низкий |
-| B2 | API сохранения уровня storage (`Save`, `Load`, `LoadRemap`, `EcsLoadPrepare`; `generator.go:986, 1027`). Эти методы вызывают только друг друга, при этом `Save` пакует все миры (R18 в ревью) | Удалить 4 метода на сущность: golden сократится · низкий |
+| B1 | ✅ D68. Позиционный Load. Каждый мир реализует `EcsLoadNamed`, `EcsLoad` — лишь обёртка. Ветки `save_worlds.go:198-207` и вызов в `:222` мертвы | `EcsLoadNamed` → в `SavableWorld`, удалить `EcsLoad`/`StoragesLoader` · низкий |
+| B2 | ✅ D68. API сохранения уровня storage (`Save`, `Load`, `LoadRemap`, `EcsLoadPrepare`; `generator.go:986, 1027`). Эти методы вызывают только друг друга, при этом `Save` пакует все миры (R18 в ревью) | Удалить 4 метода на сущность: golden сократится · низкий |
 | B3 | Чтение формата 5 (`save_worlds.go:132-136`, `remap.go:15-18`, ветка `all := len(saved.Components)==0` в `generator.go:1060`) | Удалить, если старых сейвов нет · **решение за пользователем** |
 | B4 | Две таблицы storage: плотная `storageTables` и `storageByWorldType sync.Map` (последняя нужна только для надгробий и обхода в `PackWorlds`) | Хранить надгробия в плотной таблице, sync.Map удалить. Заодно уйдёт незащищённый обход (R19) · средний |
 
@@ -61,7 +61,7 @@
 ## Топ-5 структурных рефакторингов
 1. **Разрезать `gen/ecs/generator.go`** (1608 строк; `Generate` — 544, `renderStorage` — 322) на `collect.go`, `storage.go`, `save.go`, `world.go`, `query.go`. Фазы `Generate` возвращают структуры. Поведение не меняется, регрессии ловит golden.
 2. **Единый слой синтаксических утилит в `gone`**: `ParseECSTag`, `FileImports`, `line`, `embeddedName`, сортировки (C2–C4). Около −200 строк, и разбор тегов перестанет расходиться.
-3. **Один API сохранения, на уровне мира** (B1–B3): без storage-level Save/Load, без позиционного `EcsLoad`, без формата 5. Golden −10–15 %.
+3. **Один API сохранения, на уровне мира** (B1–B3): ~~без storage-level Save/Load, без позиционного `EcsLoad`~~ — сделано (D68, golden −332 строки); остаётся формат 5 (B3).
 4. **Один реестр storage** (A1–A3, B4): плотная таблица `[MaxWorlds][]any` с надгробиями вместо двух sync.Map, плотной таблицы и MainWorld.
 5. **Общий visitor «где в типе лежат Id»** (C1, C5 + R6/R7/R8 из ревью): один классификатор для `EcsRemapIds`, `EcsCloneIds`, `ClearSaveRefs` и аксессоров `as.go`.
 

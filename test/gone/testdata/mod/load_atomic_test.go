@@ -74,8 +74,9 @@ func TestLoadRejectsHugeEntityNumber(t *testing.T) {
 			t.Fatalf("Encode: %v", err)
 		}
 	}
-	if err := w.Overlay.Load(gobex.NewDecoder(&buf)); !errors.Is(err, ecs.ErrInvalidSave) {
-		t.Fatalf("Load = %v, want ErrInvalidSave", err)
+	// The storage section alone, as ecs.Load reads it (D68).
+	if _, err := w.Overlay.EcsLoadPrepareNamed(gobex.NewDecoder(&buf), nil, ecs.SaveStorage{}); !errors.Is(err, ecs.ErrInvalidSave) {
+		t.Fatalf("EcsLoadPrepareNamed = %v, want ErrInvalidSave", err)
 	}
 	if !w.Overlay.IsCurrent(keep.Id) || w.Overlay.EntitiesCount() != 1 {
 		t.Fatal("a rejected storage load changed the storage")

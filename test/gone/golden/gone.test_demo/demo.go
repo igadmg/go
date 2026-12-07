@@ -1009,11 +1009,6 @@ func (s *AlphaStorage) Free(e Alpha) bool {
 	return s.release(e.Id)
 }
 
-func (s *AlphaStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *AlphaStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compSharedPos, perm)
 }
@@ -1042,23 +1037,6 @@ func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error
 		return err
 	}
 	return nil
-}
-
-func (s *AlphaStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *AlphaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *AlphaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -1315,11 +1293,6 @@ func (s *BetaStorage) Free(e Beta) bool {
 	return s.release(e.Id)
 }
 
-func (s *BetaStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *BetaStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compSharedPos, perm)
 }
@@ -1340,23 +1313,6 @@ func (s *BetaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 		return err
 	}
 	return nil
-}
-
-func (s *BetaStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *BetaStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *BetaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -1611,11 +1567,6 @@ func (s *ButtonStorage) Free(e Button) bool {
 	return s.release(e.Id)
 }
 
-func (s *ButtonStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *ButtonStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compPos, perm)
 	ecs.CompactColumn(&s.compFancyLabel, perm)
@@ -1662,23 +1613,6 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 		return err
 	}
 	return nil
-}
-
-func (s *ButtonStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *ButtonStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -2022,11 +1956,6 @@ func (s *DeepScreenStorage) Free(e DeepScreen) bool {
 	return s.release(e.Id)
 }
 
-func (s *DeepScreenStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *DeepScreenStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compScreenLayout, perm)
 	ecs.CompactColumn(&s.compDeepView, perm)
@@ -2073,23 +2002,6 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 		return err
 	}
 	return nil
-}
-
-func (s *DeepScreenStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *DeepScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -2402,11 +2314,6 @@ func (s *DemoEntityStorage) Free(e DemoEntity) bool {
 	return s.release(e.Id)
 }
 
-func (s *DemoEntityStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *DemoEntityStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compDemoComponent, perm)
 	ecs.CompactColumn(&s.compTime, perm)
@@ -2436,23 +2343,6 @@ func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 		return err
 	}
 	return nil
-}
-
-func (s *DemoEntityStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *DemoEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *DemoEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -2711,11 +2601,6 @@ func (s *ImportedDataStorage) Free(e ImportedData) bool {
 	return s.release(e.Id)
 }
 
-func (s *ImportedDataStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *ImportedDataStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compAccessComponent, perm)
 }
@@ -2736,23 +2621,6 @@ func (s *ImportedDataStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter
 		return err
 	}
 	return nil
-}
-
-func (s *ImportedDataStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *ImportedDataStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *ImportedDataStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -3016,11 +2884,6 @@ func (s *KnobStorage) Free(e Knob) bool {
 	return s.release(e.Id)
 }
 
-func (s *KnobStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *KnobStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compPos, perm)
 	ecs.CompactColumn(&s.compFancyLabel, perm)
@@ -3067,23 +2930,6 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 		return err
 	}
 	return nil
-}
-
-func (s *KnobStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *KnobStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -3386,11 +3232,6 @@ func (s *LinkerStorage) Free(e Linker) bool {
 	return s.release(e.Id)
 }
 
-func (s *LinkerStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *LinkerStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compDemoLink, perm)
 }
@@ -3419,23 +3260,6 @@ func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 		return err
 	}
 	return nil
-}
-
-func (s *LinkerStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *LinkerStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *LinkerStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -3693,11 +3517,6 @@ func (s *OverlayStorage) Free(e Overlay) bool {
 	return s.release(e.Id)
 }
 
-func (s *OverlayStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *OverlayStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compDemoComponent, perm)
 }
@@ -3726,23 +3545,6 @@ func (s *OverlayStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) err
 		return err
 	}
 	return nil
-}
-
-func (s *OverlayStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *OverlayStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *OverlayStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -4009,11 +3811,6 @@ func (s *PairEntityStorage) Free(e PairEntity) bool {
 	return s.release(e.Id)
 }
 
-func (s *PairEntityStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *PairEntityStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compPairA, perm)
 	ecs.CompactColumn(&s.compPairB, perm)
@@ -4051,23 +3848,6 @@ func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 		return err
 	}
 	return nil
-}
-
-func (s *PairEntityStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *PairEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *PairEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -4378,11 +4158,6 @@ func (s *PlainScreenStorage) Free(e PlainScreen) bool {
 	return s.release(e.Id)
 }
 
-func (s *PlainScreenStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *PlainScreenStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compScreenLayout, perm)
 	ecs.CompactColumn(&s.compScreenView, perm)
@@ -4429,23 +4204,6 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 		return err
 	}
 	return nil
-}
-
-func (s *PlainScreenStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *PlainScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -4810,11 +4568,6 @@ func (s *SubScreenStorage) Free(e SubScreen) bool {
 	return s.release(e.Id)
 }
 
-func (s *SubScreenStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *SubScreenStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compScreenLayout, perm)
 	ecs.CompactColumn(&s.compSubScreenView, perm)
@@ -4861,23 +4614,6 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 		return err
 	}
 	return nil
-}
-
-func (s *SubScreenStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *SubScreenStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -5180,11 +4916,6 @@ func (s *TempEntityStorage) Free(e TempEntity) bool {
 	return s.release(e.Id)
 }
 
-func (s *TempEntityStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *TempEntityStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compTempLink, perm)
 }
@@ -5205,23 +4936,6 @@ func (s *TempEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 		return err
 	}
 	return nil
-}
-
-func (s *TempEntityStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *TempEntityStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *TempEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -5445,11 +5159,6 @@ func (s *WatcherStorage) Free(e Watcher) bool {
 	return s.release(e.Id)
 }
 
-func (s *WatcherStorage) Save(w ecs.Encoder) error {
-	ecs.PackWorlds()
-	return s.SaveFiltered(w, nil)
-}
-
 func (s *WatcherStorage) EcsCompact(perm []int) {
 	ecs.CompactColumn(&s.compWatched, perm)
 }
@@ -5470,23 +5179,6 @@ func (s *WatcherStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) err
 		return err
 	}
 	return nil
-}
-
-func (s *WatcherStorage) Load(w ecs.Decoder) error {
-	return s.LoadRemap(w, nil)
-}
-
-func (s *WatcherStorage) LoadRemap(w ecs.Decoder, remap *ecs.IdRemap) error {
-	commit, err := s.EcsLoadPrepare(w, remap)
-	if err != nil {
-		return err
-	}
-	commit()
-	return nil
-}
-
-func (s *WatcherStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return s.EcsLoadPrepareNamed(w, remap, ecs.SaveStorage{})
 }
 
 func (s *WatcherStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
@@ -5795,10 +5487,6 @@ func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *DemoWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
-}
-
 func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
 	seen := map[string]bool{}
 	var commits []func()
@@ -5885,10 +5573,6 @@ func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *LinkWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
-}
-
 func (w *LinkWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
 	seen := map[string]bool{}
 	var commits []func()
@@ -5968,10 +5652,6 @@ func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 		return err
 	}
 	return nil
-}
-
-func (w *MultiWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
 }
 
 func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
@@ -6060,10 +5740,6 @@ func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	return nil
 }
 
-func (w *OverlayWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
-}
-
 func (w *OverlayWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
 	seen := map[string]bool{}
 	var commits []func()
@@ -6149,10 +5825,6 @@ func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 		return err
 	}
 	return nil
-}
-
-func (w *ScreenWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
 }
 
 func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
@@ -6256,10 +5928,6 @@ func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 		return err
 	}
 	return nil
-}
-
-func (w *WidgetsWorld) EcsLoad(dec ecs.Decoder, remap *ecs.IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
 }
 
 func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ecs.SaveStorage) (func(), error) {
