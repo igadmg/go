@@ -5516,7 +5516,9 @@ func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _DemoWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.DemoEntity"] {
@@ -5593,7 +5595,9 @@ func (w *LinkWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _LinkWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.Linker"] {
@@ -5682,7 +5686,9 @@ func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []e
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _MultiWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.Alpha"] {
@@ -5764,7 +5770,9 @@ func (w *OverlayWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved [
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _OverlayWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.Overlay"] {
@@ -5865,7 +5873,9 @@ func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _ScreenWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.PlainScreen"] {
@@ -5964,7 +5974,9 @@ func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved [
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			if err := ecs.SkipStorage(dec, _WidgetsWorldId, st); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if !seen["gone.test/demo.Button"] {

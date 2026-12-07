@@ -194,8 +194,16 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 					return fmt.Errorf("%w: world %s storage %s saved twice", ErrInvalidSave, hw.Name, st.Name)
 				}
 				seen[st.Name] = true
-				if !curByName[st.Name] {
-					return fmt.Errorf("%w: world %s has no storage %s", ErrInvalidSave, hw.Name, st.Name)
+				if curByName[st.Name] {
+					continue
+				}
+				// A removed type: its section is skipped (R5), if the
+				// program says so and the save lists its components.
+				if !IsRemovedStorage(st.Name) {
+					return errRemovedStorage(hw.Name, st.Name)
+				}
+				if header.Format < 6 {
+					return fmt.Errorf("%w: world %s storage %s was removed, and a format %d save cannot skip it", ErrInvalidSave, hw.Name, st.Name, header.Format)
 				}
 			}
 		} else {

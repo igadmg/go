@@ -1454,7 +1454,9 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 
 	// EcsLoad reads the storage sections named in the save. A storage added
 	// to the world after the save has no section and is reset; a saved
-	// storage missing from the world is an invalid save (DF4). Nothing is
+	// storage missing from the world is skipped if its type was declared
+	// removed (ecs.RegisterRemovedStorage, R5), else the save is invalid
+	// (DF4). Nothing is
 	// changed before the returned function is called (DF6).
 	fmt.Fprintf(&b, "func (w *%s) EcsLoad(dec %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", name, alias, alias)
 	fmt.Fprintf(&b, "\treturn w.EcsLoadNamed(dec, remap, w.EcsStorages())\n}\n\n")
@@ -1471,10 +1473,10 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 		b.WriteString("\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n")
 		b.WriteString("\t\t\tcommits = append(commits, commit)\n")
 	}
-	// Any other name is a storage the world does not declare: an invalid
-	// save.
+	// Any other name is a storage the world does not declare: skipped when
+	// its type was declared removed, an invalid save otherwise (R5).
 	b.WriteString("\t\tdefault:\n")
-	b.WriteString("\t\t\treturn nil, " + alias + ".ErrInvalidSave\n")
+	fmt.Fprintf(&b, "\t\t\tif err := %s.SkipStorage(dec, _%sId, st); err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n", alias, name)
 	b.WriteString("\t\t}\n\t}\n")
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tif !seen[%q] {\n\t\tcommits = append(commits, func() { w.%s.Reset() })\n\t}\n", f.typeName, f.field)
