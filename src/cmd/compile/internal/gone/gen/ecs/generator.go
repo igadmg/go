@@ -653,7 +653,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	outputs = append(outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
 	// Every id of world data is rewritten in place when Save packs the
 	// worlds (D60).
-	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, dtos, ext, sink)...)
+	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, dtos, events, ext, sink)...)
 
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts. Neither may a build with

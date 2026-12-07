@@ -314,6 +314,13 @@ func (s goneSink) Errorf(pos syntax.Pos, format string, args ...any) {
 	base.ErrorfAt(s.m.makeXPos(pos), 0, format, args...)
 }
 
+var _ gone.Warner = goneSink{}
+
+// Warnf reports a warning: it is printed, the build goes on.
+func (s goneSink) Warnf(pos syntax.Pos, format string, args ...any) {
+	base.WarnfAt(s.m.makeXPos(pos), "warning: "+format, args...)
+}
+
 // goneImports describes imported struct types for generators (gone.Imports)
 // from export data, without a type check of the package being compiled.
 type goneImports struct {

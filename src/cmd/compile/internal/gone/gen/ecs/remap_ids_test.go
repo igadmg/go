@@ -11,10 +11,11 @@ import (
 	"cmd/compile/internal/gone"
 )
 
-// Every field that holds an id is rewritten in place, unexported and
-// transient ones too; a storage rewrites the columns that hold ids.
+// Every field that holds a ref is rewritten in place, unexported and
+// transient ones too; a storage rewrites the columns that hold refs. A raw
+// ecs.Id is not rewritten: the generator warns about it (D64).
 func TestRemapIds(t *testing.T) {
-	out, errs := eventSource(t, nil, `package demo
+	out, errs, warns := generateSource(t, nil, `package demo
 
 import "ecs"
 
@@ -22,20 +23,29 @@ type Data struct{ X int }
 
 type Inner struct{ to ecs.Ref[Data] }
 
+type Twin Inner
+
+type Refs []ecs.Ref[Data]
+
 type Ids []ecs.Id
 
 type Link struct {
 	Inner
-	Owner  ecs.Id `+"`ecs:\"transient\"`"+`
+	Owner  ecs.Ref[Data] `+"`ecs:\"transient\"`"+`
 	all    []ecs.Ref[Data]
 	next   *Inner
-	byId   map[ecs.Id]int
+	byRef  map[ecs.Ref[Data]]int
 	named  map[string][]ecs.Ref[Data]
-	grid   [4]ecs.Id
-	list   Ids
+	grid   [4]ecs.Ref[Data]
+	list   Refs
+	twin   Twin
 	anon   struct{ r ecs.Ref[Data] }
 	plain  int
-	fn     func() ecs.Id
+	fn     func() ecs.Ref[Data]
+	raw    ecs.Id
+	rawMap map[ecs.Id]int
+	rawArr [4]ecs.Id
+	rawIds Ids
 }
 
 type Pos struct{ X, Y int }
@@ -48,16 +58,28 @@ type Node entity {
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", errs)
 	}
+	if len(warns) != 4 {
+		t.Errorf("warnings = %q, want 4: raw, rawMap, rawArr, Ids", warns)
+	}
+	for _, w := range warns {
+		if !strings.Contains(w, "raw ecs.Id in world data is not supported") {
+			t.Errorf("warning %q", w)
+		}
+	}
 	for _, want := range []string{
 		"func (c *Inner) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.to.Id = fn(c.to.Id) }",
 		"c.Inner.EcsRemapIds(fn)",
-		"c.Owner = fn(c.Owner)",
+		"c.Owner.Id = fn(c.Owner.Id)",
 		"for i0 := range c.all { c.all[i0].Id = fn(c.all[i0].Id) }",
 		"if c.next != nil { c.next.EcsRemapIds(fn) }",
-		"if len(c.byId) > 0 { m0 := make(map[ecs.Id]int, len(c.byId)); for k0, v0 := range c.byId { var ok bool; if k0, ok = ecs.RemapKey(k0, fn); !ok { continue }; m0[k0] = v0 }; c.byId = m0 }",
+		"if len(c.byRef) > 0 { m0 := make(map[ecs.Ref[Data]]int, len(c.byRef)); for k0, v0 := range c.byRef { var ok bool; if k0.Id, ok = ecs.RemapKey(k0.Id, fn); !ok { continue }; m0[k0] = v0 }; c.byRef = m0 }",
 		"for k0, v0 := range c.named { for i1 := range v0 { v0[i1].Id = fn(v0[i1].Id) }; c.named[k0] = v0 }",
-		"for i0 := range c.grid { c.grid[i0] = fn(c.grid[i0]) }",
-		"for i0 := range c.list { c.list[i0] = fn(c.list[i0]) }",
+		"for i0 := range c.grid { c.grid[i0].Id = fn(c.grid[i0].Id) }",
+		"func (c *Refs) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for i0 := range (*c) { (*c)[i0].Id = fn((*c)[i0].Id) } }",
+		"func (c *Refs) EcsCloneIds() { (*c) = ecs.CloneSlice((*c)) }",
+		"c.list.EcsRemapIds(fn)",
+		"func (c *Twin) EcsRemapIds(fn func(ecs.Id) ecs.Id) { (*(*Inner)(c)).EcsRemapIds(fn) }",
+		"c.twin.EcsRemapIds(fn)",
 		"c.anon.r.Id = fn(c.anon.r.Id)",
 		"func (s *NodeStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for c := range s.compLink.All() { c.EcsRemapIds(fn) } }",
 	} {
@@ -65,7 +87,7 @@ type Node entity {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"c.plain", "c.fn", "(c *Pos) EcsRemapIds", "(c *Data) EcsRemapIds"} {
+	for _, bad := range []string{"c.plain", "c.fn", "c.raw", "(c *Ids)", "(c *Pos) EcsRemapIds", "(c *Data) EcsRemapIds"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("output contains %q:\n%s", bad, out)
 		}
@@ -111,6 +133,7 @@ import "ecs"
 type Data struct{ X int }
 type Link struct{ to ecs.Ref[Data] }
 func (c *Link) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.to.Id = fn(c.to.Id) }
+func (c *Link) EcsCloneIds() {}
 
 type E entity { L *Link }
 `)
@@ -131,7 +154,8 @@ type E entity { L *Link }
 // an error.
 func TestRemapIdsWithoutReflection(t *testing.T) {
 	imps := fakeImports{
-		"x/plain.Holder": {PkgName: "plain", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Id"}}},
+		"x/plain.Holder": {PkgName: "plain", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Ref[x/plain.T]"}}},
+		"x/raw.Holder":   {PkgName: "raw", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Id"}}},
 		"x/gonep.Holder": {PkgName: "gonep", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Id"}}, Methods: []string{"EcsCloneIds", "EcsRemapIds"}},
 	}
 	out, errs := eventSource(t, imps, `package demo
@@ -140,6 +164,7 @@ import (
 	"ecs"
 	"x/gonep"
 	"x/plain"
+	"x/raw"
 )
 
 type Data struct{ X int }
@@ -150,16 +175,17 @@ type Pair[K comparable, V any] struct {
 	n    int
 }
 
-type Key struct{ A, B ecs.Id }
+type Key struct{ A, B ecs.Ref[Data] }
 
 type Link struct {
 	Gens  []ecs.Ref[Data]
-	P     *ecs.Id
-	pairs Pair[ecs.Id, int]
+	P     *ecs.Ref[Data]
+	pairs Pair[ecs.Ref[Data], int]
 	ints  Pair[int, int]
-	byKey map[Key][]ecs.Id
+	byKey map[Key][]ecs.Ref[Data]
 	g     gonep.Holder
 	p     plain.Holder
+	r     raw.Holder
 	To    ecs.Ref[Data]   `+"`ecs:\"dto\"`"+`
 	More  []ecs.Ref[Data] `+"`ecs:\"dto\"`"+`
 }
@@ -177,7 +203,7 @@ type Node entity {
 		"c.pairs.EcsRemapIds(fn)",
 		"if !ecs.RemapKeyFunc(fn, func(fn func(ecs.Id) ecs.Id) { k0.EcsRemapIds(fn) }) { continue }",
 		"c.g.EcsRemapIds(fn)",
-		"func (c *Link) EcsCloneIds() { c.Gens = ecs.CloneSlice(c.Gens); if c.P != nil { p0 := *c.P; c.P = &p0 }; c.pairs.EcsCloneIds(); if c.byKey != nil { m0 := make(map[Key][]ecs.Id, len(c.byKey)); for k0, v0 := range c.byKey { v0 = ecs.CloneSlice(v0); m0[k0] = v0 }; c.byKey = m0 }; c.g.EcsCloneIds(); c.p.EcsCloneIds(); c.More = ecs.CloneSlice(c.More) }",
+		"func (c *Link) EcsCloneIds() { c.Gens = ecs.CloneSlice(c.Gens); if c.P != nil { p0 := *c.P; c.P = &p0 }; c.pairs.EcsCloneIds(); if c.byKey != nil { m0 := make(map[Key][]ecs.Ref[Data], len(c.byKey)); for k0, v0 := range c.byKey { v0 = ecs.CloneSlice(v0); m0[k0] = v0 }; c.byKey = m0 }; c.g.EcsCloneIds(); c.p.EcsCloneIds(); c.More = ecs.CloneSlice(c.More) }",
 		"func (c *LinkDto) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.To.Id = fn(c.To.Id); for i0 := range c.More { c.More[i0].Id = fn(c.More[i0].Id) } }",
 		"func (c *LinkDto) EcsCloneIds() { c.More = ecs.CloneSlice(c.More) }",
 		"ecs.FilterSaved(vals0, filter)",
@@ -186,7 +212,7 @@ type Node entity {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"RemapValue", "c.ints", "c.n", "(c *Data) EcsRemapIds"} {
+	for _, bad := range []string{"RemapValue", "c.ints", "c.n", "c.r.", "(c *Data) EcsRemapIds"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("output contains %q:\n%s", bad, out)
 		}
@@ -207,18 +233,20 @@ import (
 	"goex/deque"
 )
 
+type Data struct{ X int }
+
 type Cache[T any] struct{ d deque.Of[T] }
 
 type Link struct {
-	ids  Cache[ecs.Id]
-	raw  deque.Of[ecs.Id]
+	ids  Cache[ecs.Ref[Data]]
+	raw  deque.Of[ecs.Ref[Data]]
 	ints deque.Of[int]
 }
 
 type Node entity { Link *Link }
 `)
 	if len(errs) != 1 || !strings.Contains(errs[0], "goex/deque.Of holds ecs ids") {
-		t.Errorf("errors = %v, want one for the concrete deque.Of[ecs.Id]", errs)
+		t.Errorf("errors = %v, want one for the concrete deque.Of[ecs.Ref[Data]]", errs)
 	}
 	for _, want := range []string{
 		"func (c *Cache[T]) EcsRemapIds(fn func(ecs.Id) ecs.Id) { ecs.RemapAny(&c.d, fn) }",
@@ -231,5 +259,65 @@ type Node entity { Link *Link }
 	}
 	if strings.Contains(out, "c.ints") {
 		t.Errorf("deque.Of[int] is rewritten:\n%s", out)
+	}
+}
+
+// A type argument that holds refs only in a container is out of reach of
+// ecs.RemapAny: an error, not refs left stale. A named type for it has the
+// methods. A generic type that is not a struct gets them too (D64).
+func TestRemapIdsTypeArguments(t *testing.T) {
+	out, errs := eventSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+
+type Box[T any] struct{ v T }
+
+type List[T any] []T
+
+type Refs []ecs.Ref[Data]
+
+type Link struct {
+	bad  Box[[]ecs.Ref[Data]]
+	good Box[Refs]
+	ref  Box[ecs.Ref[Data]]
+	list List[ecs.Ref[Data]]
+}
+
+type Node entity { Link *Link }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "type argument []ecs.Ref[Data] holds refs that ecs.RemapAny cannot reach") {
+		t.Errorf("errors = %q, want one for Box[[]ecs.Ref[Data]]", errs)
+	}
+	for _, want := range []string{
+		"func (c *Box[T]) EcsRemapIds(fn func(ecs.Id) ecs.Id) { ecs.RemapAny(&c.v, fn) }",
+		"func (c *List[T]) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for i0 := range (*c) { ecs.RemapAny(&(*c)[i0], fn) } }",
+		"func (c *List[T]) EcsCloneIds() { (*c) = ecs.CloneSlice((*c)); for i0 := range (*c) { ecs.CloneAny(&(*c)[i0]) } }",
+		"c.good.EcsRemapIds(fn)",
+		"c.ref.EcsRemapIds(fn)",
+		"c.list.EcsRemapIds(fn)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+}
+
+// A type that declares one of the two methods must declare both: the other
+// one, generated from its fields, would not match it.
+func TestRemapIdsOneUserMethod(t *testing.T) {
+	_, errs := eventSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+type Link struct{ to ecs.Ref[Data] }
+func (c *Link) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.to.Id = fn(c.to.Id) }
+
+type E entity { L *Link }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "Link declares only one of EcsRemapIds and EcsCloneIds") {
+		t.Errorf("errors = %q, want one for Link", errs)
 	}
 }

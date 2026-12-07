@@ -28,6 +28,19 @@ type Sink interface {
 	Errorf(pos syntax.Pos, format string, args ...any)
 }
 
+// Warner is a Sink that also takes warnings: diagnostics that do not fail
+// the build. The compiler prints them with its errors.
+type Warner interface {
+	Warnf(pos syntax.Pos, format string, args ...any)
+}
+
+// Warnf reports a warning to s; a Sink that is not a Warner drops it.
+func Warnf(s Sink, pos syntax.Pos, format string, args ...any) {
+	if w, ok := s.(Warner); ok {
+		w.Warnf(pos, format, args...)
+	}
+}
+
 // Plan is the GONE state of one package.
 //
 // It is created after all files of the package have been parsed, and before
