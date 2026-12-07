@@ -9,7 +9,6 @@ import (
 	"slices"
 
 	"gamemath/vector2"
-	"goex/deque"
 )
 
 type Grid[T Entity[T]] struct {
@@ -32,17 +31,17 @@ func (g Grid[T]) Clamp(xy vector2.Int) vector2.Int {
 	return xy.Clamp0V(g.Size.AddXY(-1, -1))
 }
 
-func ReadGrid[T Entity[T], C any](g Grid[T], storage deque.Of[C]) []C {
-	return slices.Collect(func(yield func(C) bool) {
-		for i := range g.Size.Product() {
-			id := g.Start.Id.MakeId(g.Start.Id.GetId() + uint64(i)).Allocate()
-			t := storage.Item(id.GetIndex())
-
-			if !yield(*t) {
-				return
-			}
-		}
-	})
+// ReadGrid returns a copy of the components C of the cells of g, a block
+// of base, read from its column: the block's page (D63). It is nil when the
+// grid does not lie in a live block of base.
+func ReadGrid[T Entity[T], C any](g Grid[T], base *BaseStorage, column *ComponentStorage[C]) []C {
+	l := base.Loc(g.Start.Id)
+	page := column.Block(l)
+	n := g.Size.Product()
+	if page == nil || l.Index+n > len(page) {
+		return nil
+	}
+	return slices.Clone(page[l.Index : l.Index+n])
 }
 
 // Deprecated

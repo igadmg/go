@@ -4,7 +4,11 @@
 
 package ecs
 
-import "testing"
+import (
+	"testing"
+
+	"gamemath/vector2"
+)
 
 // A block has a page of its own in a column; the ordinary entities take
 // the deque by state slot, without holes for the block (D63). A pack moves
@@ -85,5 +89,77 @@ func TestBlockPagesAndPack(t *testing.T) {
 	}
 	if n != 4 {
 		t.Fatalf("All yields %d components, want 2 ordinary and 2 of the block", n)
+	}
+}
+
+// Loc finds a block member and the state slot of an ordinary number with
+// one search; it agrees with blockAt and StateIndex for every number.
+func TestLocOneSearch(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	var blocks []Id
+	for i := range 40 {
+		switch i % 5 {
+		case 1, 3:
+			blocks = append(blocks, s.ForgeBlock(1+i%4))
+		default:
+			s.ForgeId()
+		}
+	}
+	s.FreeEntity(blocks[2]) // a free window
+	for n := 1; n <= s.id_last; n++ {
+		id := MakeIdGenWorld(n, s.typeId, s.world, 1, 0).Allocate()
+		got := s.Loc(id)
+		want := Loc{Index: s.StateIndex(n) - 1}
+		if b := s.blockAt(n); b != nil {
+			want = Loc{Page: b.page, Index: n - b.start, Len: b.length}
+			if b.page == 0 {
+				want = Loc{Index: -1}
+			}
+		}
+		if got != want {
+			t.Fatalf("Loc(%d) = %+v, want %+v", n, got, want)
+		}
+	}
+}
+
+// A freed block page is zeroed and its memory goes to the next block with
+// that page number; ReadGrid reads a grid from the page.
+func TestBlockPageReuseAndReadGrid(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	var col ComponentStorage[int]
+	blk := s.ForgeBlock(6)
+	l := s.Loc(blk)
+	col.NewBlock(l)
+	for i := range col.Block(l) {
+		col.Block(l)[i] = i + 1
+	}
+
+	g := Grid[poolEnt]{Size: vector2.Make(2, 2), Start: Ref[poolEnt]{Id: blk.MakeId(blk.GetId() + 1)}}
+	if got := ReadGrid(g, &s, &col); len(got) != 4 || got[0] != 2 || got[3] != 5 {
+		t.Fatalf("ReadGrid = %v, want [2 3 4 5]", got)
+	}
+	if got := ReadGrid(Grid[poolEnt]{Size: vector2.Make(3, 3), Start: Ref[poolEnt]{Id: blk}}, &s, &col); got != nil {
+		t.Fatalf("ReadGrid past the block = %v, want nil", got)
+	}
+
+	held := &col.Block(l)[0]
+	s.FreeEntity(blk)
+	col.FreeAt(l)
+	if *held != 0 || col.Block(l) != nil {
+		t.Fatalf("freed page: held = %d, Block = %v; want zero and no page", *held, col.Block(l))
+	}
+	nb := s.ForgeBlock(4)
+	nl := s.Loc(nb)
+	col.NewBlock(nl)
+	page := col.Block(nl)
+	if nl.Page != l.Page || &page[0] != held {
+		t.Fatal("the next block did not reuse the page memory")
+	}
+	for _, v := range page {
+		if v != 0 {
+			t.Fatalf("reused page = %v, want zero", page)
+		}
 	}
 }

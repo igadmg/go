@@ -852,7 +852,9 @@ func (s *ComponentStorage[T]) ReserveAt(l Loc) {
 	}
 }
 
-// NewBlock gives the block of l a new page of zero components.
+// NewBlock gives the block of l a page of zero components. The memory of
+// a freed page with that number is reused when it is large enough: FreeAt
+// zeroed it, so a block costs one zeroing, on free, not two.
 func (s *ComponentStorage[T]) NewBlock(l Loc) {
 	p := l.Page - 1
 	if p < 0 {
@@ -861,11 +863,26 @@ func (s *ComponentStorage[T]) NewBlock(l Loc) {
 	if p >= len(s.blocks) {
 		s.blocks = append(s.blocks, make([][]T, p+1-len(s.blocks))...)
 	}
+	if page := s.blocks[p]; len(page) == 0 && cap(page) >= l.Len {
+		s.blocks[p] = page[:l.Len]
+		return
+	}
 	s.blocks[p] = make([]T, l.Len)
 }
 
+// Block returns the page of the block of l, one component per member, or
+// nil for an ordinary entity or a free window. It is the live page, not a
+// copy.
+func (s *ComponentStorage[T]) Block(l Loc) []T {
+	if p := l.Page - 1; p >= 0 && p < len(s.blocks) && len(s.blocks[p]) == l.Len {
+		return s.blocks[p]
+	}
+	return nil
+}
+
 // FreeAt releases the component at l of a freed entity: an ordinary slot
-// is zeroed, the page of a block is zeroed and dropped.
+// is zeroed, the page of a block is zeroed and kept, empty, for the next
+// block that gets its number (NewBlock).
 func (s *ComponentStorage[T]) FreeAt(l Loc) {
 	if l.Page == 0 {
 		if p := s.Item(l.Index); p != nil {
@@ -874,10 +891,11 @@ func (s *ComponentStorage[T]) FreeAt(l Loc) {
 		return
 	}
 	if p := l.Page - 1; p < len(s.blocks) {
-		// Zeroed first: a component pointer taken before the free sees a
-		// cleared component, as for an ordinary entity.
+		// Zeroed: a component pointer taken before the free sees a cleared
+		// component, as for an ordinary entity, and the reused page starts
+		// at zero.
 		clear(s.blocks[p])
-		s.blocks[p] = nil
+		s.blocks[p] = s.blocks[p][:0]
 	}
 }
 
