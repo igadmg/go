@@ -82,6 +82,32 @@ func (g GeneratorConfig) toolPath(root string) string {
 	return g.Tool
 }
 
+// buildArg returns the `go build` argument that builds g when the go command
+// runs in runDir. The go command rejects an absolute directory that does not
+// lexically match the module root: t.TempDir() on darwin returns /var/...
+// while getcwd() says /private/var/..., so `go build /var/.../gen` fails with
+// "directory ... outside main module". A tool path inside the module is
+// therefore addressed relative to runDir, which go accepts as "./x" or
+// "../x"; an import path is passed through untouched.
+func (g GeneratorConfig) buildArg(root, runDir string) string {
+	tool := g.toolPath(root)
+	if !filepath.IsAbs(tool) {
+		return tool
+	}
+	rel, err := filepath.Rel(runDir, tool)
+	if err != nil {
+		return tool
+	}
+	switch {
+	case rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)):
+		return rel
+	case rel == ".":
+		return "."
+	default:
+		return "." + string(filepath.Separator) + rel
+	}
+}
+
 // toolName is the binary base name of the generator. On Windows it carries
 // the .exe suffix: go build -o writes exactly the name it is given, and
 // os/exec does not find an executable without an extension there.
