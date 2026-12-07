@@ -29,21 +29,30 @@ type Loc struct {
 }
 
 // Loc returns where the components of id are, or a Loc with Index -1 for
-// a null id or a member of a free window.
+// a null id or a member of a free window. It is called on every entity
+// access: one search of the blocks finds both a block member and the state
+// slot of an ordinary number (the block numbers before it are the shift and
+// the length of the last block that starts before it).
 func (s *BaseStorage) Loc(id Id) Loc {
 	n := int(id.GetId())
 	if n <= 0 {
 		return Loc{Index: -1}
 	}
-	if len(s.blocks) != 0 {
-		if b := s.blockAt(n); b != nil {
-			if b.page == 0 {
-				return Loc{Index: -1}
-			}
-			return Loc{Page: b.page, Index: n - b.start, Len: b.length}
-		}
+	if len(s.blocks) == 0 {
+		return Loc{Index: n - 1}
 	}
-	return Loc{Index: s.StateIndex(n) - 1}
+	bi := s.BlockIndex(n)
+	if bi < 0 {
+		return Loc{Index: n - 1} // before every block
+	}
+	b := &s.blocks[bi]
+	if !b.contain(n) {
+		return Loc{Index: n - b.shift - b.length - 1}
+	}
+	if b.page == 0 {
+		return Loc{Index: -1}
+	}
+	return Loc{Page: b.page, Index: n - b.start, Len: b.length}
 }
 
 // allocPage returns a free page number for a new live block.

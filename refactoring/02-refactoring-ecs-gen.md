@@ -17,7 +17,7 @@
 | A8 | `schema.go:167` `BumpChanged` | Алиас `Reconcile`, используется только в тесте | Удалить, тест перевести на `Reconcile` |
 | A9 | `ref.go:45-92`: `IsReferable`, `IsAllocatable`, `IsLoadable`, `IsClearable`, `IsTransient*`, `IsEntity`, `HasId`; `archetype.go:7` `ArchetypeI`; `desc.go:147-155` `HasFields`/`HasDesc` | Интерфейсы до D40, вызовов нет (`IsFreeable`/`IsStorable`/`IsDeferable` используются gog, их оставить) | Удалить (~60 строк) |
 | A10 | `storage.go`: `Cast`, `BaseStorageReserve/Allocate/Append`, `AllEntityIds`, `EntitiesSeq`; `ref.go`: `IndexedEnum`, `EnumSeq`, `EnumSeq2`; `ref_pool.go`: `GetFromPool`, `IsPooled`, `StoreSeq`; `world.go`: `GetFrameTime` | Вызовов в дереве нет | Удалить (~100 строк) после проверки mengine |
-| A11 | `grid.go` + `remap_runtime.go` для него | Пользователей нет, кроме тестов `ecs`. **После D63:** `ReadGrid` читает сырой `deque` по `id.GetIndex()` и для блока (а Grid — это блок) неверен | Либо удалить, либо переписать поверх страницы блока: `ComponentStorage.Block(loc) []T` даёт Grid без копирования |
+| A11 | `grid.go` + `remap_runtime.go` для него | Пользователей нет, кроме тестов `ecs`. **`ReadGrid` исправлен (N3):** читает страницу блока через `ComponentStorage.Block`. Было после D63: `ReadGrid` читает сырой `deque` по `id.GetIndex()` и для блока (а Grid — это блок) неверен | Либо удалить, либо переписать поверх страницы блока: `ComponentStorage.Block(loc) []T` даёт Grid без копирования |
 | A12 | `storage.go`: `RestoreID`, `RestoreIDs`, `FinishRestore` | **После D61:** загрузка идёт через `reissue`; `RestoreID` в рантайме больше не вызывается (только тесты), `RestoreIDs` — обёртка над `reissue` | Удалить `RestoreID`; `RestoreIDs`/`FinishRestore` сделать внутренними; переписать 15 обращений в `fixes_test.go` |
 
 ## B. Save/Load: пути, вытесненные D57/D60/D62
@@ -44,8 +44,8 @@
 ## E. После D61 (новый) и D63 (страницы блоков)
 | # | Что | Действие · риск |
 |---|-----|-----------------|
-| E1 | `BaseStorage.Loc` делает два бинарных поиска (`blockAt`, затем `StateIndex`) на каждом `entityAt` | Один проход по `BlockIndex`; замер `ecs-bench.sh` · низкий |
-| E2 | `ordinaryNumbers()` вызывается трижды за пак, каждый раз O(id_last) | Считать один раз в `planPack`, хранить в `packPlan` · низкий |
+| E1 | **Сделано.** `BaseStorage.Loc` делает два бинарных поиска (`blockAt`, затем `StateIndex`) на каждом `entityAt` | Один проход по `BlockIndex`; замер `ecs-bench.sh` · низкий |
+| E2 | **Сделано.** `ordinaryNumbers()` вызывается трижды за пак, каждый раз O(id_last) | Считать один раз в `planPack`, хранить в `packPlan` · низкий |
 | E3 | `goex/deque.ReserveBlock` закомментирован | Удалить: страницы блоков теперь в `ComponentStorage` · ноль |
 | E4 | `ComponentStorage.Item(i)`/`Len()` теперь про слоты обычных сущностей, а не про номер Id | Переименовать (`Slot`, `Slots`), чтобы старый смысл `Item(id.GetIndex())` не компилировался молча · низкий |
 | E5 | `block.shift` и `StateIndex` — две формы одного «сколько номеров блоков до n» | Оставить одну; `ordinaryNumbers` и `Loc` выражаются через неё · низкий |

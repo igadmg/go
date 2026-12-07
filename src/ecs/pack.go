@@ -46,6 +46,7 @@ type packPlan struct {
 	owner any   // the registered storage: EcsRemapIds, EcsCompact
 	plain []Id  // the new ids of the ordinary entities, in state slot order
 	perm  []int // perm[j]: the old state slot of new slot j (blocks keep their pages, D63)
+	nums  []int // the ordinary numbers: state slot i has nums[i]
 	moved bool  // some entity changes its number: the components move
 }
 
@@ -53,7 +54,9 @@ type packPlan struct {
 const packGen = 1
 
 // ordinaryNumbers returns the id numbers 1..id_last of no block, in
-// ascending order: the number of state slot i is the i-th of them.
+// ascending order: the number of state slot i is the i-th of them. A pack
+// computes them once (planPack) and keeps them for commitPack: the blocks
+// do not change in between.
 func (s *BaseStorage) ordinaryNumbers() []int {
 	inBlocks := 0
 	for i := range s.blocks {
@@ -80,6 +83,7 @@ func (s *BaseStorage) planPack() *packPlan {
 	p := &packPlan{base: s}
 	tab := make([]packEntry, s.id_last+1)
 	nums := s.ordinaryNumbers()
+	p.nums = nums
 	k := 0
 	for slot, id := range s.States { // the ordinary entities, by old number
 		if !id.IsAllocated() || id.IsStored() {
@@ -150,7 +154,7 @@ func (p *packPlan) apply() {
 // generation packGen and the free windows with no generation and no stale
 // ones. id_last does not change. No free delay is pending.
 func (s *BaseStorage) commitPack(p *packPlan) {
-	nums := s.ordinaryNumbers()
+	nums := p.nums
 	states := make([]Id, 0, len(nums))
 	states = append(states, p.plain...)
 	var pool []Id
