@@ -87,7 +87,12 @@ func localDtos(structDecl map[string]*syntax.TypeDecl, structFile map[string]*sy
 				}
 				continue
 			}
-			if fieldFlagsAt(st, i)&flagDto == 0 {
+			flags := fieldFlagsAt(st, i)
+			if flags&flagDto == 0 {
+				continue
+			}
+			if flags&flagTransient != 0 {
+				sink.Errorf(f.Pos(), "ecs: component %s field %s is both ecs:\"dto\" and ecs:\"transient\"; a transient field is never saved", name, f.Name.Value)
 				continue
 			}
 			if !token.IsExported(f.Name.Value) {

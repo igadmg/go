@@ -120,6 +120,43 @@ type Mover entity {
 	}
 }
 
+// A transient field is never saved (D59): it cannot be dto or save.
+func TestGenerateTransientDtoField(t *testing.T) {
+	_, errMsg := generate(t, `package demo
+
+import "ecs"
+
+type Position struct {
+	X int `+"`ecs:\"dto, transient\"`"+`
+}
+
+type Mover entity {
+	Pos *Position
+}
+`)
+	if !strings.Contains(errMsg, "both ecs:\"dto\" and ecs:\"transient\"") {
+		t.Fatalf("error = %q, want a dto+transient error", errMsg)
+	}
+}
+
+func TestGenerateTransientSaveField(t *testing.T) {
+	_, errMsg := generate(t, `package demo
+
+import "ecs"
+
+type Position struct {
+	X int `+"`ecs:\"dto\"`"+`
+}
+
+type Mover entity {
+	Pos *Position `+"`ecs:\"save, transient\"`"+`
+}
+`)
+	if !strings.Contains(errMsg, "both ecs:\"save\" and ecs:\"transient\"") {
+		t.Fatalf("error = %q, want a save+transient error", errMsg)
+	}
+}
+
 func TestGenerateUnexportedDtoField(t *testing.T) {
 	_, errMsg := generate(t, `package demo
 

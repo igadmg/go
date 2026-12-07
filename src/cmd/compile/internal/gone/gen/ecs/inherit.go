@@ -194,6 +194,12 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 	for _, o := range own.fields {
 		o.abstract = o.flags&flagAbstract != 0
 		o.save = o.flags&flagSave != 0
+		if o.save && o.flags&flagTransient != 0 {
+			// A transient field is never saved and not part of the save
+			// schema.
+			sink.Errorf(em.pos(), "ecs: entity %s field %s is both ecs:\"save\" and ecs:\"transient\"; a transient field is never saved", em.name, o.name)
+			o.save = false
+		}
 		if i, ok := index[o.name]; ok {
 			bf := fields[i]
 			if !bf.overridable {

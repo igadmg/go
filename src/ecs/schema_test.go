@@ -83,6 +83,27 @@ func TestFingerprintIgnoresCodegenFlags(t *testing.T) {
 	}
 }
 
+// A transient field is never saved, so it is not part of the save schema
+// (D59): adding one leaves the fingerprint as it was.
+func TestFingerprintIgnoresTransientFields(t *testing.T) {
+	plain := &TypeDesc{
+		Name:   "example.test/game.Player",
+		Kind:   KindArchetype,
+		Fields: []FieldDesc{{Name: "Name", Type: "string"}},
+	}
+	withTransient := &TypeDesc{
+		Name: "example.test/game.Player",
+		Kind: KindArchetype,
+		Fields: []FieldDesc{
+			{Name: "Name", Type: "string"},
+			{Name: "Cache", Type: "[]int", Flags: FlagTransient},
+		},
+	}
+	if plain.Fingerprint() != withTransient.Fingerprint() {
+		t.Fatal("a transient field changed the fingerprint")
+	}
+}
+
 func TestSchemaGobexRoundTrip(t *testing.T) {
 	s := schemaOf([]PackageI{testPackage("string", 1)})
 	var buf bytes.Buffer

@@ -80,8 +80,9 @@ var (
 
 // storageTables is the hot read path: world -> dense TypeT-indexed table.
 // Type ids are allocated sequentially, so this is a slice read instead of a
-// sync.Map hash lookup. Writers (registration/unregistration) are rare and
-// publish a copy under storageTableMu.
+// sync.Map hash lookup. Readers take no lock, so a table is never modified
+// once published: writers (registration/unregistration, only when a world is
+// made or destroyed) publish a modified copy under storageTableMu.
 var (
 	storageTableMu sync.Mutex
 	storageTables  [MaxWorlds]atomic.Pointer[[]any]
@@ -94,15 +95,12 @@ func storeStorageDense(world WorldT, typ TypeT, v any) {
 	storageTableMu.Lock()
 	defer storageTableMu.Unlock()
 	p := storageTables[world].Load()
-	var table []any
+	var old []any
 	if p != nil {
-		table = *p
+		old = *p
 	}
-	if int(typ) >= len(table) {
-		grown := make([]any, int(typ)+1)
-		copy(grown, table)
-		table = grown
-	}
+	table := make([]any, max(len(old), int(typ)+1))
+	copy(table, old)
 	table[typ] = v
 	storageTables[world].Store(&table)
 }

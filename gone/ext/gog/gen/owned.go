@@ -223,11 +223,9 @@ func generateEntityOwnership(p *printer, b *strings.Builder, e *entity, hasConst
 	fmt.Fprintf(b, "\n// GogAllocate makes and constructs an uninitialized %s in the %s storage of world.\n", e.name, e.name)
 	fmt.Fprintf(b, "func (%s) GogAllocate(world %s.WorldT) %s {\n", e.name, q, e.name)
 	fmt.Fprintf(b, "\ts, ok := %s.StorageFor(world, %s.Id).(*%s)\n", q, typeVar, p.typeString(e.storage))
-	b.WriteString("\tif !ok {\n")
-	fmt.Fprintf(b, "\t\ts = new(%s)\n", p.typeString(e.storage))
-	fmt.Fprintf(b, "\t\t%s.InitStorage(s, world, %s.Id)\n", q, typeVar)
-	fmt.Fprintf(b, "\t\t%s.RegisterStorage(world, s)\n", q)
-	b.WriteString("\t}\n")
+	// Every live world has a storage of every entity type
+	// (ecs.MakeImplicitStorages): no storage means no live world.
+	fmt.Fprintf(b, "\tif !ok {\n\t\tpanic(\"gog: no %s storage in the world: it is not alive\")\n\t}\n", e.name)
 	if hasConstruct {
 		b.WriteString("\treturn s.Make().Construct()\n}\n")
 	} else {
