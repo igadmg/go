@@ -18,9 +18,9 @@ package ecs
 // whose type is known only when instantiated; they are type switches.
 
 // IdRemapper is implemented by every struct of a GONE package that holds
-// ids, through a generated EcsRemapIds (D60, D62): it rewrites every ecs.Id
-// and ecs.Ref in the value in place, unexported and transient fields
-// included. A storage that has such components implements it too and
+// refs, through a generated EcsRemapIds (D60, D62): it rewrites every
+// ecs.Ref in the value in place, unexported and transient fields included.
+// A raw ecs.Id is not rewritten (D64). A storage that has such components implements it too and
 // rewrites every slot.
 //
 // fn must keep the null id: a free slot is zero and is rewritten as well.
@@ -38,13 +38,11 @@ type IdCloner interface {
 	EcsCloneIds()
 }
 
-// RemapAny rewrites the ids of *p, a value of a type parameter: an Id, or a
-// value whose pointer is an IdRemapper. Any other value holds no id.
+// RemapAny rewrites the ids of *p, a value of a type parameter whose pointer
+// is an IdRemapper: an ecs.Ref or a type with EcsRemapIds. Any other value
+// is left as it is; a raw Id too, as everywhere in world data (D64).
 func RemapAny[T any](p *T, fn func(Id) Id) {
-	switch x := any(p).(type) {
-	case *Id:
-		*x = fn(*x)
-	case IdRemapper:
+	if x, ok := any(p).(IdRemapper); ok {
 		x.EcsRemapIds(fn)
 	}
 }

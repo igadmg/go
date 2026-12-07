@@ -18,21 +18,28 @@ package ecs
 //	func (c *T) EcsCloneIds()
 //
 // which cover every field: unexported, transient and not saved ones too.
-// They follow ecs.Id, ecs.Ref[T], local structs (their own methods), local
-// named types, pointers, slices, arrays, maps and anonymous structs. A map
+// They follow ecs.Ref[T], local structs and named types (their own
+// methods), pointers, slices, arrays, maps and anonymous structs. A map
 // whose key holds ids is rebuilt, and an entry whose key loses an id (fn
 // turns it into InvalidId) is dropped. EcsCloneIds copies every slice, map
 // and pointer on the way to an id, so Save can filter a DTO, which shares
 // them with the live component, without changing the component.
 //
-// A local generic struct whose fields can hold ids gets the same methods;
+// An entity is referenced by ecs.Ref[T] only (D64). A raw ecs.Id kept in
+// world data is not supported: it is not rewritten, and the generator warns
+// about it in components and events. A type that keeps one on purpose
+// declares both methods itself.
+//
+// A local generic type whose fields can hold ids gets the same methods;
 // a field of a type parameter goes through ecs.RemapAny and ecs.CloneAny,
-// type switches on the instantiated type. A type of another package that
-// holds ids must have both methods: its package's generator emits them, a
-// plain Go package declares them by hand. A field of such a type without
-// them is an error, not a value left with stale ids. Interfaces, functions
-// and channels are not followed: ids are not kept in them (D60). A
-// user-declared method wins.
+// which reach an ecs.Ref and a type with the methods. A type argument that
+// holds refs only in a slice, map, array or pointer is an error: RemapAny
+// could not reach them. A type of another package that holds refs must
+// have both methods: its package's generator emits them, a plain Go package
+// declares them by hand. A field of such a type without them is an error,
+// not a value left with stale ids. Interfaces, functions and channels are
+// not followed: ids are not kept in them (D60). A user-declared method
+// wins, and a type that declares one of the two must declare both.
 //
 // A storage whose components hold ids gets EcsRemapIds too: it rewrites
 // every slot of those columns. Free slots are zero, so fn must keep the
@@ -55,8 +62,8 @@ const (
 
 type remapGen struct {
 	structs  map[string]*syntax.TypeDecl // local non-generic structs and DTOs
-	generics map[string]*syntax.TypeDecl // local generic structs
-	named    map[string]*syntax.TypeDecl // other local non-generic named types
+	generics map[string]*syntax.TypeDecl // local generic types
+	named    map[string]*syntax.TypeDecl // other local non-generic types and aliases
 	files    map[string]*syntax.File
 	user     map[string]bool
 	ext      *importedTypes
@@ -70,8 +77,9 @@ type remapGen struct {
 	clone   bool            // emit EcsCloneIds statements, not EcsRemapIds
 	tparams map[string]bool // type parameters of the generic being emitted
 	tpHold  bool            // a type parameter counts as holding an id
-	pos     syntax.Pos      // the field being emitted, for errors
-	missing map[string]bool // reported types of other packages
+	pos      syntax.Pos          // the field being emitted, for errors
+	missing  map[string]bool     // reported types of other packages
+	reported map[syntax.Pos]bool // reported type arguments and raw ids
 }
 
 func (g *remapGen) method() string {
@@ -95,6 +103,7 @@ func (g *Generator) generateRemapIds(
 	structDecl map[string]*syntax.TypeDecl,
 	structFile map[string]*syntax.File,
 	dtos map[string][]dtoField,
+	events map[string]bool,
 	ext *importedTypes,
 	sink gone.Sink,
 ) []gone.Output {
@@ -116,11 +125,15 @@ func (g *Generator) generateRemapIds(
 		visiting: make(map[string]bool),
 		alias:    runtimeName,
 		missing:  make(map[string]bool),
+		reported: make(map[syntax.Pos]bool),
 	}
 	for name, td := range structDecl {
-		if len(td.TParamList) == 0 {
+		switch {
+		case td.Alias:
+			rg.named[name] = td // an alias has no methods: expanded
+		case len(td.TParamList) == 0:
 			rg.structs[name] = td
-		} else {
+		default:
 			rg.generics[name] = td
 		}
 		rg.files[name] = structFile[name]
@@ -147,22 +160,40 @@ func (g *Generator) generateRemapIds(
 		}
 		for _, d := range f.DeclList {
 			td, ok := d.(*syntax.TypeDecl)
-			if !ok || td.Name == nil || len(td.TParamList) != 0 {
+			if !ok || td.Name == nil {
 				continue
 			}
 			if _, isStruct := td.Type.(*syntax.StructType); isStruct {
 				continue
 			}
-			rg.named[td.Name.Value] = td
+			if len(td.TParamList) != 0 {
+				if !td.Alias {
+					rg.generics[td.Name.Value] = td
+				}
+			} else {
+				rg.named[td.Name.Value] = td
+			}
 			rg.files[td.Name.Value] = f
 		}
 	}
 
 	names := sortedKeys(rg.structs)
+	namedNames := sortedKeys(rg.named)
 	genericNames := sortedKeys(rg.generics)
 
-	// Which structs hold ids: a fixpoint, so recursive types settle.
-	for _, name := range names {
+	// A type that declares one of the methods must declare both: the other
+	// one, generated from its fields, would not match it.
+	for _, set := range []map[string]*syntax.TypeDecl{rg.structs, rg.named, rg.generics} {
+		for _, name := range sortedKeys(set) {
+			if rg.user[name+"."+remapMethod] != rg.user[name+"."+cloneMethod] {
+				sink.Errorf(set[name].Pos(), "ecs: %s declares only one of %s and %s; declare both (D62)", name, remapMethod, cloneMethod)
+			}
+		}
+	}
+
+	// Which structs and named types hold ids: a fixpoint, so recursive
+	// types settle.
+	for _, name := range append(append([]string(nil), names...), namedNames...) {
 		if rg.user[name+"."+remapMethod] {
 			rg.has[name] = true
 		}
@@ -178,6 +209,34 @@ func (g *Generator) generateRemapIds(
 				rg.has[name] = true
 				changed = true
 			}
+		}
+		for _, name := range namedNames {
+			if rg.has[name] || !rg.ownMethods(name) {
+				continue
+			}
+			var scratch strings.Builder
+			if rg.emit(&scratch, "\t", "c", rg.named[name].Type, rg.files[name], 0) {
+				rg.has[name] = true
+				changed = true
+			}
+		}
+	}
+
+	// Raw ids in world data are not rewritten (D64): say where they are.
+	var roots []string
+	for _, em := range entities {
+		if em.spec == nil || em.abstract || em.imported {
+			continue
+		}
+		for _, c := range em.components {
+			roots = append(roots, c.key)
+		}
+	}
+	roots = append(roots, sortedKeys(events)...)
+	seen := make(map[string]bool)
+	for _, name := range roots {
+		if !strings.Contains(name, ".") {
+			rg.warnRawIds(syntax.NewName(syntax.Pos{}, name), rg.files[name], seen)
 		}
 	}
 
@@ -202,16 +261,20 @@ func (g *Generator) generateRemapIds(
 		rg.alias = alias
 		return true
 	}
-	// methods emits both methods of the struct type st, with receiver recv,
-	// unless the user declared them.
-	methods := func(name, recv string, st *syntax.StructType, file *syntax.File) {
+	// methods emits both methods of the type name declared as t, with
+	// receiver recv, unless the user declared them.
+	methods := func(name, recv string, t syntax.Expr, file *syntax.File) {
 		for _, clone := range []bool{false, true} {
 			rg.clone = clone
 			if rg.user[name+"."+rg.method()] {
 				continue
 			}
 			var body strings.Builder
-			rg.emitStruct(&body, "\t", "c", st, file, 0)
+			if st, ok := t.(*syntax.StructType); ok {
+				rg.emitStruct(&body, "\t", "c", st, file, 0)
+			} else {
+				rg.emit(&body, "\t", receiverValue(t), t, file, 0)
+			}
 			if clone {
 				add(file, fmt.Sprintf("\nfunc (c *%s) %s() {\n%s}\n", recv, cloneMethod, body.String()))
 			} else {
@@ -229,17 +292,23 @@ func (g *Generator) generateRemapIds(
 		if file == nil || !runtimeIn(file) {
 			continue
 		}
-		methods(name, name, rg.structs[name].Type.(*syntax.StructType), file)
+		methods(name, name, rg.structs[name].Type, file)
+	}
+	for _, name := range namedNames {
+		file := rg.files[name]
+		if !rg.has[name] || !rg.ownMethods(name) || file == nil || !runtimeIn(file) {
+			continue
+		}
+		methods(name, name, rg.named[name].Type, file)
 	}
 
-	// A local generic struct gets the methods when a field can hold an id
-	// for some type arguments: an instance holds ids only for some of them,
-	// and the instances are not all in this package.
+	// A local generic type gets the methods when it can hold an id for some
+	// type arguments: an instance holds ids only for some of them, and the
+	// instances are not all in this package.
 	for _, name := range genericNames {
 		td := rg.generics[name]
-		st, ok := td.Type.(*syntax.StructType)
 		file := rg.files[name]
-		if !ok || file == nil || !rg.localGenericHas(name, true) || !runtimeIn(file) {
+		if file == nil || !rg.canHaveMethods(td.Type, nil) || !rg.localGenericHas(name, true) || !runtimeIn(file) {
 			continue
 		}
 		var params []string
@@ -252,7 +321,7 @@ func (g *Generator) generateRemapIds(
 		for _, p := range params {
 			rg.tparams[p] = true
 		}
-		methods(name, name+"["+strings.Join(params, ", ")+"]", st, file)
+		methods(name, name+"["+strings.Join(params, ", ")+"]", td.Type, file)
 		rg.tparams, rg.tpHold = nil, false
 	}
 
@@ -408,12 +477,19 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 			return true
 		}
 		td := g.named[t.Value]
-		if td == nil || g.visiting[t.Value] {
-			return false // builtin, generic or recursive through itself
+		if td == nil {
+			return false // builtin or generic
 		}
-		if g.user[t.Value+"."+g.method()] {
+		if g.ownMethods(t.Value) {
+			if !g.has[t.Value] {
+				return false
+			}
 			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
 			return true
+		}
+		// An alias or a pointer type: no methods, its type is expanded.
+		if g.visiting[t.Value] {
+			return false // recursive through itself
 		}
 		g.visiting[t.Value] = true
 		defer delete(g.visiting, t.Value)
@@ -426,10 +502,7 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 		}
 		key := importKey(file, pkg.Value, t.Sel.Value)
 		if key == runtimePath+".Id" {
-			if !g.clone {
-				fmt.Fprintf(b, "%s%s = fn(%s)\n", ind, x, x)
-			}
-			return true
+			return false // a raw id is not rewritten (D64)
 		}
 		if g.foreignHas(key) {
 			g.requireMethods(key)
@@ -524,15 +597,10 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType, file *syntax.File, depth int) bool {
 	k, v, m := fmt.Sprintf("k%d", depth), fmt.Sprintf("v%d", depth), fmt.Sprintf("m%d", depth)
 
-	// The key: an id or a ref through RemapKey, another key that holds
-	// ids through its statements and RemapKeyFunc.
+	// The key: a ref through RemapKey, another key that holds ids through
+	// its statements and RemapKeyFunc.
 	keyExpr := ""
-	switch kt := unparen(t.Key).(type) {
-	case *syntax.SelectorExpr:
-		if pkg, ok := kt.X.(*syntax.Name); ok && kt.Sel != nil && importKey(file, pkg.Value, kt.Sel.Value) == runtimePath+".Id" {
-			keyExpr = k
-		}
-	case *syntax.IndexExpr:
+	if kt, ok := unparen(t.Key).(*syntax.IndexExpr); ok {
 		if _, ok := asRefElem(kt, file); ok {
 			keyExpr = k + ".Id"
 		}
@@ -629,6 +697,10 @@ func (g *remapGen) genericHas(t *syntax.IndexExpr, file *syntax.File) generic {
 		var scratch strings.Builder
 		if g.emit(&scratch, "", "x", a, file, 0) {
 			argHas = true
+			if !g.anyReaches(a) && !g.reported[a.Pos()] {
+				g.reported[a.Pos()] = true
+				g.sink.Errorf(a.Pos(), "ecs: type argument %s holds refs that ecs.RemapAny cannot reach: it reaches an ecs.Ref and a type with %s; declare a named type for it (D64)", syntax.String(a), remapMethod)
+			}
 			hold := g.tpHold
 			g.tpHold = false
 			if g.emit(&scratch, "", "x", a, file, 0) {
@@ -664,11 +736,7 @@ func (g *remapGen) genericHas(t *syntax.IndexExpr, file *syntax.File) generic {
 // holds ids; with tpHold, a field of a type parameter counts as one.
 func (g *remapGen) localGenericHas(name string, tpHold bool) bool {
 	td := g.generics[name]
-	if td == nil || g.visiting[name] {
-		return false
-	}
-	st, ok := td.Type.(*syntax.StructType)
-	if !ok {
+	if td == nil || g.visiting[name] || !g.canHaveMethods(td.Type, nil) {
 		return false
 	}
 	g.visiting[name] = true
@@ -680,19 +748,25 @@ func (g *remapGen) localGenericHas(name string, tpHold bool) bool {
 		}
 	}
 	var scratch strings.Builder
-	has := g.emitStruct(&scratch, "", "x", st, g.files[name], 0)
+	var has bool
+	if st, ok := td.Type.(*syntax.StructType); ok {
+		has = g.emitStruct(&scratch, "", "x", st, g.files[name], 0)
+	} else {
+		has = g.emit(&scratch, "", "x", td.Type, g.files[name], 0)
+	}
 	g.tparams, g.tpHold, g.clone, g.pos = saved, savedHold, savedClone, savedPos
 	delete(g.visiting, name)
 	return has
 }
 
-// runtimeIdRe matches ecs.Id and ecs.Ref in a type string of export data.
-var runtimeIdRe = regexp.MustCompile(`(?:^|[^\w./])` + regexp.QuoteMeta(runtimePath) + `\.(?:Id|Ref)\b`)
+// runtimeRefRe matches ecs.Ref in a type string of export data.
+var runtimeRefRe = regexp.MustCompile(`(?:^|[^\w./])` + regexp.QuoteMeta(runtimePath) + `\.Ref\b`)
 
 // foreignHas reports whether the imported named type key ("path.Name")
-// holds an id: one of its fields is an ecs.Id or ecs.Ref, or a named type
-// that holds one. Only struct types are described by export data, so a
-// named non-struct type of another package is taken to hold none.
+// holds an id: it has both methods, or one of its fields is an ecs.Ref or
+// a named type that holds one. A raw ecs.Id field does not count (D64).
+// Only struct types are described by export data, so a named non-struct
+// type of another package is taken to hold none.
 func (g *remapGen) foreignHas(key string) bool {
 	if v, ok := g.foreign[key]; ok {
 		return v
@@ -709,8 +783,12 @@ func (g *remapGen) foreignHas(key string) bool {
 	if !ok {
 		return false
 	}
+	if st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
+		g.foreign[key] = true
+		return true
+	}
 	for _, f := range st.Fields {
-		if runtimeIdRe.MatchString(f.Type) {
+		if runtimeRefRe.MatchString(f.Type) {
 			g.foreign[key] = true
 			return true
 		}
@@ -757,5 +835,124 @@ func qualifiedNames(typ, path string) []string {
 			out = append(out, typ[start:end])
 		}
 		i = end
+	}
+}
+
+// ownMethods reports whether the local named type name gets the methods of
+// its own: it is not an alias, and its type may have methods (not a
+// pointer, an interface, a function or a channel). Another one is expanded
+// where it is used.
+func (g *remapGen) ownMethods(name string) bool {
+	td := g.named[name]
+	return td != nil && !td.Alias && g.canHaveMethods(td.Type, nil)
+}
+
+// canHaveMethods reports whether a type declared as t may have methods.
+func (g *remapGen) canHaveMethods(t syntax.Expr, seen map[string]bool) bool {
+	switch t := unparen(t).(type) {
+	case *syntax.Operation:
+		return !(t.Op == syntax.Mul && t.Y == nil)
+	case *syntax.InterfaceType, *syntax.FuncType, *syntax.ChanType:
+		return false
+	case *syntax.Name:
+		td := g.named[t.Value]
+		if td == nil || seen[t.Value] {
+			return true
+		}
+		if seen == nil {
+			seen = make(map[string]bool)
+		}
+		seen[t.Value] = true
+		return g.canHaveMethods(td.Type, seen)
+	}
+	return true
+}
+
+// receiverValue is the value of receiver c, a pointer to a type declared as
+// t, that the statements of t rewrite. A type declared as another named type
+// does not have its methods: c is converted to a pointer to that one.
+func receiverValue(t syntax.Expr) string {
+	switch unparen(t).(type) {
+	case *syntax.Name, *syntax.SelectorExpr, *syntax.IndexExpr:
+		return "(*(*" + syntax.String(t) + ")(c))"
+	}
+	return "(*c)"
+}
+
+// anyReaches reports whether ecs.RemapAny and ecs.CloneAny reach the ids of
+// a value of type argument a: an ecs.Ref, a type parameter (checked where
+// it is instantiated) or a named type with the methods.
+func (g *remapGen) anyReaches(a syntax.Expr) bool {
+	switch a := unparen(a).(type) {
+	case *syntax.Name:
+		if g.tparams[a.Value] || g.structs[a.Value] != nil {
+			return true
+		}
+		return g.ownMethods(a.Value)
+	case *syntax.SelectorExpr, *syntax.IndexExpr:
+		return true
+	}
+	return false
+}
+
+// warnRawIds warns about every raw ecs.Id that a value of type t keeps,
+// once per field: it is not rewritten on Save, Load and pack (D64). A type
+// that declares the methods itself takes care of its ids.
+func (g *remapGen) warnRawIds(t syntax.Expr, file *syntax.File, seen map[string]bool) {
+	switch t := t.(type) {
+	case *syntax.ParenExpr:
+		g.warnRawIds(t.X, file, seen)
+	case *syntax.Name:
+		if g.tparams[t.Value] || seen[t.Value] {
+			return
+		}
+		td := g.structs[t.Value]
+		if td == nil {
+			td = g.named[t.Value]
+		}
+		if td == nil {
+			td = g.generics[t.Value]
+		}
+		if td == nil || g.user[t.Value+"."+remapMethod] {
+			return
+		}
+		seen[t.Value] = true
+		g.warnRawIds(td.Type, g.files[t.Value], seen)
+	case *syntax.SelectorExpr:
+		pkg, ok := t.X.(*syntax.Name)
+		if !ok || t.Sel == nil || importKey(file, pkg.Value, t.Sel.Value) != runtimePath+".Id" || g.reported[t.Pos()] {
+			return
+		}
+		g.reported[t.Pos()] = true
+		gone.Warnf(g.sink, t.Pos(), "ecs: a raw ecs.Id in world data is not supported: it is not rewritten on Save, Load and pack, and names another entity after them; keep an ecs.Ref[T] (D64)")
+	case *syntax.IndexExpr:
+		if _, ok := asRefElem(t, file); ok {
+			return
+		}
+		g.warnRawIds(t.X, file, seen)
+		if l, ok := t.Index.(*syntax.ListExpr); ok {
+			for _, a := range l.ElemList {
+				g.warnRawIds(a, file, seen)
+			}
+		} else {
+			g.warnRawIds(t.Index, file, seen)
+		}
+	case *syntax.Operation:
+		if t.Op == syntax.Mul && t.Y == nil {
+			g.warnRawIds(t.X, file, seen)
+		}
+	case *syntax.SliceType:
+		g.warnRawIds(t.Elem, file, seen)
+	case *syntax.ArrayType:
+		g.warnRawIds(t.Elem, file, seen)
+	case *syntax.MapType:
+		g.warnRawIds(t.Key, file, seen)
+		g.warnRawIds(t.Value, file, seen)
+	case *syntax.StructType:
+		for _, f := range t.FieldList {
+			if f != nil {
+				g.warnRawIds(f.Type, file, seen)
+			}
+		}
 	}
 }

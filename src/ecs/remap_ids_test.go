@@ -10,8 +10,9 @@ type remapOwn struct{ to Id }
 
 func (c *remapOwn) EcsRemapIds(fn func(Id) Id) { c.to = fn(c.to) }
 
-// The helpers for type parameters are type switches (D62): an Id, a value
-// with EcsRemapIds, anything else holds no id.
+// The helpers for type parameters are type switches (D62): a value with
+// EcsRemapIds (an ecs.Ref has it); anything else, a raw Id too (D64), is
+// left as it is.
 func TestRemapAny(t *testing.T) {
 	a := MakeIdGenWorld(1, 1, 0, 1, 0).Allocate()
 	b := MakeIdGenWorld(2, 1, 0, 1, 0).Allocate()
@@ -33,8 +34,8 @@ func TestRemapAny(t *testing.T) {
 	}
 	id := a
 	RemapAny(&id, fn)
-	if id != b {
-		t.Errorf("RemapAny(*Id) = %v, want %v", id, b)
+	if id != a {
+		t.Errorf("RemapAny(*Id) = %v, want %v: a raw id is not rewritten", id, a)
 	}
 	ref := Ref[poolEnt]{Id: a}
 	RemapAny(&ref, fn)
@@ -94,12 +95,17 @@ func TestRuntimeTypesRemapIds(t *testing.T) {
 		t.Errorf("grid start %v, region grid start %v, want %v", g.Start.Id, r.grid.Start.Id, b)
 	}
 
-	cg := CellGrid[Id]{Cells: []Id{a, gone}}
+	cg := CellGrid[Ref[poolEnt]]{Cells: []Ref[poolEnt]{{Id: a}, {Id: gone}}}
 	shared := cg.Cells
 	cg.EcsCloneIds()
 	cg.EcsRemapIds(fn)
-	if cg.Cells[0] != b || cg.Cells[1] != InvalidId || shared[0] != a {
+	if cg.Cells[0].Id != b || cg.Cells[1].Id != InvalidId || shared[0].Id != a {
 		t.Errorf("cell grid %v (shared %v)", cg.Cells, shared)
+	}
+	raw := CellGrid[Id]{Cells: []Id{a}}
+	raw.EcsRemapIds(fn)
+	if raw.Cells[0] != a {
+		t.Errorf("cell grid of raw ids = %v, want %v: a raw id is not rewritten (D64)", raw.Cells, a)
 	}
 
 	p := MakeRefPool()

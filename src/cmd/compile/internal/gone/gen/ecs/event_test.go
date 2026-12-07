@@ -15,6 +15,13 @@ import (
 // eventSource generates src with imports and dumps the generated code.
 func eventSource(t *testing.T, imports gone.Imports, src string) (string, []string) {
 	t.Helper()
+	out, errs, _ := generateSource(t, imports, src)
+	return out, errs
+}
+
+// generateSource is eventSource that returns the warnings too.
+func generateSource(t *testing.T, imports gone.Imports, src string) (string, []string, []string) {
+	t.Helper()
 	f := parse(t, src)
 	plan := gone.NewPlan([]*syntax.File{f})
 	plan.Lower(new(allSink))
@@ -29,7 +36,7 @@ func eventSource(t *testing.T, imports gone.Imports, src string) (string, []stri
 			t.Fatalf("DumpGenerated: %v", err)
 		}
 	}
-	return b.String(), sink.errs
+	return b.String(), sink.errs, sink.warns
 }
 
 // funcOf returns the generated function that starts with sig: the dump

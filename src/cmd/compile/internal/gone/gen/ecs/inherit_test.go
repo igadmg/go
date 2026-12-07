@@ -14,11 +14,16 @@ import (
 )
 
 type allSink struct {
-	errs []string
+	errs  []string
+	warns []string
 }
 
 func (s *allSink) Errorf(pos syntax.Pos, format string, args ...any) {
 	s.errs = append(s.errs, fmt.Sprintf(format, args...))
+}
+
+func (s *allSink) Warnf(pos syntax.Pos, format string, args ...any) {
+	s.warns = append(s.warns, fmt.Sprintf(format, args...))
 }
 
 const inheritPrelude = `package demo
