@@ -885,6 +885,20 @@ func (_gone_ecs_s *AlphaStorage) initBase() {
 	}
 }
 
+func AlphaStorageIn(_gone_ecs_w ecs.WorldT) *AlphaStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Alpha_Type.Id).(*AlphaStorage)
+	return _gone_ecs_s
+}
+
+func AlphaStorageInOrCreate(_gone_ecs_w ecs.WorldT) *AlphaStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Alpha_Type.Id).(*AlphaStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewAlphaStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *AlphaStorage) TypeName() string {
 	return _AlphaType.Name
 }
@@ -1159,6 +1173,20 @@ func (_gone_ecs_s *BetaStorage) initBase() {
 	}
 }
 
+func BetaStorageIn(_gone_ecs_w ecs.WorldT) *BetaStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Beta_Type.Id).(*BetaStorage)
+	return _gone_ecs_s
+}
+
+func BetaStorageInOrCreate(_gone_ecs_w ecs.WorldT) *BetaStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Beta_Type.Id).(*BetaStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewBetaStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *BetaStorage) TypeName() string {
 	return _BetaType.Name
 }
@@ -1419,6 +1447,20 @@ func (_gone_ecs_s *ButtonStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_ButtonType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func ButtonStorageIn(_gone_ecs_w ecs.WorldT) *ButtonStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Button_Type.Id).(*ButtonStorage)
+	return _gone_ecs_s
+}
+
+func ButtonStorageInOrCreate(_gone_ecs_w ecs.WorldT) *ButtonStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Button_Type.Id).(*ButtonStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewButtonStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *ButtonStorage) TypeName() string {
@@ -1776,6 +1818,20 @@ func (_gone_ecs_s *DeepScreenStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_DeepScreenType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func DeepScreenStorageIn(_gone_ecs_w ecs.WorldT) *DeepScreenStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, DeepScreen_Type.Id).(*DeepScreenStorage)
+	return _gone_ecs_s
+}
+
+func DeepScreenStorageInOrCreate(_gone_ecs_w ecs.WorldT) *DeepScreenStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, DeepScreen_Type.Id).(*DeepScreenStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewDeepScreenStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *DeepScreenStorage) TypeName() string {
@@ -2139,6 +2195,20 @@ func (_gone_ecs_s *DemoEntityStorage) initBase() {
 	}
 }
 
+func DemoEntityStorageIn(_gone_ecs_w ecs.WorldT) *DemoEntityStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, DemoEntity_Type.Id).(*DemoEntityStorage)
+	return _gone_ecs_s
+}
+
+func DemoEntityStorageInOrCreate(_gone_ecs_w ecs.WorldT) *DemoEntityStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, DemoEntity_Type.Id).(*DemoEntityStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewDemoEntityStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *DemoEntityStorage) TypeName() string {
 	return _DemoEntityType.Name
 }
@@ -2421,6 +2491,20 @@ func (_gone_ecs_s *ImportedDataStorage) initBase() {
 	}
 }
 
+func ImportedDataStorageIn(_gone_ecs_w ecs.WorldT) *ImportedDataStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, ImportedData_Type.Id).(*ImportedDataStorage)
+	return _gone_ecs_s
+}
+
+func ImportedDataStorageInOrCreate(_gone_ecs_w ecs.WorldT) *ImportedDataStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, ImportedData_Type.Id).(*ImportedDataStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewImportedDataStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *ImportedDataStorage) TypeName() string {
 	return _ImportedDataType.Name
 }
@@ -2681,6 +2765,20 @@ func (_gone_ecs_s *KnobStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_KnobType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func KnobStorageIn(_gone_ecs_w ecs.WorldT) *KnobStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Knob_Type.Id).(*KnobStorage)
+	return _gone_ecs_s
+}
+
+func KnobStorageInOrCreate(_gone_ecs_w ecs.WorldT) *KnobStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Knob_Type.Id).(*KnobStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewKnobStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *KnobStorage) TypeName() string {
@@ -3038,6 +3136,20 @@ func (_gone_ecs_s *LinkerStorage) initBase() {
 	}
 }
 
+func LinkerStorageIn(_gone_ecs_w ecs.WorldT) *LinkerStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Linker_Type.Id).(*LinkerStorage)
+	return _gone_ecs_s
+}
+
+func LinkerStorageInOrCreate(_gone_ecs_w ecs.WorldT) *LinkerStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Linker_Type.Id).(*LinkerStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewLinkerStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *LinkerStorage) TypeName() string {
 	return _LinkerType.Name
 }
@@ -3311,6 +3423,20 @@ func (_gone_ecs_s *OverlayStorage) initBase() {
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 		_gone_ecs_s.compDemoComponent.SetRare(2)
 	}
+}
+
+func OverlayStorageIn(_gone_ecs_w ecs.WorldT) *OverlayStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Overlay_Type.Id).(*OverlayStorage)
+	return _gone_ecs_s
+}
+
+func OverlayStorageInOrCreate(_gone_ecs_w ecs.WorldT) *OverlayStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Overlay_Type.Id).(*OverlayStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewOverlayStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *OverlayStorage) TypeName() string {
@@ -3590,6 +3716,20 @@ func (_gone_ecs_s *PairEntityStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_PairEntityType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func PairEntityStorageIn(_gone_ecs_w ecs.WorldT) *PairEntityStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, PairEntity_Type.Id).(*PairEntityStorage)
+	return _gone_ecs_s
+}
+
+func PairEntityStorageInOrCreate(_gone_ecs_w ecs.WorldT) *PairEntityStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, PairEntity_Type.Id).(*PairEntityStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewPairEntityStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *PairEntityStorage) TypeName() string {
@@ -3906,6 +4046,20 @@ func (_gone_ecs_s *PlainScreenStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_PlainScreenType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func PlainScreenStorageIn(_gone_ecs_w ecs.WorldT) *PlainScreenStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, PlainScreen_Type.Id).(*PlainScreenStorage)
+	return _gone_ecs_s
+}
+
+func PlainScreenStorageInOrCreate(_gone_ecs_w ecs.WorldT) *PlainScreenStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, PlainScreen_Type.Id).(*PlainScreenStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewPlainScreenStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *PlainScreenStorage) TypeName() string {
@@ -4299,6 +4453,20 @@ func (_gone_ecs_s *SubScreenStorage) initBase() {
 	}
 }
 
+func SubScreenStorageIn(_gone_ecs_w ecs.WorldT) *SubScreenStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, SubScreen_Type.Id).(*SubScreenStorage)
+	return _gone_ecs_s
+}
+
+func SubScreenStorageInOrCreate(_gone_ecs_w ecs.WorldT) *SubScreenStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, SubScreen_Type.Id).(*SubScreenStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewSubScreenStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *SubScreenStorage) TypeName() string {
 	return _SubScreenType.Name
 }
@@ -4642,6 +4810,20 @@ func (_gone_ecs_s *TempEntityStorage) initBase() {
 	}
 }
 
+func TempEntityStorageIn(_gone_ecs_w ecs.WorldT) *TempEntityStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, TempEntity_Type.Id).(*TempEntityStorage)
+	return _gone_ecs_s
+}
+
+func TempEntityStorageInOrCreate(_gone_ecs_w ecs.WorldT) *TempEntityStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, TempEntity_Type.Id).(*TempEntityStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewTempEntityStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *TempEntityStorage) TypeName() string {
 	return _TempEntityType.Name
 }
@@ -4893,6 +5075,20 @@ func (_gone_ecs_s *WatcherStorage) initBase() {
 	}
 }
 
+func WatcherStorageIn(_gone_ecs_w ecs.WorldT) *WatcherStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Watcher_Type.Id).(*WatcherStorage)
+	return _gone_ecs_s
+}
+
+func WatcherStorageInOrCreate(_gone_ecs_w ecs.WorldT) *WatcherStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Watcher_Type.Id).(*WatcherStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewWatcherStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *WatcherStorage) TypeName() string {
 	return _WatcherType.Name
 }
@@ -5141,6 +5337,11 @@ func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
 	}
 }
 
+func EachDemoQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[DemoQuery] {
+	_gone_ecs_s0, _ := ecs.StorageFor(_gone_ecs_w, DemoEntity_Type.Id).(*DemoEntityStorage)
+	return EachDemoQuery(_gone_ecs_s0)
+}
+
 var _LabelQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.LabelQuery",
 	Kind:    ecs.KindQuery,
@@ -5191,6 +5392,12 @@ func EachLabelQuery(_gone_ecs_s0 *ButtonStorage, _gone_ecs_s1 *KnobStorage) ecs.
 			}
 		}
 	}
+}
+
+func EachLabelQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[LabelQuery] {
+	_gone_ecs_s0, _ := ecs.StorageFor(_gone_ecs_w, Button_Type.Id).(*ButtonStorage)
+	_gone_ecs_s1, _ := ecs.StorageFor(_gone_ecs_w, Knob_Type.Id).(*KnobStorage)
+	return EachLabelQuery(_gone_ecs_s0, _gone_ecs_s1)
 }
 
 var _ScreenQueryDesc = &ecs.TypeDesc{
@@ -5266,6 +5473,13 @@ func EachScreenQuery(_gone_ecs_s0 *DeepScreenStorage, _gone_ecs_s1 *PlainScreenS
 	}
 }
 
+func EachScreenQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[ScreenQuery] {
+	_gone_ecs_s0, _ := ecs.StorageFor(_gone_ecs_w, DeepScreen_Type.Id).(*DeepScreenStorage)
+	_gone_ecs_s1, _ := ecs.StorageFor(_gone_ecs_w, PlainScreen_Type.Id).(*PlainScreenStorage)
+	_gone_ecs_s2, _ := ecs.StorageFor(_gone_ecs_w, SubScreen_Type.Id).(*SubScreenStorage)
+	return EachScreenQuery(_gone_ecs_s0, _gone_ecs_s1, _gone_ecs_s2)
+}
+
 var _SharedQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SharedQuery",
 	Kind:    ecs.KindQuery,
@@ -5316,6 +5530,12 @@ func EachSharedQuery(_gone_ecs_s0 *AlphaStorage, _gone_ecs_s1 *BetaStorage) ecs.
 			}
 		}
 	}
+}
+
+func EachSharedQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[SharedQuery] {
+	_gone_ecs_s0, _ := ecs.StorageFor(_gone_ecs_w, Alpha_Type.Id).(*AlphaStorage)
+	_gone_ecs_s1, _ := ecs.StorageFor(_gone_ecs_w, Beta_Type.Id).(*BetaStorage)
+	return EachSharedQuery(_gone_ecs_s0, _gone_ecs_s1)
 }
 
 var EcsPackage *ecs.Package
