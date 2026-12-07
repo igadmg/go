@@ -17,9 +17,9 @@ import (
 //	type X world  { ... }
 //	type X bits   { ... }
 //
-// The words are not keywords. They are recognized only in that position, when
-// followed by '{'. A plain definition `type X entity` (a defined type whose
-// underlying type is the type named entity) remains valid Go.
+// In .gone files (mode Gone) the words are keywords: they cannot name
+// anything, and `type X entity` without '{' is a syntax error (D50). In .go
+// files they are ordinary identifiers and the forms above are not recognized.
 //
 // The parser sets TypeDecl.Gone; the GONE front-end consumes it and is
 // responsible for lowering the declaration to plain Go before types2 runs.
@@ -39,7 +39,8 @@ const (
 	GoneWorld
 
 	// GoneBits is a GONE bit-field declaration: a struct of C-like bit
-	// fields packed into one uint64 word. The field widths are stored in
+	// fields packed into one word, the smallest of uint8, uint16, uint32
+	// and uint64 that holds them. The field widths are stored in
 	// StructType.TagList as integer literals (see goneBitsField).
 	GoneBits
 )
@@ -297,12 +298,18 @@ const SaveComments Mode = 1 << 1
 // comment is an ordinary comment.
 const Gone Mode = 1 << 2
 
-// SourceComment is a source comment retained in File.Comments when
-// SaveComments is set. Text does not include the // or /* */ delimiters.
+// SourceComment is a source comment retained in File.Comments: every
+// comment when SaveComments is set, and the //gone: directives of a .gone
+// file (mode Gone). Text does not include the // or /* */ delimiters.
 type SourceComment struct {
 	Pos   Pos
 	Text  string
 	Blank bool // the comment is the first token on its line (only whitespace precedes it)
+
+	// Directive reports a //gone: directive: a line comment starting with
+	// gone: in a .gone file. A /*gone:...*/ block comment and a //gone:
+	// comment of a .go file are ordinary comments.
+	Directive bool
 
 	// Func is the function declaration a //gone: directive belongs to, by
 	// the rule of //go: pragmas: the directive precedes the declaration

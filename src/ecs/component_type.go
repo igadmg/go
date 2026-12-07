@@ -9,7 +9,7 @@ package ecs
 // tables, they only name a component in task barriers (Task.Read/Block,
 // ReadType/BlockType). They start above the range an Id can hold, so a
 // component id never equals the id of an entity type.
-const ComponentTypeBase TypeT = 1 << IdTypeBits
+const ComponentTypeBase TypeT = 1 << Id_Type_Bits
 
 var (
 	nextComponentID = ComponentTypeBase

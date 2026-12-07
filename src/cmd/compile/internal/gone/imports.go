@@ -5,15 +5,53 @@
 package gone
 
 import (
+	pathpkg "path"
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"cmd/compile/internal/syntax"
 )
 
+// packageNames resolves the name the package of an import path declares,
+// from export data; the noder sets it (SetPackageNames).
+var packageNames func(path string) (string, bool)
+
+// SetPackageNames sets how PackageName learns the name a package declares.
+func SetPackageNames(fn func(path string) (string, bool)) { packageNames = fn }
+
+// PackageName returns the name the package of path declares: the name an
+// import of path without an alias brings in. Without export data it is the
+// name goimports assumes: the last path element, or the one before a major
+// version element (v2), without a "go-" prefix, cut at the first character
+// that cannot be in a name (yaml.v3, go-json).
+func PackageName(path string) string {
+	if packageNames != nil {
+		if name, ok := packageNames(path); ok && name != "" {
+			return name
+		}
+	}
+	base := pathpkg.Base(path)
+	if len(base) > 1 && base[0] == 'v' {
+		if _, err := strconv.Atoi(base[1:]); err == nil {
+			if dir := pathpkg.Dir(path); dir != "." {
+				base = pathpkg.Base(dir)
+			}
+		}
+	}
+	base = strings.TrimPrefix(base, "go-")
+	if i := strings.IndexFunc(base, func(r rune) bool {
+		return !(r == '_' || '0' <= r && r <= '9' || unicode.IsLetter(r))
+	}); i >= 0 {
+		base = base[:i]
+	}
+	return base
+}
+
 // ImportAlias returns the alias generated code should use for an imported
-// package. defaultName is used when the import has no explicit alias.
+// package. defaultName is used when the import has no explicit alias; if it
+// is empty, the package's name (PackageName).
 //
 // It returns false if the package is not imported in f, or if it is imported
 // as "." or "_" (generated code cannot refer to it by name).
@@ -31,6 +69,9 @@ func ImportAlias(f *syntax.File, path, defaultName string) (string, bool) {
 			continue
 		}
 		if imp.LocalPkgName == nil {
+			if defaultName == "" {
+				return PackageName(path), true
+			}
 			return defaultName, true
 		}
 		switch imp.LocalPkgName.Value {

@@ -10,8 +10,9 @@ import "strings"
 // (//gone:operator ...), without the leading //.
 const GoneDirectivePrefix = "gone:"
 
-// IsGoneDirective reports whether the comment text (without // or /*) is a
-// GONE directive.
+// IsGoneDirective reports whether the text of a line comment (without //)
+// starts like a GONE directive. Whether a comment is a directive at all is
+// SourceComment.Directive: only a //gone: line comment of a .gone file is.
 func IsGoneDirective(text string) bool {
 	return strings.HasPrefix(text, GoneDirectivePrefix)
 }
@@ -19,8 +20,10 @@ func IsGoneDirective(text string) bool {
 // goneDirective is called by the scanner in directives mode after a line
 // comment started with //go but the next character is not ':'. It recognizes
 // //gone: directives and reports them like //go: directives. The parser
-// keeps them in File.Comments in every file (not only with SaveComments), so
-// GONE generators can read them; see gone/doc/10.operators.md.
+// keeps them in File.Comments of a .gone file (mode Gone), so GONE
+// generators can read them (SourceComment.Directive); see
+// gone/doc/10.operators.md. With SaveComments the scanner is in comments
+// mode and reports every comment instead.
 //
 // It returns false if the comment is not a GONE directive; the caller then
 // skips the rest of the line.
@@ -42,7 +45,7 @@ func (s *scanner) goneDirective() bool {
 // declaration a //go: pragma in its place would (SourceComment.Func).
 func (p *parser) goneAttach(f *FuncDecl) {
 	for i := p.goneNext; i < len(p.comments); i++ {
-		if f != nil && IsGoneDirective(p.comments[i].Text) {
+		if f != nil && p.comments[i].Directive {
 			p.comments[i].Func = f
 		}
 	}

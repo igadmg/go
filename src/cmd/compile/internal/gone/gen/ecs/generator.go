@@ -6,7 +6,6 @@ package ecs
 
 import (
 	"fmt"
-	"path"
 	"reflect"
 	"slices"
 	"strconv"
@@ -180,7 +179,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 
 	events := make(map[string]bool)
 	for name, td := range structDecl {
-		if isEventDecl(td) {
+		if isEventDecl(td) && gone.IsGoneSource(structFile[name]) {
 			events[name] = true
 		}
 	}
@@ -1294,7 +1293,7 @@ func importKey(file *syntax.File, alias, name string) string {
 			}
 			continue
 		}
-		if path.Base(p) == alias {
+		if gone.PackageName(p) == alias {
 			return p + "." + name
 		}
 	}

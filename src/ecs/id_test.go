@@ -131,7 +131,7 @@ func TestId_IsNull(t *testing.T) {
 
 func TestId_Local_ClearsOnlyRemoteBit(t *testing.T) {
 	id := MakeId(1, TypeT(1), 0).Allocate().Store()
-	remoteOnly := Id{id.Value | IdRemoteMask}
+	remoteOnly := Id{id.Value | Id_Remote_Mask}
 
 	assert.True(t, remoteOnly.IsRemote())
 
@@ -156,7 +156,7 @@ func TestId_Remote_RoundtripsLinkIndex(t *testing.T) {
 }
 
 // Remote ids intentionally repurpose the Allocate/Store bit positions to
-// store the link index (idRemoteLinkMask overlaps them), so marking an id
+// store the link index (idRemote_Link_Mask overlaps them), so marking an id
 // Remote necessarily drops any local Allocate/Store state. This test
 // documents that trade-off so a future bit-layout change doesn't silently
 // alter it.
@@ -183,29 +183,29 @@ func TestIdLayout(t *testing.T) {
 		got  uint64
 		want uint64
 	}{
-		{"Remote", IdRemoteMask, 1 << 63},
-		{"Allocated", IdAllocatedMask, 1 << 62},
-		{"Stored", IdStoredMask, 1 << 61},
-		{"flags view", idFlagsFlagsMask, 0xF << 60},
-		{"remote view Remote", idRemoteRemoteMask, IdRemoteMask},
-		{"remote view Link", idRemoteLinkMask, 0x7 << 60},
-		{"Type", IdTypeMask, 0x7FFF << 45},
-		{"Generation", IdGenerationMask, 0xF << 41},
-		{"World", IdWorldMask, 0xF << 37},
-		{"Id", IdIdMask, 1<<37 - 1},
+		{"Remote", Id_Remote_Mask, 1 << 63},
+		{"Allocated", Id_Allocated_Mask, 1 << 62},
+		{"Stored", Id_Stored_Mask, 1 << 61},
+		{"flags view", idFlags_Flags_Mask, 0xF << 60},
+		{"remote view Remote", idRemote_Remote_Mask, Id_Remote_Mask},
+		{"remote view Link", idRemote_Link_Mask, 0x7 << 60},
+		{"Type", Id_Type_Mask, 0x7FFF << 45},
+		{"Generation", Id_Generation_Mask, 0xF << 41},
+		{"World", Id_World_Mask, 0xF << 37},
+		{"Id", Id_Id_Mask, 1<<37 - 1},
 	}
 	for _, m := range masks {
 		assert.Equal(t, m.want, m.got, "%s mask", m.name)
 	}
-	assert.Equal(t, 45, IdTypeShift)
-	assert.Equal(t, 15, IdTypeBits)
-	assert.Equal(t, 37, IdIdBits)
-	assert.Equal(t, 60, idFlagsFlagsShift)
-	assert.Equal(t, 60, idRemoteLinkShift)
+	assert.Equal(t, 45, Id_Type_Shift)
+	assert.Equal(t, 15, Id_Type_Bits)
+	assert.Equal(t, 37, Id_Id_Bits)
+	assert.Equal(t, 60, idFlags_Flags_Shift)
+	assert.Equal(t, 60, idRemote_Link_Shift)
 
 	// The fields (with the reserved bit 60) tile the word exactly.
 	var all uint64
-	fields := []uint64{IdRemoteMask, IdAllocatedMask, IdStoredMask, 1 << 60, IdTypeMask, IdGenerationMask, IdWorldMask, IdIdMask}
+	fields := []uint64{Id_Remote_Mask, Id_Allocated_Mask, Id_Stored_Mask, 1 << 60, Id_Type_Mask, Id_Generation_Mask, Id_World_Mask, Id_Id_Mask}
 	for i, a := range fields {
 		for _, b := range fields[i+1:] {
 			assert.Zero(t, a&b, "masks %#x and %#x overlap", a, b)

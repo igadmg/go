@@ -482,7 +482,7 @@ type Box entity { H *Holder }
 	}
 	for _, want := range []string{
 		"m0 := make(ByRef, len(c.m))",
-		"m0 := make(map[ecs.Ref[Data]]math.Float64Bits, len(c.in.m))",
+		"m0 := make(map[ecs.Ref[Data]]_gone_math.Float64Bits, len(c.in.m))", // an added import (O9)
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)

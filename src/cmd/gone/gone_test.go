@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmd/internal/quoted"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -175,25 +176,121 @@ func TestSourceHashIgnoresGenerated(t *testing.T) {
 	d := &driver{root: root}
 	p := &listPackage{Dir: pkgDir, ImportPath: "p", Name: "p", GoneFiles: []string{"a.gone"}}
 
-	h1, err := d.sourceHash([]*listPackage{p})
+	exports := []string{"example.com/dep /cache/aa/aaaa-d", "fmt /cache/bb/bbbb-d"}
+	h1, err := d.sourceHash([]*listPackage{p}, exports)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write("0.gen_x.go", generatedHeader+"x\n\npackage p\n")
-	h2, err := d.sourceHash([]*listPackage{p})
+	h2, err := d.sourceHash([]*listPackage{p}, exports)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if h1 != h2 {
 		t.Fatal("a generated file changed the materialize hash")
 	}
-	write("a.gone", "package p\n\nvar A = 1\n")
-	h3, err := d.sourceHash([]*listPackage{p})
+	// A dependency with new export data (a plain Go edit, a new generator
+	// output) changes the hash.
+	h3, err := d.sourceHash([]*listPackage{p}, []string{"example.com/dep /cache/cc/cccc-d", "fmt /cache/bb/bbbb-d"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if h3 == h1 {
+		t.Fatal("a dependency export change did not change the materialize hash")
+	}
+	write("a.gone", "package p\n\nvar A = 1\n")
+	h4, err := d.sourceHash([]*listPackage{p}, exports)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h4 == h1 {
 		t.Fatal("a .gone change did not change the materialize hash")
+	}
+}
+
+// depExports lists the export files of the dependencies of .gone packages,
+// not of the packages themselves, and a dependency edit changes them.
+func TestDepExports(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	write("dep/dep.go", "package dep\n\nconst A = 1\n")
+	setGoEnv(t)
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root}
+	own := []*listPackage{
+		{ImportPath: "example.com/m/p", GoneFiles: []string{"p.gone"}, Imports: []string{"example.com/m/dep", "example.com/m/q"}},
+		{ImportPath: "example.com/m/q", Imports: []string{"fmt"}},
+	}
+	lines, err := d.depExports(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	export := func(lines []string, pkg string) string {
+		for _, l := range lines {
+			if path, file, _ := strings.Cut(l, " "); path == pkg {
+				return file
+			}
+		}
+		return ""
+	}
+	e1 := export(lines, "example.com/m/dep")
+	if e1 == "" || len(lines) != 1 {
+		t.Fatalf("depExports = %q, want the export file of example.com/m/dep only", lines)
+	}
+	write("dep/dep.go", "package dep\n\nconst A = 2\n")
+	lines, err = d.depExports(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e2 := export(lines, "example.com/m/dep"); e2 == "" || e2 == e1 {
+		t.Fatalf("export file after an edit = %q, before %q; want a new one", e2, e1)
+	}
+
+	// No .gone package: nothing to list, and no go command is run.
+	if lines, err := (&driver{}).depExports(own[1:]); err != nil || lines != nil {
+		t.Fatalf("depExports without .gone packages = %q, %v", lines, err)
+	}
+}
+
+func testGoCmd() string {
+	return filepath.Join(runtime.GOROOT(), "bin", "go"+exeSuffix())
+}
+
+// setGoEnv isolates the go commands of a test from the user's settings.
+func setGoEnv(t *testing.T) {
+	t.Setenv("GO111MODULE", "on")
+	t.Setenv("GOFLAGS", "")
+	t.Setenv("GOPROXY", "off")
+	t.Setenv("GOWORK", "off")
+}
+
+// A materialized cache directory may contain spaces: the go command splits
+// the -gcflags value with cmd/internal/quoted.
+func TestMaterializeGcflags(t *testing.T) {
+	matRoot := filepath.Join("C:", "Users", "John Smith", "cache", "mat")
+	v, err := materializeGcflags("example.com/m/p", matRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pattern, flags, ok := strings.Cut(v, "=")
+	if !ok || pattern != "example.com/m/p" {
+		t.Fatalf("gcflags = %q, want pattern example.com/m/p", v)
+	}
+	got, err := quoted.Split(flags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"-gone-materialize=" + matRoot, "-gone-pkgpath=example.com/m/p"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("gcflags %q split to %q, want %q", v, got, want)
 	}
 }
 
@@ -201,15 +298,18 @@ func TestExtractTags(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		tags string
-		rest []string
 	}{
-		{[]string{"-tags", "headless", "-count=1", "./..."}, "headless", []string{"-count=1", "./..."}},
-		{[]string{"-tags=headless,foo", "./pkg"}, "headless,foo", []string{"./pkg"}},
-		{[]string{"./..."}, "", []string{"./..."}},
+		{[]string{"-tags", "headless", "-count=1", "./..."}, "headless"},
+		{[]string{"-tags=headless,foo", "./pkg"}, "headless,foo"},
+		{[]string{"--tags", "a", "./pkg"}, "a"},
+		{[]string{"--tags=b", "./pkg"}, "b"},
+		{[]string{"-tags=a", "-tags=b"}, "b"},
+		{[]string{"-ldflags", "-tags=x", "./pkg"}, ""},
+		{[]string{"./pkg", "-args", "-tags=x"}, ""},
+		{[]string{"./..."}, ""},
 	} {
-		tags, rest := extractTags(c.args)
-		if tags != c.tags || !slices.Equal(rest, c.rest) {
-			t.Errorf("extractTags(%q) = %q, %q; want %q, %q", c.args, tags, rest, c.tags, c.rest)
+		if tags := extractTags(c.args); tags != c.tags {
+			t.Errorf("extractTags(%q) = %q; want %q", c.args, tags, c.tags)
 		}
 	}
 }
@@ -226,7 +326,33 @@ func TestPackageArgs(t *testing.T) {
 		{[]string{"-ldflags", "-s -w", "./cmd/app"}, []string{"./cmd/app"}},
 		{[]string{"-v", "-race", "./..."}, []string{"./..."}},
 		{[]string{"-args", "foo", "./ignored"}, nil},
+		{[]string{"--args", "foo"}, nil},
+		{[]string{"./pkg", "--", "-x"}, []string{"./pkg"}},
 		{[]string{"-run=TestX", "./pkg"}, []string{"./pkg"}},
+		// --flag is -flag.
+		{[]string{"--run", "TestX", "./pkg"}, []string{"./pkg"}},
+		{[]string{"--tags=x", "./pkg"}, []string{"./pkg"}},
+		// -buildvcs is a boolean flag.
+		{[]string{"-buildvcs", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-buildvcs=false", "./pkg"}, []string{"./pkg"}},
+		// Value flags of build and test.
+		{[]string{"-C", "dir", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-parallel", "4", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-mutexprofilefraction", "2", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-debug-actiongraph", "g.json", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-debug-runtime-trace", "t.out", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-debug-trace", "t.json", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-mod", "vendor", "-modfile", "alt.mod", "-overlay", "o.json", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-coverpkg", "./...", "-covermode", "atomic", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-exec", "wrapper", "-vet", "off", "./pkg"}, []string{"./pkg"}},
+		// test. prefix.
+		{[]string{"-test.run", "X", "./pkg"}, []string{"./pkg"}},
+		{[]string{"-test.count=2", "-test.v", "./pkg"}, []string{"./pkg"}},
+		// An unknown flag is a boolean.
+		{[]string{"-unknown", "./pkg"}, []string{"./pkg"}},
+		// A value flag at the end has no value.
+		{[]string{"./pkg", "-run"}, []string{"./pkg"}},
+		{[]string{"-", "./pkg"}, []string{"-", "./pkg"}},
 	}
 	for _, c := range cases {
 		if got := packageArgs(c.args); !slices.Equal(got, c.want) {
@@ -237,18 +363,85 @@ func TestPackageArgs(t *testing.T) {
 
 func TestRunTarget(t *testing.T) {
 	cases := []struct {
-		args []string
-		want string
+		args   []string
+		want   string
+		goArgs []string
 	}{
-		{[]string{"./cmd/app", "-flag"}, "./cmd/app"},
-		{[]string{"-tags", "x", "./cmd/app", "arg"}, "./cmd/app"},
-		{[]string{"-o", "bin/app", "./cmd/app"}, "./cmd/app"},
-		{[]string{"-tags=x", "main.go", "arg"}, "main.go"},
+		{[]string{"./cmd/app", "-flag"}, "./cmd/app", []string{"./cmd/app"}},
+		{[]string{"-tags", "x", "./cmd/app", "arg"}, "./cmd/app", []string{"-tags", "x", "./cmd/app"}},
+		{[]string{"-o", "bin/app", "./cmd/app"}, "./cmd/app", []string{"-o", "bin/app", "./cmd/app"}},
+		{[]string{"-tags=x", "main.go", "-tags=y"}, "main.go", []string{"-tags=x", "main.go"}},
+		{[]string{"--exec", "w", "-buildvcs", "."}, ".", []string{"--exec", "w", "-buildvcs", "."}},
+		{[]string{"-race"}, "", []string{"-race"}},
 	}
 	for _, c := range cases {
-		if got := runTarget(c.args); got != c.want {
-			t.Errorf("runTarget(%q) = %q, want %q", c.args, got, c.want)
+		got, goArgs := runTarget(c.args)
+		if got != c.want || !slices.Equal(goArgs, c.goArgs) {
+			t.Errorf("runTarget(%q) = %q, %q; want %q, %q", c.args, got, goArgs, c.want, c.goArgs)
 		}
+	}
+}
+
+func TestForwardedFlags(t *testing.T) {
+	cases := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"./..."}, nil},
+		{[]string{"-mod", "vendor", "./..."}, []string{"-mod=vendor"}},
+		{[]string{"--mod=mod", "-modfile", "alt dir/go.mod", "./..."}, []string{"-mod=mod", "-modfile=alt dir/go.mod"}},
+		{[]string{"-overlay", "o.json", "-tags", "x", "./..."}, nil},
+		{[]string{"./pkg", "-args", "-mod=vendor"}, nil},
+	}
+	for _, c := range cases {
+		if got := forwardedFlags(c.args); !slices.Equal(got, c.want) {
+			t.Errorf("forwardedFlags(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+func TestChdirFlag(t *testing.T) {
+	cases := []struct {
+		args []string
+		dir  string
+		rest []string
+	}{
+		{[]string{"-C", "sub", "./..."}, "sub", []string{"./..."}},
+		{[]string{"--C", "sub", "-v"}, "sub", []string{"-v"}},
+		{[]string{"-C=sub dir", "./..."}, "sub dir", []string{"./..."}},
+		{[]string{"--C=sub"}, "sub", []string{}},
+		// Only as the first flag; the go command reports a later -C.
+		{[]string{"-v", "-C", "sub"}, "", []string{"-v", "-C", "sub"}},
+		{[]string{"-C"}, "", []string{"-C"}},
+		{nil, "", nil},
+	}
+	for _, c := range cases {
+		dir, rest := chdirFlag(c.args)
+		if dir != c.dir || !slices.Equal(rest, c.rest) {
+			t.Errorf("chdirFlag(%q) = %q, %q; want %q, %q", c.args, dir, rest, c.dir, c.rest)
+		}
+	}
+}
+
+// The driver's go commands get -tags and the module flags through GOFLAGS,
+// quoted as the go command splits it.
+func TestDriverEnvFlags(t *testing.T) {
+	t.Setenv("GOFLAGS", "-trimpath")
+	d := &driver{}
+	d.setFlags([]string{"-tags", "a b", "--modfile", "my dir/go.mod", "-mod=mod", "./..."})
+	var goflags string
+	for _, kv := range d.env() {
+		if v, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
+			goflags = v
+		}
+	}
+	got, err := quoted.Split(goflags)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"-trimpath", "-tags=a b", "-modfile=my dir/go.mod", "-mod=mod"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("GOFLAGS = %q, split %q; want %q", goflags, got, want)
 	}
 }
 
@@ -405,5 +598,114 @@ func TestGenerationRounds(t *testing.T) {
 	files := []string{"main.go"}
 	if r := generationRounds(known, files); len(r) != 1 || !reflect.DeepEqual(r[0].patterns, files) {
 		t.Fatalf("file mode rounds = %+v, want one round of %v", r, files)
+	}
+}
+
+func TestUnionState(t *testing.T) {
+	a := &generatorState{Files: map[string]map[string]string{
+		"m/a": {"x.go": "1", "y.go": "2"},
+		"m/b": {"x.go": "3"},
+	}}
+	b := &generatorState{Files: map[string]map[string]string{
+		"m/a": {"x.go": "9", "z.go": "4"},
+		"m/c": {"x.go": "5"},
+	}}
+	got := unionState(a, b).Files
+	want := map[string]map[string]string{
+		"m/a": {"x.go": "9", "y.go": "2", "z.go": "4"},
+		"m/b": {"x.go": "3"},
+		"m/c": {"x.go": "5"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("unionState = %v, want %v", got, want)
+	}
+	if len(a.Files["m/a"]) != 2 {
+		t.Fatalf("unionState modified its argument: %v", a.Files)
+	}
+}
+
+// genFailSource is a generator that writes 0.gen_x.go for package a and
+// fails for package b.
+const genFailSource = `package main
+
+import (
+	"encoding/json"
+	"flag"
+	"os"
+	"path"
+	"strings"
+)
+
+func main() {
+	flag.String("root", "", "")
+	flag.String("overlay", "", "")
+	patterns := flag.String("patterns", "", "")
+	flag.Parse()
+	files := []map[string]string{}
+	for _, p := range strings.Split(*patterns, ",") {
+		switch path.Base(p) {
+		case "a":
+			files = append(files, map[string]string{
+				"package": p,
+				"name":    "0.gen_x.go",
+				"content": "// Code generated by gone.ext/x; DO NOT EDIT.\n\npackage a\n",
+			})
+		case "b":
+			os.Stderr.WriteString("b fails\n")
+			os.Exit(1)
+		}
+	}
+	json.NewEncoder(os.Stdout).Encode(map[string]any{"files": files})
+}
+`
+
+// A generate run that fails in a later round still records the files of
+// the earlier rounds, so gone clean (and the next run) can remove them.
+func TestGenerateFailureKeepsState(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a generator")
+	}
+	root := t.TempDir()
+	write := func(name, data string) {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	write(configFile, `{"generators":[{"name":"x","tool":"./internal/gen"}]}`)
+	write("internal/gen/main.go", genFailSource)
+	write("a/a.go", "package a\n")
+	// b imports a: a is generated in the first round, b in the second.
+	write("b/b.go", "package b\n\nimport _ \"example.com/m/a\"\n")
+	setGoEnv(t)
+
+	cfg, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir(), cfg: cfg}
+	if err := d.generate([]string{"./..."}); err == nil || !strings.Contains(err.Error(), "b fails") {
+		t.Fatalf("generate = %v, want the failure of package b", err)
+	}
+	genA := filepath.Join(root, "a", "0.gen_x.go")
+	if !fileExists(genA) {
+		t.Fatal("the first round did not write a/0.gen_x.go")
+	}
+	st, err := d.loadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Files["example.com/m/a"]["0.gen_x.go"] == "" {
+		t.Fatalf("state after the failure = %v, want example.com/m/a/0.gen_x.go", st.Files)
+	}
+	if err := d.clean(); err != nil {
+		t.Fatal(err)
+	}
+	if fileExists(genA) {
+		t.Fatal("gone clean left the file written before the failure")
 	}
 }

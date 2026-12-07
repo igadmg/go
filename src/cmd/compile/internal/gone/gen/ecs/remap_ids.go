@@ -51,7 +51,6 @@ package ecs
 
 import (
 	"fmt"
-	pathpkg "path"
 	"reflect"
 	"regexp"
 	"sort"
@@ -1094,7 +1093,7 @@ func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
 		if !ok || path == pkg.Value {
 			return false // not an import of file
 		}
-		alias, err := ensureImport(g.target, path, pathpkg.Base(path))
+		alias, err := ensureImport(g.target, path, "")
 		if err != nil {
 			g.sink.Errorf(sel.Pos(), "ecs: generated EcsRemapIds: %v", err)
 			return false

@@ -6,7 +6,7 @@
 
 | # | Документ | Код | Исправление |
 |---|----------|-----|-------------|
-| 1.1 | D26, D29 (`04:640, 786–807`), `01.language.md:502–504`, `07.ecs-plan.md:166–167` описывают `StorageOf`/`StorageSeq`/`StorageI`/`GridRegion` как удалённые | Есть в `src/ecs/save_compat.go:8–43` и `grid.go:150–167` (возвращены в 95bc7bc3ab, e527c72521) | В D29 добавить «Обновление: слой возвращён поверх `StorageFor`/`MainWorld`», поправить 01 и 07 — или удалить слой (см. 02-refactoring-ecs-gen). |
+| 1.1 | D26, D29 (`04:640, 786–807`), `01.language.md:502–504`, `07.ecs-plan.md:166–167` описывают `StorageOf`/`StorageSeq`/`StorageI`/`GridRegion` как удалённые | Есть в `src/ecs/save_compat.go:8–43` и `grid.go:150–167` (возвращены в 95bc7bc3ab, e527c72521) | В D29 добавить «Обновление: слой возвращён поверх `StorageFor`/`MainWorld`», поправить 01 и 07 — или удалить слой (см. 02-refactoring-ecs-gen). ✅ слой удалён (O3), документация снова верна |
 | 1.2 | `Ref.Release()`: `01:462`, `09:208`, `07:162, 237`, D23 `04:484`, D25 `04:581, 605`, D40 `04:1342` | У `ref.go` нет `Release` (есть `IsValid/GetId/Load/Get/With/Defer/Store/Restore`) | Заменить на `Defer()` / `EcsRelease`. |
 | 1.3 | «Ref содержит указатель на storage» — D23 `04:482`, D25 `04:579–591`, `06:228`, `07:237` | `Ref[T]{Id}` без кэша (`ref.go:115`), D40, `09:174` | Пометить «Заменено D40». |
 | 1.4 | `01:420–423` — «сгенерированный `ecs.Ref`…»; `README.md:194` — `XRef/WithX/DeferX` | Типизированный ref не генерируется (`inherit.go:299`) | «`ecs.Ref[T]` — `X()`, `XRef()`, `WithX`…». |

@@ -108,14 +108,14 @@ func (*Generator) Modes() gone.Mode { return gone.ModeAnnotation }
 func (*Generator) NeedsTypes() bool { return false }
 
 // Applicable reports whether some file has a //gone: directive. The parser
-// keeps those in File.Comments for every file.
+// keeps those of .gone files in File.Comments (SourceComment.Directive).
 func (*Generator) Applicable(files []*syntax.File) bool {
 	for _, f := range files {
 		if f == nil {
 			continue
 		}
 		for _, c := range f.Comments {
-			if syntax.IsGoneDirective(c.Text) {
+			if c.Directive {
 				return true
 			}
 		}
@@ -169,7 +169,7 @@ func attach(f *syntax.File, sink gone.Sink) (map[*syntax.FuncDecl][]directive, [
 	var order []*syntax.FuncDecl
 
 	for _, c := range f.Comments {
-		if !syntax.IsGoneDirective(c.Text) {
+		if !c.Directive {
 			continue
 		}
 		fields := strings.Fields(strings.TrimPrefix(c.Text, syntax.GoneDirectivePrefix))

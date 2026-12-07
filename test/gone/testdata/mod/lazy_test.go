@@ -286,14 +286,14 @@ func TestDemoFlags(t *testing.T) {
 	if want := uint64(1)<<63 | 9<<56 | 5; f.Value != want {
 		t.Fatalf("Value = %#x, want %#x", f.Value, want)
 	}
-	if DemoFlagsLevelBits != 4 || DemoFlagsLevelShift != 56 || DemoFlagsLevelMask != 0xF<<56 {
+	if DemoFlags_Level_Bits != 4 || DemoFlags_Level_Shift != 56 || DemoFlags_Level_Mask != 0xF<<56 {
 		t.Fatal("unexpected Level constants")
 	}
 	f = f.SetLevel(0x1F) // truncated to 4 bits, neighbours untouched
 	if f.GetLevel() != 0xF || !f.GetVisible() || f.GetCount() != 5 {
 		t.Fatalf("SetLevel leaked: %#x", f.Value)
 	}
-	if f.SetVisible(false).Value != f.Value&^DemoFlagsVisibleMask {
+	if f.SetVisible(false).Value != f.Value&^DemoFlags_Visible_Mask {
 		t.Fatal("SetVisible(false) changed other bits")
 	}
 }

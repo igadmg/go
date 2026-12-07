@@ -41,7 +41,7 @@ type File struct {
 	Pragma    Pragma
 	PkgName   *Name
 	DeclList  []Decl
-	Comments  []SourceComment // GONE-HOOK: File.Comments - all comments with SaveComments, //gone: directives always
+	Comments  []SourceComment // GONE-HOOK: File.Comments - all comments with SaveComments, //gone: directives of .gone files
 	EOF       Pos
 	GoVersion string
 	node

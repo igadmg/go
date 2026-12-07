@@ -120,8 +120,12 @@ func goneProcess(m *posMap, noders []*noder) {
 		}
 	}
 
+	imports := &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}}
+	// Generated code names an unaliased import by the name its package
+	// declares, not by the last element of its path (O2).
+	gone.SetPackageNames(imports.PackageName)
 	plan.Lower(sink)
-	plan.Imports = &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}}
+	plan.Imports = imports
 
 	var oracle gone.Oracle
 	if plan.NeedsTypes() {
@@ -328,6 +332,15 @@ type goneImports struct {
 }
 
 var _ gone.Imports = (*goneImports)(nil)
+
+// PackageName returns the name the package of path declares.
+func (g *goneImports) PackageName(path string) (string, bool) {
+	pkg, err := g.imp.Import(path)
+	if err != nil || pkg == nil {
+		return "", false
+	}
+	return pkg.Name(), true
+}
 
 func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 	pkg, err := g.imp.Import(path)

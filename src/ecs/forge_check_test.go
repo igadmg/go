@@ -45,7 +45,7 @@ func TestForgeBlockRejectsNonPositiveLength(t *testing.T) {
 // the number used to be truncated: the next entity got number 0, the null
 // id, or a block wrapped onto numbers in use.
 func TestForgeRejectsIdOverflow(t *testing.T) {
-	const max = 1<<IdIdBits - 1
+	const max = 1<<Id_Id_Bits - 1
 
 	// A storage with every number taken (as id_last says; forging them
 	// would size States to 2^37 slots).
