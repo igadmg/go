@@ -15,20 +15,20 @@ func Test_QueryRegistryYieldsSourcesInRegistrationOrder(t *testing.T) {
 	ResetQueryRegistry()
 	t.Cleanup(ResetQueryRegistry)
 
-	if !RegisterQuery(func(yield func(registryFirstQuery) bool) {
+	if !RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
 		yield(registryFirstQuery{N: 1})
 		yield(registryFirstQuery{N: 2})
 	}) {
 		t.Fatal("RegisterQuery returned false")
 	}
-	if !RegisterQuery(func(yield func(registryFirstQuery) bool) {
+	if !RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
 		yield(registryFirstQuery{N: 3})
 	}) {
 		t.Fatal("RegisterQuery returned false")
 	}
 
 	var got []int
-	for q := range QuerySeq[registryFirstQuery]() {
+	for q := range QuerySeq[registryFirstQuery](0) {
 		got = append(got, q.N)
 	}
 
@@ -57,7 +57,7 @@ func Test_QueryRegistryStopsWithTheConsumer(t *testing.T) {
 	ResetQueryRegistry()
 	t.Cleanup(ResetQueryRegistry)
 
-	RegisterQuery(func(yield func(registryFirstQuery) bool) {
+	RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
 		for i := range 10 {
 			if !yield(registryFirstQuery{N: i}) {
 				return
@@ -66,7 +66,7 @@ func Test_QueryRegistryStopsWithTheConsumer(t *testing.T) {
 	})
 
 	seen := 0
-	for range QuerySeq[registryFirstQuery]() {
+	for range QuerySeq[registryFirstQuery](0) {
 		seen++
 		if seen == 3 {
 			break
@@ -78,11 +78,32 @@ func Test_QueryRegistryStopsWithTheConsumer(t *testing.T) {
 	}
 }
 
+// The iterator walks the storages of the world its consumer passes, not a
+// process-global main world.
+func Test_QueryRegistryPassesTheWorld(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	const world WorldT = 3
+	got := WorldT(0)
+	RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
+		got = w
+		yield(registryFirstQuery{})
+	})
+
+	for range QuerySeq[registryFirstQuery](world) {
+	}
+
+	if got != world {
+		t.Fatalf("iterator saw world %d, want %d", got, world)
+	}
+}
+
 func Test_QueryRegistryIsEmptyForUnregisteredQuery(t *testing.T) {
 	ResetQueryRegistry()
 	t.Cleanup(ResetQueryRegistry)
 
-	for range QuerySeq[registrySecondQuery]() {
+	for range QuerySeq[registrySecondQuery](0) {
 		t.Fatal("unregistered query produced an iterator")
 	}
 
