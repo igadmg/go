@@ -6126,7 +6126,9 @@ func (q DemoQuery) SetGold(v int) {
 }
 
 func (e *TempLink) ClearSaveRefs() {
-	e.To = ecs.Ref[DemoEntity]{}
+	e.EcsRemapIds(func(ecs.Id) ecs.Id {
+		return ecs.InvalidId
+	})
 }
 
 func (e TempEntity) ClearSaveRefs() {

@@ -640,12 +640,13 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	// Accessors for component fields tagged ecs:"a" (D38). They are emitted
 	// after the storages so the dump reads entities first.
 	outputs = append(outputs, g.generateAs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
-	// Refs to saved entities in components that are not saved are cleared
-	// after Load by the game (D38/D39).
-	outputs = append(outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
 	// Every id of world data is rewritten in place when Save packs the
 	// worlds (D60).
-	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, dtos, events, ext, sink)...)
+	remapOut, holdsRefs := g.generateRemapIds(ctx, entities, structDecl, structFile, dtos, events, ext, sink)
+	// Refs to saved entities in components that are not saved are cleared
+	// after Load by the game (D55), through EcsRemapIds.
+	outputs = append(outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, holdsRefs, sink)...)
+	outputs = append(outputs, remapOut...)
 
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts. Neither may a build with

@@ -35,7 +35,7 @@
 | C2 | `reflect.StructTag(...).Get("ecs")` разбирается в 6 местах (`event.go:34`, `generator.go:719, 1591`, `inherit_import.go:110`, `gone/inherit.go:140`, `lower.go:310`, + `ecsTagHas` в gog), и разбор опций уже расходится | Одна функция `gone.ParseECSTag(raw) ECSTag` |
 | C3 | Импорты обходятся 8 раз (`imports.go:23`, `lower.go:192`, `generator.go:1293`, `as.go:572/616/634`, `lazy.go:242`, `dump.go:265`). Связано с R9 и O9 | Тип `gone.FileImports` (path↔alias, dot/blank, `Ensure`) |
 | C4 | Дубли: `line(pos,b)` ×4 (у operator другой порядок аргументов); `sortStrings`/`sortedKeys`; `embeddedName`/`embeddedFieldName` | Вынести в `gone`, использовать `slices.Sorted(maps.Keys)` |
-| C5 | Два обхода полей с Id: полный `remapGen.emit` (D62) и упрощённый `clear_refs.go:231-299` (только `Ref`/`[]Ref`). D55 пропускает Ref в мапах, массивах и вложенных структурах | `ClearSaveRefs` построить на классификаторе `remapGen` · средний |
+| C5 | **Сделано:** `ClearSaveRefs` вызывает `EcsRemapIds(→ InvalidId)`, свой обход удалён. Было: Два обхода полей с Id: полный `remapGen.emit` (D62) и упрощённый `clear_refs.go:231-299` (только `Ref`/`[]Ref`). D55 пропускает Ref в мапах, массивах и вложенных структурах | `ClearSaveRefs` построить на классификаторе `remapGen` · средний |
 | C6 | `NeedsTypes()==false` у всех генераторов, поэтому Oracle и shallow types2 не нужны | Удалить (см. H2 в `04-refactoring-driver-ext-hooks.md`) |
 | C7 | `emit.go:185-194` — TODO про шаблоны `.go.el`, которых нет | Удалить комментарий |
 
