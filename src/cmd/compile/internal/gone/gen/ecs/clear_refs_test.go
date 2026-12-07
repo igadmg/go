@@ -9,8 +9,9 @@ import (
 	"testing"
 )
 
-// A component that is not saved clears its refs, delegates to an embedded
-// component, and the entity/storage delegate in turn.
+// A component that is not saved clears its refs through EcsRemapIds, so
+// every ref it reaches is cleared (arrays, maps, pointers, named types);
+// the entity and the storage delegate in turn.
 func TestClearSaveRefs(t *testing.T) {
 	out, errs := eventSource(t, nil, `package demo
 
@@ -20,28 +21,43 @@ type Data struct{ X int }
 
 type Base struct{ B ecs.Ref[Data] }
 
+type Refs []ecs.Ref[Data]
+
 type Link struct {
 	Base
-	To  ecs.Ref[Data]
-	All []ecs.Ref[Data]
+	To    ecs.Ref[Data]
+	All   []ecs.Ref[Data]
+	Next  *Base
+	Grid  [4]ecs.Ref[Data]
+	ByRef map[ecs.Ref[Data]]int
+	List  Refs
+	Plain int
 }
+
+type Pos struct{ X, Y int }
 
 type Node entity {
 	Link *Link
+	Pos  *Pos
 }
 `)
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", errs)
 	}
 	for _, want := range []string{
-		"func (e *Base) ClearSaveRefs() { e.B = ecs.Ref[Data]{} }",
-		"func (e *Link) ClearSaveRefs() { e.Base.ClearSaveRefs(); e.To = ecs.Ref[Data]{}; e.All = nil }",
+		"func (e *Base) ClearSaveRefs() { e.EcsRemapIds(func(ecs.Id) ecs.Id { return ecs.InvalidId }) }",
+		"func (e *Link) ClearSaveRefs() { e.EcsRemapIds(func(ecs.Id) ecs.Id { return ecs.InvalidId }) }",
+		"func (c *Link) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.Base.EcsRemapIds(fn); c.To.Id = fn(c.To.Id); for i0 := range c.All { c.All[i0].Id = fn(c.All[i0].Id) }; if c.Next != nil { c.Next.EcsRemapIds(fn) }; for i0 := range c.Grid { c.Grid[i0].Id = fn(c.Grid[i0].Id) }; if len(c.ByRef) > 0 {",
+		"c.List.EcsRemapIds(fn) }",
 		"func (e Node) ClearSaveRefs() { if e.Link != nil { e.Link.ClearSaveRefs() } }",
 		"func (s *NodeStorage) ClearSaveRefs() { for e := range s.Enum() { e.ClearSaveRefs() } }",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "(e *Pos) ClearSaveRefs") || strings.Contains(out, "e.Pos.ClearSaveRefs") {
+		t.Errorf("a component without refs got ClearSaveRefs:\n%s", out)
 	}
 }
 

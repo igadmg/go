@@ -106,11 +106,11 @@ func (g *Generator) generateRemapIds(
 	events map[string]bool,
 	ext *importedTypes,
 	sink gone.Sink,
-) []gone.Output {
+) (outputs []gone.Output, holdsRefs func(name string) bool) {
 	if ctx.PkgPath == runtimePath {
 		// Package ecs declares the methods of its types by hand
 		// (remap_runtime.go): generated code there would import itself.
-		return nil
+		return nil, func(string) bool { return false }
 	}
 	rg := &remapGen{
 		structs:  make(map[string]*syntax.TypeDecl),
@@ -358,7 +358,6 @@ func (g *Generator) generateRemapIds(
 		add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", storage, remapMethod, rg.alias, rg.alias, body.String()))
 	}
 
-	var outputs []gone.Output
 	for _, f := range files {
 		decls, err := gone.ParseGenerated(outByFile[f].String())
 		if err != nil {
@@ -367,7 +366,8 @@ func (g *Generator) generateRemapIds(
 		}
 		outputs = append(outputs, gone.Output{File: f, Decls: decls})
 	}
-	return outputs
+	// A local struct that holds refs has EcsRemapIds, generated or its own.
+	return outputs, func(name string) bool { return rg.has[name] && rg.structs[name] != nil }
 }
 
 func sortedKeys[V any](m map[string]V) []string {
