@@ -180,8 +180,7 @@ type MainWorld world {
 type Player struct {
     ecs.MetaTag `ecs:"archetype"`
     ecs.Archetype
-    Gold   *Gold
-    _store *PlayerStorage
+    Gold *Gold
 }
 
 type MainWorld struct {
@@ -190,8 +189,9 @@ type MainWorld struct {
 ```
 
 Поле с тегом `ecs:"a"` получает аксессоры на сущности (D38):
-`e.Amount()`, `e.SetAmount(v)`, для ссылок — `e.Ref()`-подобные
-`XRef`/`WithX`/`DeferX`. Тег добавляет только методы и не входит в хеш
+`e.Amount()`, `e.SetAmount(v)`, для поля `Target ecs.Ref[T]` —
+`e.Target()`, `e.TargetRef()`, `WithTarget`, `SetTarget`, `DeferTarget`,
+`ResetTarget`. Тег добавляет только методы и не входит в хеш
 схемы, поэтому версию типа не меняет.
 
 Использование:

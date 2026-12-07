@@ -9,9 +9,8 @@ package ecs
 // components are read from the export data of their packages
 // (gone.Imports). The base package does not know its subclasses in
 // dependent packages, so a subclass reaches it only through exported
-// names: its fields, <Base>StorageI and <Base>Ref. The unexported _store of
-// the embedded base stays nil; the base ref then resolves the storage from
-// the Id through the registry.
+// names: its fields and <Base>StorageI. An ecs.Ref of the base resolves the
+// storage from the Id through the registry.
 
 import (
 	"reflect"
@@ -147,8 +146,6 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 				continue
 			}
 			own.ext = t.entity(f.TypePath+"."+f.TypeName, file, pos)
-			continue
-		case f.Name == "_store":
 			continue
 		case !f.Exported:
 			t.sink.Errorf(pos, "ecs: base entity %s has unexported field %s; a base entity of another package must export its fields (D35)", alias+"."+name, f.Name)

@@ -18,9 +18,8 @@ type DemoComponent struct {
 type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Data   *DemoComponent `ecs:"ref, save"`
-	When   *time.Time     `ecs:"optional"`
-	_store *DemoEntityStorage
+	Data *DemoComponent `ecs:"ref, save"`
+	When *time.Time     `ecs:"optional"`
 }
 type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -70,14 +69,12 @@ type SharedPos struct {
 type Alpha struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Pos    *SharedPos `ecs:"save"`
-	_store *AlphaStorage
+	Pos *SharedPos `ecs:"save"`
 }
 type Beta struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Pos    *SharedPos
-	_store *BetaStorage
+	Pos *SharedPos
 }
 type SharedQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -96,8 +93,7 @@ type DemoLink struct {
 type Linker struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Link   *DemoLink `ecs:"save"`
-	_store *LinkerStorage
+	Link *DemoLink `ecs:"save"`
 }
 type LinkWorld struct {
 	Linker LinkerStorage
@@ -106,7 +102,6 @@ type Overlay struct {
 	ecs.Archetype
 	ecs.MetaTag `ecs:"archetype, rare: 2"`
 	Data        *DemoComponent `ecs:"save"`
-	_store      *OverlayStorage
 }
 type OverlayWorld struct {
 	Overlay OverlayStorage
@@ -138,26 +133,22 @@ type Screen struct {
 	Layout *ScreenLayout `ecs:"save"`
 	View   *ScreenView   `ecs:"virtual, save"`
 	Model  *ScreenModel  `ecs:"abstract, save"`
-	_store ScreenStorageI
 }
 type PlainScreen struct {
 	ecs.MetaTag `ecs:"archetype"`
 	Screen
-	Model  *ScreenModel
-	_store *PlainScreenStorage
+	Model *ScreenModel
 }
 type SubScreen struct {
 	ecs.MetaTag `ecs:"archetype"`
 	Screen
-	View   *SubScreenView `ecs:"virtual"`
-	Model  *SubScreenModel
-	_store SubScreenStorageI
+	View  *SubScreenView `ecs:"virtual"`
+	Model *SubScreenModel
 }
 type DeepScreen struct {
 	ecs.MetaTag `ecs:"archetype"`
 	SubScreen
-	View   *DeepView
-	_store *DeepScreenStorage
+	View *DeepView
 }
 type ScreenQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -183,8 +174,7 @@ type TempLink struct {
 type TempEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Link   *TempLink
-	_store *TempEntityStorage
+	Link *TempLink
 }
 type PairA struct {
 	X int `ecs:"dto"`
@@ -195,28 +185,24 @@ type PairB struct {
 type PairEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	A      *PairA `ecs:"save"`
-	B      *PairB `ecs:"save"`
-	_store *PairEntityStorage
+	A *PairA `ecs:"save"`
+	B *PairB `ecs:"save"`
 }
 type ImportedData struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
-	Data   *other.AccessComponent
-	_store *ImportedDataStorage
+	Data *other.AccessComponent
 }
 type Button struct {
 	ecs.MetaTag `ecs:"archetype"`
 	other.Widget
 	Label  *FancyLabel
 	Clicks *Clicks `ecs:"save"`
-	_store *ButtonStorage
 }
 type Knob struct {
 	ecs.MetaTag `ecs:"archetype"`
 	other.Gadget
-	Label  *FancyLabel
-	_store *KnobStorage
+	Label *FancyLabel
 }
 type LabelQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -904,7 +890,6 @@ func (s *AlphaStorage) Make(size ...int) Alpha {
 func (s *AlphaStorage) entityAt(id ecs.Id) Alpha {
 	e := Alpha{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Pos = s.compSharedPos.Item(index)
 	return e
@@ -1214,7 +1199,6 @@ func (s *BetaStorage) Make(size ...int) Beta {
 func (s *BetaStorage) entityAt(id ecs.Id) Beta {
 	e := Beta{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Pos = s.compSharedPos.Item(index)
 	return e
@@ -1499,7 +1483,6 @@ func (s *ButtonStorage) Make(size ...int) Button {
 func (s *ButtonStorage) entityAt(id ecs.Id) Button {
 	e := Button{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Pos = s.compPos.Item(index)
 	e.Label = s.compFancyLabel.Item(index)
@@ -1906,13 +1889,10 @@ func (s *DeepScreenStorage) Make(size ...int) DeepScreen {
 func (s *DeepScreenStorage) entityAt(id ecs.Id) DeepScreen {
 	e := DeepScreen{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Layout = s.compScreenLayout.Item(index)
 	e.View = s.compDeepView.Item(index)
 	e.Model = s.compSubScreenModel.Item(index)
-	e.SubScreen._store = s
-	e.SubScreen.Screen._store = s
 	e.SubScreen.View = &e.View.SubScreenView
 	e.SubScreen.Screen.View = &e.View.SubScreenView.ScreenView
 	e.SubScreen.Screen.Model = &e.Model.ScreenModel
@@ -2316,7 +2296,6 @@ func (s *DemoEntityStorage) Make(size ...int) DemoEntity {
 func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
 	e := DemoEntity{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Data = s.compDemoComponent.Item(index)
 	e.When = s.compTime.Item(index)
@@ -2631,7 +2610,6 @@ func (s *ImportedDataStorage) Make(size ...int) ImportedData {
 func (s *ImportedDataStorage) entityAt(id ecs.Id) ImportedData {
 	e := ImportedData{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Data = s.compAccessComponent.Item(index)
 	return e
@@ -2916,7 +2894,6 @@ func (s *KnobStorage) Make(size ...int) Knob {
 func (s *KnobStorage) entityAt(id ecs.Id) Knob {
 	e := Knob{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Pos = s.compPos.Item(index)
 	e.Label = s.compFancyLabel.Item(index)
@@ -3315,7 +3292,6 @@ func (s *LinkerStorage) Make(size ...int) Linker {
 func (s *LinkerStorage) entityAt(id ecs.Id) Linker {
 	e := Linker{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Link = s.compDemoLink.Item(index)
 	return e
@@ -3626,7 +3602,6 @@ func (s *OverlayStorage) Make(size ...int) Overlay {
 func (s *OverlayStorage) entityAt(id ecs.Id) Overlay {
 	e := Overlay{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Data = s.compDemoComponent.Item(index)
 	return e
@@ -3944,7 +3919,6 @@ func (s *PairEntityStorage) Make(size ...int) PairEntity {
 func (s *PairEntityStorage) entityAt(id ecs.Id) PairEntity {
 	e := PairEntity{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.A = s.compPairA.Item(index)
 	e.B = s.compPairB.Item(index)
@@ -4306,12 +4280,10 @@ func (s *PlainScreenStorage) Make(size ...int) PlainScreen {
 func (s *PlainScreenStorage) entityAt(id ecs.Id) PlainScreen {
 	e := PlainScreen{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Layout = s.compScreenLayout.Item(index)
 	e.View = s.compScreenView.Item(index)
 	e.Model = s.compScreenModel.Item(index)
-	e.Screen._store = s
 	e.Screen.Model = e.Model
 	return e
 }
@@ -4748,12 +4720,10 @@ func (s *SubScreenStorage) Make(size ...int) SubScreen {
 func (s *SubScreenStorage) entityAt(id ecs.Id) SubScreen {
 	e := SubScreen{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Layout = s.compScreenLayout.Item(index)
 	e.View = s.compSubScreenView.Item(index)
 	e.Model = s.compSubScreenModel.Item(index)
-	e.Screen._store = s
 	e.Screen.View = &e.View.ScreenView
 	e.Screen.Model = &e.Model.ScreenModel
 	return e
@@ -5136,7 +5106,6 @@ func (s *TempEntityStorage) Make(size ...int) TempEntity {
 func (s *TempEntityStorage) entityAt(id ecs.Id) TempEntity {
 	e := TempEntity{}
 	e.Id = id
-	e._store = s
 	index := id.GetIndex()
 	e.Link = s.compTempLink.Item(index)
 	return e

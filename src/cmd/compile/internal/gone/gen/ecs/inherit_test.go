@@ -187,7 +187,6 @@ var baseImports = fakeImports{
 		entityMarker(),
 		{Name: "Archetype", Embedded: true, Exported: true, TypePath: "ecs", TypePkgName: "ecs", TypeName: "Archetype"},
 		compField("Label", "Label", `ecs:"virtual"`),
-		{Name: "_store", Pointer: true, TypePath: "x/base", TypePkgName: "base", TypeName: "WidgetStorage"},
 	}},
 	"x/base.Secret": {PkgName: "base", Fields: []gone.ImportedField{
 		entityMarker(),

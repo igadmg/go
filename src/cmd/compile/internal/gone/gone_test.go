@@ -322,7 +322,7 @@ type X entity {
 	}
 
 	st := s.Struct
-	want := []string{"", "", "A", "_store"}
+	want := []string{"", "", "A"}
 	if len(st.FieldList) != len(want) {
 		t.Fatalf("got %d fields, want %d", len(st.FieldList), len(want))
 	}
@@ -349,13 +349,6 @@ type X entity {
 	}
 	if st.TagList[1] != nil {
 		t.Errorf("TagList[1] = %v, want nil", st.TagList[1])
-	}
-	store := st.FieldList[3]
-	if store.Name == nil || store.Name.Value != "_store" {
-		t.Fatalf("store field = %v, want _store", store.Name)
-	}
-	if op, ok := store.Type.(*syntax.Operation); !ok || op.Op != syntax.Mul || op.Y != nil {
-		t.Fatalf("store field type = %v, want *XStorage", store.Type)
 	}
 
 	imp := findImport(t, f, RuntimePath)
@@ -555,8 +548,8 @@ func TestLowerKeepsExistingMarkers(t *testing.T) {
 	_, _, s := lowerOne(t, "package p\n\nimport \"ecs\"\n\ntype X entity {\n\tecs.MetaTag `ecs:\"custom\"`\n\tecs.Archetype\n\tA int\n}\n")
 
 	st := s.Struct
-	if len(st.FieldList) != 4 {
-		t.Fatalf("got %d fields, want the original 3 plus _store", len(st.FieldList))
+	if len(st.FieldList) != 3 {
+		t.Fatalf("got %d fields, want the original 3", len(st.FieldList))
 	}
 	// The user's options stay, after the entity kind (D41).
 	if len(st.TagList) < 1 || st.TagList[0] == nil || st.TagList[0].Value != "`ecs:\"archetype, custom\"`" {

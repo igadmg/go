@@ -59,7 +59,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -108,7 +107,6 @@ type E struct {
 	ecs.Archetype
 	C *C ` + "`gog:\"new\"`" + `
 	Model *M ` + "`ecs:\"abstract\" gog:\"new\"`" + `
-	_store EStorageI
 }
 type EStorageI interface{ any }
 var _EType = ecs.TypeId{}
@@ -137,14 +135,12 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C
-	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
 
 type Derived struct {
 	Base
 	C *C2 ` + "`gog:\"new\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
@@ -170,13 +166,11 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C
-	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
 type Derived struct {
 	Base
 	C *C2
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
@@ -212,7 +206,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -231,7 +224,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) BeforeInit() {}
@@ -271,7 +263,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new: '@.C'\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -293,7 +284,6 @@ func TestUserInitWithParamsSkipsNew(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) Init(n int) {}
@@ -316,7 +306,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -335,7 +324,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -359,7 +347,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -386,7 +373,6 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	B *B ` + "`gog:\"new\"`" + `
-	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
 func (b Base) InitPersistent(rs ecs.ReentrySet) { b.B.Init() }
@@ -394,7 +380,6 @@ func (b Base) InitPersistent(rs ecs.ReentrySet) { b.B.Init() }
 type Derived struct {
 	Base
 	C *C ` + "`gog:\"new\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
@@ -413,7 +398,6 @@ func TestNoEmptyLifecycle(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -438,7 +422,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C ` + "`gog:\"new: n\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -463,7 +446,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -490,7 +472,6 @@ type E struct {
 	Archetype
 	A *C ` + "`gog:\"new\"`" + `
 	B *C ` + "`gog:\"new\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -512,7 +493,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	A *A
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -535,7 +515,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	Parent *Parent ` + "`gog:\"new: n\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -563,12 +542,10 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	C *C
-	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
 type Derived struct {
 	Base ` + "`gog:\"prepare: { C: 'Named(7)' }\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `

@@ -77,30 +77,10 @@ func (p *Plan) lower(sink Sink) {
 		// A subclass gets its Id from the embedded base (D35).
 		derived := info != nil && (info.Base != nil || info.ImportedBase)
 		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos(), derived)
-		if spec.Kind == syntax.GoneEntity {
-			addEntityStore(spec, info.HasStorageInterface())
-		}
 
 		// Keep the kind in Spec; the compiler must see plain Go.
 		spec.Decl.Gone = syntax.GoneNone
 	}
-}
-
-// entityStoreField is the unexported back-pointer an entity needs so that
-// e.Ref() can return a self-contained typed reference.
-const entityStoreField = "_store"
-
-// addEntityStore adds the back-pointer: *<Entity>Storage, or the
-// <Entity>StorageI interface for a base or abstract entity (D35), whose
-// value may come from the storage of a subclass.
-func addEntityStore(spec *Spec, iface bool) {
-	var typ syntax.Expr = syntax.NewPointerType(spec.Pos(), syntax.NewName(spec.Pos(), StorageTypeName(spec.Name())))
-	if iface {
-		typ = syntax.NewName(spec.Pos(), StorageInterfaceName(spec.Name()))
-	}
-	field := syntax.NewField(spec.Pos(), syntax.NewName(spec.Pos(), entityStoreField), typ)
-	spec.Struct.FieldList = append(spec.Struct.FieldList, field)
-	spec.Struct.TagList = append(spec.Struct.TagList, nil)
 }
 
 // StorageTypeName returns the generated storage type for an entity. A world

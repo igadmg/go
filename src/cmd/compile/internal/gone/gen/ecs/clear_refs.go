@@ -134,7 +134,7 @@ func (*Generator) generateClearSaveRefs(
 				}
 				continue
 			}
-			if refField(f.Type, structFile[key], byName, ext) {
+			if refField(f.Type, structFile[key]) {
 				memo[key] = true
 				return true
 			}
@@ -178,7 +178,7 @@ func (*Generator) generateClearSaveRefs(
 			continue
 		}
 		var body strings.Builder
-		clearRefsBody(&body, st, structFile[key], structDecl, structFile, byName, ext, "e", "", clears, sink)
+		clearRefsBody(&body, st, structFile[key], structDecl, structFile, "e", "", clears, sink)
 		if body.Len() == 0 {
 			continue
 		}
@@ -226,20 +226,11 @@ func (*Generator) generateClearSaveRefs(
 	return outputs
 }
 
-// refField reports a field whose type is ecs.Ref[T], []ecs.Ref[T], a typed
-// ref, or a slice of one.
-func refField(t syntax.Expr, file *syntax.File, byName map[string]*entityMeta, ext *importedTypes) bool {
+// refField reports a field whose type is ecs.Ref[T] or []ecs.Ref[T].
+func refField(t syntax.Expr, file *syntax.File) bool {
 	af := asField{expr: t, file: file, typ: syntax.String(t)}
-	classifyAsField(&af, byName, ext)
-	if af.ref || af.tref {
-		return true
-	}
-	if st, ok := t.(*syntax.SliceType); ok {
-		af = asField{expr: st.Elem, file: file, typ: syntax.String(st.Elem)}
-		classifyAsField(&af, byName, ext)
-		return af.ref || af.tref
-	}
-	return false
+	classifyAsField(&af)
+	return af.ref
 }
 
 // clearRefsBody appends the statements that clear f's refs. base is the
@@ -250,8 +241,6 @@ func clearRefsBody(
 	file *syntax.File,
 	structDecl map[string]*syntax.TypeDecl,
 	structFile map[string]*syntax.File,
-	byName map[string]*entityMeta,
-	ext *importedTypes,
 	recv, base string,
 	clears func(string) bool,
 	sink gone.Sink,
@@ -284,13 +273,13 @@ func clearRefsBody(
 		elem := typ
 		if isSlice {
 			elem = slice.Elem
-			if !refField(elem, file, byName, ext) {
+			if !refField(elem, file) {
 				continue
 			}
 			fmt.Fprintf(b, "\t%s.%s = nil\n", path, f.Name.Value)
 			continue
 		}
-		if !refField(elem, file, byName, ext) {
+		if !refField(elem, file) {
 			continue
 		}
 		fmt.Fprintf(b, "\t%s.%s = %s{}\n", path, f.Name.Value, syntax.String(typ))

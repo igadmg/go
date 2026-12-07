@@ -165,9 +165,9 @@ func BenchmarkMoverStaleRefs(b *testing.B) {
 	}
 }
 
-// BenchmarkMoverRefRegistry measures Get when the store is not cached in the
-// ref, so every call resolves it through ecs.StorageFor: the fallback used by
-// refs decoded from a save and by refs of imported base entities (D35).
+// BenchmarkMoverRefRegistry measures Load of refs made from ids: every call
+// resolves the storage through ecs.StorageFor, as refs decoded from a save
+// and refs of imported base entities do (D35).
 func BenchmarkMoverRefRegistry(b *testing.B) {
 	store := newBenchStore()
 	refs := make([]ecs.Ref[Mover], 0, benchEntities)

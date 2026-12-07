@@ -424,7 +424,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			continue
 		}
 		switch f.Name() {
-		case "MetaTag", "Archetype", "_store", "":
+		case "MetaTag", "Archetype", "":
 			continue
 		}
 		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}

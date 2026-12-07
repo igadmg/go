@@ -237,7 +237,9 @@ func prefixed(chain []ancestor, prefix string) []ancestor {
 	return out
 }
 
-// storeType is the type of the entity's _store field and of its ref's store.
+// storeType is the type EcsLoad and EcsRelease assert the registered storage
+// to: <Entity>StorageI for an entity reached through subclasses, else
+// *<Entity>Storage.
 func storeType(em *entityMeta) string {
 	if em.info.HasStorageInterface() {
 		return gone.StorageInterfaceName(em.name)
@@ -246,15 +248,9 @@ func storeType(em *entityMeta) string {
 }
 
 // renderBaseAssignments writes, into the body of entityAt, what fills the
-// embedded bases of e: their _store, and the overridden fields, which point
-// into the embedded part of the overriding component.
+// embedded bases of e: the overridden fields, which point into the embedded
+// part of the overriding component.
 func renderBaseAssignments(b *strings.Builder, em *entityMeta, supers map[string][]superRef) {
-	for _, a := range em.chain {
-		if a.meta.imported {
-			break // the rest of the chain is imported too: _store is unexported
-		}
-		fmt.Fprintf(b, "\te%s._store = s\n", a.prefix)
-	}
 	for _, f := range em.fields {
 		for _, d := range f.decls[1:] {
 			if path, _ := superPath(supers, f.decls[0].key, d.key); path != "" {
@@ -341,7 +337,7 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 }
 
 // renderAbstract writes what an abstract entity has: no storage, only the
-// storage interface and the typed ref used to reach its subclasses.
+// storage interface its subclasses implement.
 func renderAbstract(em *entityMeta, alias string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))

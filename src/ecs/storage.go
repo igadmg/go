@@ -632,7 +632,7 @@ func (s *BaseStorage) inheritIds(old *BaseStorage) {
 // not freed and their generation matches the block's.
 // Storages without blocks (the usual case) take a straight slot check; the
 // block and generation mapping is kept out of the hot path because every
-// typed-ref Get calls this.
+// ref Load calls this.
 func (s *BaseStorage) IsCurrent(id Id) bool {
 	if id.IsNull() || !id.IsAllocated() {
 		return false

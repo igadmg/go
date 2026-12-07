@@ -29,7 +29,7 @@ cp -a "$here/gone" "$work/gone"
 )
 "$work/extract" -src "$here/gone" -gen "$work/gen" | LC_ALL=C sort -u >"$work/got.txt"
 comm -23 "$here/expected.txt" "$work/got.txt" >"$work/missing.txt"
-# DTO differences caused by GONE typed refs, embedded DTOs and the port's
+# DTO differences caused by ecs.Ref[T] saved as ecs.Id, embedded DTOs and the port's
 # adjusted save tags are recorded, not silently ignored.
 cat "$here/known-dto-diff.txt" "$here/known-storage-diff.txt" | LC_ALL=C sort >"$work/known-missing.txt"
 comm -23 "$work/missing.txt" "$work/known-missing.txt" >"$work/unexplained-missing.txt"

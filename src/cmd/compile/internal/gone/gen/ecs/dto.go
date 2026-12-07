@@ -27,7 +27,7 @@ package ecs
 //
 // A component that embeds a component with a DTO by value (D35) carries it
 // as a nested field named after the embedded type. ecs.Id values inside a
-// DTO (ecs.Ref, typed refs) are packed and re-mapped like any saved id.
+// DTO (ecs.Ref[T]) are packed and re-mapped like any saved id.
 
 import (
 	"fmt"

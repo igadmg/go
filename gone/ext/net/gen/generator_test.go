@@ -50,7 +50,6 @@ func TestRpcMethods(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 
@@ -91,7 +90,6 @@ func TestRpcNoParams(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) rpc_Ping() {}
@@ -111,7 +109,6 @@ func TestRpcMultiResult(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) rpc_Two() (int, int) { return 1, 2 }
@@ -129,7 +126,6 @@ func TestRpcAbstractSkipped(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store EStorageI
 }
 type EStorageI interface{ any }
 func (e E) rpc_Ping() {}
@@ -147,7 +143,6 @@ import "time"
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) rpc_At(t time.Time) {}
@@ -164,7 +159,6 @@ func TestTwoEntities(t *testing.T) {
 type A struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *AStorage
 }
 type AStorage struct{}
 func (a A) rpc_One() {}
@@ -172,7 +166,6 @@ func (a A) rpc_One() {}
 type B struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *BStorage
 }
 type BStorage struct{}
 func (b B) rpc_Two(x string) {}
@@ -197,7 +190,6 @@ func TestRpcVariadic(t *testing.T) {
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) rpc_Sum(xs ...int) int { return 0 }

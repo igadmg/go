@@ -47,8 +47,8 @@ features that bunnymark does not:
   per-platform scheme types, aliases (`laptop: desktop`), `default` and an
   empty scheme (`empty: {}`) with no `Item` fields;
 - `AnimatedSpriteStrange` adapted to pointer components;
-- base `DrawEntity` gets `NewDrawEntity` even though its `_store` is the
-  storage interface: the concrete `DrawEntityStorage` is looked up by name;
+- base `DrawEntity` gets `NewDrawEntity`: it has subclasses, but the concrete
+  `DrawEntityStorage` exists and is looked up by name;
 - `MarksComponent` owns a slice of entity refs: gog does not make them, but
   `Prepare` prepares each and `Defer` releases them all; `MarkEntity` writes
   its own `Prepare` and calls `GeneratedPrepare` from it (gfx uses its own
