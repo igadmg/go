@@ -651,6 +651,9 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	// Refs to saved entities in components that are not saved are cleared
 	// after Load by the game (D38/D39).
 	outputs = append(outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
+	// Every id of world data is rewritten in place when Save packs the
+	// worlds (D60).
+	outputs = append(outputs, g.generateRemapIds(ctx, entities, structDecl, structFile, ext, sink)...)
 
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts. Neither may a build with
@@ -976,22 +979,25 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) Free(e %s) bool {\n", storage, name)
 	b.WriteString("\treturn s.release(e.Id)\n}\n\n")
 
+	// A storage saved on its own is packed first, as ecs.Save packs: a load
+	// expects the dense form (D60).
 	fmt.Fprintf(&b, "func (s *%s) Save(w %s.Encoder) error {\n", storage, alias)
+	fmt.Fprintf(&b, "\t%s.PackWorlds()\n", alias)
 	b.WriteString("\treturn s.SaveFiltered(w, nil)\n}\n\n")
 
-	// SaveFiltered writes the storage; ids inside components (refs to other
-	// entities) go through filter, which drops refs to worlds that are not
-	// saved. The filter copies what it changes, live components stay intact.
-	// EcsPack binds the storage to a save filter: its ids and refs to its
-	// entities are packed against this storage (ecs.SaveFilter.Bind).
-	fmt.Fprintf(&b, "func (s *%s) EcsPack(filter *%s.SaveFilter) {\n", storage, alias)
-	b.WriteString("\tfilter.Bind(s.BaseStorage)\n}\n\n")
+	// EcsCompact moves the components to their packed slots (PackWorlds):
+	// new slot j gets old slot perm[j].
+	fmt.Fprintf(&b, "func (s *%s) EcsCompact(perm []int) {\n", storage)
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\t%s.CompactColumn(&s.%s, perm)\n", alias, c.field)
+	}
+	b.WriteString("}\n\n")
 
+	// SaveFiltered writes the storage as it is: the ids are packed already.
+	// Ids inside components go through filter, which drops refs to worlds
+	// that are not saved and copies what it changes; a nil filter keeps
+	// every id.
 	fmt.Fprintf(&b, "func (s *%s) SaveFiltered(w %s.Encoder, filter *%s.SaveFilter) error {\n", storage, alias, alias)
-	// A storage saved on its own still packs: its ids and the refs in its
-	// components are renumbered to the dense form a load expects.
-	fmt.Fprintf(&b, "\tif filter == nil {\n\t\tfilter = %s.NewSaveFilter()\n\t}\n", alias)
-	b.WriteString("\ts.EcsPack(filter)\n")
 	b.WriteString("\tids := make([]" + alias + ".Id, 0, s.Len())\n")
 	b.WriteString("\tfor id := range s.EntityIds() {\n\t\tids = append(ids, id)\n\t}\n")
 	// ids stay the live ones (components are read through them); the save
@@ -1445,11 +1451,12 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	b.WriteString("\t\tstorages = append(storages, s.EcsSaveStorage())\n\t}\n")
 	b.WriteString("\treturn storages\n}\n\n")
 
-	fmt.Fprintf(&b, "func (w *%s) EcsPack(filter *%s.SaveFilter) {\n", name, alias)
-	for _, f := range fields {
-		fmt.Fprintf(&b, "\tw.%s.EcsPack(filter)\n", f.field)
+	// EcsRemapEvents rewrites the ids in the queued events (PackWorlds,
+	// D60); the storages are rewritten through the registry.
+	fmt.Fprintf(&b, "func (w *%s) EcsRemapEvents(fn func(%s.Id) %s.Id) {\n", name, alias, alias)
+	for _, f := range events {
+		fmt.Fprintf(&b, "\tw.%s.EcsRemapIds(fn)\n", f.field)
 	}
-	fmt.Fprintf(&b, "\tfor _, s := range %s.ImplicitStorages(_%sId) {\n\t\ts.EcsPack(filter)\n\t}\n", alias, name)
 	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) EcsSave(enc %s.Encoder, filter *%s.SaveFilter) error {\n", name, alias, alias)

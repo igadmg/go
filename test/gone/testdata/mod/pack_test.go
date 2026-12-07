@@ -32,9 +32,31 @@ func TestSavePacksIdsAndRefs(t *testing.T) {
 	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	if toAlive.Link.To.Id != alive.Id {
-		t.Fatal("Save changed a reference in the live world")
+	// Save packs the live worlds in place (D60): the entity left is number
+	// 1 and the refs follow it; the ref to the freed one is InvalidId.
+	// Entity values taken before Save (toAlive, alive) are stale now.
+	var live []ecs.Id
+	for e := range d.DemoEntity.Enum() {
+		live = append(live, e.Id)
 	}
+	if len(live) != 1 || live[0].GetId() != 1 || live[0].GetGeneration() != alive.Id.GetGeneration() {
+		t.Fatalf("live DemoEntity ids after Save %v, want one entity packed to number 1", live)
+	}
+	liveRefs, liveInvalid := 0, 0
+	for e := range l.Linker.Enum() {
+		switch got, ok := e.Link.To.Load(); {
+		case e.Link.To.Id == ecs.InvalidId:
+			liveInvalid++
+		case ok && got.Data.Gold == 7 && e.Link.To.Id == live[0]:
+			liveRefs++
+		default:
+			t.Fatalf("live ref after Save = %v", e.Link.To.Id)
+		}
+	}
+	if liveRefs != 1 || liveInvalid != 1 {
+		t.Fatalf("live refs after Save: %d resolved, %d InvalidId; want 1 and 1", liveRefs, liveInvalid)
+	}
+	_ = toAlive
 
 	d.Destroy()
 	l.Destroy()
@@ -142,5 +164,45 @@ func TestLoadHook(t *testing.T) {
 	defer func() { onLoadErr = nil }()
 	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(data)), lm); !errors.Is(err, onLoadErr) {
 		t.Fatalf("Load error = %v, want the OnLoad error", err)
+	}
+}
+
+// Save packs every world in place, the temporary ones too (D60): a world
+// that is not saved keeps working refs into the packed world, and its own
+// storages are packed as well.
+func TestSavePacksTemporaryWorlds(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d := NewDemoWorld()
+	l := NewLinkWorld()
+	dead := d.DemoEntity.Make()
+	alive := d.DemoEntity.Make()
+	alive.Data.Gold = 9
+	gap := l.Linker.Make()
+	keep := l.Linker.Make()
+	keep.Link.To = alive.Ref()
+	keep.Link.Gens = []ecs.Ref[DemoEntity]{alive.Ref(), dead.Ref()}
+	d.DemoEntity.Free(dead)
+	l.Linker.Free(gap)
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	n := 0
+	for e := range l.Linker.Enum() {
+		n++
+		if e.Id.GetId() != 1 {
+			t.Errorf("temporary Linker id %v, want number 1", e.Id)
+		}
+		got, ok := e.Link.To.Load()
+		if !ok || got.Data.Gold != 9 || e.Link.To.Id.GetId() != 1 {
+			t.Errorf("temporary ref after Save = %v (%v); want the live entity, number 1", e.Link.To.Id, ok)
+		}
+		if len(e.Link.Gens) != 2 || e.Link.Gens[0] != e.Link.To || e.Link.Gens[1].Id != ecs.InvalidId {
+			t.Errorf("temporary ref slice after Save = %v", e.Link.Gens)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d Linkers after Save, want 1", n)
 	}
 }

@@ -17,7 +17,6 @@ type WorldStorage interface {
 	SetWorld(world WorldT)
 	Reset()
 	EcsSaveStorage() SaveStorage
-	EcsPack(filter *SaveFilter)
 	SaveFiltered(enc Encoder, filter *SaveFilter) error
 	EcsLoadPrepareNamed(dec Decoder, remap *IdRemap, saved SaveStorage) (func(), error)
 }

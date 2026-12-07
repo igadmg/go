@@ -27,7 +27,6 @@ func (w *namedTestWorld) EcsStorages() []SaveStorage {
 	}
 	return out
 }
-func (w *namedTestWorld) EcsPack(*SaveFilter) {}
 func (w *namedTestWorld) EcsSave(enc Encoder, _ *SaveFilter) error {
 	for _, name := range w.names {
 		if err := enc.Encode(w.values[name]); err != nil {

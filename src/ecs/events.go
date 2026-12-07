@@ -70,6 +70,15 @@ func (q *Events[T]) Do() iter.Seq[T] {
 	}
 }
 
+// EcsRemapIds rewrites the ids in the queued events (PackWorlds, D60).
+func (q *Events[T]) EcsRemapIds(fn func(Id) Id) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i := range q.queue {
+		RemapValue(&q.queue[i], fn)
+	}
+}
+
 // Len is the number of queued events.
 func (q *Events[T]) Len() int {
 	q.mu.Lock()

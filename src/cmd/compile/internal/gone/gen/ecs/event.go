@@ -13,7 +13,7 @@ package ecs
 // in the event's package, so an imported event is lowered like an imported
 // entity: the world's package does not need to know which it is. The
 // world's generated code does need to: a queue has no world id and is not
-// saved, so New, Destroy, EcsStorages, EcsPack, EcsSave and EcsLoad skip it,
+// saved, so New, Destroy, EcsStorages, EcsSave and EcsLoad skip it,
 // and Destroy resets it. An imported event is recognized by its MetaTag in
 // the export data of its package.
 

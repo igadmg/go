@@ -26,10 +26,6 @@ type SavableWorld interface {
 	EcsWorldId() WorldT
 	// EcsStorages describes the storages of the world in data order.
 	EcsStorages() []SaveStorage
-	// EcsPack binds every storage of the world to f (SaveFilter.Bind), so
-	// references into it are packed against this world and not against
-	// another instance registered for the same world id.
-	EcsPack(f *SaveFilter)
 	// EcsSave writes the data of every storage, filtering ids with f.
 	EcsSave(enc Encoder, f *SaveFilter) error
 	// EcsLoad reads what EcsSave wrote, translating ids with remap, and
@@ -66,15 +62,18 @@ type LoadHook interface {
 // a field that may refer into a temporary world should be transient, and a
 // transient field is not saved.
 //
-// The save is packed: the live entities of every storage are renumbered
-// 1..n and every saved reference is rewritten to match, so a loaded storage
-// has no free slots whose generation would be lost. A reference to an entity
-// that is no longer alive (stale generation, freed) is written as InvalidId.
-// The live worlds are not changed.
+// Save packs every world in place first (PackWorlds, D60), temporary ones
+// too: the live entities of every storage are renumbered 1..n and every id
+// of world data is rewritten to match, so the save holds the live ids and a
+// loaded storage has no free slots whose generation would be lost. A
+// reference to an entity that is no longer alive becomes InvalidId. Entity
+// values and component pointers taken before Save are stale after it: call
+// it between frames.
 //
-// Passing the same world twice or an unregistered world is an error.
+// Passing the same world twice, an unregistered world or a world that is
+// not the live instance of its world (destroyed, D48) is an error.
 func Save(enc Encoder, worlds ...SavableWorld) error {
-	f := &SaveFilter{saved: map[WorldT]bool{}, packs: map[storageKey][]packEntry{}}
+	f := &SaveFilter{saved: map[WorldT]bool{}}
 	header := SaveHeader{
 		Format: SaveFormat,
 		Schema: CurrentSchema().Header(),
@@ -89,17 +88,19 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 		if f.saved[id] {
 			return fmt.Errorf("ecs: save: world %s passed twice", name)
 		}
+		// One live instance per world (D48): a destroyed one has no
+		// registered storages, and refs into it would be packed against
+		// whatever New<World> created after it.
+		if WorldInstance(id) != any(w) {
+			return fmt.Errorf("ecs: save: world %s is not the live instance (destroyed)", name)
+		}
 		f.saved[id] = true
 		header.Worlds = append(header.Worlds, SaveWorld{Name: name, Id: id, Storages: w.EcsStorages()})
 	}
 
+	PackWorlds()
 	if err := enc.Encode(header); err != nil {
 		return err
-	}
-	// Bind every saved storage before any data is written: a component
-	// may reference a storage saved later.
-	for _, w := range worlds {
-		w.EcsPack(f)
 	}
 	for _, w := range worlds {
 		if err := w.EcsSave(enc, f); err != nil {
@@ -242,131 +243,34 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	return nil
 }
 
-// SaveFilter rewrites ids in saved data:
-//
-//   - an id of an entity in a world that is not being saved becomes
-//     InvalidId;
-//   - an id of a live entity becomes its packed id (see Save): same
-//     generation and flags, the number the entity gets in the save;
-//   - an id of an entity that is no longer alive becomes InvalidId.
-//
-// Null and remote ids are kept, and so are ids whose storage is not
-// registered (nothing to pack them against) or, in a filter that packs
-// only bound storages, not bound.
-//
-// A nil *SaveFilter keeps every id. NewSaveFilter returns the filter a
-// storage uses when it is saved on its own: it drops no world and packs
-// only the storages bound to it.
+// SaveFilter drops, from saved data, the references into worlds that are
+// not saved: such an id is written as InvalidId, as if its field were
+// ecs:"transient", and counted for the report. Every other id is written as
+// it is: Save has packed the worlds already (PackWorlds). A nil *SaveFilter
+// keeps every id.
 type SaveFilter struct {
 	saved   map[WorldT]bool // nil: every world is saved
 	dropped map[WorldT]int
-	stale   int
-	packs   map[storageKey][]packEntry // nil table: storage not registered
-
-	// onlyBound packs only the ids of bound storages (Bind) and keeps the
-	// others as they are, live ids: a save of one storage does not hold the
-	// storages it refers to, so their entities keep their numbers.
-	onlyBound bool
-
-	// The last table used: ids come in runs of one storage (a storage's own
-	// ids, a component's refs), so this skips most map lookups.
-	lastKey storageKey
-	lastTab []packEntry
-	hasLast bool
-}
-
-// NewSaveFilter returns a filter that drops no world and packs only the
-// ids of the storages bound to it (Bind); ids of other storages are kept as
-// they are, live ids. Generated storages use it for a Save of a single
-// storage: the storages its refs point into are not in the save and keep
-// their entities where they are, so a packed ref would name another entity
-// after the load (13.save-format.md, section 7).
-func NewSaveFilter() *SaveFilter {
-	return &SaveFilter{packs: map[storageKey][]packEntry{}, onlyBound: true}
-}
-
-// packer is implemented by every storage through *BaseStorage.
-type packer interface {
-	packTable() []packEntry
-}
-
-// Bind makes s the storage that ids of its (world, type) are packed
-// against. Ids of storages that are not bound are packed against the
-// storage registered for their (world, type), if any, unless the filter
-// packs only bound storages (NewSaveFilter). The first binding of
-// a (world, type) wins; the storage must not change until the save is done.
-func (f *SaveFilter) Bind(s *BaseStorage) {
-	if f == nil || s == nil || f.packs == nil {
-		return
-	}
-	key := storageKey{world: s.world, typ: s.TypeId()}
-	if _, ok := f.packs[key]; !ok {
-		f.packs[key] = s.packTable()
-	}
 }
 
 // Id filters one id.
 func (f *SaveFilter) Id(id Id) Id {
-	if f == nil || id.IsNull() || id.IsRemote() {
+	if f == nil || f.saved == nil || id.IsNull() || id.IsRemote() || f.saved[id.GetWorld()] {
 		return id
 	}
-	if f.saved != nil && !f.saved[id.GetWorld()] {
-		if f.dropped == nil {
-			f.dropped = map[WorldT]int{}
-		}
-		f.dropped[id.GetWorld()]++
-		return InvalidId
+	if f.dropped == nil {
+		f.dropped = map[WorldT]int{}
 	}
-	return f.pack(id)
-}
-
-// pack returns the packed form of id, or InvalidId for a dead entity.
-func (f *SaveFilter) pack(id Id) Id {
-	if f.packs == nil {
-		return id
-	}
-	key := storageKey{world: id.GetWorld(), typ: id.GetType()}
-	var tab []packEntry
-	if f.hasLast && key == f.lastKey {
-		tab = f.lastTab
-	} else {
-		var ok bool
-		tab, ok = f.packs[key]
-		if !ok {
-			// Not bound: the save does not write this storage. Packing
-			// against its live table would renumber refs to entities that
-			// keep their live numbers after Load, so they would name
-			// other entities.
-			f.packs[key] = nil
-		}
-		f.lastKey, f.lastTab, f.hasLast = key, tab, true
-	}
-	if tab == nil {
-		if f.onlyBound {
-			// A storage saved on its own: refs out of it stay live ids.
-			return id
-		}
-		// A saved world writes every storage it has (declared and
-		// implicit, MakeImplicitStorages), so this is a type the world
-		// has no storage of: there is no entity to keep.
-		f.stale++
-		return InvalidId
-	}
-	if k := id.GetId(); id.IsAllocated() && k < uint64(len(tab)) {
-		// Stored is a flag of the reference, not of the entity.
-		if e := tab[k]; e.n != 0 && e.cur == id.Restore() {
-			return id.SetId(e.n)
-		}
-	}
-	f.stale++
+	f.dropped[id.GetWorld()]++
 	return InvalidId
 }
 
 // Apply filters every id reachable from v, which must be a pointer; it
 // follows the same values as IdRemap.Apply. Values that hold no filtered id
-// are left alone. A map entry whose key gets InvalidId is dropped. Shared values are never modified in place: a slice, map,
-// pointer or struct holding a filtered id is replaced with a copy, so the
-// world being saved keeps its references.
+// are left alone. A map entry whose key gets InvalidId is dropped. Shared
+// values are never modified in place: a slice, map, pointer or struct
+// holding a filtered id is replaced with a copy, so the live world keeps its
+// references into temporary worlds.
 func (f *SaveFilter) Apply(v any) {
 	if f == nil {
 		return
@@ -381,10 +285,6 @@ func (f *SaveFilter) Apply(v any) {
 }
 
 func (f *SaveFilter) report() {
-	if f.stale > 0 {
-		slog.Debug("ecs: save: references to entities that are no longer alive are written as InvalidId, map entries keyed by them are dropped",
-			"refs", f.stale)
-	}
 	worlds := make([]WorldT, 0, len(f.dropped))
 	for w := range f.dropped {
 		worlds = append(worlds, w)
