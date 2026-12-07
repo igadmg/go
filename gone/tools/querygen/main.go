@@ -414,8 +414,8 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	imports["ecs"] = ""
 
 	for _, s := range sources {
-		fmt.Fprintf(body, "func %s(yield func(%s) bool) {\n", s.name, s.qname)
-		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(ecs.MainWorld(), %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
+		fmt.Fprintf(body, "func %s(w ecs.WorldT, yield func(%s) bool) {\n", s.name, s.qname)
+		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
 		body.WriteString("\tif !ok {\n\t\treturn\n\t}\n\n")
 		body.WriteString("\tfor e := range s.Enum() {\n")
 

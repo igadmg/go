@@ -196,7 +196,7 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 	for _, want := range []string{
 		"func RegisterQueries() bool",
 		"ecs.RegisterQueryPackage(RegisterQueries)",
-		"ecs.StorageFor(ecs.MainWorld(), AEnt_Type.Id).(*AEntStorage)",
+		"ecs.StorageFor(w, AEnt_Type.Id).(*AEntStorage)",
 		"ecs.RegisterQuery(querySource_AEnt_q0_PosQuery)",
 		"ecs.RegisterQuery(querySource_AEnt_local_LocalQuery)",
 		"q0.PosQuery",

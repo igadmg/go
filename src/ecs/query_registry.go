@@ -23,8 +23,9 @@ import (
 // registration order. It knows nothing about what a query means.
 
 // querySource is one registered iterator, widened to any so that iterators of
-// different query types can share the registry.
-type querySource func(yield func(any) bool)
+// different query types can share the registry. It walks the storages of the
+// world its consumer passes: the registry keeps no main world of its own.
+type querySource func(w WorldT, yield func(any) bool)
 
 var (
 	queryRegistryMu     sync.RWMutex
@@ -34,23 +35,21 @@ var (
 // RegisterQuery adds the iterator of one package for the query type Q and
 // reports whether it was added. Every package that owns storages matching Q
 // registers its own iterator; the iteration order is the registration order.
+// The iterator takes the world whose storages it walks, so one registration
+// serves every world.
 //
 // A query the compiler generated for a package or a declared world needs no
 // registration: it is a plain function of the storages it was generated for.
 // The registry exists for the cross-package case, where the query owner cannot
 // enumerate the storage.
-func RegisterQuery[Q any](seq func(yield func(Q) bool)) bool {
+func RegisterQuery[Q any](seq func(w WorldT, yield func(Q) bool)) bool {
 	if seq == nil {
 		return false
 	}
 
 	t := reflect.TypeFor[Q]()
-	src := querySource(func(yield func(any) bool) {
-		for q := range seq {
-			if !yield(q) {
-				return
-			}
-		}
+	src := querySource(func(w WorldT, yield func(any) bool) {
+		seq(w, func(q Q) bool { return yield(q) })
 	})
 
 	queryRegistryMu.Lock()
@@ -60,24 +59,24 @@ func RegisterQuery[Q any](seq func(yield func(Q) bool)) bool {
 	return true
 }
 
-// QuerySeq returns every registered iterator of Q in registration order. It is
-// empty when nobody registered Q: the caller decides whether that is an error.
-func QuerySeq[Q any]() iter.Seq[Q] {
+// QuerySeq returns every registered iterator of Q in registration order, each
+// walking the storages of w. It is empty when nobody registered Q: the caller
+// decides whether that is an error.
+func QuerySeq[Q any](w WorldT) iter.Seq[Q] {
 	return func(yield func(Q) bool) {
 		queryRegistryMu.RLock()
 		srcs := append([]querySource(nil), queryRegistryByType[reflect.TypeFor[Q]()]...)
 		queryRegistryMu.RUnlock()
 
 		for _, src := range srcs {
-			for value := range src {
+			src(w, func(value any) bool {
 				q, ok := value.(Q)
 				if !ok {
-					continue
+					return true
 				}
-				if !yield(q) {
-					return
-				}
-			}
+
+				return yield(q)
+			})
 		}
 	}
 }
@@ -131,7 +130,9 @@ var (
 
 // RegisterQueryPackage adds a package's registration function to the global
 // query phase. Generated code calls it from init; a program calls
-// RunQueryRegistrations once, after the main world is installed.
+// RunQueryRegistrations once, after the world is created. The generated
+// iterators take the world as an argument, so QuerySeq hands them the world
+// of the caller.
 func RegisterQueryPackage(register func() bool) {
 	if register == nil {
 		return
