@@ -80,7 +80,21 @@ func writeSchemaString(h hash.Hash, s string) {
 // same mask to the runtime fingerprint.
 const schemaCodegenFlags uint32 = flagA
 
+// A transient field is never saved, so it is not part of the save schema:
+// adding, changing or removing one changes no type version. ecs.TypeDesc
+// Fingerprint leaves it out the same way.
+func schemaFields(fields []descField) []descField {
+	out := fields[:0:0]
+	for _, f := range fields {
+		if f.flags&flagTransient == 0 {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
 func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
+	fields = schemaFields(fields)
 	h := md5.New()
 	writeSchemaString(h, name)
 	var b [8]byte

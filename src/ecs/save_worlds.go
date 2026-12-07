@@ -61,8 +61,10 @@ type LoadHook interface {
 
 // Save writes the given worlds into one save stream. Only these worlds are
 // saved; every other world is temporary. A reference from saved data to an
-// entity of a temporary world is written as InvalidId and reported with
-// slog.Error, once per temporary world.
+// entity of a temporary world is written as InvalidId, as if its field were
+// ecs:"transient", and reported with slog.Warn, once per temporary world:
+// a field that may refer into a temporary world should be transient, and a
+// transient field is not saved.
 //
 // The save is packed: the live entities of every storage are renumbered
 // 1..n and every saved reference is rewritten to match, so a loaded storage
@@ -331,19 +333,24 @@ func (f *SaveFilter) pack(id Id) Id {
 		var ok bool
 		tab, ok = f.packs[key]
 		if !ok {
-			// The table is built once per storage and save: the storage
-			// must not change while it is being saved.
-			if !f.onlyBound {
-				if s, ok := StorageFor(key.world, key.typ).(packer); ok {
-					tab = s.packTable()
-				}
-			}
-			f.packs[key] = tab
+			// Not bound: the save does not write this storage. Packing
+			// against its live table would renumber refs to entities that
+			// keep their live numbers after Load, so they would name
+			// other entities.
+			f.packs[key] = nil
 		}
 		f.lastKey, f.lastTab, f.hasLast = key, tab, true
 	}
 	if tab == nil {
-		return id
+		if f.onlyBound {
+			// A storage saved on its own: refs out of it stay live ids.
+			return id
+		}
+		// A saved world writes every storage it has (declared and
+		// implicit, MakeImplicitStorages), so this is a type the world
+		// has no storage of: there is no entity to keep.
+		f.stale++
+		return InvalidId
 	}
 	if k := id.GetId(); id.IsAllocated() && k < uint64(len(tab)) {
 		// Stored is a flag of the reference, not of the entity.
@@ -388,7 +395,11 @@ func (f *SaveFilter) report() {
 		if !ok {
 			name = fmt.Sprint(w)
 		}
-		slog.Error("ecs: save: references to a world that is not saved are written as InvalidId",
+		// Saved data holds only fields that are not transient (D39: dto
+		// fields of save components; a transient field is never saved), so
+		// such a reference is a field that should have been transient. It
+		// is saved as if it were.
+		slog.Warn("ecs: save: references to a world that is not saved are written as InvalidId; mark the fields that hold them ecs:\"transient\"",
 			"world", name, "refs", f.dropped[w])
 	}
 }

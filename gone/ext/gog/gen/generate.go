@@ -223,15 +223,15 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 		return err
 	}
 	// gogen entities satisfied ecs.IsFreeable/IsStorable. GONE storage lives in
-	// a world, so Free resolves it through ecs.MainWorld; Store/Restore are
-	// the screen-state hooks and are no-ops here.
+	// a world, so Free resolves it through the world of the entity's id;
+	// Store/Restore are the screen-state hooks and are no-ops here.
 	if e.storage != nil {
 		q := ecsQual(p)
 		if !hasOwnMethod(e.typ, "IsValid") {
 			fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, q)
 		}
 		if !hasOwnMethod(e.typ, "Free") {
-			fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\tif s, ok := %s.StorageFor(%s.MainWorld(), _%sType.Id).(*%s); ok {\n\t\ts.Free(e)\n\t}\n}\n", e.name, q, q, e.name, p.typeString(e.storage))
+			fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\tif s, ok := %s.StorageFor(e.Id.GetWorld(), _%sType.Id).(*%s); ok {\n\t\ts.Free(e)\n\t}\n}\n", e.name, q, e.name, p.typeString(e.storage))
 		}
 		if !hasOwnMethod(e.typ, "Store") {
 			fmt.Fprintf(b, "\nfunc (e %s) Store() {}\n", e.name)

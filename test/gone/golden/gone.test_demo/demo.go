@@ -5554,6 +5554,45 @@ var EcsPackage *ecs.Package
 
 func RegisterWorld() {
 	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_SubScreenType, &_TempEntityType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _SubScreenDesc, _TempEntityDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterStorageFactory(&_AlphaType, func() ecs.WorldStorage {
+		return NewAlphaStorage()
+	})
+	ecs.RegisterStorageFactory(&_BetaType, func() ecs.WorldStorage {
+		return NewBetaStorage()
+	})
+	ecs.RegisterStorageFactory(&_ButtonType, func() ecs.WorldStorage {
+		return NewButtonStorage()
+	})
+	ecs.RegisterStorageFactory(&_DeepScreenType, func() ecs.WorldStorage {
+		return NewDeepScreenStorage()
+	})
+	ecs.RegisterStorageFactory(&_DemoEntityType, func() ecs.WorldStorage {
+		return NewDemoEntityStorage()
+	})
+	ecs.RegisterStorageFactory(&_ImportedDataType, func() ecs.WorldStorage {
+		return NewImportedDataStorage()
+	})
+	ecs.RegisterStorageFactory(&_KnobType, func() ecs.WorldStorage {
+		return NewKnobStorage()
+	})
+	ecs.RegisterStorageFactory(&_LinkerType, func() ecs.WorldStorage {
+		return NewLinkerStorage()
+	})
+	ecs.RegisterStorageFactory(&_OverlayType, func() ecs.WorldStorage {
+		return NewOverlayStorage()
+	})
+	ecs.RegisterStorageFactory(&_PairEntityType, func() ecs.WorldStorage {
+		return NewPairEntityStorage()
+	})
+	ecs.RegisterStorageFactory(&_PlainScreenType, func() ecs.WorldStorage {
+		return NewPlainScreenStorage()
+	})
+	ecs.RegisterStorageFactory(&_SubScreenType, func() ecs.WorldStorage {
+		return NewSubScreenStorage()
+	})
+	ecs.RegisterStorageFactory(&_TempEntityType, func() ecs.WorldStorage {
+		return NewTempEntityStorage()
+	})
 	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
@@ -5573,6 +5612,7 @@ func NewDemoWorld() *DemoWorld {
 	w := &DemoWorld{}
 	ecs.ClaimWorld(_DemoWorldId, w)
 	w.DemoEntity.SetWorld(_DemoWorldId)
+	ecs.MakeImplicitStorages(_DemoWorldId, w.DemoEntity.TypeId())
 	return w
 }
 
@@ -5582,6 +5622,7 @@ func (w *DemoWorld) Destroy() {
 	}
 	w.DemoEntity.Reset()
 	ecs.UnregisterStorage(_DemoWorldId, w.DemoEntity.TypeId(), &w.DemoEntity)
+	ecs.DestroyImplicitStorages(_DemoWorldId)
 }
 
 func (w *DemoWorld) EcsWorldId() ecs.WorldT {
@@ -5589,16 +5630,28 @@ func (w *DemoWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *DemoWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.DemoEntity.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.DemoEntity.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_DemoWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *DemoWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.DemoEntity.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_DemoWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *DemoWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.DemoEntity.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_DemoWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -5623,13 +5676,26 @@ func (w *DemoWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_DemoWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.DemoEntity"] {
 		commits = append(commits, func() {
 			w.DemoEntity.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_DemoWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {
@@ -5652,6 +5718,7 @@ func NewLinkWorld() *LinkWorld {
 	w := &LinkWorld{}
 	ecs.ClaimWorld(_LinkWorldId, w)
 	w.Linker.SetWorld(_LinkWorldId)
+	ecs.MakeImplicitStorages(_LinkWorldId, w.Linker.TypeId())
 	return w
 }
 
@@ -5661,6 +5728,7 @@ func (w *LinkWorld) Destroy() {
 	}
 	w.Linker.Reset()
 	ecs.UnregisterStorage(_LinkWorldId, w.Linker.TypeId(), &w.Linker)
+	ecs.DestroyImplicitStorages(_LinkWorldId)
 }
 
 func (w *LinkWorld) EcsWorldId() ecs.WorldT {
@@ -5668,16 +5736,28 @@ func (w *LinkWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *LinkWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Linker.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.Linker.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_LinkWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *LinkWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.Linker.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_LinkWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *LinkWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.Linker.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_LinkWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -5702,13 +5782,26 @@ func (w *LinkWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []ec
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_LinkWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.Linker"] {
 		commits = append(commits, func() {
 			w.Linker.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_LinkWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {
@@ -5732,6 +5825,7 @@ func NewMultiWorld() *MultiWorld {
 	ecs.ClaimWorld(_MultiWorldId, w)
 	w.Alpha.SetWorld(_MultiWorldId)
 	w.Beta.SetWorld(_MultiWorldId)
+	ecs.MakeImplicitStorages(_MultiWorldId, w.Alpha.TypeId(), w.Beta.TypeId())
 	return w
 }
 
@@ -5743,6 +5837,7 @@ func (w *MultiWorld) Destroy() {
 	ecs.UnregisterStorage(_MultiWorldId, w.Alpha.TypeId(), &w.Alpha)
 	w.Beta.Reset()
 	ecs.UnregisterStorage(_MultiWorldId, w.Beta.TypeId(), &w.Beta)
+	ecs.DestroyImplicitStorages(_MultiWorldId)
 }
 
 func (w *MultiWorld) EcsWorldId() ecs.WorldT {
@@ -5750,12 +5845,19 @@ func (w *MultiWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *MultiWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Alpha.EcsSaveStorage(), w.Beta.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.Alpha.EcsSaveStorage(), w.Beta.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_MultiWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *MultiWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.Alpha.EcsPack(filter)
 	w.Beta.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_MultiWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
@@ -5764,6 +5866,11 @@ func (w *MultiWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	}
 	if err := w.Beta.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_MultiWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -5794,7 +5901,15 @@ func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []e
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_MultiWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.Alpha"] {
@@ -5806,6 +5921,11 @@ func (w *MultiWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []e
 		commits = append(commits, func() {
 			w.Beta.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_MultiWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {
@@ -5828,6 +5948,7 @@ func NewOverlayWorld() *OverlayWorld {
 	w := &OverlayWorld{}
 	ecs.ClaimWorld(_OverlayWorldId, w)
 	w.Overlay.SetWorld(_OverlayWorldId)
+	ecs.MakeImplicitStorages(_OverlayWorldId, w.Overlay.TypeId())
 	return w
 }
 
@@ -5837,6 +5958,7 @@ func (w *OverlayWorld) Destroy() {
 	}
 	w.Overlay.Reset()
 	ecs.UnregisterStorage(_OverlayWorldId, w.Overlay.TypeId(), &w.Overlay)
+	ecs.DestroyImplicitStorages(_OverlayWorldId)
 }
 
 func (w *OverlayWorld) EcsWorldId() ecs.WorldT {
@@ -5844,16 +5966,28 @@ func (w *OverlayWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *OverlayWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Overlay.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.Overlay.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_OverlayWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *OverlayWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.Overlay.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_OverlayWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *OverlayWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	if err := w.Overlay.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_OverlayWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -5878,13 +6012,26 @@ func (w *OverlayWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved [
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_OverlayWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.Overlay"] {
 		commits = append(commits, func() {
 			w.Overlay.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_OverlayWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {
@@ -5909,6 +6056,7 @@ func NewScreenWorld() *ScreenWorld {
 	w.PlainScreen.SetWorld(_ScreenWorldId)
 	w.SubScreen.SetWorld(_ScreenWorldId)
 	w.DeepScreen.SetWorld(_ScreenWorldId)
+	ecs.MakeImplicitStorages(_ScreenWorldId, w.PlainScreen.TypeId(), w.SubScreen.TypeId(), w.DeepScreen.TypeId())
 	return w
 }
 
@@ -5922,6 +6070,7 @@ func (w *ScreenWorld) Destroy() {
 	ecs.UnregisterStorage(_ScreenWorldId, w.SubScreen.TypeId(), &w.SubScreen)
 	w.DeepScreen.Reset()
 	ecs.UnregisterStorage(_ScreenWorldId, w.DeepScreen.TypeId(), &w.DeepScreen)
+	ecs.DestroyImplicitStorages(_ScreenWorldId)
 }
 
 func (w *ScreenWorld) EcsWorldId() ecs.WorldT {
@@ -5929,13 +6078,20 @@ func (w *ScreenWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *ScreenWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.PlainScreen.EcsSaveStorage(), w.SubScreen.EcsSaveStorage(), w.DeepScreen.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.PlainScreen.EcsSaveStorage(), w.SubScreen.EcsSaveStorage(), w.DeepScreen.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_ScreenWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *ScreenWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.PlainScreen.EcsPack(filter)
 	w.SubScreen.EcsPack(filter)
 	w.DeepScreen.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_ScreenWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
@@ -5947,6 +6103,11 @@ func (w *ScreenWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	}
 	if err := w.DeepScreen.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_ScreenWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -5983,7 +6144,15 @@ func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_ScreenWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.PlainScreen"] {
@@ -6000,6 +6169,11 @@ func (w *ScreenWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved []
 		commits = append(commits, func() {
 			w.DeepScreen.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_ScreenWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {
@@ -6023,6 +6197,7 @@ func NewWidgetsWorld() *WidgetsWorld {
 	ecs.ClaimWorld(_WidgetsWorldId, w)
 	w.Button.SetWorld(_WidgetsWorldId)
 	w.Knob.SetWorld(_WidgetsWorldId)
+	ecs.MakeImplicitStorages(_WidgetsWorldId, w.Button.TypeId(), w.Knob.TypeId())
 	return w
 }
 
@@ -6034,6 +6209,7 @@ func (w *WidgetsWorld) Destroy() {
 	ecs.UnregisterStorage(_WidgetsWorldId, w.Button.TypeId(), &w.Button)
 	w.Knob.Reset()
 	ecs.UnregisterStorage(_WidgetsWorldId, w.Knob.TypeId(), &w.Knob)
+	ecs.DestroyImplicitStorages(_WidgetsWorldId)
 }
 
 func (w *WidgetsWorld) EcsWorldId() ecs.WorldT {
@@ -6041,12 +6217,19 @@ func (w *WidgetsWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (w *WidgetsWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{w.Button.EcsSaveStorage(), w.Knob.EcsSaveStorage()}
+	storages := []ecs.SaveStorage{w.Button.EcsSaveStorage(), w.Knob.EcsSaveStorage()}
+	for _, s := range ecs.ImplicitStorages(_WidgetsWorldId) {
+		storages = append(storages, s.EcsSaveStorage())
+	}
+	return storages
 }
 
 func (w *WidgetsWorld) EcsPack(filter *ecs.SaveFilter) {
 	w.Button.EcsPack(filter)
 	w.Knob.EcsPack(filter)
+	for _, s := range ecs.ImplicitStorages(_WidgetsWorldId) {
+		s.EcsPack(filter)
+	}
 }
 
 func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
@@ -6055,6 +6238,11 @@ func (w *WidgetsWorld) EcsSave(enc ecs.Encoder, filter *ecs.SaveFilter) error {
 	}
 	if err := w.Knob.SaveFiltered(enc, filter); err != nil {
 		return err
+	}
+	for _, s := range ecs.ImplicitStorages(_WidgetsWorldId) {
+		if err := s.SaveFiltered(enc, filter); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -6085,7 +6273,15 @@ func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved [
 			}
 			commits = append(commits, commit)
 		default:
-			return nil, ecs.ErrInvalidSave
+			s := ecs.ImplicitStorageNamed(_WidgetsWorldId, st.Name)
+			if s == nil {
+				return nil, ecs.ErrInvalidSave
+			}
+			commit, err := s.EcsLoadPrepareNamed(dec, remap, st)
+			if err != nil {
+				return nil, err
+			}
+			commits = append(commits, commit)
 		}
 	}
 	if !seen["gone.test/demo.Button"] {
@@ -6097,6 +6293,11 @@ func (w *WidgetsWorld) EcsLoadNamed(dec ecs.Decoder, remap *ecs.IdRemap, saved [
 		commits = append(commits, func() {
 			w.Knob.Reset()
 		})
+	}
+	for _, s := range ecs.ImplicitStorages(_WidgetsWorldId) {
+		if !seen[s.TypeName()] {
+			commits = append(commits, s.Reset)
+		}
 	}
 	return func() {
 		for _, commit := range commits {

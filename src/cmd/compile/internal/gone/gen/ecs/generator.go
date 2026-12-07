@@ -571,6 +571,14 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			fmt.Fprintf(&b, "\t\t%s,\n", d)
 		}
 		b.WriteString("\t})\n")
+		// Every world gets a storage of every concrete entity, declared or
+		// not (MakeImplicitStorages): the factories make the undeclared ones.
+		for _, em := range entities {
+			if !em.abstract {
+				st := gone.StorageTypeName(em.name)
+				fmt.Fprintf(&b, "\t%s.RegisterStorageFactory(&_%sType, func() %s.WorldStorage { return New%s() })\n", alias, em.name, alias, st)
+			}
+		}
 		if len(componentTypeVars) > 0 {
 			fmt.Fprintf(&b, "\t%s.RegisterComponents(EcsPackage, []*%s.TypeId{\n", alias, alias)
 			for _, v := range componentTypeVars {
@@ -1401,6 +1409,14 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tw.%s.SetWorld(_%sId)\n", f.field, spec.Name())
 	}
+	// A storage of every other registered entity type, so an entity of
+	// any type (one gog makes for a member, say) can live in the world.
+	// Storages are registered here, once, never on the Make path.
+	fmt.Fprintf(&b, "\t%s.MakeImplicitStorages(_%sId", alias, spec.Name())
+	for _, f := range fields {
+		fmt.Fprintf(&b, ", w.%s.TypeId()", f.field)
+	}
+	b.WriteString(")\n")
 	b.WriteString("\treturn w\n}\n\n")
 
 	name := spec.Name()
@@ -1410,6 +1426,7 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
 		fmt.Fprintf(&b, "\t%s.UnregisterStorage(_%sId, w.%s.TypeId(), &w.%s)\n", alias, name, f.field, f.field)
 	}
+	fmt.Fprintf(&b, "\t%s.DestroyImplicitStorages(_%sId)\n", alias, name)
 	for _, f := range events {
 		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
 	}
@@ -1418,22 +1435,29 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	fmt.Fprintf(&b, "func (w *%s) EcsWorldId() %s.WorldT {\n\treturn _%sId\n}\n\n", name, alias, name)
 
 	fmt.Fprintf(&b, "func (w *%s) EcsStorages() []%s.SaveStorage {\n", name, alias)
-	b.WriteString("\treturn []" + alias + ".SaveStorage{\n")
+	b.WriteString("\tstorages := []" + alias + ".SaveStorage{\n")
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\tw.%s.EcsSaveStorage(),\n", f.field)
 	}
-	b.WriteString("\t}\n}\n\n")
+	b.WriteString("\t}\n")
+	// The implicit storages follow the declared ones, by type name.
+	fmt.Fprintf(&b, "\tfor _, s := range %s.ImplicitStorages(_%sId) {\n", alias, name)
+	b.WriteString("\t\tstorages = append(storages, s.EcsSaveStorage())\n\t}\n")
+	b.WriteString("\treturn storages\n}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) EcsPack(filter *%s.SaveFilter) {\n", name, alias)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tw.%s.EcsPack(filter)\n", f.field)
 	}
+	fmt.Fprintf(&b, "\tfor _, s := range %s.ImplicitStorages(_%sId) {\n\t\ts.EcsPack(filter)\n\t}\n", alias, name)
 	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) EcsSave(enc %s.Encoder, filter *%s.SaveFilter) error {\n", name, alias, alias)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tif err := w.%s.SaveFiltered(enc, filter); err != nil {\n\t\treturn err\n\t}\n", f.field)
 	}
+	fmt.Fprintf(&b, "\tfor _, s := range %s.ImplicitStorages(_%sId) {\n", alias, name)
+	b.WriteString("\t\tif err := s.SaveFiltered(enc, filter); err != nil {\n\t\t\treturn err\n\t\t}\n\t}\n")
 	b.WriteString("\treturn nil\n}\n\n")
 
 	// EcsLoad reads the storage sections named in the save. A storage added
@@ -1455,10 +1479,20 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 		b.WriteString("\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n")
 		b.WriteString("\t\t\tcommits = append(commits, commit)\n")
 	}
-	b.WriteString("\t\tdefault:\n\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t}\n\t}\n")
+	// Any other name is an implicit storage of the world, or a storage
+	// this build does not have: an invalid save.
+	b.WriteString("\t\tdefault:\n")
+	fmt.Fprintf(&b, "\t\t\ts := %s.ImplicitStorageNamed(_%sId, st.Name)\n", alias, name)
+	b.WriteString("\t\t\tif s == nil {\n\t\t\t\treturn nil, " + alias + ".ErrInvalidSave\n\t\t\t}\n")
+	b.WriteString("\t\t\tcommit, err := s.EcsLoadPrepareNamed(dec, remap, st)\n")
+	b.WriteString("\t\t\tif err != nil {\n\t\t\t\treturn nil, err\n\t\t\t}\n")
+	b.WriteString("\t\t\tcommits = append(commits, commit)\n")
+	b.WriteString("\t\t}\n\t}\n")
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\tif !seen[%q] {\n\t\tcommits = append(commits, func() { w.%s.Reset() })\n\t}\n", f.typeName, f.field)
 	}
+	fmt.Fprintf(&b, "\tfor _, s := range %s.ImplicitStorages(_%sId) {\n", alias, name)
+	b.WriteString("\t\tif !seen[s.TypeName()] {\n\t\t\tcommits = append(commits, s.Reset)\n\t\t}\n\t}\n")
 	b.WriteString("\treturn func() {\n\t\tfor _, commit := range commits {\n\t\t\tcommit()\n\t\t}\n\t}, nil\n}\n\n")
 
 	// Save and Load of one world are ecs.Save/ecs.Load with just this world:
