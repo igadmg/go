@@ -10,24 +10,18 @@ import (
 )
 
 // ecsEntity declares a lowered-like entity X of package ecs: the type id,
-// the storage with Make, the typed XRef and the Entity methods.
+// the storage with Make, Ref and the Entity methods.
 func ecsEntity(x, fields string) string {
 	return `
 type ` + x + ` struct {
 	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
 	ecs.Archetype
 ` + fields + `
-	_store *` + x + `Storage
 }
 var _` + x + `Type = ecs.TypeId{}
 type ` + x + `Storage struct{}
 func (s *` + x + `Storage) Make(size ...int) ` + x + ` { return ` + x + `{} }
-type ` + x + `Ref struct {
-	Id    ecs.Id
-	store *` + x + `Storage
-}
-func (r ` + x + `Ref) Get() (` + x + `, bool) { return ` + x + `{}, false }
-func (e ` + x + `) Ref() ` + x + `Ref { return ` + x + `Ref{} }
+func (e ` + x + `) Ref() ecs.Ref[` + x + `] { return ecs.MakeRef[` + x + `](e.Id) }
 func (` + x + `) EcsLoad(id ecs.Id) (` + x + `, bool) { return ` + x + `{}, false }
 func (` + x + `) EcsRelease(id ecs.Id) bool { return false }
 func (` + x + `) EcsHeldBy(s any) bool { return false }
@@ -57,26 +51,26 @@ func (c *Pos) Init(x int) { c.X = x }
 	}
 }
 
-func TestOwnedTypedRef(t *testing.T) {
+func TestOwnedRef(t *testing.T) {
 	src := `package p
 import "ecs"
 type Pos struct{ X int }
 func (c *Pos) Init(x int) { c.X = x }
 ` + ecsEntity("Draw", "\tPos *Pos `gog:\"new\"`") + `
 type Sprite struct {
-	Call DrawRef ` + "`gog:\"new\"`" + `
-	Peer DrawRef ` + "`ecs:\"reference\"`" + `
+	Call ecs.Ref[Draw] ` + "`gog:\"new\"`" + `
+	Peer ecs.Ref[Draw] ` + "`ecs:\"reference\"`" + `
 }
 ` + ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")
 	out := generate(t, src)
 	for _, want := range []string{
 		// Sprite creates its Draw in the world of the unit.
-		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
+		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n}",
 		// and initializes it with the field-prefixed parameter.
-		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
 		// releases what it owns, not the reference.
-		"\tecs.Ref[Draw]{Id: e.Call.Id}.Defer()\n\te.Call = DrawRef{}\n",
-		"if x, ok := e.Call.Get(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
+		"\te.Call = e.Call.Defer()\n",
+		"if x, ok := e.Call.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
 		// The unit allocates owned entities in Construct, initializes them in Init.
 		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\te.Sprite.InitPersistent(rs, call_x)\n}",
@@ -131,7 +125,7 @@ func TestOwnedNestedConstruct(t *testing.T) {
 import "ecs"
 ` + ecsEntity("Draw", "") + `
 type Inner struct {
-	Call DrawRef ` + "`gog:\"new\"`" + `
+	Call ecs.Ref[Draw] ` + "`gog:\"new\"`" + `
 }
 type Outer struct {
 	In *Inner
@@ -153,7 +147,7 @@ func TestOwnedRefTooManyValues(t *testing.T) {
 import "ecs"
 ` + ecsEntity("Draw", "") + `
 type Sprite struct {
-	Call DrawRef ` + "`gog:\"new: a\"`" + `
+	Call ecs.Ref[Draw] ` + "`gog:\"new: a\"`" + `
 }
 ` + ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")
 	pkg := check(t, src)

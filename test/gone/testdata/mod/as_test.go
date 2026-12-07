@@ -12,7 +12,7 @@ import (
 
 // Accessors in the style of gogen-ecs (D38): DemoComponent.Gold is tagged
 // ecs:"a", so every entity with the component gets Gold/SetGold, and so does
-// the query row. DemoLink.To is tagged a typed ref.
+// the query row. DemoLink.To is an ecs.Ref[T] tagged ecs:"a".
 func TestEntityAccessors(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewDemoWorld()
@@ -63,7 +63,7 @@ func TestTypedRefAccessors(t *testing.T) {
 }
 
 // The generic ecs.Ref[T] reaches a GONE entity through ecs.Entity[T]
-// (D40): the accessors load, visit and release it like the typed XRef does.
+// (D40): the accessors load, visit and release it.
 func TestGenericRefAccessors(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	dw := NewDemoWorld()

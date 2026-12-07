@@ -12,8 +12,8 @@ import (
 
 // Owned entity references, as in gogen-gog.
 //
-// A component field that refers to an entity (ecs.Ref[X] or the typed XRef,
-// alone or in a slice) owns that entity unless its ecs tag says
+// A component field that refers to an entity (ecs.Ref[X], alone or in a
+// slice) owns that entity unless its ecs tag says
 // `reference`. The component's Defer releases what it owns and its Prepare
 // prepares it. An owned single ref with gog:"new" is also created by the
 // component: ConstructPersistent(rs, world) allocates and constructs the
@@ -28,12 +28,11 @@ import (
 
 // ownedRef is a component field that owns entities.
 type ownedRef struct {
-	field   *field
-	entity  *types.Named // X
-	generic bool         // ecs.Ref[X]; otherwise the typed XRef
-	slice   bool         // []ecs.Ref[X] or []XRef
-	spec    newSpec      // gog:"new" creates it (single refs only)
-	ecsPkg  *types.Package
+	field  *field
+	entity *types.Named // X
+	slice  bool         // []ecs.Ref[X]
+	spec   newSpec      // gog:"new" creates it (single refs only)
+	ecsPkg *types.Package
 }
 
 // ownedRefOf reports whether f owns entities.
@@ -46,11 +45,11 @@ func ownedRefOf(f *field) (ownedRef, bool) {
 	if sl, ok := t.(*types.Slice); ok {
 		t, slice = types.Unalias(sl.Elem()), true
 	}
-	x, generic, ecsPkg, ok := refEntity(t)
+	x, ecsPkg, ok := refEntity(t)
 	if !ok {
 		return ownedRef{}, false
 	}
-	o := ownedRef{field: f, entity: x, generic: generic, slice: slice, ecsPkg: ecsPkg}
+	o := ownedRef{field: f, entity: x, slice: slice, ecsPkg: ecsPkg}
 	if !slice {
 		spec, err := newSpecOf(f.tag)
 		if err == nil {
@@ -64,44 +63,18 @@ func ownedRefOf(f *field) (ownedRef, bool) {
 // its entity.
 func isReferenceTag(tag string) bool { return ecsTagHas(tag, "reference") }
 
-// refEntity returns the entity a ref type refers to: ecs.Ref[X], or a typed
-// XRef (a struct with an ecs.Id field Id whose Get returns (X, bool)).
-func refEntity(t types.Type) (x *types.Named, generic bool, ecsPkg *types.Package, ok bool) {
+// refEntity returns the entity X of ecs.Ref[X].
+func refEntity(t types.Type) (x *types.Named, ecsPkg *types.Package, ok bool) {
 	named, isNamed := types.Unalias(t).(*types.Named)
 	if !isNamed {
-		return nil, false, nil, false
+		return nil, nil, false
 	}
 	obj := named.Origin().Obj()
-	if obj.Pkg() != nil && obj.Pkg().Path() == "ecs" && obj.Name() == "Ref" && named.TypeArgs().Len() == 1 {
-		x, ok := types.Unalias(named.TypeArgs().At(0)).(*types.Named)
-		return x, true, obj.Pkg(), ok
+	if obj.Pkg() == nil || obj.Pkg().Path() != "ecs" || obj.Name() != "Ref" || named.TypeArgs().Len() != 1 {
+		return nil, nil, false
 	}
-	if !isRef(named) {
-		return nil, false, nil, false
-	}
-	st := named.Underlying().(*types.Struct)
-	for i := 0; i < st.NumFields(); i++ {
-		if f := st.Field(i); f.Name() == "Id" {
-			if id, ok := f.Type().(*types.Named); ok {
-				ecsPkg = id.Obj().Pkg()
-			}
-		}
-	}
-	// The store is *XStorage or, for an entity with derived entities, the
-	// XStorageI interface; Get() (X, bool) is common to both.
-	get := methodOf(named, "Get")
-	if get == nil {
-		return nil, false, nil, false
-	}
-	sig := get.Type().(*types.Signature)
-	if sig.Params().Len() != 0 || sig.Results().Len() != 2 {
-		return nil, false, nil, false
-	}
-	x, _ = types.Unalias(sig.Results().At(0).Type()).(*types.Named)
-	if x == nil || !isEntityType(x) {
-		return nil, false, nil, false
-	}
-	return x, false, ecsPkg, ecsPkg != nil
+	x, ok = types.Unalias(named.TypeArgs().At(0)).(*types.Named)
+	return x, obj.Pkg(), ok
 }
 
 // entityInit reports whether X has Init(rs, params) and returns params: from
@@ -164,11 +137,7 @@ func ownedInitCall(p *printer, where string, o ownedRef, components map[*types.N
 	if err != nil {
 		return call{}, nil, false, err
 	}
-	get := "Get"
-	if o.generic {
-		get = "Load"
-	}
-	return call{kind: callOwnedInit, field: o.field.name, args: args, expr: get, owned: o}, exposed, true, nil
+	return call{kind: callOwnedInit, field: o.field.name, args: args, expr: "Load", owned: o}, exposed, true, nil
 }
 
 // ecsName qualifies a name of package ecs.
@@ -183,27 +152,17 @@ func (o ownedRef) ecsName(p *printer, name string) string {
 func (o ownedRef) allocExpr(p *printer, world string) string {
 	x := p.typeString(o.entity)
 	alloc := fmt.Sprintf("(%s{}).GogAllocate(%s)", x, world)
-	if o.generic {
-		return fmt.Sprintf("%s[%s](%s.Id)", o.ecsName(p, "MakeRef"), x, alloc)
-	}
-	return alloc + ".Ref()"
+	return fmt.Sprintf("%s[%s](%s.Id)", o.ecsName(p, "MakeRef"), x, alloc)
 }
 
 // deferStmt releases the entity r refers to, calling its Defer first.
-func (o ownedRef) deferStmt(p *printer, r string) string {
-	if o.generic {
-		return fmt.Sprintf("%s.Defer()", r)
-	}
-	return fmt.Sprintf("%s[%s]{Id: %s.Id}.Defer()", o.ecsName(p, "Ref"), p.typeString(o.entity), r)
+func (o ownedRef) deferStmt(r string) string {
+	return r + ".Defer()"
 }
 
 // prepareStmt calls Prepare of the entity r refers to, if it has one.
 func (o ownedRef) prepareStmt(r string) string {
-	get := "Get"
-	if o.generic {
-		get = "Load"
-	}
-	return fmt.Sprintf("if x, ok := %s.%s(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {\n\t\t\tp.Prepare()\n\t\t}\n\t}\n", r, get)
+	return fmt.Sprintf("if x, ok := %s.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {\n\t\t\tp.Prepare()\n\t\t}\n\t}\n", r)
 }
 
 // generateEntityOwnership emits GogAllocate for a concrete entity: gogen-gog's

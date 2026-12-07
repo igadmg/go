@@ -53,13 +53,13 @@ func TestInheritXpkgBaseRef(t *testing.T) {
 	w, b, k := newWidgets(t)
 
 	if got, ok := ecs.MakeRef[other.Widget](b.Id).Load(); !ok || got.Label.Text != "button" || got.Pos.X != 1 {
-		t.Fatalf("WidgetRef of a Button = %+v, %v", got, ok)
+		t.Fatalf("Ref[Widget] of a Button = %+v, %v", got, ok)
 	}
 	if got, ok := ecs.MakeRef[other.Widget](k.Id).Load(); !ok || got.Label.Text != "knob" {
-		t.Fatalf("WidgetRef of a Knob = %+v, %v", got, ok)
+		t.Fatalf("Ref[Widget] of a Knob = %+v, %v", got, ok)
 	}
 	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Label.Size != 5 || got.Power.Value != 6 {
-		t.Fatalf("GadgetRef of a Knob = %+v, %v", got, ok)
+		t.Fatalf("Ref[Gadget] of a Knob = %+v, %v", got, ok)
 	}
 	// The embedded base has no store (it is unexported in its package):
 	// its ref resolves through the registry.
@@ -74,10 +74,10 @@ func TestInheritXpkgBaseRef(t *testing.T) {
 	}
 
 	if !(other.Gadget{}).EcsRelease(k.Id) {
-		t.Fatal("GadgetRef.Release of a Knob returned false")
+		t.Fatal("Gadget.EcsRelease of a Knob returned false")
 	}
 	if !(other.Widget{}).EcsRelease(b.Id) {
-		t.Fatal("WidgetRef.Release of a Button returned false")
+		t.Fatal("Widget.EcsRelease of a Button returned false")
 	}
 	if w.Button.Len() != 0 || w.Knob.Len() != 0 {
 		t.Fatalf("after Release: Len %d %d", w.Button.Len(), w.Knob.Len())
@@ -132,6 +132,6 @@ func TestInheritXpkgSaveLoad(t *testing.T) {
 		t.Fatalf("loaded Button = %+v, %v", got, ok)
 	}
 	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Label.Size != 5 {
-		t.Fatalf("loaded Knob through GadgetRef = %+v, %v", got, ok)
+		t.Fatalf("loaded Knob through Ref[Gadget] = %+v, %v", got, ok)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"go/format"
 	"go/types"
+	"reflect"
 	"sort"
 	"strings"
 	"unicode"
@@ -156,7 +157,7 @@ func rpcEntities(pkg *types.Package) ([]*entity, error) {
 			continue
 		}
 		st, ok := named.Underlying().(*types.Struct)
-		if !ok || !isEntity(st) || storageType(st) == nil {
+		if !ok || !isEntity(st) || storageType(pkg, name) == nil {
 			continue // abstract entities cannot be resolved by id
 		}
 		var methods, remote []*types.Func
@@ -184,34 +185,37 @@ func rpcEntities(pkg *types.Package) ([]*entity, error) {
 	return out, nil
 }
 
-func storageType(st *types.Struct) *types.Named {
-	for i := 0; i < st.NumFields(); i++ {
-		f := st.Field(i)
-		if f.Name() != "_store" {
-			continue
-		}
-		ptr, ok := f.Type().(*types.Pointer)
-		if !ok {
-			return nil
-		}
-		named, _ := ptr.Elem().(*types.Named)
-		return named
+// storageType returns the <Name>Storage of a concrete entity, or nil for an
+// abstract one, which has no storage and cannot be resolved by id.
+func storageType(pkg *types.Package, name string) *types.Named {
+	tn, ok := pkg.Scope().Lookup(name + "Storage").(*types.TypeName)
+	if !ok || tn.IsAlias() {
+		return nil
 	}
-	return nil
+	named, _ := tn.Type().(*types.Named)
+	return named
 }
 
+// isEntity reports an entity: its struct, or the struct of an embedded base,
+// has the MetaTag marker tagged ecs:"archetype" that GONE lowering keeps.
 func isEntity(st *types.Struct) bool {
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
-		if f.Name() == "_store" {
-			return true
+		if !f.Embedded() {
+			continue
 		}
-		if f.Embedded() {
-			if named, ok := f.Type().(*types.Named); ok {
-				if bst, ok := named.Underlying().(*types.Struct); ok && isEntity(bst) {
-					return true
-				}
+		named, ok := f.Type().(*types.Named)
+		if !ok {
+			continue
+		}
+		if named.Obj().Name() == "MetaTag" {
+			if tag := reflect.StructTag(st.Tag(i)).Get("ecs"); tag == "archetype" || strings.HasPrefix(tag, "archetype,") {
+				return true
 			}
+			continue
+		}
+		if bst, ok := named.Underlying().(*types.Struct); ok && isEntity(bst) {
+			return true
 		}
 	}
 	return false

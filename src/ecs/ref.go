@@ -107,11 +107,8 @@ type Entity[T any] interface {
 }
 
 // Ref is the generic id-only reference to an entity. The generation lives
-// inside Id; the storage is found through the (world, type) registry.
-//
-// GONE entities also generate a typed XRef (for example MoverRef) that keeps
-// a storage back-pointer and provides Get/Release without a registry lookup.
-// Prefer that typed ref on hot paths.
+// inside Id; the storage is found through the (world, type) registry. It is
+// the only reference to an entity.
 type Ref[T Entity[T]] struct {
 	Id Id
 }

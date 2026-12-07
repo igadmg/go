@@ -212,7 +212,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 			own.base, own.ext = checkEmbedded(spec, entityNames, ext, sink)
 			em.rare = entityRare(spec, sink)
 			for i, f := range spec.Struct.FieldList {
-				if f == nil || f.Name == nil || f.Name.Value == "_store" {
+				if f == nil || f.Name == nil {
 					continue
 				}
 				expr, key, pointer, ok := typeRef(f.Type, spec.File)
@@ -276,7 +276,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		}
 		flattenEntity(em, own, base, supers, sink)
 		flattened[em] = true
-		// The lowering decided _store and the storage from local syntax:
+		// The storage shape is decided from local syntax (HasStorageInterface):
 		// an abstract field left by an imported base is not seen there.
 		if !em.abstract && hasAbstractField(em) {
 			for _, f := range em.fields {
@@ -928,7 +928,6 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
-	b.WriteString("\te._store = s\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tindex := id.GetIndex()\n")
 		for _, f := range em.fields {

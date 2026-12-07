@@ -50,7 +50,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	D *DrawComponent ` + "`gog:\"new: '#LayerGoods, @.Draw'\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) Draw() {}
@@ -74,7 +73,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	D *DrawComponent ` + "`gog:\"new: 'gfx.LayerAuto, background_drawCall'\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -113,7 +111,6 @@ type E struct {
 	Archetype
 	Model  *ScreenModel ` + "`gog:\"new: 'w, p'\"`" + `
 	Colony *ColonyModel ` + "`gog:\"new: 'w'\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -138,7 +135,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	VM *ViewModel ` + "`gog:\"new: {\n\t\tpanel: '@.Draw',\n\t}\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 func (e E) Draw() {}
@@ -159,7 +155,6 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	Draw *DrawComponent ` + "`gog:\"new\"`" + `
-	_store BaseStorageI
 }
 type BaseStorageI interface{ any }
 type BaseStorage struct{}
@@ -167,7 +162,6 @@ type BaseStorage struct{}
 type Derived struct {
 	Base ` + "`gog:\"new: '#0, @.Render'\"`" + `
 	Bound *Bound ` + "`gog:\"new\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 func (e Derived) Render() {}
@@ -192,12 +186,10 @@ type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	Draw *DrawComponent ` + "`gog:\"new\"`" + `
-	_store *BaseStorage
 }
 type BaseStorage struct{}
 type Derived struct {
 	Base ` + "`gog:\"new: 'l, fn'\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
@@ -216,13 +208,11 @@ import "ecs"
 type Base struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *BaseStorage
 }
 type BaseStorage struct{}
 func (e Base) InitPersistent(rs ecs.ReentrySet, layer int, name string) {}
 type Derived struct {
 	Base ` + "`gog:\"new: '#7'\"`" + `
-	_store *DerivedStorage
 }
 type DerivedStorage struct{}
 `
@@ -245,7 +235,6 @@ type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
 	View *View ` + "`gog:\"new: 'background_drawCall'\"`" + `
-	_store *EStorage
 }
 type EStorage struct{}
 `
@@ -265,7 +254,6 @@ type EStorage struct{}
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
-	_store *EStorage
 `
 	for name, fields := range map[string]string{
 		"conflict": "Model *ScreenModel `gog:\"new: 'x'\"`\n\tColony *ColonyModel `gog:\"new: '#0, x'\"`\n\tOther *ColonyModel `gog:\"new: 'x'\"`",

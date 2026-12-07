@@ -187,33 +187,15 @@ func hasMetaTag(st *types.Struct, word string) bool {
 	return false
 }
 
-// storageType returns XStorage for a concrete entity. A base entity with
-// subclasses has an interface _store (XStorageI) but still gets a concrete
-// XStorage type and Make; look it up by name. A truly abstract entity has no
-// XStorage and returns nil.
+// storageType returns the XStorage of a concrete entity, a base with
+// subclasses included. An abstract entity has no XStorage and returns nil.
 func storageType(pkg *types.Package, named *types.Named) *types.Named {
-	st, ok := named.Underlying().(*types.Struct)
-	if !ok {
+	tn, ok := pkg.Scope().Lookup(named.Obj().Name() + "Storage").(*types.TypeName)
+	if !ok || tn.IsAlias() {
 		return nil
 	}
-	for i := 0; i < st.NumFields(); i++ {
-		f := st.Field(i)
-		if f.Name() != "_store" {
-			continue
-		}
-		if ptr, ok := f.Type().(*types.Pointer); ok {
-			storage, _ := ptr.Elem().(*types.Named)
-			return storage
-		}
-		// XStorageI: the storage type is <Name>Storage.
-		tn, ok := pkg.Scope().Lookup(named.Obj().Name() + "Storage").(*types.TypeName)
-		if !ok {
-			return nil
-		}
-		storage, _ := tn.Type().(*types.Named)
-		return storage
-	}
-	return nil
+	storage, _ := tn.Type().(*types.Named)
+	return storage
 }
 
 // flattenFields walks embedded entities and returns the effective field list
@@ -228,7 +210,7 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 	index := map[string]int{}
 
 	add := func(f *field) {
-		if f.name == "MetaTag" || f.name == "Archetype" || f.name == "_store" || f.name == "" {
+		if f.name == "MetaTag" || f.name == "Archetype" || f.name == "" {
 			return
 		}
 		if i, ok := index[f.name]; ok {
@@ -271,8 +253,8 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 // and its tag, in the subclass (flattenFields).
 func isAbstractField(f *field) bool { return ecsTagHas(f.tag, "abstract") }
 
-// isRef reports whether t is a generated entity ref: a struct with an ecs.Id
-// field named Id. It intentionally does not depend on the type name.
+// isRef reports a struct with an ecs.Id field named Id (ecs.Ref[T],
+// ecs.Archetype): it holds an id, it is not a component.
 func isRef(t types.Type) bool {
 	st, ok := t.Underlying().(*types.Struct)
 	if !ok {

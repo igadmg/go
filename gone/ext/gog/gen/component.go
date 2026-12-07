@@ -331,12 +331,9 @@ func ownedRefDefer(p *printer, f *field) (string, bool) {
 		return "", false
 	}
 	if o.slice {
-		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t\t%s\n\t}\n\te.%s = nil\n", f.name, o.deferStmt(p, "r"), f.name), true
+		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t\t%s\n\t}\n\te.%s = nil\n", f.name, o.deferStmt("r"), f.name), true
 	}
-	if o.generic {
-		return fmt.Sprintf("\te.%s = %s\n", f.name, o.deferStmt(p, "e."+f.name)), true
-	}
-	return fmt.Sprintf("\t%s\n\te.%s = %s{}\n", o.deferStmt(p, "e."+f.name), f.name, p.typeString(f.typ)), true
+	return fmt.Sprintf("\te.%s = %s\n", f.name, o.deferStmt("e."+f.name)), true
 }
 
 // onceGuard makes a pass of a component run once per reentry set.

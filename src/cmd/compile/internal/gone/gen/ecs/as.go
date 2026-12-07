@@ -19,8 +19,7 @@ package ecs
 //
 // The set of methods follows gogen-ecs: a plain field gets a getter and a
 // setter, a slice gets Get/Set/Append/Delete/Reset, ecs.Ref[T] gets
-// With/Ref/Set/Defer/Reset, and []ecs.Ref[T] gets a Seq iterator. GONE typed
-// refs (XRef) get Get/Ref/With/Set/Defer/Reset against the generated ref.
+// With/Ref/Set/Defer/Reset, and []ecs.Ref[T] gets a Seq iterator.
 //
 // ecs:"a: Name" renames the methods, ecs:"a_" disables them. A method the
 // user declared wins over the generated one (Plan.Generate), as in gogen.
@@ -54,9 +53,7 @@ type asField struct {
 
 	slice    bool   // []T or []ecs.Ref[T]
 	ref      bool   // ecs.Ref[T]
-	tref     bool   // generated typed ref XRef
-	elem     string // T of []T, ecs.Ref[T], []ecs.Ref[T], XRef
-	refType  string // XRef type expression of a typed ref
+	elem     string // T of []T, ecs.Ref[T], []ecs.Ref[T]
 	readOnly bool   // query field held by value: a setter would write a copy
 }
 
@@ -122,7 +119,7 @@ func (*Generator) generateAs(
 		}
 		for _, af := range fields {
 			af.readOnly = readOnly
-			classifyAsField(&af, byName, ext)
+			classifyAsField(&af)
 			alias, ok := gone.ImportAlias(af.file, runtimePath, runtimeName)
 			if !ok {
 				alias = runtimeName
@@ -213,7 +210,6 @@ func asReserved() map[string]bool {
 		"EcsLoad":    true, // ecs.Entity[T] (D40)
 		"EcsRelease": true,
 		"EcsHeldBy":  true,
-		"_store":     true, // added by lowering
 	}
 }
 
@@ -294,7 +290,7 @@ func embeddedName(t syntax.Expr) (string, bool) {
 }
 
 // classifyAsField decides which methods the field gets.
-func classifyAsField(af *asField, byName map[string]*entityMeta, ext *importedTypes) {
+func classifyAsField(af *asField) {
 	if st, ok := af.expr.(*syntax.SliceType); ok {
 		af.slice = true
 		if elem, ok := asRefElem(st.Elem, af.file); ok {
@@ -308,11 +304,6 @@ func classifyAsField(af *asField, byName map[string]*entityMeta, ext *importedTy
 	if elem, ok := asRefElem(af.expr, af.file); ok {
 		af.ref = true
 		af.elem = elem
-		return
-	}
-	if refType, elem, ok := asTypedRef(af.expr, af.file, byName, ext); ok {
-		af.tref = true
-		af.refType, af.elem = refType, elem
 	}
 }
 
@@ -334,37 +325,6 @@ func asRefElem(t syntax.Expr, file *syntax.File) (string, bool) {
 		return "", false
 	}
 	return syntax.String(idx.Index), true
-}
-
-// asTypedRef recognizes a generated typed reference XRef to a known entity
-// and returns it with the referenced entity type.
-func asTypedRef(t syntax.Expr, file *syntax.File, byName map[string]*entityMeta, ext *importedTypes) (refType, elem string, ok bool) {
-	expr, key, pointer, ok := typeRef(t, file)
-	if !ok || pointer {
-		return "", "", false
-	}
-	target, found := strings.CutSuffix(key, "Ref")
-	if !found || target == "" {
-		return "", "", false
-	}
-	if !strings.Contains(target, ".") {
-		if byName[target] == nil {
-			return "", "", false
-		}
-	} else {
-		if ext == nil || ext.imports == nil {
-			return "", "", false
-		}
-		path, name, ok := splitKey(target)
-		if !ok {
-			return "", "", false
-		}
-		st, ok := ext.imports.Struct(path, name)
-		if !ok || !isEntityStruct(st) {
-			return "", "", false
-		}
-	}
-	return expr, strings.TrimSuffix(expr, "Ref"), true
 }
 
 // userMethods returns "Type.Method" for every method declared in the package,
@@ -431,14 +391,6 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 	set := func(name, format string, args ...any) { add(true, name, format, args...) }
 
 	switch {
-	case af.tref:
-		get(af.method, "func (%s %s) %s() (%s, bool) {\n\treturn %s.Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
-		get(af.method+"Ref", "func (%s %s) %sRef() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.refType, val)
-		get("With"+af.method, "func (%s %s) With%s(fn func(%s)) bool {\n\tif v, ok := %s.Get(); ok {\n\t\tfn(v)\n\t\treturn true\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, af.elem, val)
-		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.refType, val)
-		set("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s.Release()\n\t%s = %s{}\n}\n\n", recv, receiver, af.method, val, val, af.refType)
-		set("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s = %s{}\n}\n\n", recv, receiver, af.method, val, af.refType)
-
 	case af.ref && af.slice:
 		get(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
 		get(af.method+"Seq", "func (%s %s) %sSeq() %s.Seq[%s] {\n\treturn func(yield func(%s) bool) {\n\t\tfor _, u := range %s {\n\t\t\tif !yield(u.Get()) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n", recv, receiver, af.method, alias, af.elem, af.elem, val)

@@ -58,21 +58,21 @@ type Pos struct{ X int }
 func (c *Pos) Init(x int) { c.X = x }
 ` + ecsEntity("Draw", "\tPos *Pos `gog:\"new\"`") + `
 type Sprite struct {
-	Call DrawRef ` + "`ecs:\"transient\" gog:\"new: '#1'\"`" + `
-	Keep DrawRef ` + "`gog:\"new\"`" + `
+	Call ecs.Ref[Draw] ` + "`ecs:\"transient\" gog:\"new: '#1'\"`" + `
+	Keep ecs.Ref[Draw] ` + "`gog:\"new\"`" + `
 }
 ` + ecsEntity("Unit", "\tSprite *Sprite `gog:\"new\"`")
 	out := generate(t, src)
 	wantAll(t, out,
 		// Each part is created in its own pass,
 		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Keep.Id.IsNull() {",
-		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = (Draw{}).GogAllocate(world).Ref()\n\t}\n}",
+		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n}",
 		// initialized in its own pass, each owned entity with a set of its own,
-		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Keep.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
-		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Get(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Keep.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
+		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
 		// and released in its own part; Defer releases both.
-		"func (e *Sprite) DeferPersistent() {\n\tecs.Ref[Draw]{Id: e.Keep.Id}.Defer()\n",
-		"func (e *Sprite) DeferTransient() {\n\tecs.Ref[Draw]{Id: e.Call.Id}.Defer()\n",
+		"func (e *Sprite) DeferPersistent() {\n\te.Keep = e.Keep.Defer()\n",
+		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n",
 		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
 		// The entity: Construct runs both construction passes, Init both
 		// initialization passes, each persistent pass with a set of its own.
@@ -123,14 +123,12 @@ type Base struct {
 	ecs.MetaTag ` + "`ecs:\"archetype, transient\"`" + `
 	ecs.Archetype
 	Draw *DrawC ` + "`gog:\"new: drawCall\"`" + `
-	_store *BaseStorage
 }
 var _BaseType = ecs.TypeId{}
 type BaseStorage struct{}
 func (s *BaseStorage) Make(size ...int) Base { return Base{} }
 type Sprite struct {
 	Base ` + "`gog:\"new: '@.Render'\"`" + `
-	_store *SpriteStorage
 }
 var _SpriteType = ecs.TypeId{}
 type SpriteStorage struct{}

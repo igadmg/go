@@ -25,7 +25,7 @@ the `XStorageI`/`XStorage` method inventory, and compares them with
 
 Recorded differences:
 
-- `known-dto-diff.txt` — six DTO shapes (GONE typed refs, embedded DTOs, and
+- `known-dto-diff.txt` — six DTO shapes (`ecs.Ref[T]` saved as `ecs.Id`, embedded DTOs, and
   the adjusted save tag on `TestEmptyModelEntity`);
 - `known-storage-diff.txt` — 38 gogen `XStorageI` methods that GONE exposes
   under a different storage API (`XItem` vs `Get/As` etc.);
