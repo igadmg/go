@@ -137,19 +137,3 @@ func (d *TypeDesc) Field(name string) (FieldDesc, int, bool) {
 
 	return FieldDesc{}, -1, false
 }
-
-// HasFields is implemented by generated archetype, component, event and query
-// types. The returned slice is positionally aligned with the Fields of the
-// type's TypeDesc.
-//
-// The name is prefixed to stay out of the way of game code: a type called
-// Fields() would be a plausible thing for a component to declare itself.
-type HasFields interface {
-	EcsFields() []any
-}
-
-// HasDesc is implemented by anything carrying a generated type description:
-// entity storages, components and systems.
-type HasDesc interface {
-	EcsDesc() *TypeDesc
-}

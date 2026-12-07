@@ -67,32 +67,29 @@ func (h SaveHeader) SavedSchema() Schema {
 	return s
 }
 
+// storageKey names one storage: a type in a world.
 type storageKey struct {
 	world WorldT
 	typ   TypeT
 }
 
-var (
-	storageByWorldType sync.Map // storageKey -> storage instance or deadStorage
-	storageByType      sync.Map // TypeT -> last storage instance or deadStorage
-)
-
-// storageTables is the hot read path: world -> dense TypeT-indexed table.
-// Type ids are allocated sequentially, so this is a slice read instead of a
-// sync.Map hash lookup. Readers take no lock, so a table is never modified
-// once published: writers (registration/unregistration, only when a world is
-// made or destroyed) publish a modified copy under storageTableMu.
+// storageTables is the storage registry: world -> TypeT-indexed table of
+// the registered storage instances and deadStorage tombstones. Type ids are
+// allocated sequentially and world ids are below MaxWorlds (RegisterWorld),
+// so a lookup is two slice reads. Readers take no lock, so a table is never
+// modified once published: writers (registration/unregistration, only when a
+// world is made or destroyed) publish a modified copy under storageTableMu.
 var (
 	storageTableMu sync.Mutex
 	storageTables  [MaxWorlds]atomic.Pointer[[]any]
 )
 
-func storeStorageDense(world WorldT, typ TypeT, v any) {
+// storeStorage publishes v as the entry of (world, typ); storageTableMu must
+// be held.
+func storeStorage(world WorldT, typ TypeT, v any) {
 	if int(world) >= MaxWorlds || typ == InvalidType {
 		return
 	}
-	storageTableMu.Lock()
-	defer storageTableMu.Unlock()
 	p := storageTables[world].Load()
 	var old []any
 	if p != nil {
@@ -104,15 +101,33 @@ func storeStorageDense(world WorldT, typ TypeT, v any) {
 	storageTables[world].Store(&table)
 }
 
-func loadStorageDense(world WorldT, typ TypeT) any {
-	if int(world) >= MaxWorlds || typ == InvalidType {
+// StorageFor returns the storage for (world, type): the registered instance,
+// a deadStorage tombstone if its world was destroyed, or nil. It is small
+// enough to inline into the generated EcsLoad.
+func StorageFor(world WorldT, typ TypeT) any {
+	if uint(world) >= MaxWorlds {
 		return nil
 	}
 	p := storageTables[world].Load()
-	if p == nil || int(typ) >= len(*p) {
+	if p == nil || uint(typ) >= uint(len(*p)) {
 		return nil
 	}
 	return (*p)[typ]
+}
+
+// forEachStorage calls f for every registered entry, tombstones included.
+func forEachStorage(f func(v any)) {
+	for w := range storageTables {
+		p := storageTables[w].Load()
+		if p == nil {
+			continue
+		}
+		for _, v := range *p {
+			if v != nil {
+				f(v)
+			}
+		}
+	}
 }
 
 // deadStorage is the tombstone of a (world, type) whose world was destroyed.
@@ -126,14 +141,6 @@ type deadStorage struct{ ids *BaseStorage }
 
 func (deadStorage) IsCurrent(Id) bool { return false }
 
-// sameStorage reports whether a and b are the same storage. Registered
-// storages are pointers (generated New<X>Storage, the implicit storages of a
-// world) and tombstones are comparable structs, so the comparison of the
-// interfaces never meets an uncomparable value.
-func sameStorage(a, b any) bool {
-	return a == b
-}
-
 // RegisterStorage makes a storage discoverable from a saved reference when
 // the reference's storage pointer is not serialized. The world is part of the
 // key, so different worlds can register the same type; a world id has at most
@@ -143,49 +150,31 @@ func RegisterStorage(world WorldT, v any) {
 	if !ok {
 		return
 	}
-	key := storageKey{world: world, typ: s.TypeId()}
-	if prev, ok := storageByWorldType.Load(key); ok {
-		if dead, ok := prev.(deadStorage); ok && dead.ids != nil {
-			if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok {
-				b.EcsBase().inheritIds(dead.ids)
-			}
+	typ := s.TypeId()
+	storageTableMu.Lock()
+	defer storageTableMu.Unlock()
+	if dead, ok := StorageFor(world, typ).(deadStorage); ok && dead.ids != nil {
+		if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok {
+			b.EcsBase().inheritIds(dead.ids)
 		}
 	}
-	storageByWorldType.Store(key, v)
-	storageByType.Store(s.TypeId(), v)
-	storeStorageDense(world, s.TypeId(), v)
+	storeStorage(world, typ, v)
 }
 
-// StorageFor returns the storage for (world, type).
-func StorageFor(world WorldT, typ TypeT) any {
-	if v := loadStorageDense(world, typ); v != nil {
-		return v
-	}
-	v, _ := storageByWorldType.Load(storageKey{world: world, typ: typ})
-	return v
-}
-
-// UnregisterStorage drops the (world, type) binding if it still points to v,
-// and leaves a deadStorage tombstone in its place. The generator calls it
-// from the world's Destroy, after the storages are reset.
+// UnregisterStorage replaces the (world, type) entry with a deadStorage
+// tombstone if it still points to v. The generator calls it from the world's
+// Destroy, after the storages are reset.
 func UnregisterStorage(world WorldT, typ TypeT, v any) {
-	key := storageKey{world: world, typ: typ}
-	if cur, ok := storageByWorldType.Load(key); ok && sameStorage(cur, v) {
-		storeStorageDense(world, typ, nil)
-		dead := deadStorage{}
-		if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok && b.EcsBase() != nil {
-			dead.ids = b.EcsBase().freedCopy()
-		}
-		storageByWorldType.Store(key, dead)
+	storageTableMu.Lock()
+	defer storageTableMu.Unlock()
+	// Registered storages are pointers and tombstones are comparable structs,
+	// so comparing the interfaces never meets an uncomparable value.
+	if cur := StorageFor(world, typ); cur == nil || cur != v {
+		return
 	}
-	if cur, ok := storageByType.Load(typ); ok && sameStorage(cur, v) {
-		storageByType.Store(typ, deadStorage{})
+	dead := deadStorage{}
+	if b, ok := v.(interface{ EcsBase() *BaseStorage }); ok && b.EcsBase() != nil {
+		dead.ids = b.EcsBase().freedCopy()
 	}
-}
-
-// StorageByType returns the last registered storage for a type, regardless of
-// world. Kept as a compatibility fallback for single-world code.
-func StorageByType(t TypeT) any {
-	v, _ := storageByType.Load(t)
-	return v
+	storeStorage(world, typ, dead)
 }

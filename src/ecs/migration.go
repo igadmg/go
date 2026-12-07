@@ -144,10 +144,8 @@ func errRemovedStorage(world, typeName string) error {
 
 // SkipStorage consumes the section of a saved storage whose entity type was
 // removed (RegisterRemovedStorage): its ids, its blocks and one value per
-// saved component, none of which needs its type to exist. A format 5
-// section does not list its components and cannot be skipped: Load refuses
-// it before. Generated EcsLoadNamed calls it for a storage the world does
-// not declare.
+// saved component, none of which needs its type to exist. Generated
+// EcsLoadNamed calls it for a storage the world does not declare.
 func SkipStorage(dec Decoder, world WorldT, st SaveStorage) error {
 	if !IsRemovedStorage(st.Name) {
 		name, _ := WorldName(world)

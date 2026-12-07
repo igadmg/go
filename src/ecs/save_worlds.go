@@ -130,9 +130,7 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	if err := dec.Decode(&header); err != nil {
 		return err
 	}
-	// Format 5 has no component list; its sections are read in the current
-	// component order. Format 6 is written now.
-	if header.Format != SaveFormat && header.Format != 5 {
+	if header.Format != SaveFormat {
 		return fmt.Errorf("%w: format %d, want %d", ErrInvalidSave, header.Format, SaveFormat)
 	}
 	savedSchema := header.SavedSchema()
@@ -197,12 +195,9 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 				continue
 			}
 			// A removed type: its section is skipped (R5), if the program
-			// says so and the save lists its components.
+			// says so.
 			if !IsRemovedStorage(st.Name) {
 				return errRemovedStorage(hw.Name, st.Name)
-			}
-			if header.Format < 6 {
-				return fmt.Errorf("%w: world %s storage %s was removed, and a format %d save cannot skip it", ErrInvalidSave, hw.Name, st.Name, header.Format)
 			}
 		}
 		order[i] = w
@@ -314,11 +309,7 @@ func (s *BaseStorage) denseLayout() *denseLayout {
 	}
 	l.identity = l.plain == 0 || s.slot(MakeIdGenWorld(l.plain, s.typeId, s.world, 0, 0)) == l.plain-1
 	at := l.plain + 1
-	for i := range s.blocks {
-		b := &s.blocks[i]
-		if b.free {
-			continue
-		}
+	for b := range s.liveBlocks() {
 		l.blocks = append(l.blocks, denseBlock{start: b.start, length: b.length, at: at})
 		if b.start != at {
 			l.identity = false

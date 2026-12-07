@@ -51,9 +51,10 @@ package ecs
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"cmd/compile/internal/gone"
@@ -193,14 +194,14 @@ func (g *Generator) generateRemapIds(
 		}
 	}
 
-	names := sortedKeys(rg.structs)
-	namedNames := sortedKeys(rg.named)
-	genericNames := sortedKeys(rg.generics)
+	names := slices.Sorted(maps.Keys(rg.structs))
+	namedNames := slices.Sorted(maps.Keys(rg.named))
+	genericNames := slices.Sorted(maps.Keys(rg.generics))
 
 	// A type that declares one of the methods must declare both: the other
 	// one, generated from its fields, would not match it.
 	for _, set := range []map[string]*syntax.TypeDecl{rg.structs, rg.named, rg.generics} {
-		for _, name := range sortedKeys(set) {
+		for _, name := range slices.Sorted(maps.Keys(set)) {
 			if rg.user[name+"."+remapMethod] != rg.user[name+"."+cloneMethod] {
 				sink.Errorf(set[name].Pos(), "ecs: %s declares only one of %s and %s; declare both (D62)", name, remapMethod, cloneMethod)
 			}
@@ -249,7 +250,7 @@ func (g *Generator) generateRemapIds(
 			roots = append(roots, c.key)
 		}
 	}
-	roots = append(roots, sortedKeys(events)...)
+	roots = append(roots, slices.Sorted(maps.Keys(events))...)
 	seen := make(map[string]bool)
 	for _, name := range roots {
 		if !strings.Contains(name, ".") {
@@ -387,15 +388,6 @@ func (g *Generator) generateRemapIds(
 	}
 	// A local struct that holds refs has EcsRemapIds, generated or its own.
 	return outputs, func(name string) bool { return rg.has[name] && rg.structs[name] != nil }
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // requireMethods reports, once per type, a type of another package that

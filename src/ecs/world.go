@@ -15,8 +15,6 @@ import (
 type WorldI interface {
 	IsDeferable
 
-	GetFrameTime() time.Duration
-
 	AddSystem(system SystemI)
 	RemoveSystem(system SystemI)
 	Update(dt time.Duration)
@@ -58,10 +56,6 @@ func (w *World) Defer() {
 	}
 
 	w.Systems = nil
-}
-
-func (w *World) GetFrameTime() time.Duration {
-	return w.FrameTime
 }
 
 func (w *World) AddSystem(system SystemI) {

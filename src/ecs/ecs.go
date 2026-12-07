@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"goex/gobex"
 	"goex/slicesex"
 )
 
@@ -30,14 +29,10 @@ func (s ReentrySet) Once(key any) bool {
 	return true
 }
 
-//type Query[T any] struct {
-//	Age   uint64
-//	Items []T
-//}
-
-var registeredTypes = []any{}
+// registeredTypes is indexed by TypeT.
+var registeredTypes = []*TypeId{}
 var EcsEntitiesByName = map[string]HasTypeIdM{}
-var EcsPacakagesByName = map[string]PackageI{}
+var EcsPackagesByName = map[string]PackageI{}
 
 var (
 	registerMu    sync.Mutex
@@ -46,11 +41,6 @@ var (
 	// typePackage maps a registered TypeT to the Id of its Package.
 	typePackage []int
 )
-
-func RequestRegisterTypes(num int) []any {
-	registeredTypes = slicesex.Reserve(registeredTypes, num)
-	return registeredTypes
-}
 
 // RegisterPackage registers the generated ECS types and descriptors of one
 // package.
@@ -70,7 +60,7 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 	if path == "" {
 		path = "?"
 	}
-	if existing, ok := EcsPacakagesByName[path].(*Package); ok {
+	if existing, ok := EcsPackagesByName[path].(*Package); ok {
 		return existing
 	}
 
@@ -104,7 +94,7 @@ func RegisterPackage(path string, types []*TypeId, descs []*TypeDesc) *Package {
 	}
 
 	p.SetDescs(descs)
-	EcsPacakagesByName[path] = p
+	EcsPackagesByName[path] = p
 	return p
 }
 
@@ -125,7 +115,7 @@ func RegisteredTypeName(tid TypeT) string {
 		return "<unk>"
 	}
 
-	if t, ok := registeredTypes[tid].(HasTypeId); ok {
+	if t := registeredTypes[tid]; t != nil {
 		return t.TypeName()
 	}
 
@@ -141,7 +131,7 @@ func FindTypeIdByName(name string) TypeT {
 	}
 	pkg := name[:i]
 
-	if pkg, ok := EcsPacakagesByName[pkg]; ok {
+	if pkg, ok := EcsPackagesByName[pkg]; ok {
 		return pkg.GetTypeIdByName(name)
 	}
 	if t, ok := EcsEntitiesByName[name]; ok {
@@ -149,22 +139,4 @@ func FindTypeIdByName(name string) TypeT {
 	}
 
 	return InvalidType
-}
-
-func EcsSignature() (hash [16]byte, err error) {
-	return CurrentSchema().Hash, nil
-}
-
-func RefId[T Entity[T]](u Ref[T]) Id { return u.Id }
-
-type Saver interface {
-	Save(w *gobex.Encoder) error
-}
-
-type Loader interface {
-	Load(w *gobex.Decoder) error
-}
-
-func With[T any](id Id, fn func()) {
-
 }

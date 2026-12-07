@@ -21,19 +21,12 @@ import (
 	"goex/slicesex"
 )
 
-func Cast[U Entity[U], T Entity[T]](r Ref[T]) Ref[U] {
-	return Ref[U]{
-		Id: r.Id,
-	}
-}
-
 type BaseStorage struct {
 	mu      sync.Mutex
 	id_last int
 	id_pool []Id
 	typeId  TypeT
 	world   WorldT
-	age     AgeT
 
 	// Idea: Implement list of retaken ids, fill it if we are iterating over storage (??abstract storage iteration??)
 	// if we are iterating further then taken id put it to retaken list
@@ -109,18 +102,6 @@ func (s *BaseStorage) promoteDelayed() {
 	}
 }
 
-func BaseStorageReserve[T any](a []T, size int) []T {
-	return slicesex.Reserve(a, size)
-}
-
-func BaseStorageAllocate[T any](a []T, size int) []T {
-	return slicesex.Reserve(a, size)[:size]
-}
-
-func BaseStorageAppend[T any](a []T, b []T) []T {
-	return append(a, b...)
-}
-
 func (s *BaseStorage) Lock() func() {
 	s.mu.Lock()
 	return func() {
@@ -134,14 +115,6 @@ func (s *BaseStorage) TypeId() TypeT {
 
 func (s *BaseStorage) SetTypeId(t TypeT) {
 	s.typeId = t
-}
-
-func (s *BaseStorage) Age() AgeT {
-	return s.age
-}
-
-func (s *BaseStorage) Mature() {
-	s.age++
 }
 
 func (s *BaseStorage) IsEmpty() bool {
@@ -161,22 +134,33 @@ func (s *BaseStorage) BlockIndex(id int) int {
 	return bi
 }
 
+// StateIndex returns the 1-based state slot of the id number id, or -1 for
+// a member of a block (blocks have no state slots).
 func (s *BaseStorage) StateIndex(id int) (i int) {
-	i = id
+	b, slot := s.locate(id)
+	if b != nil {
+		return -1
+	}
+	return slot + 1
+}
+
+// locate finds the id number n with one search of the blocks: the block
+// that holds it, or nil and the 0-based state slot of an ordinary number
+// (the block numbers before it are the shift and the length of the last
+// block that starts before it).
+func (s *BaseStorage) locate(n int) (b *block, slot int) {
 	if len(s.blocks) == 0 {
-		return i
+		return nil, n - 1
 	}
-
-	bi := s.BlockIndex(id)
-	if bi >= 0 && bi < len(s.blocks) {
-		if s.blocks[bi].contain(id) {
-			return -1 // id's from blocks does not have states (or maybe they should have on for all?)
-		}
-
-		i -= s.blocks[bi].shift + s.blocks[bi].length
+	bi := s.BlockIndex(n)
+	if bi < 0 {
+		return nil, n - 1 // before every block
 	}
-
-	return i
+	b = &s.blocks[bi]
+	if b.contain(n) {
+		return b, -1
+	}
+	return nil, n - b.shift - b.length - 1
 }
 
 // slot returns the index of id in States, or -1 if id has no state slot:
@@ -236,7 +220,6 @@ func (s *BaseStorage) ForgeId() (id Id) {
 		Allocate().
 		Restore()
 
-	s.age++
 	index := s.slot(id)
 	if index < 0 {
 		panic("ecs: internal error: forged id has no state slot")
@@ -261,7 +244,6 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 		panic(fmt.Sprintf("ecs: ForgeBlock: block length %d, want a positive one", length))
 	}
 	if b := s.reuseBlock(length); b != nil {
-		s.age++
 		return s.blockId(b, b.start)
 	}
 	if int64(length) > maxIdNumber-int64(s.id_last) {
@@ -283,23 +265,9 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 		Allocate().
 		Restore()
 
-	s.age++
 	s.id_last += length - 1
 
 	return
-}
-
-func (s *BaseStorage) AllEntityIds() iter.Seq[Id] {
-	return func(yield func(id Id) bool) {
-		for _, id := range s.States {
-			if !yield(id) {
-				return
-			}
-		}
-
-		// Idea: here we can iterate retaken id list to include
-		// new object to the processing
-	}
 }
 
 func (s *BaseStorage) EntityIds() iter.Seq[Id] {
@@ -312,11 +280,7 @@ func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 			}
 		}
 
-		for i := range s.blocks {
-			b := &s.blocks[i]
-			if b.free {
-				continue
-			}
+		for b := range s.liveBlocks() {
 			first_id := s.blockId(b, b.start)
 			for range b.length {
 				if !yield(first_id) {
@@ -328,16 +292,6 @@ func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 
 		// Idea: here we can iterate retaken id list to include
 		// new object to the processing
-	}
-}
-
-func (s *BaseStorage) EntitiesSeq[T Entity[T]]() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		for id := range s.EntityIds() {
-			if !yield(Ref[T]{Id: id}.Get()) {
-				return
-			}
-		}
 	}
 }
 
@@ -359,52 +313,32 @@ func (s *BaseStorage) PopId() (id Id) {
 	return id
 }
 
-// RestoreID puts a saved id back into States and returns it bound to this
-// storage: type and world bits are replaced with the storage's own, since
-// both are process-local and may differ from the process that wrote the save.
-// The generation is kept.
-//
-// It returns ErrInvalidSave for an id that cannot come from Save: null, not
-// allocated, or restored twice. Call FinishRestore after the last RestoreID.
-//
-// RestoreID reserves States up to the number of id, whatever it is: data
-// that is not trusted goes through RestoreIDs, which bounds the numbers.
-func (s *BaseStorage) RestoreID(id Id) (Id, error) {
-	if id.IsNull() || !id.IsAllocated() || id.IsRemote() {
-		return id, ErrInvalidSave
-	}
-	id = id.SetType(s.typeId).SetWorld(s.world).Restore()
-	index := s.slot(id)
-	if index < 0 {
-		return id, ErrInvalidSave
-	}
-	if index < len(s.States) && s.States[index].IsAllocated() {
-		return id, ErrInvalidSave
-	}
-	s.States = slicesex.Reserve(s.States, index+1)
-	s.States[index] = id
-	if n := int(id.GetId()); n > s.id_last {
-		s.id_last = n
-	}
-	return id, nil
-}
-
 // SavedBlocks returns the lengths of the live blocks in EntityIds order. A
 // save writes it next to the storage's ids: EntityIds yields the ordinary
 // entities first and then the members of each live block in a row, so the
-// last sum(lengths) saved ids are the blocks, one after another. RestoreIDs
+// last sum(lengths) saved ids are the blocks, one after another. restoreIDs
 // reads it back.
 func (s *BaseStorage) SavedBlocks() []int {
 	var lens []int
-	for i := range s.blocks {
-		if b := &s.blocks[i]; !b.free {
-			lens = append(lens, b.length)
-		}
+	for b := range s.liveBlocks() {
+		lens = append(lens, b.length)
 	}
 	return lens
 }
 
-// RestoreIDs puts the ids of a save into the storage and rebinds each of
+// liveBlocks yields the live blocks (not free windows) in id order: the
+// order of EntityIds, SavedBlocks and the dense layout of a save.
+func (s *BaseStorage) liveBlocks() iter.Seq[*block] {
+	return func(yield func(*block) bool) {
+		for i := range s.blocks {
+			if b := &s.blocks[i]; !b.free && !yield(b) {
+				return
+			}
+		}
+	}
+}
+
+// restoreIDs puts the ids of a save into the storage and rebinds each of
 // them in place. A save is dense (D61, SaveFilter): the ordinary ids are
 // 1..k, the members of the blocks the numbers after them, one block after
 // another; blocks is what SavedBlocks returned when the save was written.
@@ -421,12 +355,12 @@ func (s *BaseStorage) SavedBlocks() []int {
 //
 // The storage is expected to be empty. Load uses PrepareRestore instead,
 // which leaves the storage alone until the whole save is read.
-func (s *BaseStorage) RestoreIDs(ids []Id, blocks []int) error {
+func (s *BaseStorage) restoreIDs(ids []Id, blocks []int) error {
 	_, err := s.reissue(ids, blocks)
 	return err
 }
 
-// reissue is RestoreIDs. It returns the saved ids, type and world replaced
+// reissue is restoreIDs. It returns the saved ids, type and world replaced
 // with those of s, by saved number, with the ids they got.
 func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, error) {
 	total := 0
@@ -487,8 +421,25 @@ func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, erro
 		shift += b.length
 		s.id_last = b.end()
 	}
-	s.FinishRestore()
+	s.finishRestore()
 	return tab, nil
+}
+
+// finishRestore rebuilds the free pool after a restore: every slot that was
+// not restored becomes free, so it is reused by ForgeId and not counted by
+// EntitiesCount.
+func (s *BaseStorage) finishRestore() {
+	s.id_pool = s.id_pool[:0]
+	s.delayed = nil
+	for i := len(s.States) - 1; i >= 0; i-- {
+		st := s.States[i]
+		if st.IsAllocated() {
+			continue
+		}
+		// PopId takes from the end: push high indexes first so that the
+		// lowest free index is reused first.
+		s.id_pool = append(s.id_pool, MakeIdGenWorld(i+1, s.typeId, s.world, st.GetGeneration(), 0))
+	}
 }
 
 // RestoredIds holds the id state of a storage restored from a save by
@@ -497,9 +448,9 @@ type RestoredIds struct {
 	tmp BaseStorage
 }
 
-// PrepareRestore is RestoreIDs into a fresh storage of the same type and
+// PrepareRestore is restoreIDs into a fresh storage of the same type and
 // world: s is not changed, and on ErrInvalidSave nothing is left to undo.
-// ids are rebound in place as by RestoreIDs, and remap gets the mapping
+// ids are rebound in place as by restoreIDs, and remap gets the mapping
 // from the saved ids to them, for the references in the loaded data. Load
 // reads every storage of every world this way and commits only when all of
 // them are read (DF6).
@@ -527,23 +478,6 @@ func (s *BaseStorage) CommitRestore(r *RestoredIds) {
 	s.freedBlockLen = t.freedBlockLen
 	s.pages = t.pages
 	s.freePages = t.freePages
-}
-
-// FinishRestore rebuilds the free pool after a series of RestoreID calls:
-// every slot that was not restored becomes free, so it is reused by ForgeId
-// and not counted by EntitiesCount.
-func (s *BaseStorage) FinishRestore() {
-	s.id_pool = s.id_pool[:0]
-	s.delayed = nil
-	for i := len(s.States) - 1; i >= 0; i-- {
-		st := s.States[i]
-		if st.IsAllocated() {
-			continue
-		}
-		// PopId takes from the end: push high indexes first so that the
-		// lowest free index is reused first.
-		s.id_pool = append(s.id_pool, MakeIdGenWorld(i+1, s.typeId, s.world, st.GetGeneration(), 0))
-	}
 }
 
 // FreeAll frees every live entity, as Free of each ordinary id and of the
@@ -591,7 +525,6 @@ func (s *BaseStorage) FreeAll() {
 		}
 		i++
 	}
-	s.age++
 }
 
 // EcsBase returns s. Generated storages embed *BaseStorage, so the runtime
@@ -642,7 +575,6 @@ func (s *BaseStorage) inheritIds(old *BaseStorage) {
 	s.States = slices.Clone(old.States)
 	s.blocks = slices.Clone(old.blocks)
 	s.freedBlockLen = old.freedBlockLen
-	s.age++
 }
 
 // IsCurrent reports whether id, including its generation, is still the id
@@ -721,7 +653,6 @@ func (s *BaseStorage) Free(id Id) Id {
 	}
 
 	id = id.Free()
-	s.age++
 	//if !id.IsStored() { // leave stored entities in db
 	if s.freeDelay > 0 {
 		s.delayed = append(s.delayed, delayedId{id: id, at: time.Now()})
@@ -746,7 +677,7 @@ type ComponentStorage[T any] struct {
 }
 
 // Component pages (D41). A page holds a power-of-two number of components,
-// so ComponentStorage.Item splits an index with a shift and a mask. It is
+// so ComponentStorage.Slot splits an index with a shift and a mask. It is
 // sized to about componentPageBytes, and holds at least componentPageMin
 // components: a page per entity would make Make allocate once per entity
 // and scatter the components over the heap. Entities that exist in a few
@@ -808,17 +739,18 @@ func (s *ComponentStorage[T]) Reserve(n int) {
 	*d = d.Reserve(n)
 }
 
-// Item returns a pointer to the component of ordinary state slot i, or nil
-// if it was not reserved.
-func (s *ComponentStorage[T]) Item(i int) *T {
+// Slot returns a pointer to the component of ordinary state slot i
+// (BaseStorage.Loc gives the slot of an id, Loc.Index), or nil if it was not
+// reserved. A slot is not an id number (D63): blocks take no slots.
+func (s *ComponentStorage[T]) Slot(i int) *T {
 	if s.d == nil {
 		return nil
 	}
 	return s.d.Item(i)
 }
 
-// Len returns the number of reserved ordinary slots.
-func (s *ComponentStorage[T]) Len() int {
+// Slots returns the number of reserved ordinary slots.
+func (s *ComponentStorage[T]) Slots() int {
 	if s.d == nil {
 		return 0
 	}
@@ -828,8 +760,11 @@ func (s *ComponentStorage[T]) Len() int {
 // At returns the component at l (BaseStorage.Loc), or nil if it was not
 // reserved.
 func (s *ComponentStorage[T]) At(l Loc) *T {
-	if l.Page == 0 {
-		return s.Item(l.Index)
+	if l.Page == 0 { // Slot, written out: At is on every entity access
+		if s.d == nil {
+			return nil
+		}
+		return s.d.Item(l.Index)
 	}
 	if p := l.Page - 1; p < len(s.blocks) && uint(l.Index) < uint(len(s.blocks[p])) {
 		return &s.blocks[p][l.Index]
@@ -885,7 +820,7 @@ func (s *ComponentStorage[T]) Block(l Loc) []T {
 // block that gets its number (NewBlock).
 func (s *ComponentStorage[T]) FreeAt(l Loc) {
 	if l.Page == 0 {
-		if p := s.Item(l.Index); p != nil {
+		if p := s.Slot(l.Index); p != nil {
 			*p = *new(T)
 		}
 		return
@@ -903,7 +838,7 @@ func (s *ComponentStorage[T]) FreeAt(l Loc) {
 // of the blocks.
 func (s *ComponentStorage[T]) All() iter.Seq[*T] {
 	return func(yield func(*T) bool) {
-		for i := range s.Len() {
+		for i := range s.Slots() {
 			if !yield(s.d.Item(i)) {
 				return
 			}

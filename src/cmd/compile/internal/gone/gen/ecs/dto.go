@@ -145,7 +145,7 @@ func (t *importedTypes) hasDto(key string) bool {
 func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField, jsonAlias, fmtAlias string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg)
-	line(td.Pos(), &b)
+	gone.Line(&b, td.Pos())
 	fmt.Fprintf(&b, "type %sDto struct {\n", name)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t%s %s\n", f.name, f.typ)

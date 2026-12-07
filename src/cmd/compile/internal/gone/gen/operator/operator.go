@@ -316,7 +316,7 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 	// The helper is placed on the directive line, not the method line: a
 	// breakpoint on the method line must resolve to the method only (DF14).
 	// Errors in the helper still point next to the method.
-	line(b, d.pos)
+	gone.Line(b, d.pos)
 	switch form {
 	case "u":
 		fmt.Fprintf(b, "func (*%s) %s(gone_x %s) %s { return gone_x.%s() }\n", recv, name, recv, result, method)
@@ -395,17 +395,4 @@ func underlyingBasic(types map[string]*syntax.TypeDecl, name string) (string, ki
 		name = n.Value
 	}
 	return "", 0, false
-}
-
-// line emits a //line directive so errors in generated helpers point at the
-// method declaration.
-func line(b *strings.Builder, pos syntax.Pos) {
-	if !pos.IsKnown() || pos.Base() == nil {
-		return
-	}
-	name := pos.RelFilename()
-	if name == "" {
-		return
-	}
-	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
 }

@@ -124,7 +124,7 @@ func Render(spec *gone.Spec) string {
 			continue
 		}
 		bits, shift, mask := constNames(typ, f.Name)
-		line(f.Pos, &b)
+		gone.Line(&b, f.Pos)
 		fmt.Fprintf(&b, "const (\n\t%s = %d\n\t%s = %d\n\t%s = %#x\n)\n\n",
 			bits, f.Width, shift, f.Shift, mask, f.Mask())
 	}
@@ -141,7 +141,7 @@ func Render(spec *gone.Spec) string {
 		signed := fmt.Sprintf("%s(int64(uint64(%s)<<(64-%s-%s)) >> (64 - %s))", ft, word, shift, bits, bits)
 		unsigned := fmt.Sprintf("%s((%s & %s) >> %s)", ft, word, mask, shift)
 
-		line(f.Pos, &b)
+		gone.Line(&b, f.Pos)
 		switch f.Kind {
 		case gone.BitsBool:
 			fmt.Fprintf(&b, "func (x %s) Get%s() bool { return %s&%s != 0 }\n\n", typ, f.Name, word, mask)
@@ -156,7 +156,7 @@ func Render(spec *gone.Spec) string {
 			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s }\n\n", typ, f.Name, ft, unsigned)
 		}
 
-		line(f.Pos, &b)
+		gone.Line(&b, f.Pos)
 		if f.Kind == gone.BitsBool {
 			fmt.Fprintf(&b, "func (x %s) Set%s(v bool) %s {\n\tif v {\n\t\t%s |= %s\n\t} else {\n\t\t%s &^= %s\n\t}\n\treturn x\n}\n\n",
 				typ, f.Name, typ, word, mask, word, mask)
@@ -166,19 +166,6 @@ func Render(spec *gone.Spec) string {
 		}
 	}
 	return b.String()
-}
-
-// line points the following generated declaration at pos, so diagnostics in
-// generated code name the bits field that produced it.
-func line(pos syntax.Pos, b *strings.Builder) {
-	if !pos.IsKnown() || pos.Base() == nil {
-		return
-	}
-	name := pos.RelFilename()
-	if name == "" {
-		return
-	}
-	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
 }
 
 // constNames returns the names of the width, shift and mask constants of

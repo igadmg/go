@@ -14,7 +14,6 @@ type PackageI interface {
 	GetTypeIdByName(name string) TypeT
 	EntityTypeNames() []string
 	TypeDescs() []*TypeDesc
-	Register(rts []any, start_enity, start_component int) ([]any, int, int)
 	Signature(w io.Writer) (err error)
 }
 
@@ -56,12 +55,6 @@ func (p *Package) GetTypeIdByName(name string) TypeT {
 		return t.TypeId()
 	}
 	return InvalidType
-}
-
-// Register is a compatibility shim for the PackageI interface. GONE registers
-// packages through RegisterPackage, so there is nothing to allocate here.
-func (p *Package) Register(rts []any, startEntity, startComponent int) ([]any, int, int) {
-	return rts, startEntity, startComponent
 }
 
 // SetDescs stores the generated type descriptions of the package.

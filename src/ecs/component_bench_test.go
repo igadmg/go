@@ -56,12 +56,12 @@ func newComponentBench[T any](field func(*T) *int64) componentBench {
 		},
 		iter: func(n int) {
 			for i := range n {
-				*field(s.Item(i))++
+				*field(s.Slot(i))++
 			}
 		},
 		random: func(idx []int) {
 			for _, i := range idx {
-				*field(s.Item(i))++
+				*field(s.Slot(i))++
 			}
 		},
 	}
@@ -124,10 +124,10 @@ func TestComponentPageSize(t *testing.T) {
 	check("rare above a page", r.PerPage(), 32)
 
 	r.Reserve(5)
-	*r.Item(4) = comp72{a: [9]int64{7}}
+	*r.Slot(4) = comp72{a: [9]int64{7}}
 	r.SetRare(1)
 	check("SetRare after Reserve is ignored", r.PerPage(), 32)
-	if r.Item(4).a[0] != 7 {
+	if r.Slot(4).a[0] != 7 {
 		t.Fatal("SetRare after Reserve dropped the items")
 	}
 }

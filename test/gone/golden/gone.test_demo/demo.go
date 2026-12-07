@@ -1071,36 +1071,26 @@ func (_gone_ecs_s *AlphaStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _g
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []SharedPosDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SharedPos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.SharedPos":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SharedPos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present0 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.SharedPos":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SharedPos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]SharedPosDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]SharedPosDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -1346,6 +1336,14 @@ func (_gone_ecs_s *BetaStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _go
 	var _gone_ecs_blocks []int
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
+	}
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+		}
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -1647,74 +1645,52 @@ func (_gone_ecs_s *ButtonStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []other.PosDto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []FancyLabelDto
+	_gone_ecs_present1 := false
 	var _gone_ecs_vals2 []ClicksDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.Clicks", &_gone_ecs_vals2); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		_gone_ecs_present2 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo/other.Pos":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.FancyLabel":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.Clicks":
-				_gone_ecs_present2 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.Clicks", &_gone_ecs_vals2); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present2 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo/other.Pos":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.FancyLabel":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.Clicks":
+			_gone_ecs_present2 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.Clicks", &_gone_ecs_vals2); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present2 {
-			_gone_ecs_vals2 = make([]ClicksDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present2 {
+		_gone_ecs_vals2 = make([]ClicksDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -2036,74 +2012,52 @@ func (_gone_ecs_s *DeepScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decode
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []ScreenLayoutDto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []DeepViewDto
+	_gone_ecs_present1 := false
 	var _gone_ecs_vals2 []SubScreenModelDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DeepView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		_gone_ecs_present2 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.ScreenLayout":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.DeepView":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DeepView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.SubScreenModel":
-				_gone_ecs_present2 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present2 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.ScreenLayout":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.DeepView":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DeepView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.SubScreenModel":
+			_gone_ecs_present2 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]DeepViewDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present2 {
-			_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]DeepViewDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present2 {
+		_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -2377,36 +2331,26 @@ func (_gone_ecs_s *DemoEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decode
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []DemoComponentDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.DemoComponent":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present0 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.DemoComponent":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -2654,6 +2598,14 @@ func (_gone_ecs_s *ImportedDataStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Deco
 	var _gone_ecs_blocks []int
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
+	}
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+		}
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -2964,74 +2916,52 @@ func (_gone_ecs_s *KnobStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _go
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []other.PosDto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []FancyLabelDto
+	_gone_ecs_present1 := false
 	var _gone_ecs_vals2 []other.DataDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Data", &_gone_ecs_vals2); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		_gone_ecs_present2 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo/other.Pos":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.FancyLabel":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo/other.Data":
-				_gone_ecs_present2 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Data", &_gone_ecs_vals2); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present2 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo/other.Pos":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Pos", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.FancyLabel":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.FancyLabel", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo/other.Data":
+			_gone_ecs_present2 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo/other.Data", &_gone_ecs_vals2); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present2 {
-			_gone_ecs_vals2 = make([]other.DataDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]other.PosDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]FancyLabelDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present2 {
+		_gone_ecs_vals2 = make([]other.DataDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -3294,36 +3224,26 @@ func (_gone_ecs_s *LinkerStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, _
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []DemoLinkDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoLink", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.DemoLink":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoLink", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present0 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.DemoLink":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoLink", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]DemoLinkDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]DemoLinkDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -3579,36 +3499,26 @@ func (_gone_ecs_s *OverlayStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, 
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []DemoComponentDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.DemoComponent":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present0 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.DemoComponent":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.DemoComponent", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]DemoComponentDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -3882,55 +3792,39 @@ func (_gone_ecs_s *PairEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decode
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []PairADto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []PairBDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairA", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairB", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.PairA":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairA", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.PairB":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairB", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present1 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.PairA":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairA", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.PairB":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.PairB", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]PairADto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]PairBDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]PairADto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]PairBDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -4238,74 +4132,52 @@ func (_gone_ecs_s *PlainScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decod
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []ScreenLayoutDto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []ScreenViewDto
+	_gone_ecs_present1 := false
 	var _gone_ecs_vals2 []ScreenModelDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		_gone_ecs_present2 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.ScreenLayout":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.ScreenView":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.ScreenModel":
-				_gone_ecs_present2 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present2 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.ScreenLayout":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.ScreenView":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.ScreenModel":
+			_gone_ecs_present2 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]ScreenViewDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present2 {
-			_gone_ecs_vals2 = make([]ScreenModelDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]ScreenViewDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present2 {
+		_gone_ecs_vals2 = make([]ScreenModelDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -4648,74 +4520,52 @@ func (_gone_ecs_s *SubScreenStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
-	_gone_ecs_all := len(_gone_ecs_saved.Components) == 0
 	var _gone_ecs_vals0 []ScreenLayoutDto
+	_gone_ecs_present0 := false
 	var _gone_ecs_vals1 []SubScreenViewDto
+	_gone_ecs_present1 := false
 	var _gone_ecs_vals2 []SubScreenModelDto
-	if _gone_ecs_all {
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-		if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-			return nil, _gone_ecs_err
-		}
-		if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-			return nil, ecs.ErrInvalidSave
-		}
-	} else {
-		_gone_ecs_present0 := false
-		_gone_ecs_present1 := false
-		_gone_ecs_present2 := false
-		for _, _gone_ecs_name := range _gone_ecs_saved.Components {
-			switch _gone_ecs_name {
-			case "gone.test/demo.ScreenLayout":
-				_gone_ecs_present0 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.SubScreenView":
-				_gone_ecs_present1 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			case "gone.test/demo.SubScreenModel":
-				_gone_ecs_present2 = true
-				if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
-				if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
-					return nil, ecs.ErrInvalidSave
-				}
-			default:
-				if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
-					return nil, _gone_ecs_err
-				}
+	_gone_ecs_present2 := false
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		case "gone.test/demo.ScreenLayout":
+			_gone_ecs_present0 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.ScreenLayout", &_gone_ecs_vals0); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals0) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.SubScreenView":
+			_gone_ecs_present1 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenView", &_gone_ecs_vals1); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals1) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		case "gone.test/demo.SubScreenModel":
+			_gone_ecs_present2 = true
+			if _gone_ecs_err := ecs.DecodeMigrated(_gone_ecs_w, "gone.test/demo.SubScreenModel", &_gone_ecs_vals2); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			if len(_gone_ecs_vals2) != len(_gone_ecs_ids) {
+				return nil, ecs.ErrInvalidSave
+			}
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
 			}
 		}
-		if !_gone_ecs_present0 {
-			_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present1 {
-			_gone_ecs_vals1 = make([]SubScreenViewDto, len(_gone_ecs_ids))
-		}
-		if !_gone_ecs_present2 {
-			_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
-		}
+	}
+	if !_gone_ecs_present0 {
+		_gone_ecs_vals0 = make([]ScreenLayoutDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present1 {
+		_gone_ecs_vals1 = make([]SubScreenViewDto, len(_gone_ecs_ids))
+	}
+	if !_gone_ecs_present2 {
+		_gone_ecs_vals2 = make([]SubScreenModelDto, len(_gone_ecs_ids))
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
@@ -4970,6 +4820,14 @@ func (_gone_ecs_s *TempEntityStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decode
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
 	}
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+		}
+	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
@@ -5212,6 +5070,14 @@ func (_gone_ecs_s *WatcherStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder, 
 	var _gone_ecs_blocks []int
 	if _gone_ecs_err := _gone_ecs_w.Decode(&_gone_ecs_blocks); _gone_ecs_err != nil {
 		return nil, _gone_ecs_err
+	}
+	for _, _gone_ecs_name := range _gone_ecs_saved.Components {
+		switch _gone_ecs_name {
+		default:
+			if _gone_ecs_err := ecs.SkipMigrated(_gone_ecs_w, _gone_ecs_name); _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+		}
 	}
 	_gone_ecs_restored, _gone_ecs_err := _gone_ecs_s.BaseStorage.PrepareRestore(_gone_ecs_ids, _gone_ecs_blocks, _gone_ecs_remap)
 	if _gone_ecs_err != nil {

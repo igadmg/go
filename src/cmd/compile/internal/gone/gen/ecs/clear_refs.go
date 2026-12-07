@@ -22,6 +22,7 @@ package ecs
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"cmd/compile/internal/gone"
@@ -122,7 +123,7 @@ func (*Generator) generateClearSaveRefs(
 	for key := range components {
 		keys = append(keys, key)
 	}
-	sortStrings(keys)
+	slices.Sort(keys)
 	for _, key := range keys {
 		if !clears(key) || user[key+".ClearSaveRefs"] {
 			continue
@@ -178,13 +179,4 @@ func (*Generator) generateClearSaveRefs(
 		outputs = append(outputs, gone.Output{File: f, Decls: decls})
 	}
 	return outputs
-}
-
-// sortStrings keeps generated declarations deterministic.
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
 }
