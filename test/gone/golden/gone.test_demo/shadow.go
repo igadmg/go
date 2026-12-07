@@ -62,6 +62,20 @@ func (_gone_ecs_s *ShadowEntityStorage) initBase() {
 	}
 }
 
+func ShadowEntityStorageIn(_gone_ecs_w c.WorldT) *ShadowEntityStorage {
+	_gone_ecs_s, _ := c.StorageFor(_gone_ecs_w, ShadowEntity_Type.Id).(*ShadowEntityStorage)
+	return _gone_ecs_s
+}
+
+func ShadowEntityStorageInOrCreate(_gone_ecs_w c.WorldT) *ShadowEntityStorage {
+	if _gone_ecs_s, _gone_ecs_ok := c.StorageFor(_gone_ecs_w, ShadowEntity_Type.Id).(*ShadowEntityStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewShadowEntityStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
+}
+
 func (_gone_ecs_s *ShadowEntityStorage) TypeName() string {
 	return _ShadowEntityType.Name
 }
