@@ -126,7 +126,7 @@ func NewIdRemap(types []SaveTypeId, worlds []SaveWorldId) *IdRemap {
 }
 
 // OrLocal returns m, or for a nil m a new mapping that keeps type and world
-// ids: the load of a storage on its own (Load, LoadRemap with nil) still
+// ids: a storage section read without a world's remap (tests) still
 // reissues ids and needs a place for its numbers.
 func (m *IdRemap) OrLocal() *IdRemap {
 	if m != nil {

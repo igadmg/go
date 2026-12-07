@@ -27,18 +27,12 @@ type SavableWorld interface {
 	EcsStorages() []SaveStorage
 	// EcsSave writes the data of every storage, filtering ids with f.
 	EcsSave(enc Encoder, f *SaveFilter) error
-	// EcsLoad reads what EcsSave wrote, translating ids with remap, and
-	// returns the function that puts it into the world. The world is not
-	// changed before that function is called.
-	EcsLoad(dec Decoder, remap *IdRemap) (commit func(), err error)
-}
-
-// StoragesLoader is implemented by a generated world that reads its storage
-// sections by name. Load passes the saved storage list, so a storage added
-// to the world after the save is left empty instead of making the whole save
-// invalid (DF4).
-type StoragesLoader interface {
-	EcsLoadNamed(dec Decoder, remap *IdRemap, saved []SaveStorage) (func(), error)
+	// EcsLoadNamed reads what EcsSave wrote, section by section as saved
+	// lists them, translating ids with remap, and returns the function
+	// that puts it into the world. A storage added to the world after the
+	// save is left empty (DF4); the world is not changed before the
+	// function is called.
+	EcsLoadNamed(dec Decoder, remap *IdRemap, saved []SaveStorage) (commit func(), err error)
 }
 
 // LoadHook is implemented by a world that needs to fix its state after a
@@ -181,39 +175,27 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 		if w == nil {
 			return fmt.Errorf("%w: saved world %s not passed to Load", ErrInvalidSave, hw.Name)
 		}
-		cur := w.EcsStorages()
-		if _, ok := w.(StoragesLoader); ok {
-			// Added storages are allowed; a saved storage must still exist.
-			curByName := make(map[string]bool, len(cur))
-			for _, st := range cur {
-				curByName[st.Name] = true
+		// Added storages are allowed; a saved storage must still exist.
+		curByName := make(map[string]bool)
+		for _, st := range w.EcsStorages() {
+			curByName[st.Name] = true
+		}
+		seen := make(map[string]bool, len(hw.Storages))
+		for _, st := range hw.Storages {
+			if seen[st.Name] {
+				return fmt.Errorf("%w: world %s storage %s saved twice", ErrInvalidSave, hw.Name, st.Name)
 			}
-			seen := make(map[string]bool, len(hw.Storages))
-			for _, st := range hw.Storages {
-				if seen[st.Name] {
-					return fmt.Errorf("%w: world %s storage %s saved twice", ErrInvalidSave, hw.Name, st.Name)
-				}
-				seen[st.Name] = true
-				if curByName[st.Name] {
-					continue
-				}
-				// A removed type: its section is skipped (R5), if the
-				// program says so and the save lists its components.
-				if !IsRemovedStorage(st.Name) {
-					return errRemovedStorage(hw.Name, st.Name)
-				}
-				if header.Format < 6 {
-					return fmt.Errorf("%w: world %s storage %s was removed, and a format %d save cannot skip it", ErrInvalidSave, hw.Name, st.Name, header.Format)
-				}
+			seen[st.Name] = true
+			if curByName[st.Name] {
+				continue
 			}
-		} else {
-			if len(cur) != len(hw.Storages) {
-				return fmt.Errorf("%w: world %s has %d storages, the save has %d", ErrInvalidSave, hw.Name, len(cur), len(hw.Storages))
+			// A removed type: its section is skipped (R5), if the program
+			// says so and the save lists its components.
+			if !IsRemovedStorage(st.Name) {
+				return errRemovedStorage(hw.Name, st.Name)
 			}
-			for j := range cur {
-				if cur[j].Name != hw.Storages[j].Name {
-					return fmt.Errorf("%w: world %s storage %d is %s, the save has %s", ErrInvalidSave, hw.Name, j, cur[j].Name, hw.Storages[j].Name)
-				}
+			if header.Format < 6 {
+				return fmt.Errorf("%w: world %s storage %s was removed, and a format %d save cannot skip it", ErrInvalidSave, hw.Name, st.Name, header.Format)
 			}
 		}
 		order[i] = w
@@ -223,15 +205,7 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	remap := header.IdRemap()
 	commits := make([]func(), len(order))
 	for i, w := range order {
-		var (
-			commit func()
-			err    error
-		)
-		if l, ok := w.(StoragesLoader); ok {
-			commit, err = l.EcsLoadNamed(dec, remap, savedStorages[i])
-		} else {
-			commit, err = w.EcsLoad(dec, remap)
-		}
+		commit, err := w.EcsLoadNamed(dec, remap, savedStorages[i])
 		if err != nil {
 			return err
 		}

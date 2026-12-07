@@ -35,9 +35,6 @@ func (w *namedTestWorld) EcsSave(enc Encoder, _ *SaveFilter) error {
 	}
 	return nil
 }
-func (w *namedTestWorld) EcsLoad(dec Decoder, remap *IdRemap) (func(), error) {
-	return w.EcsLoadNamed(dec, remap, w.EcsStorages())
-}
 func (w *namedTestWorld) EcsLoadNamed(dec Decoder, _ *IdRemap, saved []SaveStorage) (func(), error) {
 	seen := map[string]bool{}
 	commits := []func(){}
