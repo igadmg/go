@@ -876,22 +876,22 @@ func (s *AlphaStorage) Make(size ...int) Alpha {
 			panic("ecs: Alpha.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compSharedPos.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compSharedPos.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compSharedPos.Reserve(index + 1)
-	*s.compSharedPos.Item(index) = *new(SharedPos)
+	loc := s.Loc(id)
+	s.compSharedPos.ReserveAt(loc)
+	*s.compSharedPos.At(loc) = *new(SharedPos)
 	return s.entityAt(id)
 }
 
 func (s *AlphaStorage) entityAt(id ecs.Id) Alpha {
 	e := Alpha{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Pos = s.compSharedPos.Item(index)
+	loc := s.Loc(id)
+	e.Pos = s.compSharedPos.At(loc)
 	return e
 }
 
@@ -969,14 +969,11 @@ func (s *AlphaStorage) load(id ecs.Id) (Alpha, bool) {
 }
 
 func (s *AlphaStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compSharedPos.Item(i) = *new(SharedPos)
-	}
+	s.compSharedPos.FreeAt(loc)
 	return true
 }
 
@@ -1010,7 +1007,7 @@ func (s *AlphaStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error
 	}
 	vals0 := make([]SharedPosDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compSharedPos.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compSharedPos.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -1037,6 +1034,7 @@ func (s *AlphaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func()
 }
 
 func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -1054,7 +1052,6 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -1067,7 +1064,6 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -1078,17 +1074,18 @@ func (s *AlphaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sa
 			vals0 = make([]SharedPosDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compSharedPos.Reserve(index + 1)
-			s.compSharedPos.Item(index).FromDto(vals0[i])
+			loc := s.Loc(id)
+			s.compSharedPos.ReserveAt(loc)
+			s.compSharedPos.At(loc).FromDto(vals0[i])
 		}
 	}, nil
 }
@@ -1185,22 +1182,22 @@ func (s *BetaStorage) Make(size ...int) Beta {
 			panic("ecs: Beta.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compSharedPos.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compSharedPos.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compSharedPos.Reserve(index + 1)
-	*s.compSharedPos.Item(index) = *new(SharedPos)
+	loc := s.Loc(id)
+	s.compSharedPos.ReserveAt(loc)
+	*s.compSharedPos.At(loc) = *new(SharedPos)
 	return s.entityAt(id)
 }
 
 func (s *BetaStorage) entityAt(id ecs.Id) Beta {
 	e := Beta{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Pos = s.compSharedPos.Item(index)
+	loc := s.Loc(id)
+	e.Pos = s.compSharedPos.At(loc)
 	return e
 }
 
@@ -1278,14 +1275,11 @@ func (s *BetaStorage) load(id ecs.Id) (Beta, bool) {
 }
 
 func (s *BetaStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compSharedPos.Item(i) = *new(SharedPos)
-	}
+	s.compSharedPos.FreeAt(loc)
 	return true
 }
 
@@ -1338,6 +1332,7 @@ func (s *BetaStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(),
 }
 
 func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -1346,7 +1341,7 @@ func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
@@ -1354,8 +1349,8 @@ func (s *BetaStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for _, id := range ids {
-			index := id.GetIndex()
-			s.compSharedPos.Reserve(index + 1)
+			loc := s.Loc(id)
+			s.compSharedPos.ReserveAt(loc)
 		}
 	}, nil
 }
@@ -1463,30 +1458,30 @@ func (s *ButtonStorage) Make(size ...int) Button {
 			panic("ecs: Button.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compPos.Reserve(index + n)
-		s.compFancyLabel.Reserve(index + n)
-		s.compClicks.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compPos.NewBlock(loc)
+		s.compFancyLabel.NewBlock(loc)
+		s.compClicks.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compPos.Reserve(index + 1)
-	*s.compPos.Item(index) = *new(other.Pos)
-	s.compFancyLabel.Reserve(index + 1)
-	*s.compFancyLabel.Item(index) = *new(FancyLabel)
-	s.compClicks.Reserve(index + 1)
-	*s.compClicks.Item(index) = *new(Clicks)
+	loc := s.Loc(id)
+	s.compPos.ReserveAt(loc)
+	*s.compPos.At(loc) = *new(other.Pos)
+	s.compFancyLabel.ReserveAt(loc)
+	*s.compFancyLabel.At(loc) = *new(FancyLabel)
+	s.compClicks.ReserveAt(loc)
+	*s.compClicks.At(loc) = *new(Clicks)
 	return s.entityAt(id)
 }
 
 func (s *ButtonStorage) entityAt(id ecs.Id) Button {
 	e := Button{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Pos = s.compPos.Item(index)
-	e.Label = s.compFancyLabel.Item(index)
-	e.Clicks = s.compClicks.Item(index)
+	loc := s.Loc(id)
+	e.Pos = s.compPos.At(loc)
+	e.Label = s.compFancyLabel.At(loc)
+	e.Clicks = s.compClicks.At(loc)
 	e.Widget.Label = &e.Label.BigLabel.Label
 	return e
 }
@@ -1574,16 +1569,13 @@ func (s *ButtonStorage) load(id ecs.Id) (Button, bool) {
 }
 
 func (s *ButtonStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compPos.Item(i) = *new(other.Pos)
-		*s.compFancyLabel.Item(i) = *new(FancyLabel)
-		*s.compClicks.Item(i) = *new(Clicks)
-	}
+	s.compPos.FreeAt(loc)
+	s.compFancyLabel.FreeAt(loc)
+	s.compClicks.FreeAt(loc)
 	return true
 }
 
@@ -1619,7 +1611,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	}
 	vals0 := make([]other.PosDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compPos.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compPos.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -1627,7 +1619,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	}
 	vals1 := make([]FancyLabelDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compFancyLabel.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compFancyLabel.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -1635,7 +1627,7 @@ func (s *ButtonStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	}
 	vals2 := make([]ClicksDto, len(ids))
 	for j, id := range ids {
-		vals2[j] = s.compClicks.Item(id.GetIndex()).Dto()
+		vals2[j] = s.compClicks.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
@@ -1662,6 +1654,7 @@ func (s *ButtonStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 }
 
 func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -1681,21 +1674,18 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -1710,7 +1700,6 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.FancyLabel":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
@@ -1719,7 +1708,6 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.Clicks":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.Clicks", &vals2); err != nil {
@@ -1728,7 +1716,6 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -1745,21 +1732,24 @@ func (s *ButtonStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 			vals2 = make([]ClicksDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
+		ecs.RemapLoaded(vals2, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compPos.Reserve(index + 1)
-			s.compPos.Item(index).FromDto(vals0[i])
-			s.compFancyLabel.Reserve(index + 1)
-			s.compFancyLabel.Item(index).FromDto(vals1[i])
-			s.compClicks.Reserve(index + 1)
-			s.compClicks.Item(index).FromDto(vals2[i])
+			loc := s.Loc(id)
+			s.compPos.ReserveAt(loc)
+			s.compPos.At(loc).FromDto(vals0[i])
+			s.compFancyLabel.ReserveAt(loc)
+			s.compFancyLabel.At(loc).FromDto(vals1[i])
+			s.compClicks.ReserveAt(loc)
+			s.compClicks.At(loc).FromDto(vals2[i])
 		}
 	}, nil
 }
@@ -1869,30 +1859,30 @@ func (s *DeepScreenStorage) Make(size ...int) DeepScreen {
 			panic("ecs: DeepScreen.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compScreenLayout.Reserve(index + n)
-		s.compDeepView.Reserve(index + n)
-		s.compSubScreenModel.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compScreenLayout.NewBlock(loc)
+		s.compDeepView.NewBlock(loc)
+		s.compSubScreenModel.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compScreenLayout.Reserve(index + 1)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	s.compDeepView.Reserve(index + 1)
-	*s.compDeepView.Item(index) = *new(DeepView)
-	s.compSubScreenModel.Reserve(index + 1)
-	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	loc := s.Loc(id)
+	s.compScreenLayout.ReserveAt(loc)
+	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
+	s.compDeepView.ReserveAt(loc)
+	*s.compDeepView.At(loc) = *new(DeepView)
+	s.compSubScreenModel.ReserveAt(loc)
+	*s.compSubScreenModel.At(loc) = *new(SubScreenModel)
 	return s.entityAt(id)
 }
 
 func (s *DeepScreenStorage) entityAt(id ecs.Id) DeepScreen {
 	e := DeepScreen{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Layout = s.compScreenLayout.Item(index)
-	e.View = s.compDeepView.Item(index)
-	e.Model = s.compSubScreenModel.Item(index)
+	loc := s.Loc(id)
+	e.Layout = s.compScreenLayout.At(loc)
+	e.View = s.compDeepView.At(loc)
+	e.Model = s.compSubScreenModel.At(loc)
 	e.SubScreen.View = &e.View.SubScreenView
 	e.SubScreen.Screen.View = &e.View.SubScreenView.ScreenView
 	e.SubScreen.Screen.Model = &e.Model.ScreenModel
@@ -1990,16 +1980,13 @@ func (s *DeepScreenStorage) load(id ecs.Id) (DeepScreen, bool) {
 }
 
 func (s *DeepScreenStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
-		*s.compDeepView.Item(i) = *new(DeepView)
-		*s.compSubScreenModel.Item(i) = *new(SubScreenModel)
-	}
+	s.compScreenLayout.FreeAt(loc)
+	s.compDeepView.FreeAt(loc)
+	s.compSubScreenModel.FreeAt(loc)
 	return true
 }
 
@@ -2035,7 +2022,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals0 := make([]ScreenLayoutDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -2043,7 +2030,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals1 := make([]DeepViewDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compDeepView.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compDeepView.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -2051,7 +2038,7 @@ func (s *DeepScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals2 := make([]SubScreenModelDto, len(ids))
 	for j, id := range ids {
-		vals2[j] = s.compSubScreenModel.Item(id.GetIndex()).Dto()
+		vals2[j] = s.compSubScreenModel.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
@@ -2078,6 +2065,7 @@ func (s *DeepScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 }
 
 func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -2097,21 +2085,18 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -2126,7 +2111,6 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.DeepView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.DeepView", &vals1); err != nil {
@@ -2135,7 +2119,6 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.SubScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
@@ -2144,7 +2127,6 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -2161,21 +2143,24 @@ func (s *DeepScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			vals2 = make([]SubScreenModelDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
+		ecs.RemapLoaded(vals2, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compScreenLayout.Reserve(index + 1)
-			s.compScreenLayout.Item(index).FromDto(vals0[i])
-			s.compDeepView.Reserve(index + 1)
-			s.compDeepView.Item(index).FromDto(vals1[i])
-			s.compSubScreenModel.Reserve(index + 1)
-			s.compSubScreenModel.Item(index).FromDto(vals2[i])
+			loc := s.Loc(id)
+			s.compScreenLayout.ReserveAt(loc)
+			s.compScreenLayout.At(loc).FromDto(vals0[i])
+			s.compDeepView.ReserveAt(loc)
+			s.compDeepView.At(loc).FromDto(vals1[i])
+			s.compSubScreenModel.ReserveAt(loc)
+			s.compSubScreenModel.At(loc).FromDto(vals2[i])
 		}
 	}, nil
 }
@@ -2279,26 +2264,26 @@ func (s *DemoEntityStorage) Make(size ...int) DemoEntity {
 			panic("ecs: DemoEntity.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compDemoComponent.Reserve(index + n)
-		s.compTime.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compDemoComponent.NewBlock(loc)
+		s.compTime.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compDemoComponent.Reserve(index + 1)
-	*s.compDemoComponent.Item(index) = *new(DemoComponent)
-	s.compTime.Reserve(index + 1)
-	*s.compTime.Item(index) = *new(time.Time)
+	loc := s.Loc(id)
+	s.compDemoComponent.ReserveAt(loc)
+	*s.compDemoComponent.At(loc) = *new(DemoComponent)
+	s.compTime.ReserveAt(loc)
+	*s.compTime.At(loc) = *new(time.Time)
 	return s.entityAt(id)
 }
 
 func (s *DemoEntityStorage) entityAt(id ecs.Id) DemoEntity {
 	e := DemoEntity{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Data = s.compDemoComponent.Item(index)
-	e.When = s.compTime.Item(index)
+	loc := s.Loc(id)
+	e.Data = s.compDemoComponent.At(loc)
+	e.When = s.compTime.At(loc)
 	return e
 }
 
@@ -2376,15 +2361,12 @@ func (s *DemoEntityStorage) load(id ecs.Id) (DemoEntity, bool) {
 }
 
 func (s *DemoEntityStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compDemoComponent.Item(i) = *new(DemoComponent)
-		*s.compTime.Item(i) = *new(time.Time)
-	}
+	s.compDemoComponent.FreeAt(loc)
+	s.compTime.FreeAt(loc)
 	return true
 }
 
@@ -2419,7 +2401,7 @@ func (s *DemoEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals0 := make([]DemoComponentDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compDemoComponent.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compDemoComponent.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -2446,6 +2428,7 @@ func (s *DemoEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 }
 
 func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -2463,7 +2446,6 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -2476,7 +2458,6 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -2487,18 +2468,19 @@ func (s *DemoEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			vals0 = make([]DemoComponentDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compDemoComponent.Reserve(index + 1)
-			s.compDemoComponent.Item(index).FromDto(vals0[i])
-			s.compTime.Reserve(index + 1)
+			loc := s.Loc(id)
+			s.compDemoComponent.ReserveAt(loc)
+			s.compDemoComponent.At(loc).FromDto(vals0[i])
+			s.compTime.ReserveAt(loc)
 		}
 	}, nil
 }
@@ -2596,22 +2578,22 @@ func (s *ImportedDataStorage) Make(size ...int) ImportedData {
 			panic("ecs: ImportedData.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compAccessComponent.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compAccessComponent.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compAccessComponent.Reserve(index + 1)
-	*s.compAccessComponent.Item(index) = *new(other.AccessComponent)
+	loc := s.Loc(id)
+	s.compAccessComponent.ReserveAt(loc)
+	*s.compAccessComponent.At(loc) = *new(other.AccessComponent)
 	return s.entityAt(id)
 }
 
 func (s *ImportedDataStorage) entityAt(id ecs.Id) ImportedData {
 	e := ImportedData{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Data = s.compAccessComponent.Item(index)
+	loc := s.Loc(id)
+	e.Data = s.compAccessComponent.At(loc)
 	return e
 }
 
@@ -2689,14 +2671,11 @@ func (s *ImportedDataStorage) load(id ecs.Id) (ImportedData, bool) {
 }
 
 func (s *ImportedDataStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compAccessComponent.Item(i) = *new(other.AccessComponent)
-	}
+	s.compAccessComponent.FreeAt(loc)
 	return true
 }
 
@@ -2749,6 +2728,7 @@ func (s *ImportedDataStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) 
 }
 
 func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -2757,7 +2737,7 @@ func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRe
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
@@ -2765,8 +2745,8 @@ func (s *ImportedDataStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRe
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for _, id := range ids {
-			index := id.GetIndex()
-			s.compAccessComponent.Reserve(index + 1)
+			loc := s.Loc(id)
+			s.compAccessComponent.ReserveAt(loc)
 		}
 	}, nil
 }
@@ -2874,30 +2854,30 @@ func (s *KnobStorage) Make(size ...int) Knob {
 			panic("ecs: Knob.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compPos.Reserve(index + n)
-		s.compFancyLabel.Reserve(index + n)
-		s.compData.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compPos.NewBlock(loc)
+		s.compFancyLabel.NewBlock(loc)
+		s.compData.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compPos.Reserve(index + 1)
-	*s.compPos.Item(index) = *new(other.Pos)
-	s.compFancyLabel.Reserve(index + 1)
-	*s.compFancyLabel.Item(index) = *new(FancyLabel)
-	s.compData.Reserve(index + 1)
-	*s.compData.Item(index) = *new(other.Data)
+	loc := s.Loc(id)
+	s.compPos.ReserveAt(loc)
+	*s.compPos.At(loc) = *new(other.Pos)
+	s.compFancyLabel.ReserveAt(loc)
+	*s.compFancyLabel.At(loc) = *new(FancyLabel)
+	s.compData.ReserveAt(loc)
+	*s.compData.At(loc) = *new(other.Data)
 	return s.entityAt(id)
 }
 
 func (s *KnobStorage) entityAt(id ecs.Id) Knob {
 	e := Knob{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Pos = s.compPos.Item(index)
-	e.Label = s.compFancyLabel.Item(index)
-	e.Power = s.compData.Item(index)
+	loc := s.Loc(id)
+	e.Pos = s.compPos.At(loc)
+	e.Label = s.compFancyLabel.At(loc)
+	e.Power = s.compData.At(loc)
 	e.Gadget.Label = &e.Label.BigLabel
 	e.Gadget.Widget.Label = &e.Label.BigLabel.Label
 	return e
@@ -2994,16 +2974,13 @@ func (s *KnobStorage) load(id ecs.Id) (Knob, bool) {
 }
 
 func (s *KnobStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compPos.Item(i) = *new(other.Pos)
-		*s.compFancyLabel.Item(i) = *new(FancyLabel)
-		*s.compData.Item(i) = *new(other.Data)
-	}
+	s.compPos.FreeAt(loc)
+	s.compFancyLabel.FreeAt(loc)
+	s.compData.FreeAt(loc)
 	return true
 }
 
@@ -3039,7 +3016,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	}
 	vals0 := make([]other.PosDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compPos.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compPos.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -3047,7 +3024,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	}
 	vals1 := make([]FancyLabelDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compFancyLabel.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compFancyLabel.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -3055,7 +3032,7 @@ func (s *KnobStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) error 
 	}
 	vals2 := make([]other.DataDto, len(ids))
 	for j, id := range ids {
-		vals2[j] = s.compData.Item(id.GetIndex()).Dto()
+		vals2[j] = s.compData.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
@@ -3082,6 +3059,7 @@ func (s *KnobStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(),
 }
 
 func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -3101,21 +3079,18 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -3130,7 +3105,6 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.FancyLabel":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.FancyLabel", &vals1); err != nil {
@@ -3139,7 +3113,6 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo/other.Data":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo/other.Data", &vals2); err != nil {
@@ -3148,7 +3121,6 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3165,21 +3137,24 @@ func (s *KnobStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, sav
 			vals2 = make([]other.DataDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
+		ecs.RemapLoaded(vals2, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compPos.Reserve(index + 1)
-			s.compPos.Item(index).FromDto(vals0[i])
-			s.compFancyLabel.Reserve(index + 1)
-			s.compFancyLabel.Item(index).FromDto(vals1[i])
-			s.compData.Reserve(index + 1)
-			s.compData.Item(index).FromDto(vals2[i])
+			loc := s.Loc(id)
+			s.compPos.ReserveAt(loc)
+			s.compPos.At(loc).FromDto(vals0[i])
+			s.compFancyLabel.ReserveAt(loc)
+			s.compFancyLabel.At(loc).FromDto(vals1[i])
+			s.compData.ReserveAt(loc)
+			s.compData.At(loc).FromDto(vals2[i])
 		}
 	}, nil
 }
@@ -3278,22 +3253,22 @@ func (s *LinkerStorage) Make(size ...int) Linker {
 			panic("ecs: Linker.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compDemoLink.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compDemoLink.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compDemoLink.Reserve(index + 1)
-	*s.compDemoLink.Item(index) = *new(DemoLink)
+	loc := s.Loc(id)
+	s.compDemoLink.ReserveAt(loc)
+	*s.compDemoLink.At(loc) = *new(DemoLink)
 	return s.entityAt(id)
 }
 
 func (s *LinkerStorage) entityAt(id ecs.Id) Linker {
 	e := Linker{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Link = s.compDemoLink.Item(index)
+	loc := s.Loc(id)
+	e.Link = s.compDemoLink.At(loc)
 	return e
 }
 
@@ -3371,14 +3346,11 @@ func (s *LinkerStorage) load(id ecs.Id) (Linker, bool) {
 }
 
 func (s *LinkerStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compDemoLink.Item(i) = *new(DemoLink)
-	}
+	s.compDemoLink.FreeAt(loc)
 	return true
 }
 
@@ -3412,7 +3384,7 @@ func (s *LinkerStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) erro
 	}
 	vals0 := make([]DemoLinkDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compDemoLink.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compDemoLink.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -3439,6 +3411,7 @@ func (s *LinkerStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func(
 }
 
 func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -3456,7 +3429,6 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -3469,7 +3441,6 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3480,17 +3451,18 @@ func (s *LinkerStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, s
 			vals0 = make([]DemoLinkDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compDemoLink.Reserve(index + 1)
-			s.compDemoLink.Item(index).FromDto(vals0[i])
+			loc := s.Loc(id)
+			s.compDemoLink.ReserveAt(loc)
+			s.compDemoLink.At(loc).FromDto(vals0[i])
 		}
 	}, nil
 }
@@ -3588,22 +3560,22 @@ func (s *OverlayStorage) Make(size ...int) Overlay {
 			panic("ecs: Overlay.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compDemoComponent.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compDemoComponent.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compDemoComponent.Reserve(index + 1)
-	*s.compDemoComponent.Item(index) = *new(DemoComponent)
+	loc := s.Loc(id)
+	s.compDemoComponent.ReserveAt(loc)
+	*s.compDemoComponent.At(loc) = *new(DemoComponent)
 	return s.entityAt(id)
 }
 
 func (s *OverlayStorage) entityAt(id ecs.Id) Overlay {
 	e := Overlay{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Data = s.compDemoComponent.Item(index)
+	loc := s.Loc(id)
+	e.Data = s.compDemoComponent.At(loc)
 	return e
 }
 
@@ -3681,14 +3653,11 @@ func (s *OverlayStorage) load(id ecs.Id) (Overlay, bool) {
 }
 
 func (s *OverlayStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compDemoComponent.Item(i) = *new(DemoComponent)
-	}
+	s.compDemoComponent.FreeAt(loc)
 	return true
 }
 
@@ -3722,7 +3691,7 @@ func (s *OverlayStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) err
 	}
 	vals0 := make([]DemoComponentDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compDemoComponent.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compDemoComponent.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -3749,6 +3718,7 @@ func (s *OverlayStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (func
 }
 
 func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -3766,7 +3736,6 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 	} else {
 		present0 := false
 		for _, name := range saved.Components {
@@ -3779,7 +3748,6 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -3790,17 +3758,18 @@ func (s *OverlayStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, 
 			vals0 = make([]DemoComponentDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compDemoComponent.Reserve(index + 1)
-			s.compDemoComponent.Item(index).FromDto(vals0[i])
+			loc := s.Loc(id)
+			s.compDemoComponent.ReserveAt(loc)
+			s.compDemoComponent.At(loc).FromDto(vals0[i])
 		}
 	}, nil
 }
@@ -3902,26 +3871,26 @@ func (s *PairEntityStorage) Make(size ...int) PairEntity {
 			panic("ecs: PairEntity.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compPairA.Reserve(index + n)
-		s.compPairB.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compPairA.NewBlock(loc)
+		s.compPairB.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compPairA.Reserve(index + 1)
-	*s.compPairA.Item(index) = *new(PairA)
-	s.compPairB.Reserve(index + 1)
-	*s.compPairB.Item(index) = *new(PairB)
+	loc := s.Loc(id)
+	s.compPairA.ReserveAt(loc)
+	*s.compPairA.At(loc) = *new(PairA)
+	s.compPairB.ReserveAt(loc)
+	*s.compPairB.At(loc) = *new(PairB)
 	return s.entityAt(id)
 }
 
 func (s *PairEntityStorage) entityAt(id ecs.Id) PairEntity {
 	e := PairEntity{}
 	e.Id = id
-	index := id.GetIndex()
-	e.A = s.compPairA.Item(index)
-	e.B = s.compPairB.Item(index)
+	loc := s.Loc(id)
+	e.A = s.compPairA.At(loc)
+	e.B = s.compPairB.At(loc)
 	return e
 }
 
@@ -3999,15 +3968,12 @@ func (s *PairEntityStorage) load(id ecs.Id) (PairEntity, bool) {
 }
 
 func (s *PairEntityStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compPairA.Item(i) = *new(PairA)
-		*s.compPairB.Item(i) = *new(PairB)
-	}
+	s.compPairA.FreeAt(loc)
+	s.compPairB.FreeAt(loc)
 	return true
 }
 
@@ -4042,7 +4008,7 @@ func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals0 := make([]PairADto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compPairA.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compPairA.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -4050,7 +4016,7 @@ func (s *PairEntityStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) 
 	}
 	vals1 := make([]PairBDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compPairB.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compPairB.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -4077,6 +4043,7 @@ func (s *PairEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 }
 
 func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -4095,14 +4062,12 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4116,7 +4081,6 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.PairB":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.PairB", &vals1); err != nil {
@@ -4125,7 +4089,6 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4139,19 +4102,21 @@ func (s *PairEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 			vals1 = make([]PairBDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compPairA.Reserve(index + 1)
-			s.compPairA.Item(index).FromDto(vals0[i])
-			s.compPairB.Reserve(index + 1)
-			s.compPairB.Item(index).FromDto(vals1[i])
+			loc := s.Loc(id)
+			s.compPairA.ReserveAt(loc)
+			s.compPairA.At(loc).FromDto(vals0[i])
+			s.compPairB.ReserveAt(loc)
+			s.compPairB.At(loc).FromDto(vals1[i])
 		}
 	}, nil
 }
@@ -4260,30 +4225,30 @@ func (s *PlainScreenStorage) Make(size ...int) PlainScreen {
 			panic("ecs: PlainScreen.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compScreenLayout.Reserve(index + n)
-		s.compScreenView.Reserve(index + n)
-		s.compScreenModel.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compScreenLayout.NewBlock(loc)
+		s.compScreenView.NewBlock(loc)
+		s.compScreenModel.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compScreenLayout.Reserve(index + 1)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	s.compScreenView.Reserve(index + 1)
-	*s.compScreenView.Item(index) = *new(ScreenView)
-	s.compScreenModel.Reserve(index + 1)
-	*s.compScreenModel.Item(index) = *new(ScreenModel)
+	loc := s.Loc(id)
+	s.compScreenLayout.ReserveAt(loc)
+	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
+	s.compScreenView.ReserveAt(loc)
+	*s.compScreenView.At(loc) = *new(ScreenView)
+	s.compScreenModel.ReserveAt(loc)
+	*s.compScreenModel.At(loc) = *new(ScreenModel)
 	return s.entityAt(id)
 }
 
 func (s *PlainScreenStorage) entityAt(id ecs.Id) PlainScreen {
 	e := PlainScreen{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Layout = s.compScreenLayout.Item(index)
-	e.View = s.compScreenView.Item(index)
-	e.Model = s.compScreenModel.Item(index)
+	loc := s.Loc(id)
+	e.Layout = s.compScreenLayout.At(loc)
+	e.View = s.compScreenView.At(loc)
+	e.Model = s.compScreenModel.At(loc)
 	e.Screen.Model = e.Model
 	return e
 }
@@ -4371,16 +4336,13 @@ func (s *PlainScreenStorage) load(id ecs.Id) (PlainScreen, bool) {
 }
 
 func (s *PlainScreenStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
-		*s.compScreenView.Item(i) = *new(ScreenView)
-		*s.compScreenModel.Item(i) = *new(ScreenModel)
-	}
+	s.compScreenLayout.FreeAt(loc)
+	s.compScreenView.FreeAt(loc)
+	s.compScreenModel.FreeAt(loc)
 	return true
 }
 
@@ -4416,7 +4378,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	}
 	vals0 := make([]ScreenLayoutDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -4424,7 +4386,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	}
 	vals1 := make([]ScreenViewDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compScreenView.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compScreenView.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -4432,7 +4394,7 @@ func (s *PlainScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter)
 	}
 	vals2 := make([]ScreenModelDto, len(ids))
 	for j, id := range ids {
-		vals2[j] = s.compScreenModel.Item(id.GetIndex()).Dto()
+		vals2[j] = s.compScreenModel.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
@@ -4459,6 +4421,7 @@ func (s *PlainScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (
 }
 
 func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -4478,21 +4441,18 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4507,7 +4467,6 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.ScreenView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenView", &vals1); err != nil {
@@ -4516,7 +4475,6 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.ScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.ScreenModel", &vals2); err != nil {
@@ -4525,7 +4483,6 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4542,21 +4499,24 @@ func (s *PlainScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRem
 			vals2 = make([]ScreenModelDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
+		ecs.RemapLoaded(vals2, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compScreenLayout.Reserve(index + 1)
-			s.compScreenLayout.Item(index).FromDto(vals0[i])
-			s.compScreenView.Reserve(index + 1)
-			s.compScreenView.Item(index).FromDto(vals1[i])
-			s.compScreenModel.Reserve(index + 1)
-			s.compScreenModel.Item(index).FromDto(vals2[i])
+			loc := s.Loc(id)
+			s.compScreenLayout.ReserveAt(loc)
+			s.compScreenLayout.At(loc).FromDto(vals0[i])
+			s.compScreenView.ReserveAt(loc)
+			s.compScreenView.At(loc).FromDto(vals1[i])
+			s.compScreenModel.ReserveAt(loc)
+			s.compScreenModel.At(loc).FromDto(vals2[i])
 		}
 	}, nil
 }
@@ -4700,30 +4660,30 @@ func (s *SubScreenStorage) Make(size ...int) SubScreen {
 			panic("ecs: SubScreen.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compScreenLayout.Reserve(index + n)
-		s.compSubScreenView.Reserve(index + n)
-		s.compSubScreenModel.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compScreenLayout.NewBlock(loc)
+		s.compSubScreenView.NewBlock(loc)
+		s.compSubScreenModel.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compScreenLayout.Reserve(index + 1)
-	*s.compScreenLayout.Item(index) = *new(ScreenLayout)
-	s.compSubScreenView.Reserve(index + 1)
-	*s.compSubScreenView.Item(index) = *new(SubScreenView)
-	s.compSubScreenModel.Reserve(index + 1)
-	*s.compSubScreenModel.Item(index) = *new(SubScreenModel)
+	loc := s.Loc(id)
+	s.compScreenLayout.ReserveAt(loc)
+	*s.compScreenLayout.At(loc) = *new(ScreenLayout)
+	s.compSubScreenView.ReserveAt(loc)
+	*s.compSubScreenView.At(loc) = *new(SubScreenView)
+	s.compSubScreenModel.ReserveAt(loc)
+	*s.compSubScreenModel.At(loc) = *new(SubScreenModel)
 	return s.entityAt(id)
 }
 
 func (s *SubScreenStorage) entityAt(id ecs.Id) SubScreen {
 	e := SubScreen{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Layout = s.compScreenLayout.Item(index)
-	e.View = s.compSubScreenView.Item(index)
-	e.Model = s.compSubScreenModel.Item(index)
+	loc := s.Loc(id)
+	e.Layout = s.compScreenLayout.At(loc)
+	e.View = s.compSubScreenView.At(loc)
+	e.Model = s.compSubScreenModel.At(loc)
 	e.Screen.View = &e.View.ScreenView
 	e.Screen.Model = &e.Model.ScreenModel
 	return e
@@ -4808,16 +4768,13 @@ func (s *SubScreenStorage) load(id ecs.Id) (SubScreen, bool) {
 }
 
 func (s *SubScreenStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compScreenLayout.Item(i) = *new(ScreenLayout)
-		*s.compSubScreenView.Item(i) = *new(SubScreenView)
-		*s.compSubScreenModel.Item(i) = *new(SubScreenModel)
-	}
+	s.compScreenLayout.FreeAt(loc)
+	s.compSubScreenView.FreeAt(loc)
+	s.compSubScreenModel.FreeAt(loc)
 	return true
 }
 
@@ -4853,7 +4810,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	}
 	vals0 := make([]ScreenLayoutDto, len(ids))
 	for j, id := range ids {
-		vals0[j] = s.compScreenLayout.Item(id.GetIndex()).Dto()
+		vals0[j] = s.compScreenLayout.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals0, filter)
 	if err := w.Encode(vals0); err != nil {
@@ -4861,7 +4818,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	}
 	vals1 := make([]SubScreenViewDto, len(ids))
 	for j, id := range ids {
-		vals1[j] = s.compSubScreenView.Item(id.GetIndex()).Dto()
+		vals1[j] = s.compSubScreenView.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals1, filter)
 	if err := w.Encode(vals1); err != nil {
@@ -4869,7 +4826,7 @@ func (s *SubScreenStorage) SaveFiltered(w ecs.Encoder, filter *ecs.SaveFilter) e
 	}
 	vals2 := make([]SubScreenModelDto, len(ids))
 	for j, id := range ids {
-		vals2[j] = s.compSubScreenModel.Item(id.GetIndex()).Dto()
+		vals2[j] = s.compSubScreenModel.At(s.Loc(id)).Dto()
 	}
 	ecs.FilterSaved(vals2, filter)
 	if err := w.Encode(vals2); err != nil {
@@ -4896,6 +4853,7 @@ func (s *SubScreenStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (fu
 }
 
 func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -4915,21 +4873,18 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 		if len(vals0) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals0, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
 			return nil, err
 		}
 		if len(vals1) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals1, remap)
 		if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
 			return nil, err
 		}
 		if len(vals2) != len(ids) {
 			return nil, ecs.ErrInvalidSave
 		}
-		ecs.RemapLoaded(vals2, remap)
 	} else {
 		present0 := false
 		present1 := false
@@ -4944,7 +4899,6 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals0) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals0, remap)
 			case "gone.test/demo.SubScreenView":
 				present1 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenView", &vals1); err != nil {
@@ -4953,7 +4907,6 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals1) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals1, remap)
 			case "gone.test/demo.SubScreenModel":
 				present2 = true
 				if err := ecs.DecodeMigrated(w, "gone.test/demo.SubScreenModel", &vals2); err != nil {
@@ -4962,7 +4915,6 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 				if len(vals2) != len(ids) {
 					return nil, ecs.ErrInvalidSave
 				}
-				ecs.RemapLoaded(vals2, remap)
 			default:
 				if err := ecs.SkipMigrated(w, name); err != nil {
 					return nil, err
@@ -4979,21 +4931,24 @@ func (s *SubScreenStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap
 			vals2 = make([]SubScreenModelDto, len(ids))
 		}
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
 	return func() {
+		ecs.RemapLoaded(vals0, remap)
+		ecs.RemapLoaded(vals1, remap)
+		ecs.RemapLoaded(vals2, remap)
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for i, id := range ids {
-			index := id.GetIndex()
-			s.compScreenLayout.Reserve(index + 1)
-			s.compScreenLayout.Item(index).FromDto(vals0[i])
-			s.compSubScreenView.Reserve(index + 1)
-			s.compSubScreenView.Item(index).FromDto(vals1[i])
-			s.compSubScreenModel.Reserve(index + 1)
-			s.compSubScreenModel.Item(index).FromDto(vals2[i])
+			loc := s.Loc(id)
+			s.compScreenLayout.ReserveAt(loc)
+			s.compScreenLayout.At(loc).FromDto(vals0[i])
+			s.compSubScreenView.ReserveAt(loc)
+			s.compSubScreenView.At(loc).FromDto(vals1[i])
+			s.compSubScreenModel.ReserveAt(loc)
+			s.compSubScreenModel.At(loc).FromDto(vals2[i])
 		}
 	}, nil
 }
@@ -5092,22 +5047,22 @@ func (s *TempEntityStorage) Make(size ...int) TempEntity {
 			panic("ecs: TempEntity.Make: block size must be positive")
 		}
 		block := s.ForgeBlock(n)
-		index := block.GetIndex()
-		s.compTempLink.Reserve(index + n)
+		loc := s.Loc(block)
+		s.compTempLink.NewBlock(loc)
 		return s.entityAt(block)
 	}
 	id := s.ForgeId()
-	index := id.GetIndex()
-	s.compTempLink.Reserve(index + 1)
-	*s.compTempLink.Item(index) = *new(TempLink)
+	loc := s.Loc(id)
+	s.compTempLink.ReserveAt(loc)
+	*s.compTempLink.At(loc) = *new(TempLink)
 	return s.entityAt(id)
 }
 
 func (s *TempEntityStorage) entityAt(id ecs.Id) TempEntity {
 	e := TempEntity{}
 	e.Id = id
-	index := id.GetIndex()
-	e.Link = s.compTempLink.Item(index)
+	loc := s.Loc(id)
+	e.Link = s.compTempLink.At(loc)
 	return e
 }
 
@@ -5185,14 +5140,11 @@ func (s *TempEntityStorage) load(id ecs.Id) (TempEntity, bool) {
 }
 
 func (s *TempEntityStorage) release(id ecs.Id) bool {
-	n := s.BaseStorage.FreeEntity(id)
-	if n == 0 {
+	loc := s.Loc(id)
+	if s.BaseStorage.FreeEntity(id) == 0 {
 		return false
 	}
-	index := id.GetIndex()
-	for i := index; i < index+n; i++ {
-		*s.compTempLink.Item(i) = *new(TempLink)
-	}
+	s.compTempLink.FreeAt(loc)
 	return true
 }
 
@@ -5245,6 +5197,7 @@ func (s *TempEntityStorage) EcsLoadPrepare(w ecs.Decoder, remap *ecs.IdRemap) (f
 }
 
 func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRemap, saved ecs.SaveStorage) (func(), error) {
+	remap = remap.OrLocal()
 	var ids []ecs.Id
 	if err := w.Decode(&ids); err != nil {
 		return nil, err
@@ -5253,7 +5206,7 @@ func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 	if err := w.Decode(&blocks); err != nil {
 		return nil, err
 	}
-	restored, err := s.BaseStorage.PrepareRestore(ids, blocks)
+	restored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)
 	if err != nil {
 		return nil, err
 	}
@@ -5261,8 +5214,8 @@ func (s *TempEntityStorage) EcsLoadPrepareNamed(w ecs.Decoder, remap *ecs.IdRema
 		s.Reset()
 		s.BaseStorage.CommitRestore(restored)
 		for _, id := range ids {
-			index := id.GetIndex()
-			s.compTempLink.Reserve(index + 1)
+			loc := s.Loc(id)
+			s.compTempLink.ReserveAt(loc)
 		}
 	}, nil
 }
@@ -6397,14 +6350,14 @@ func (c *TempLink) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
 func (c *TempLink) EcsCloneIds() {}
 
 func (s *LinkerStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	for i := range s.compDemoLink.Len() {
-		s.compDemoLink.Item(i).EcsRemapIds(fn)
+	for c := range s.compDemoLink.All() {
+		c.EcsRemapIds(fn)
 	}
 }
 
 func (s *TempEntityStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) {
-	for i := range s.compTempLink.Len() {
-		s.compTempLink.Item(i).EcsRemapIds(fn)
+	for c := range s.compTempLink.All() {
+		c.EcsRemapIds(fn)
 	}
 }
 

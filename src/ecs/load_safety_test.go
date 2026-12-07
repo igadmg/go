@@ -6,20 +6,30 @@ package ecs
 
 import (
 	"errors"
+	"slices"
 	"testing"
 )
 
-// DF6: a save is packed, so a number above len(ids) cannot come from Save.
-// It is rejected before States is sized by it.
-func TestRestoreIDsRejectsNumbersAboveCount(t *testing.T) {
+// DF6: ids that cannot come from Save are rejected before States is sized
+// by them.
+func TestRestoreIDsRejectsBadIds(t *testing.T) {
+	id := func(n int) Id { return MakeIdGen(n, 1, 1, 0).Allocate() }
 	for _, tt := range []struct {
 		name   string
 		ids    []Id
 		blocks []int
 	}{
+		{"zero", []Id{MakeIdGen(0, 1, 1, 0).Allocate()}, nil},
+		{"not allocated", []Id{MakeIdGen(1, 1, 1, 0)}, nil},
+		{"another type", []Id{id(1), MakeIdGen(2, 2, 1, 0).Allocate()}, nil},
+		{"repeated", []Id{id(1), id(1)}, nil},
+		{"descending", []Id{id(2), id(1)}, nil},
+		{"a hole", []Id{id(1), id(3)}, nil},
 		{"huge", []Id{MakeIdGen(1<<36, 1, 1, 0).Allocate()}, nil},
-		{"one above", []Id{MakeIdGen(1, 1, 1, 0).Allocate(), MakeIdGen(3, 1, 1, 0).Allocate()}, nil},
-		{"block above", []Id{MakeIdGen(5, 1, 1, 0).Allocate(), MakeIdGen(6, 1, 1, 0).Allocate()}, []int{2}},
+		{"block not consecutive", []Id{id(1), id(3)}, []int{2}},
+		{"block after a hole", []Id{id(1), id(3), id(4)}, []int{2}},
+		{"block of two generations", []Id{id(1), MakeIdGen(2, 1, 1, 0).SetGeneration(2).Allocate()}, []int{2}},
+		{"blocks overlap", []Id{id(1), id(2), id(2)}, []int{2, 1}},
 	} {
 		s := MakeBaseStorage(1)
 		if err := s.RestoreIDs(tt.ids, tt.blocks); !errors.Is(err, ErrInvalidSave) {
@@ -27,6 +37,56 @@ func TestRestoreIDsRejectsNumbersAboveCount(t *testing.T) {
 		}
 		if len(s.States) != 0 {
 			t.Errorf("%s: RestoreIDs reserved %d states before failing", tt.name, len(s.States))
+		}
+	}
+}
+
+// A save is dense (D61): the ordinary ids are 1..k, the blocks after them.
+// A load restores them with generation 1, whatever generations the save
+// had.
+func TestRestoreIDsReissues(t *testing.T) {
+	gen := func(n, g int) Id { return MakeIdGen(n, 1, 1, 0).SetGeneration(uint8(g)).Allocate() }
+	s := MakeBaseStorage(1)
+	ids := []Id{gen(1, 4), gen(2, 2), gen(3, 7), gen(4, 7)}
+	if err := s.RestoreIDs(ids, []int{2}); err != nil {
+		t.Fatalf("RestoreIDs: %v", err)
+	}
+	for i, id := range ids {
+		if id.GetId() != uint64(i+1) || id.GetGeneration() != packGen || !s.IsCurrent(id) {
+			t.Fatalf("id %d = %v, want #%d of generation %d, current", i, id, i+1, packGen)
+		}
+	}
+	if len(s.States) != 2 || !s.IsBlock(3) || !s.IsBlock(4) || s.id_last != 4 {
+		t.Fatalf("States %v, blocks %+v, id_last %d: want 2 slots and the block at 3..4", s.States, s.blocks, s.id_last)
+	}
+	if got := s.ForgeId().GetId(); got != 5 {
+		t.Fatalf("ForgeId = #%d, want #5", got)
+	}
+}
+
+// The references in loaded data follow the reissued ids: a reference to a
+// saved entity names it, one to a number or a generation that is not saved
+// is InvalidId, and the Stored flag is kept.
+func TestPrepareRestoreRemapsReferences(t *testing.T) {
+	gen := func(n, g int) Id { return MakeIdGenWorld(n, 3, 1, uint8(g), 0).Allocate() }
+	s := MakeBaseStorageWorld(3, 1)
+	ids := []Id{gen(1, 2), gen(2, 5)}
+	remap := (*IdRemap)(nil).OrLocal()
+	if _, err := s.PrepareRestore(slices.Clone(ids), nil, remap); err != nil {
+		t.Fatalf("PrepareRestore: %v", err)
+	}
+	for _, tt := range []struct {
+		ref, want Id
+	}{
+		{gen(1, 2), gen(1, packGen).Restore()},
+		{gen(2, 5).Store(), gen(2, packGen).Restore().Store()},
+		{gen(1, 1), InvalidId},
+		{gen(3, 2), InvalidId},
+		{MakeIdGenWorld(4, 2, 1, 2, 0).Allocate(), MakeIdGenWorld(4, 2, 1, 2, 0).Allocate()}, // another storage
+		{InvalidId, InvalidId},
+	} {
+		if got := remap.Id(tt.ref); got != tt.want {
+			t.Errorf("Id(%v) = %v, want %v", tt.ref, got, tt.want)
 		}
 	}
 }
@@ -39,15 +99,15 @@ func TestPrepareCommitRestore(t *testing.T) {
 	old := s.ForgeId()
 
 	bad := []Id{MakeIdGen(1, 3, 1, 0).Allocate(), MakeIdGen(1, 3, 1, 0).Allocate()}
-	if _, err := s.PrepareRestore(bad, nil); !errors.Is(err, ErrInvalidSave) {
+	if _, err := s.PrepareRestore(bad, nil, nil); !errors.Is(err, ErrInvalidSave) {
 		t.Fatalf("PrepareRestore of a repeated id = %v, want ErrInvalidSave", err)
 	}
 	if !s.IsCurrent(old) || s.EntitiesCount() != 1 {
 		t.Fatal("a failed PrepareRestore changed the storage")
 	}
 
-	ids := []Id{MakeIdGen(1, 9, 2, 0).Allocate(), MakeIdGen(2, 9, 5, 0).Allocate()}
-	r, err := s.PrepareRestore(ids, nil)
+	ids := []Id{MakeIdGen(1, 9, 2, 0).Allocate(), MakeIdGen(2, 9, 2, 0).Allocate()}
+	r, err := s.PrepareRestore(ids, nil, nil)
 	if err != nil {
 		t.Fatalf("PrepareRestore: %v", err)
 	}
@@ -55,8 +115,8 @@ func TestPrepareCommitRestore(t *testing.T) {
 		t.Fatal("PrepareRestore changed the storage before CommitRestore")
 	}
 	s.CommitRestore(r)
-	if s.EntitiesCount() != 2 || s.IsCurrent(old) {
-		t.Fatalf("after CommitRestore: %d entities, old id current %v", s.EntitiesCount(), s.IsCurrent(old))
+	if s.EntitiesCount() != 2 {
+		t.Fatalf("after CommitRestore: %d entities, want 2", s.EntitiesCount())
 	}
 	for _, id := range ids {
 		if !s.IsCurrent(id) || id.GetType() != 3 || id.GetWorld() != 1 {

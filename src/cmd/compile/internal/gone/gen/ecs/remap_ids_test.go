@@ -59,7 +59,7 @@ type Node entity {
 		"for i0 := range c.grid { c.grid[i0] = fn(c.grid[i0]) }",
 		"for i0 := range c.list { c.list[i0] = fn(c.list[i0]) }",
 		"c.anon.r.Id = fn(c.anon.r.Id)",
-		"func (s *NodeStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for i := range s.compLink.Len() { s.compLink.Item(i).EcsRemapIds(fn) } }",
+		"func (s *NodeStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for c := range s.compLink.All() { c.EcsRemapIds(fn) } }",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
@@ -120,7 +120,7 @@ type E entity { L *Link }
 	if strings.Count(out, "func (c *Link) EcsRemapIds") != 0 {
 		t.Errorf("user EcsRemapIds was regenerated:\n%s", out)
 	}
-	if !strings.Contains(out, "s.compLink.Item(i).EcsRemapIds(fn)") {
+	if !strings.Contains(out, "for c := range s.compLink.All() { c.EcsRemapIds(fn) }") {
 		t.Errorf("storage does not call the user method:\n%s", out)
 	}
 }

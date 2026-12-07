@@ -117,7 +117,7 @@ func TestInheritXpkgDescriptors(t *testing.T) {
 }
 
 func TestInheritXpkgSaveLoad(t *testing.T) {
-	w, b, k := newWidgets(t)
+	w, _, _ := newWidgets(t)
 
 	var buf bytes.Buffer
 	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
@@ -128,10 +128,11 @@ func TestInheritXpkgSaveLoad(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got, ok := ecs.MakeRef[Button](b.Id).Load(); !ok || got.Clicks.N != 3 || got.Widget.Label.Text != "button" {
+	// A load reissues ids (D61): find the entities in the loaded world.
+	if got, ok := ecs.MakeRef[Button](firstOf(loaded.Button.Enum()).Id).Load(); !ok || got.Clicks.N != 3 || got.Widget.Label.Text != "button" {
 		t.Fatalf("loaded Button = %+v, %v", got, ok)
 	}
-	if got, ok := ecs.MakeRef[other.Gadget](k.Id).Load(); !ok || got.Label.Size != 5 {
+	if got, ok := ecs.MakeRef[other.Gadget](firstOf(loaded.Knob.Enum()).Id).Load(); !ok || got.Label.Size != 5 {
 		t.Fatalf("loaded Knob through Ref[Gadget] = %+v, %v", got, ok)
 	}
 }

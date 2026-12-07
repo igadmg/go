@@ -21,17 +21,18 @@ func newLinked(t *testing.T) (*DemoWorld, *LinkWorld, DemoEntity, Linker) {
 }
 
 // Only the worlds passed to ecs.Save are saved. A reference into a world
-// that is not saved is written as InvalidId; the live world keeps it.
+// that is not saved is written as InvalidId; the live world keeps it (the
+// pack before the save rewrites it to the target's new id).
 func TestSaveTemporaryWorld(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
-	d, l, target, link := newLinked(t)
+	d, l, _, link := newLinked(t)
 
 	var buf bytes.Buffer
 	if err := ecs.Save(gobex.NewEncoder(&buf), l); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	if link.Link.To.Id != target.Id {
-		t.Fatal("Save changed the reference in the live world")
+	if e, ok := link.Link.To.Load(); !ok || e.Data.Gold != 7 {
+		t.Fatal("Save lost the reference in the live world")
 	}
 
 	d.Destroy()

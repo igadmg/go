@@ -104,11 +104,11 @@ func TestSavePacksIdsAndRefs(t *testing.T) {
 	}
 }
 
-// Ids kept outside world data are not rewritten by the pack; they stay
-// stale (D61). Before, a moved entity kept its generation and the numbers
-// after the packed ones started over at generation 1, so an old id named
-// whichever entity took its number.
-func TestPackKeepsOutsideIdsStale(t *testing.T) {
+// A pack (D61) keeps the blocks on their numbers, puts the ordinary
+// entities on the lowest ordinary numbers in the order of their old
+// numbers, and gives every live id generation 1: it keeps no generation
+// history. Ids kept outside world data are not rewritten (D60).
+func TestPackRenumbers(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	d := NewDemoWorld()
 	d.DemoEntity.SetFreeDelay(0)
@@ -117,7 +117,7 @@ func TestPackKeepsOutsideIdsStale(t *testing.T) {
 	c := d.DemoEntity.Make()
 	b.Data.Gold = 2
 	c.Data.Gold = 3
-	blk := d.DemoEntity.Make(3) // numbers 4..6
+	blk := d.DemoEntity.Make(3)
 	blkIds := []ecs.Id{blk.Id, blk.Id.Next(), blk.Id.Next().Next()}
 	for i, id := range blkIds {
 		e, _ := ecs.MakeRef[DemoEntity](id).Load()
@@ -128,34 +128,34 @@ func TestPackKeepsOutsideIdsStale(t *testing.T) {
 	e7.Data.Gold = 7
 	e8.Data.Gold = 8
 	d.DemoEntity.Free(a)
-	before := []ecs.Id{a.Id, b.Id, c.Id, e7.Id, e8.Id}
-	before = append(before, blkIds...)
 
 	ecs.PackWorlds()
 
-	// The live entities are renumbered 1..7, the ordinary ones first (in
-	// the order of their old numbers, which the world may have inherited
-	// from an earlier instance, D48), then the block, and keep their data.
-	gold := map[uint64]int{}
-	for e := range d.DemoEntity.Enum() {
-		gold[e.Id.GetId()] = e.Data.Gold
-	}
-	plain := map[int]bool{}
-	for n := uint64(1); n <= 4; n++ {
-		plain[gold[n]] = true
-	}
-	if len(gold) != 7 || !plain[2] || !plain[3] || !plain[7] || !plain[8] || gold[5] != 10 || gold[6] != 11 || gold[7] != 12 {
-		t.Fatalf("after pack: Gold by number %v, want 2, 3, 7, 8 at 1..4 and the block 10, 11, 12 at 5..7", gold)
-	}
-	checkStale := func(when string) {
-		t.Helper()
-		for _, id := range before {
-			if e, ok := ecs.MakeRef[DemoEntity](id).Load(); ok {
-				t.Fatalf("%s: pre-pack id %v resolves (Gold %d)", when, id, e.Data.Gold)
-			}
+	// The numbers the world starts from may be inherited from an earlier
+	// instance (D48): check them relative to the old ones.
+	first := a.Id.GetId()
+	inBlock := func(n uint64) bool { return n >= blk.Id.GetId() && n < blk.Id.GetId()+3 }
+	var want []uint64 // the ordinary numbers b, c, e7 and e8 take
+	for n := first; len(want) < 4; n++ {
+		if !inBlock(n) {
+			want = append(want, n)
 		}
 	}
-	checkStale("after pack")
+	gold := map[uint64]int{}
+	for e := range d.DemoEntity.Enum() {
+		if e.Id.GetGeneration() != 1 {
+			t.Fatalf("after pack: id %v, want generation 1", e.Id)
+		}
+		gold[e.Id.GetId()] = e.Data.Gold
+	}
+	if len(gold) != 7 || gold[want[0]] != 2 || gold[want[1]] != 3 || gold[want[2]] != 7 || gold[want[3]] != 8 {
+		t.Fatalf("after pack: Gold by number %v, want 2, 3, 7, 8 at %v", gold, want)
+	}
+	for i, id := range blkIds {
+		if gold[id.GetId()] != 10+i {
+			t.Fatalf("after pack: the block moved: Gold by number %v", gold)
+		}
+	}
 
 	// A second pack of a packed storage changes nothing.
 	var ids []ecs.Id
@@ -170,11 +170,9 @@ func TestPackKeepsOutsideIdsStale(t *testing.T) {
 		}
 		i++
 	}
-	checkStale("after the second pack")
 
-	// New entities reuse the free numbers after the packed ones with the
-	// next generation of each number, then fresh ones: the old ids stay
-	// stale.
+	// New entities reuse the free numbers after the packed ones, then
+	// fresh ones.
 	if got := d.DemoEntity.EntitiesCount(); got != 7 {
 		t.Fatalf("EntitiesCount after pack = %d, want 7", got)
 	}
@@ -182,7 +180,9 @@ func TestPackKeepsOutsideIdsStale(t *testing.T) {
 		d.DemoEntity.Make()
 	}
 	d.DemoEntity.Make(2)
-	checkStale("after reuse")
+	if got := d.DemoEntity.EntitiesCount(); got != 41 {
+		t.Fatalf("EntitiesCount after reuse = %d, want 41", got)
+	}
 }
 
 // A storage saved on its own is packed as well.
@@ -294,5 +294,128 @@ func TestSavePacksTemporaryWorlds(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("%d Linkers after Save, want 1", n)
+	}
+}
+
+// A save is dense (D61): blocks do not move on a pack, so the live numbers
+// may have holes (here a freed block before a live one), but the save
+// numbers the ordinary entities 1..p and the block members after them, and
+// the refs follow. Load takes only a dense save (DF6), so the round trip
+// checks it.
+func TestSaveIsDense(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d := NewDemoWorld()
+	d.DemoEntity.SetFreeDelay(0)
+	gone := d.DemoEntity.Make(2)
+	blk := d.DemoEntity.Make(2)
+	e := d.DemoEntity.Make()
+	d.DemoEntity.Free(gone)
+	e.Data.Gold = 1
+	for i, id := range []ecs.Id{blk.Id, blk.Id.Next()} {
+		m, _ := ecs.MakeRef[DemoEntity](id).Load()
+		m.Data.Gold = 10 + i
+	}
+	l := NewLinkWorld()
+	link := l.Linker.Make()
+	link.Link.To = ecs.MakeRef[DemoEntity](blk.Id.Next())
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got := blk.Id.GetId(); !d.DemoEntity.IsBlock(int(got)) {
+		t.Fatalf("the block moved from #%d", got)
+	}
+	d.Destroy()
+	l.Destroy()
+	ld, ll := NewDemoWorld(), NewLinkWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), ld, ll); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	gold := map[uint64]int{}
+	for e := range ld.DemoEntity.Enum() {
+		gold[e.Id.GetId()] = e.Data.Gold
+	}
+	if len(gold) != 3 || gold[1] != 1 || gold[2] != 10 || gold[3] != 11 {
+		t.Fatalf("loaded Gold by number %v, want 1 at #1 and the block 10, 11 at #2..3", gold)
+	}
+	for lk := range ll.Linker.Enum() {
+		if m, ok := lk.Link.To.Load(); !ok || m.Data.Gold != 11 {
+			t.Fatalf("loaded ref %v = %+v, %v; want the second block member", lk.Link.To.Id, m, ok)
+		}
+	}
+}
+
+// The components of a block live on a page of their own (D63): a pack moves
+// the ordinary components only, the block keeps its data, and a save and
+// load bring both back.
+func TestBlockComponentsPackAndLoad(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d := NewDemoWorld()
+	d.DemoEntity.SetFreeDelay(0)
+	a := d.DemoEntity.Make()
+	b := d.DemoEntity.Make()
+	b.Data.Gold = 2
+	blk := d.DemoEntity.Make(3)
+	blkIds := []ecs.Id{blk.Id, blk.Id.Next(), blk.Id.Next().Next()}
+	for i, id := range blkIds {
+		e, _ := ecs.MakeRef[DemoEntity](id).Load()
+		e.Data.Gold = 10 + i
+	}
+	c := d.DemoEntity.Make()
+	c.Data.Gold = 3
+	d.DemoEntity.Free(a)
+
+	gold := func(w *DemoWorld) []int {
+		var out []int
+		for e := range w.DemoEntity.Enum() {
+			out = append(out, e.Data.Gold)
+		}
+		return out
+	}
+	want := []int{2, 3, 10, 11, 12} // EntityIds: the ordinary entities, then the block
+	check := func(when string, got []int) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Fatalf("%s: Gold %v, want %v", when, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("%s: Gold %v, want %v", when, got, want)
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	check("after the pack", gold(d))
+	if e, ok := ecs.MakeRef[DemoEntity](blk.Id).Load(); !ok || e.Data.Gold != 10 {
+		t.Fatal("after the pack: the block moved or lost its data")
+	}
+
+	d.Destroy()
+	ld := NewDemoWorld()
+	if err := ecs.Load(gobex.NewDecoder(&buf), ld); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	check("after the load", gold(ld))
+
+	// The block is freed as a whole and gives its page back to the next one.
+	var first DemoEntity
+	n := 0
+	for e := range ld.DemoEntity.Enum() {
+		if n == 2 {
+			first = e
+		}
+		n++
+	}
+	if !ld.DemoEntity.Free(first) || ld.DemoEntity.Len() != 2 {
+		t.Fatalf("Free of the loaded block: %d entities left, want 2", ld.DemoEntity.Len())
+	}
+	nb := ld.DemoEntity.Make(2)
+	if nb.Data.Gold != 0 {
+		t.Fatalf("a new block reusing the page has Gold %d, want 0", nb.Data.Gold)
 	}
 }

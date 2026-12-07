@@ -227,8 +227,9 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
 	for _, row := range rows {
-		if row.Id != e.Id {
-			t.Fatalf("loaded id = %v, want %v", row.Id, e.Id)
+		// A load reissues ids (D61): the one entity is #1 of generation 1.
+		if want := e.Id.SetId(1).SetGeneration(1); row.Id != want {
+			t.Fatalf("loaded id = %v, want %v", row.Id, want)
 		}
 		if row.Data == nil || row.Data.Gold != 42 {
 			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)
@@ -237,7 +238,7 @@ func TestSaveLoad(t *testing.T) {
 
 	// A ref decoded from a save has only its Id (store is not serialized).
 	// Get and Release both resolve the storage from the Id's world and type.
-	ref := ecs.MakeRef[DemoEntity](e.Id)
+	ref := ecs.MakeRef[DemoEntity](rows[0].Id)
 	if got, ok := ref.Load(); !ok || got.Data.Gold != 42 {
 		t.Fatalf("Get on a store-less ref = %+v, %v", got, ok)
 	}
