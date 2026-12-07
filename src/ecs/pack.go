@@ -4,31 +4,31 @@
 
 package ecs
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 // In-place pack (D60, D61).
 //
 // Ids live only in world data: the components of the storages and the
-// event queues of the worlds. PackWorlds renumbers the live entities of
-// every registered storage 1..n, rewrites every id of world data to match
-// and moves the components, so the live ids of a storage are what a save
-// writes. A reference to an entity that is no longer alive becomes
-// InvalidId, and a map entry keyed by one is dropped.
+// event queues of the worlds. PackWorlds renumbers the live ordinary
+// entities of every registered storage, rewrites every id of world data to
+// match and moves the components. A reference to an entity that is no
+// longer alive becomes InvalidId, and a map entry keyed by one is dropped.
 //
-// The new numbers follow EntityIds: the ordinary entities first, then the
-// members of each live block in a row. That is the layout Load restores
-// (RestoreIDs).
+// Blocks do not move: a block, live or free, keeps its numbers. The
+// ordinary entities take the ordinary numbers (those of no block) from the
+// lowest one up, in the order of their old numbers; a live block between
+// them stays where it is.
 //
-// An id kept outside world data is not rewritten; the pack keeps it stale
-// instead (D61). An entity that changes its number gets it the way a reuse
-// of that number would: with a generation that no id issued for the number
-// before the pack has (the one after the number's last generation; for a
-// block, one outside the stale generations of all its new numbers). An
-// entity that keeps its number keeps its id. The numbers after the packed
-// ones keep their last generations, all free: ordinary numbers go to the
-// pool and are reused with the next generation, block numbers become free
-// windows with their stale generations. So no id from before the pack names
-// another entity after it, within the 4-bit generation limit (D25).
+// A pack keeps no generation history (D61): every live id gets the first
+// generation (1), the free ordinary numbers and the free windows start over
+// (their next use gets generation 1 again), and the free delay is dropped.
+// So a save, written right after the pack, carries no generations. An id
+// kept outside world data is not rewritten and is invalid after the pack:
+// it may name no entity or another one. That is the program's error (D60);
+// a network peer is told to drop its ids instead (D61).
 //
 // Entity values and component pointers taken before the pack point into the
 // old slots: PackWorlds runs between frames, when no system holds one.
@@ -40,91 +40,71 @@ type packEntry struct {
 	next Id
 }
 
-// packBlock is a live block after packing.
-type packBlock struct {
-	start, length int
-	gen           uint8
-	stale         uint16
-}
-
 // packPlan is the pack of one storage.
 type packPlan struct {
-	base   *BaseStorage
-	owner  any         // the registered storage: EcsRemapIds, EcsCompact
-	plain  []Id        // the new ids of the ordinary entities: numbers 1..len
-	blocks []packBlock // the live blocks, right after the ordinary entities
-	end    int         // the last packed number
-	perm   []int       // perm[j]: the old component index of new index j
-	dense  bool        // already packed: no id changes
+	base  *BaseStorage
+	owner any   // the registered storage: EcsRemapIds, EcsCompact
+	plain []Id  // the new ids of the ordinary entities, in state slot order
+	perm  []int // perm[j]: the old state slot of new slot j (blocks keep their pages, D63)
+	moved bool  // some entity changes its number: the components move
 }
 
-// numberHistory returns the last generation issued for the id number n and
-// the set of generations that ids of n issued so far may have.
-func (s *BaseStorage) numberHistory(n int) (gen uint8, issued uint16) {
-	if b := s.blockAt(n); b != nil {
-		return b.gen, b.stale | 1<<b.gen
+// packGen is the generation of every live id after a pack.
+const packGen = 1
+
+// ordinaryNumbers returns the id numbers 1..id_last of no block, in
+// ascending order: the number of state slot i is the i-th of them.
+func (s *BaseStorage) ordinaryNumbers() []int {
+	inBlocks := 0
+	for i := range s.blocks {
+		inBlocks += s.blocks[i].length
 	}
-	if n > s.id_last {
-		return 0, 0 // never issued: the next generation is 1, as for a fresh number
+	nums := make([]int, 0, max(0, s.id_last-inBlocks))
+	bi := 0
+	for n := 1; n <= s.id_last; n++ {
+		for bi < len(s.blocks) && s.blocks[bi].end() < n {
+			bi++
+		}
+		if bi < len(s.blocks) && s.blocks[bi].contain(n) {
+			n = s.blocks[bi].end()
+			continue
+		}
+		nums = append(nums, n)
 	}
-	if i := s.StateIndex(n) - 1; i >= 0 && i < len(s.States) {
-		g := s.States[i].GetGeneration()
-		return g, 1 << g
-	}
-	return 0, 1
+	return nums
 }
 
 // planPack builds the pack table of s and the plan to apply it. It reads
 // the id state of s only; apply changes it.
 func (s *BaseStorage) planPack() *packPlan {
-	p := &packPlan{base: s, dense: true}
+	p := &packPlan{base: s}
 	tab := make([]packEntry, s.id_last+1)
-	n := 0
-	for _, id := range s.States { // EntityIds: the ordinary entities first
+	nums := s.ordinaryNumbers()
+	k := 0
+	for slot, id := range s.States { // the ordinary entities, by old number
 		if !id.IsAllocated() || id.IsStored() {
 			continue
 		}
-		n++
-		next := id
+		n := nums[k]
+		k++
 		if int(id.GetId()) != n {
-			p.dense = false
-			gen, issued := s.numberHistory(n)
-			next = id.SetId(uint64(n)).SetGeneration(nextBlockGen(gen, issued))
+			p.moved = true
 		}
-		if k := id.GetId(); k < uint64(len(tab)) {
-			tab[k] = packEntry{cur: id, next: next}
-		}
+		next := id.SetId(uint64(n)).SetGeneration(packGen)
+		tab[id.GetId()] = packEntry{cur: id, next: next}
 		p.plain = append(p.plain, next)
-		p.perm = append(p.perm, id.GetIndex())
+		p.perm = append(p.perm, slot)
 	}
-	for i := range s.blocks { // then the members of each live block
+	for i := range s.blocks { // the live blocks keep their numbers
 		b := &s.blocks[i]
 		if b.free {
 			continue
 		}
-		nb := packBlock{start: n + 1, length: b.length, gen: b.gen, stale: b.stale}
-		if b.start != nb.start {
-			p.dense = false
-			var issued uint16
-			for m := nb.start; m < nb.start+nb.length; m++ {
-				_, h := s.numberHistory(m)
-				issued |= h
-			}
-			nb.gen = nextBlockGen(b.gen, issued)
-			nb.stale = issued
+		for n := b.start; n <= b.end(); n++ {
+			cur := s.blockId(b, n)
+			tab[n] = packEntry{cur: cur, next: cur.SetGeneration(packGen)}
 		}
-		for j := range b.length {
-			cur := s.blockId(b, b.start+j)
-			next := MakeIdGenWorld(nb.start+j, s.typeId, s.world, nb.gen, 0).Allocate().Restore()
-			if k := cur.GetId(); k < uint64(len(tab)) {
-				tab[k] = packEntry{cur: cur, next: next}
-			}
-			p.perm = append(p.perm, cur.GetIndex())
-		}
-		p.blocks = append(p.blocks, nb)
-		n += b.length
 	}
-	p.end = n
 	s.pack = tab
 	return p
 }
@@ -155,59 +135,45 @@ func packedId(id Id) Id {
 
 // apply moves the components and replaces the id state of the storage.
 func (p *packPlan) apply() {
-	if p.dense {
-		return
-	}
-	if c, ok := p.owner.(interface{ EcsCompact(perm []int) }); ok {
-		c.EcsCompact(p.perm)
+	if p.moved {
+		if c, ok := p.owner.(interface{ EcsCompact(perm []int) }); ok {
+			c.EcsCompact(p.perm)
+		}
 	}
 	p.base.commitPack(p)
 	p.base.age++
 }
 
-// commitPack replaces the id state of s with the packed one: the ordinary
-// entities and the live blocks of p, then the numbers after them with the
-// history they had, all free (see above). id_last does not change. No free
-// delay is pending: a reused number gets a generation no stale id of it has.
+// commitPack replaces the id state of s with the packed one (see above):
+// the ordinary entities of p in the lowest ordinary numbers, the other
+// ordinary numbers free with no generation, the live blocks in place with
+// generation packGen and the free windows with no generation and no stale
+// ones. id_last does not change. No free delay is pending.
 func (s *BaseStorage) commitPack(p *packPlan) {
-	states := make([]Id, 0, len(p.plain)+max(0, s.id_last-p.end))
+	nums := s.ordinaryNumbers()
+	states := make([]Id, 0, len(nums))
 	states = append(states, p.plain...)
-	var blocks []block
-	shift := 0
-	for _, nb := range p.blocks {
-		blocks = append(blocks, block{start: nb.start, length: nb.length, shift: shift, gen: nb.gen, stale: nb.stale})
-		shift += nb.length
-	}
 	var pool []Id
-	freed := 0
-	for n := p.end + 1; n <= s.id_last; {
-		if b := s.blockAt(n); b != nil {
-			// The rest of an old block, live or free: a free window.
-			w := block{start: n, length: b.end() - n + 1, shift: shift, gen: b.gen, stale: b.stale | 1<<b.gen, free: true}
-			if last := len(blocks) - 1; last >= 0 && blocks[last].free && blocks[last].end()+1 == n {
-				blocks[last].length += w.length
-				blocks[last].stale |= w.stale
-			} else {
-				blocks = append(blocks, w)
-			}
-			shift += w.length
-			freed += w.length
-			n += w.length
-			continue
-		}
-		gen, _ := s.numberHistory(n)
-		id := MakeIdGenWorld(n, s.typeId, s.world, gen, 0) // free
+	for _, n := range nums[len(p.plain):] {
+		id := MakeIdGenWorld(n, s.typeId, s.world, 0, 0) // free
 		states = append(states, id)
 		pool = append(pool, id)
-		n++
 	}
 	// PopId takes from the end: the lowest number is reused first.
 	slices.Reverse(pool)
 	s.States = states
-	s.blocks = blocks
 	s.id_pool = pool
 	s.delayed = nil
-	s.freedBlockLen = freed
+	for i := range s.blocks {
+		b := &s.blocks[i]
+		b.stale = 0
+		b.freedAt = time.Time{}
+		if b.free {
+			b.gen = 0
+		} else {
+			b.gen = packGen
+		}
+	}
 }
 
 // PackWorlds packs every registered storage of every world in place and
@@ -265,8 +231,9 @@ func liveWorlds() []any {
 	return out
 }
 
-// CompactColumn moves the components of a column to their packed slots:
-// new slot j gets old slot perm[j], and the slots after len(perm) are gone.
+// CompactColumn moves the components of the ordinary entities of a column
+// to their packed state slots: new slot j gets old slot perm[j], and the
+// slots after len(perm) are gone. The pages of blocks do not move (D63).
 // Generated EcsCompact calls it for every column of a storage.
 func CompactColumn[T any](c *ComponentStorage[T], perm []int) {
 	vals := make([]T, len(perm))
@@ -275,7 +242,9 @@ func CompactColumn[T any](c *ComponentStorage[T], perm []int) {
 			vals[j] = *p
 		}
 	}
-	c.Clear()
+	if c.d != nil {
+		c.d.Clear()
+	}
 	c.Reserve(len(perm))
 	for j := range vals {
 		*c.Item(j) = vals[j]

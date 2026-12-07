@@ -909,19 +909,20 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\t\t}\n")
 	b.WriteString("\t\tblock := s.ForgeBlock(n)\n")
 	if len(em.components) > 0 {
-		b.WriteString("\t\tindex := block.GetIndex()\n")
+		// A block gets a page of its own in every column (D63).
+		b.WriteString("\t\tloc := s.Loc(block)\n")
 		for _, c := range em.components {
-			fmt.Fprintf(&b, "\t\ts.%s.Reserve(index + n)\n", c.field)
+			fmt.Fprintf(&b, "\t\ts.%s.NewBlock(loc)\n", c.field)
 		}
 	}
 	b.WriteString("\t\treturn s.entityAt(block)\n")
 	b.WriteString("\t}\n")
 	b.WriteString("\tid := s.ForgeId()\n")
 	if len(em.components) > 0 {
-		b.WriteString("\tindex := id.GetIndex()\n")
+		b.WriteString("\tloc := s.Loc(id)\n")
 		for _, c := range em.components {
-			fmt.Fprintf(&b, "\ts.%s.Reserve(index + 1)\n", c.field)
-			fmt.Fprintf(&b, "\t*s.%s.Item(index) = *new(%s)\n", c.field, c.expr)
+			fmt.Fprintf(&b, "\ts.%s.ReserveAt(loc)\n", c.field)
+			fmt.Fprintf(&b, "\t*s.%s.At(loc) = *new(%s)\n", c.field, c.expr)
 		}
 	}
 	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
@@ -929,10 +930,10 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
 	if len(em.components) > 0 {
-		b.WriteString("\tindex := id.GetIndex()\n")
+		b.WriteString("\tloc := s.Loc(id)\n")
 		for _, f := range em.fields {
 			if f.component && f.pointer {
-				fmt.Fprintf(&b, "\te.%s = s.%s.Item(index)\n", f.name, f.storage)
+				fmt.Fprintf(&b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
 			}
 		}
 	}
@@ -960,18 +961,15 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\treturn s.entityAt(id), true\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) release(id %s.Id) bool {\n", storage, alias)
-	// FreeEntity frees an ordinary entity (n == 1) or, given the first id of
-	// a block, the whole block (n == block length). A stale id or another
-	// block member frees nothing (n == 0).
-	b.WriteString("\tn := s.BaseStorage.FreeEntity(id)\n")
-	b.WriteString("\tif n == 0 {\n\t\treturn false\n\t}\n")
+	// FreeEntity frees an ordinary entity or, given the first id of a block,
+	// the whole block. A stale id or another block member frees nothing.
+	// The Loc is taken first: a freed block gives its page back (D63).
 	if len(em.components) > 0 {
-		b.WriteString("\tindex := id.GetIndex()\n")
-		b.WriteString("\tfor i := index; i < index+n; i++ {\n")
-		for _, c := range em.components {
-			fmt.Fprintf(&b, "\t\t*s.%s.Item(i) = *new(%s)\n", c.field, c.expr)
-		}
-		b.WriteString("\t}\n")
+		b.WriteString("\tloc := s.Loc(id)\n")
+	}
+	b.WriteString("\tif s.BaseStorage.FreeEntity(id) == 0 {\n\t\treturn false\n\t}\n")
+	for _, c := range em.components {
+		fmt.Fprintf(&b, "\ts.%s.FreeAt(loc)\n", c.field)
 	}
 	b.WriteString("\treturn true\n}\n\n")
 
@@ -992,15 +990,15 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	}
 	b.WriteString("}\n\n")
 
-	// SaveFiltered writes the storage as it is: the ids are packed already.
-	// Ids inside components go through filter, which drops refs to worlds
-	// that are not saved and copies what it changes; a nil filter keeps
-	// every id.
+	// SaveFiltered writes the storage, packed already, in the dense form of
+	// a save (D61): its ids and the ids inside components go through filter,
+	// which numbers them without holes, drops refs to worlds that are not
+	// saved and copies what it changes; a nil filter keeps every world.
 	fmt.Fprintf(&b, "func (s *%s) SaveFiltered(w %s.Encoder, filter *%s.SaveFilter) error {\n", storage, alias, alias)
 	b.WriteString("\tids := make([]" + alias + ".Id, 0, s.Len())\n")
 	b.WriteString("\tfor id := range s.EntityIds() {\n\t\tids = append(ids, id)\n\t}\n")
 	// ids stay the live ones (components are read through them); the save
-	// gets their packed form.
+	// gets their dense form.
 	b.WriteString("\tsaved := make([]" + alias + ".Id, len(ids))\n")
 	b.WriteString("\tfor j, id := range ids {\n\t\tsaved[j] = filter.Id(id)\n\t}\n")
 	b.WriteString("\tif err := w.Encode(saved); err != nil {\n\t\treturn err\n\t}\n")
@@ -1016,7 +1014,7 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		}
 		hasSaved = true
 		fmt.Fprintf(&b, "\tvals%d := make([]%s, len(ids))\n", i, c.dto)
-		fmt.Fprintf(&b, "\tfor j, id := range ids {\n\t\tvals%d[j] = s.%s.Item(id.GetIndex()).Dto()\n\t}\n", i, c.field)
+		fmt.Fprintf(&b, "\tfor j, id := range ids {\n\t\tvals%d[j] = s.%s.At(s.Loc(id)).Dto()\n\t}\n", i, c.field)
 		fmt.Fprintf(&b, "\t%s.FilterSaved(vals%d, filter)\n", alias, i)
 		fmt.Fprintf(&b, "\tif err := w.Encode(vals%d); err != nil {\n\t\treturn err\n\t}\n", i)
 	}
@@ -1035,11 +1033,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	// returns the function that puts it in (DF6): ecs.Load reads every
 	// storage first, so a broken save leaves the worlds as they were. Ids of
 	// the storage itself, blocks included, are rebound to it by
-	// PrepareRestore; ids inside components (refs to other entities) are
-	// translated with remap, built from the save header's name->id tables.
+	// PrepareRestore, with new numbers (a load reissues ids, D61), and the
+	// mapping from the saved ids is added to remap. Ids inside components
+	// (refs to other entities) are translated with remap when the load
+	// commits: by then every storage of the save has added its mapping.
 	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepare(w %s.Decoder, remap *%s.IdRemap) (func(), error) {\n", storage, alias, alias)
 	fmt.Fprintf(&b, "\treturn s.EcsLoadPrepareNamed(w, remap, %s.SaveStorage{})\n}\n\n", alias)
 	fmt.Fprintf(&b, "func (s *%s) EcsLoadPrepareNamed(w %s.Decoder, remap *%s.IdRemap, saved %s.SaveStorage) (func(), error) {\n", storage, alias, alias, alias)
+	b.WriteString("\tremap = remap.OrLocal()\n")
 	b.WriteString("\tvar ids []" + alias + ".Id\n")
 	b.WriteString("\tif err := w.Decode(&ids); err != nil {\n\t\treturn nil, err\n\t}\n")
 	b.WriteString("\tvar blocks []int\n")
@@ -1052,7 +1053,6 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		fmt.Fprintf(&d, "%sif err := %s.DecodeMigrated(w, %q, &vals%d); err != nil {\n", indent, alias, c.fullName, i)
 		fmt.Fprintf(&d, "%s\treturn nil, err\n%s}\n", indent, indent)
 		fmt.Fprintf(&d, "%sif len(vals%d) != len(ids) {\n%s\treturn nil, %s.ErrInvalidSave\n%s}\n", indent, i, indent, alias, indent)
-		fmt.Fprintf(&d, "%s%s.RemapLoaded(vals%d, remap)\n", indent, alias, i)
 		return d.String()
 	}
 	if hasSaved {
@@ -1093,9 +1093,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		}
 		b.WriteString("\t}\n")
 	}
-	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks)\n")
+	b.WriteString("\trestored, err := s.BaseStorage.PrepareRestore(ids, blocks, remap)\n")
 	b.WriteString("\tif err != nil {\n\t\treturn nil, err\n\t}\n")
 	b.WriteString("\treturn func() {\n")
+	for i, c := range em.components {
+		if c.save {
+			fmt.Fprintf(&b, "\t\t%s.RemapLoaded(vals%d, remap)\n", alias, i)
+		}
+	}
 	b.WriteString("\t\ts.Reset()\n")
 	b.WriteString("\t\ts.BaseStorage.CommitRestore(restored)\n")
 	if len(em.components) > 0 {
@@ -1104,11 +1109,11 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 		} else {
 			b.WriteString("\t\tfor _, id := range ids {\n")
 		}
-		b.WriteString("\t\t\tindex := id.GetIndex()\n")
+		b.WriteString("\t\t\tloc := s.Loc(id)\n")
 		for i, c := range em.components {
-			fmt.Fprintf(&b, "\t\t\ts.%s.Reserve(index + 1)\n", c.field)
+			fmt.Fprintf(&b, "\t\t\ts.%s.ReserveAt(loc)\n", c.field)
 			if c.save {
-				fmt.Fprintf(&b, "\t\t\ts.%s.Item(index).FromDto(vals%d[i])\n", c.field, i)
+				fmt.Fprintf(&b, "\t\t\ts.%s.At(loc).FromDto(vals%d[i])\n", c.field, i)
 			}
 		}
 		b.WriteString("\t\t}\n")

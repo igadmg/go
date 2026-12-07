@@ -75,7 +75,18 @@ func SavedWorldIds() []SaveWorldId {
 type IdRemap struct {
 	types    map[TypeT]TypeT
 	worlds   map[WorldT]WorldT
-	identity bool
+	identity bool // types and worlds keep their ids
+
+	// numbers maps the saved ids of each loaded storage, keyed by its
+	// current type and world, to the ids the load gives them (D61).
+	numbers map[storageKey]map[uint64]reissued
+}
+
+// reissued is one entity of a load: its id in the save (without the Stored
+// flag, type and world translated) and the id the load gave it.
+type reissued struct {
+	saved Id
+	next  Id
 }
 
 // NewIdRemap builds the mapping from the tables stored in a save header.
@@ -114,23 +125,60 @@ func NewIdRemap(types []SaveTypeId, worlds []SaveWorldId) *IdRemap {
 	return m
 }
 
-// IsIdentity reports whether the mapping leaves every id unchanged.
-func (m *IdRemap) IsIdentity() bool {
-	return m == nil || m.identity
+// OrLocal returns m, or for a nil m a new mapping that keeps type and world
+// ids: the load of a storage on its own (Load, LoadRemap with nil) still
+// reissues ids and needs a place for its numbers.
+func (m *IdRemap) OrLocal() *IdRemap {
+	if m != nil {
+		return m
+	}
+	return &IdRemap{identity: true}
 }
 
-// Id maps one saved id. Null and remote ids are returned unchanged.
+// IsIdentity reports whether the mapping leaves every id unchanged: types
+// and worlds keep their ids and no storage was loaded into it.
+func (m *IdRemap) IsIdentity() bool {
+	return m == nil || m.identity && len(m.numbers) == 0
+}
+
+// Id maps one saved id: its type and world to the current ones, then, for
+// an entity of a loaded storage, to the id the load gave it. A saved id of
+// a loaded storage that names no saved entity (freed, of another
+// generation) maps to InvalidId. Null and remote ids are returned
+// unchanged; the Stored flag of a reference is kept.
 func (m *IdRemap) Id(id Id) Id {
 	if m.IsIdentity() || id.IsNull() || id.IsRemote() {
 		return id
 	}
-	t, ok := m.types[id.GetType()]
-	if !ok || t == 0 {
-		return InvalidId
+	if !m.identity {
+		t, ok := m.types[id.GetType()]
+		if !ok || t == 0 {
+			return InvalidId
+		}
+		w, ok := m.worlds[id.GetWorld()]
+		if !ok {
+			return InvalidId
+		}
+		id = id.SetType(t).SetWorld(w)
 	}
-	w, ok := m.worlds[id.GetWorld()]
+	tab, ok := m.numbers[storageKey{world: id.GetWorld(), typ: id.GetType()}]
 	if !ok {
+		return id
+	}
+	e, ok := tab[id.GetId()]
+	if !ok || e.saved != id.Restore() {
 		return InvalidId
 	}
-	return id.SetType(t).SetWorld(w)
+	if id.IsStored() {
+		return e.next.Store()
+	}
+	return e.next
+}
+
+// addRestored records the reissued ids of the storage of type t in world w.
+func (m *IdRemap) addRestored(t TypeT, w WorldT, tab map[uint64]reissued) {
+	if m.numbers == nil {
+		m.numbers = map[storageKey]map[uint64]reissued{}
+	}
+	m.numbers[storageKey{world: w, typ: t}] = tab
 }

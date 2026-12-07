@@ -59,7 +59,8 @@ func TestLoadBrokenSaveChangesNothing(t *testing.T) {
 }
 
 // DF6: an entity number far above the entities in the save is
-// ErrInvalidSave, not an allocation sized by that number.
+// ErrInvalidSave, not an allocation sized by that number: a save is dense
+// (D61).
 func TestLoadRejectsHugeEntityNumber(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	w := NewOverlayWorld()

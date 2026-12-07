@@ -273,14 +273,15 @@ func (g *Generator) generateRemapIds(
 				if !rg.has[c.key] {
 					continue
 				}
-				call = fmt.Sprintf("s.%s.Item(i).%s(fn)", c.field, remapMethod)
+				call = fmt.Sprintf("c.%s(fn)", remapMethod)
 			case rg.foreignHas(c.key):
 				rg.requireMethods(c.key)
-				call = fmt.Sprintf("s.%s.Item(i).%s(fn)", c.field, remapMethod)
+				call = fmt.Sprintf("c.%s(fn)", remapMethod)
 			default:
 				continue
 			}
-			fmt.Fprintf(&body, "\tfor i := range s.%s.Len() {\n\t\t%s\n\t}\n", c.field, call)
+			// Every reserved component, the pages of blocks too (D63).
+			fmt.Fprintf(&body, "\tfor c := range s.%s.All() {\n\t\t%s\n\t}\n", c.field, call)
 		}
 		if body.Len() == 0 {
 			continue

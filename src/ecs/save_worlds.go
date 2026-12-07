@@ -61,11 +61,11 @@ type LoadHook interface {
 // a field that may refer into a temporary world should be transient, and a
 // transient field is not saved.
 //
-// Save packs every world in place first (PackWorlds, D60), temporary ones
-// too: the live entities of every storage are renumbered 1..n and every id
-// of world data is rewritten to match, so the save holds the live ids and a
-// loaded storage has no free slots whose generation would be lost. A
-// reference to an entity that is no longer alive becomes InvalidId. Entity
+// Save packs every world in place first (PackWorlds, D60, D61), temporary
+// ones too, and every id of world data is rewritten to match; a reference
+// to an entity that is no longer alive becomes InvalidId. The save is
+// dense: SaveFilter numbers the entities of each storage without holes,
+// the ordinary ones first and the block members after them. Entity
 // values and component pointers taken before Save are stale after it: call
 // it between frames.
 //
@@ -242,26 +242,129 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	return nil
 }
 
-// SaveFilter drops, from saved data, the references into worlds that are
-// not saved: such an id is written as InvalidId, as if its field were
-// ecs:"transient", and counted for the report. Every other id is written as
-// it is: Save has packed the worlds already (PackWorlds). A nil *SaveFilter
-// keeps every id.
+// SaveFilter turns the ids of saved data into their saved form. A save is
+// dense (D61): in each storage the ordinary entities are numbered 1..p in
+// their order and the members of the live blocks p+1.. after them, one
+// block after another, all of generation 1; the live numbers may have
+// holes (blocks do not move on a pack), the saved ones do not. A reference
+// into a world that is not saved is written as InvalidId, as if its field
+// were ecs:"transient", and counted for the report. Save has packed the
+// worlds already (PackWorlds), so every other id of world data names a live
+// entity. A nil *SaveFilter keeps every world and only renumbers.
 type SaveFilter struct {
 	saved   map[WorldT]bool // nil: every world is saved
 	dropped map[WorldT]int
+	layouts map[storageKey]*denseLayout
 }
 
 // Id filters one id.
 func (f *SaveFilter) Id(id Id) Id {
-	if f == nil || f.saved == nil || id.IsNull() || id.IsRemote() || f.saved[id.GetWorld()] {
+	n := f.peek(id)
+	if n == InvalidId && id != InvalidId && f != nil && f.saved != nil && !f.saved[id.GetWorld()] {
+		if f.dropped == nil {
+			f.dropped = map[WorldT]int{}
+		}
+		f.dropped[id.GetWorld()]++
+	}
+	return n
+}
+
+// peek is Id without counting the dropped refs.
+func (f *SaveFilter) peek(id Id) Id {
+	if id.IsNull() || id.IsRemote() {
 		return id
 	}
-	if f.dropped == nil {
-		f.dropped = map[WorldT]int{}
+	if f != nil && f.saved != nil && !f.saved[id.GetWorld()] {
+		return InvalidId
 	}
-	f.dropped[id.GetWorld()]++
-	return InvalidId
+	return f.layout(id).savedId(id)
+}
+
+// layout returns the dense layout of the storage of id, cached per save.
+func (f *SaveFilter) layout(id Id) *denseLayout {
+	key := storageKey{world: id.GetWorld(), typ: id.GetType()}
+	if f != nil {
+		if l, ok := f.layouts[key]; ok {
+			return l
+		}
+	}
+	var l *denseLayout
+	if b, ok := StorageFor(key.world, key.typ).(interface{ EcsBase() *BaseStorage }); ok {
+		l = b.EcsBase().denseLayout()
+	}
+	if f != nil {
+		if f.layouts == nil {
+			f.layouts = map[storageKey]*denseLayout{}
+		}
+		f.layouts[key] = l
+	}
+	return l
+}
+
+// denseLayout maps the live ids of a packed storage to their saved ids.
+type denseLayout struct {
+	base     *BaseStorage
+	plain    int // the live ordinary entities: state slots 0..plain-1 (packed)
+	blocks   []denseBlock
+	identity bool // every saved id is the live one
+}
+
+// denseBlock is a live block and the saved number of its first member.
+type denseBlock struct {
+	start, length, at int
+}
+
+// denseLayout returns the saved layout of s, which is packed.
+func (s *BaseStorage) denseLayout() *denseLayout {
+	l := &denseLayout{base: s}
+	for _, id := range s.States {
+		if !id.IsAllocated() || id.IsStored() {
+			break
+		}
+		l.plain++
+	}
+	l.identity = l.plain == 0 || s.slot(MakeIdGenWorld(l.plain, s.typeId, s.world, 0, 0)) == l.plain-1
+	at := l.plain + 1
+	for i := range s.blocks {
+		b := &s.blocks[i]
+		if b.free {
+			continue
+		}
+		l.blocks = append(l.blocks, denseBlock{start: b.start, length: b.length, at: at})
+		if b.start != at {
+			l.identity = false
+		}
+		at += b.length
+	}
+	return l
+}
+
+// savedId returns the saved id of the live id, or InvalidId for an id that
+// names no live entity of the storage. An id of no storage (a nil l) is
+// kept: PackWorlds has made every such id of world data InvalidId.
+func (l *denseLayout) savedId(id Id) Id {
+	if l == nil {
+		return id
+	}
+	s := l.base
+	if !s.IsCurrent(id.Restore()) {
+		return InvalidId
+	}
+	if l.identity {
+		return id
+	}
+	n := int(id.GetId())
+	var dense int
+	if slot := s.slot(id); slot >= 0 {
+		dense = slot + 1
+	} else {
+		i, _ := slices.BinarySearchFunc(l.blocks, n, func(b denseBlock, n int) int { return b.start + b.length - 1 - n })
+		if i >= len(l.blocks) || n < l.blocks[i].start {
+			return InvalidId
+		}
+		dense = l.blocks[i].at + n - l.blocks[i].start
+	}
+	return id.SetId(uint64(dense))
 }
 
 func (f *SaveFilter) report() {

@@ -90,15 +90,34 @@ func RemapKeyFunc(fn func(Id) Id, rewrite func(fn func(Id) Id)) (ok bool) {
 
 // FilterSaved filters the ids of the DTOs a storage is about to write
 // (generated Save): a ref into a world the save does not write becomes
-// InvalidId. The DTOs share their slices, maps and pointers with the live
-// components, so they are unshared first (EcsCloneIds) and the live world
+// InvalidId, and every id gets its saved (dense) number. The DTOs share
+// their slices, maps and pointers with the live components, so they are unshared first (EcsCloneIds) and the live world
 // keeps its refs.
 func FilterSaved[T any](vals []T, f *SaveFilter) {
-	if f == nil || f.saved == nil || len(vals) == 0 {
+	if len(vals) == 0 {
 		return
 	}
 	if _, ok := any(&vals[0]).(IdRemapper); !ok {
 		return // the DTO holds no id
+	}
+	// A dry pass first: most saves change no id (a packed storage whose
+	// blocks need no renumbering, no refs into temporary worlds), and then
+	// nothing is copied. It writes every id back as it was.
+	changed := false
+	same := func(id Id) Id {
+		if f.peek(id) != id {
+			changed = true
+		}
+		return id
+	}
+	for j := range vals {
+		any(&vals[j]).(IdRemapper).EcsRemapIds(same)
+		if changed {
+			break
+		}
+	}
+	if !changed {
+		return
 	}
 	for j := range vals {
 		p := any(&vals[j])

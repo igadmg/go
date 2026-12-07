@@ -2,6 +2,7 @@ package demo
 
 import (
 	"bytes"
+	"iter"
 	"strings"
 	"testing"
 
@@ -46,7 +47,7 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), ld); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	got, ok := ecs.MakeRef[DemoEntity](e.Id).Load()
+	got, ok := ecs.MakeRef[DemoEntity](firstOf(ld.DemoEntity.Enum()).Id).Load() // a load reissues ids (D61)
 	if !ok || got.Data.Gold != 5 || got.Data.Note != "" {
 		t.Fatalf("loaded Data = %+v, %v; want Gold 5 and no Note", got.Data, ok)
 	}
@@ -68,11 +69,20 @@ func TestSaveDtoOnly(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), lm); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if la, ok := ecs.MakeRef[Alpha](a.Id).Load(); !ok || la.Pos.X != 1 {
+	if la, ok := ecs.MakeRef[Alpha](firstOf(lm.Alpha.Enum()).Id).Load(); !ok || la.Pos.X != 1 {
 		t.Fatalf("loaded Alpha.Pos = %+v, %v; want X 1", la.Pos, ok)
 	}
-	lb, ok := ecs.MakeRef[Beta](b.Id).Load()
+	lb, ok := ecs.MakeRef[Beta](firstOf(lm.Beta.Enum()).Id).Load()
 	if !ok || lb.Pos == nil || lb.Pos.X != 0 {
 		t.Fatalf("loaded Beta = %+v, %v; want a live entity with a zero Pos", lb.Pos, ok)
 	}
+}
+
+// firstOf returns the first value of seq, or the zero value.
+func firstOf[T any](seq iter.Seq[T]) T {
+	for v := range seq {
+		return v
+	}
+	var zero T
+	return zero
 }

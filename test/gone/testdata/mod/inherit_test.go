@@ -163,7 +163,7 @@ func TestInheritDescriptors(t *testing.T) {
 }
 
 func TestInheritSaveLoad(t *testing.T) {
-	w, _, s, d := newScreens(t)
+	w, _, _, _ := newScreens(t)
 
 	var buf bytes.Buffer
 	if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
@@ -174,11 +174,12 @@ func TestInheritSaveLoad(t *testing.T) {
 	if err := ecs.Load(gobex.NewDecoder(&buf), loaded); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	got, ok := ecs.MakeRef[SubScreen](s.Id).Load()
+	// A load reissues ids (D61): find the entities in the loaded world.
+	got, ok := ecs.MakeRef[SubScreen](firstOf(loaded.SubScreen.Enum()).Id).Load()
 	if !ok || got.View.Foreground != 2 || got.Model.Extra != 4 || got.Screen.View.Title != "sub" {
 		t.Fatalf("loaded SubScreen = %+v, %v", got, ok)
 	}
-	base, ok := ecs.MakeRef[Screen](d.Id).Load()
+	base, ok := ecs.MakeRef[Screen](firstOf(loaded.DeepScreen.Enum()).Id).Load()
 	if !ok || base.View.Title != "deep" || base.Layout.W != 7 {
 		t.Fatalf("loaded DeepScreen through ScreenRef = %+v, %v", base, ok)
 	}
