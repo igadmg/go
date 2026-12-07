@@ -281,6 +281,18 @@
           "type": "*TempLink"
         }
       ]
+    },
+    {
+      "name": "gone.test/demo.Watcher",
+      "local": "Watcher",
+      "storage": "WatcherStorage",
+      "components": [
+        {
+          "field": "W",
+          "key": "gone.test/demo.Watched",
+          "type": "*Watched"
+        }
+      ]
     }
   ],
   "queries": [
@@ -350,6 +362,12 @@
           "name": "DemoEntity",
           "storage_pkg": "",
           "storage_name": "DemoEntityStorage"
+        },
+        {
+          "field": "Watcher",
+          "name": "Watcher",
+          "storage_pkg": "",
+          "storage_name": "WatcherStorage"
         }
       ]
     },

@@ -23,6 +23,7 @@ query DemoQuery
   field When *time.Time `ecs:"optional"`
 world DemoWorld
   embedded DemoEntity
+  embedded Watcher
 entity ImportedData
   field Data *other.AccessComponent
 entity Knob
@@ -67,6 +68,8 @@ entity SubScreen
   field Model *SubScreenModel
 entity TempEntity
   field Link *TempLink
+entity Watcher
+  field W *Watched
 world WidgetsWorld
   embedded Button
   embedded Knob

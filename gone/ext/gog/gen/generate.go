@@ -223,15 +223,18 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 		return err
 	}
 	// gogen entities satisfied ecs.IsFreeable/IsStorable. GONE storage lives in
-	// a world, so Free resolves it through the world of the entity's id;
+	// a world, so Free resolves it through the world and the type of the
+	// entity's id: a handle of a base (abstract too) may hold a derived
+	// entity, which lives in the derived storage (R20). EcsRelease, which the
+	// GONE generator declares on every entity, does exactly that.
 	// Store/Restore are the screen-state hooks and are no-ops here.
+	if !hasOwnMethod(e.typ, "Free") && hasOwnMethod(e.typ, "EcsRelease") {
+		fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\te.EcsRelease(e.Id)\n}\n", e.name)
+	}
 	if e.storage != nil {
 		q := ecsQual(p)
 		if !hasOwnMethod(e.typ, "IsValid") {
 			fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, q)
-		}
-		if !hasOwnMethod(e.typ, "Free") {
-			fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\tif s, ok := %s.StorageFor(e.Id.GetWorld(), _%sType.Id).(*%s); ok {\n\t\ts.Free(e)\n\t}\n}\n", e.name, q, e.name, p.typeString(e.storage))
 		}
 		if !hasOwnMethod(e.typ, "Store") {
 			fmt.Fprintf(b, "\nfunc (e %s) Store() {}\n", e.name)

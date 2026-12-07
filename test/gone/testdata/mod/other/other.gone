@@ -60,3 +60,14 @@ type WidgetWorld world {
 	Widget
 	Gadget
 }
+
+// Things is a named non-struct type that holds refs. Its package generates
+// EcsRemapIds for it; an importer's component that holds it calls them
+// (R12: the compiler describes any named type, not only a struct).
+type Things []ecs.Ref[Thing]
+
+// ThingFunc holds a ref only behind a function: ids are not kept there
+// (D60), so it needs no methods and an importer does not call any.
+type ThingFunc struct {
+	Get func() ecs.Ref[Thing]
+}

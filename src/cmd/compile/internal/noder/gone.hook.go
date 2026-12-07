@@ -385,6 +385,81 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 	return out, true
 }
 
+var _ gone.NamedTypes = (*goneImports)(nil)
+
+// Named describes any imported named type from its types2 type (R12).
+func (g *goneImports) Named(path, name string) (gone.ImportedNamed, bool) {
+	pkg, err := g.imp.Import(path)
+	if err != nil || pkg == nil {
+		return gone.ImportedNamed{}, false
+	}
+	tn, ok := pkg.Scope().Lookup(name).(*types2.TypeName)
+	if !ok {
+		return gone.ImportedNamed{}, false
+	}
+	var out gone.ImportedNamed
+	if n, ok := types2.Unalias(tn.Type()).(*types2.Named); ok {
+		for i := 0; i < n.NumMethods(); i++ {
+			out.Methods = append(out.Methods, n.Method(i).Name())
+		}
+		slices.Sort(out.Methods)
+	}
+	out.HoldsRefs = goneHoldsRefs(tn.Type(), make(map[*types2.Named]bool))
+	return out, true
+}
+
+// goneEcsPath is the path of the ECS runtime package.
+const goneEcsPath = "ecs"
+
+// goneHoldsRefs reports whether a value of type t holds ecs ids that
+// EcsRemapIds follows (gone.ImportedNamed.HoldsRefs).
+func goneHoldsRefs(t types2.Type, seen map[*types2.Named]bool) bool {
+	switch t := types2.Unalias(t).(type) {
+	case *types2.Named:
+		if seen[t] {
+			return false // a recursive type settles on its other parts
+		}
+		seen[t] = true
+		if obj := t.Obj(); obj.Pkg() != nil && obj.Pkg().Path() == goneEcsPath {
+			switch obj.Name() {
+			case "Ref":
+				return true
+			case "Id":
+				return false // a raw id is not followed (D64)
+			}
+		}
+		remap, clone := false, false
+		for i := 0; i < t.NumMethods(); i++ {
+			switch t.Method(i).Name() {
+			case "EcsRemapIds":
+				remap = true
+			case "EcsCloneIds":
+				clone = true
+			}
+		}
+		if remap && clone {
+			return true
+		}
+		return goneHoldsRefs(t.Underlying(), seen)
+	case *types2.Pointer:
+		return goneHoldsRefs(t.Elem(), seen)
+	case *types2.Slice:
+		return goneHoldsRefs(t.Elem(), seen)
+	case *types2.Array:
+		return goneHoldsRefs(t.Elem(), seen)
+	case *types2.Map:
+		return goneHoldsRefs(t.Key(), seen) || goneHoldsRefs(t.Elem(), seen)
+	case *types2.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			if goneHoldsRefs(t.Field(i).Type(), seen) {
+				return true
+			}
+		}
+	}
+	// Functions, channels, interfaces, type parameters (D60).
+	return false
+}
+
 // goneSpecs are the GONE declarations of the package being compiled, kept
 // for the checks that need the full type check (goneCheckTypes).
 var goneSpecs []*gone.Spec

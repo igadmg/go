@@ -365,3 +365,28 @@ func TestAbstractBase(t *testing.T) {
 		t.Fatalf("ScreenEntity.Init: layout %d, model %d; want 5, the model untouched", e.Layout.W, e.Model.Value)
 	}
 }
+
+// Free through a base handle frees the derived entity in its own storage
+// (R20): the storage is found by the type of the id, not of the handle.
+func TestFreeThroughBase(t *testing.T) {
+	w := NewGfxWorld()
+	defer w.Destroy()
+
+	d := NewDoubleDrawEntity(&w.DoubleDrawEntity, call)
+	base := d.DrawEntity
+	if base.Id != d.Id {
+		t.Fatalf("base handle id %v, want the derived id %v", base.Id, d.Id)
+	}
+	var f ecs.IsFreeable = base
+	f.Free()
+	if _, ok := ecs.MakeRef[DoubleDrawEntity](d.Id).Load(); ok {
+		t.Fatal("DoubleDrawEntity is still alive after Free through its DrawEntity handle")
+	}
+
+	// An abstract base: its handle has Free too.
+	s := NewPlainScreen(&w.PlainScreen, 3, 7)
+	any(s.ScreenEntity).(ecs.IsFreeable).Free()
+	if _, ok := ecs.MakeRef[PlainScreen](s.Id).Load(); ok {
+		t.Fatal("PlainScreen is still alive after Free through its abstract ScreenEntity handle")
+	}
+}

@@ -21,7 +21,9 @@ package ecs
 // They follow ecs.Ref[T], local structs and named types (their own
 // methods), pointers, slices, arrays, maps and anonymous structs. A map
 // whose key holds ids is rebuilt, and an entry whose key loses an id (fn
-// turns it into InvalidId) is dropped. EcsCloneIds copies every slice, map
+// turns it into InvalidId) is dropped; a key that holds ids through a
+// pointer is an error in world data, since a copy of it would be another
+// key (D67). EcsCloneIds copies every slice, map
 // and pointer on the way to an id, so Save can filter a DTO, which shares
 // them with the live component, without changing the component.
 //
@@ -49,6 +51,7 @@ package ecs
 
 import (
 	"fmt"
+	pathpkg "path"
 	"reflect"
 	"regexp"
 	"sort"
@@ -85,6 +88,9 @@ type remapGen struct {
 	reported map[syntax.Pos]bool // reported type arguments, raw ids and handles
 
 	handles map[string]syntax.GoneKind // local entities and queries
+
+	target  *syntax.File // the file the methods being emitted go to
+	mapName string       // the named map type emitMap is called for, or ""
 }
 
 func (g *remapGen) method() string {
@@ -276,6 +282,8 @@ func (g *Generator) generateRemapIds(
 	// methods emits both methods of the type name declared as t, with
 	// receiver recv, unless the user declared them.
 	methods := func(name, recv string, t syntax.Expr, file *syntax.File) {
+		rg.target = file
+		defer func() { rg.target = nil }()
 		for _, clone := range []bool{false, true} {
 			rg.clone = clone
 			if rg.user[name+"."+rg.method()] {
@@ -402,8 +410,12 @@ func (g *remapGen) requireMethods(key string) {
 	if !ok {
 		return
 	}
-	st, ok := g.ext.imports.Struct(path, name)
-	if !ok || st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
+	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
+		n, ok := nt.Named(path, name)
+		if !ok || n.HasMethod(remapMethod) && n.HasMethod(cloneMethod) {
+			return
+		}
+	} else if st, ok := g.ext.imports.Struct(path, name); !ok || st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
 		return
 	}
 	g.missing[key] = true
@@ -505,6 +517,11 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 		}
 		g.visiting[t.Value] = true
 		defer delete(g.visiting, t.Value)
+		if _, ok := unparen(td.Type).(*syntax.MapType); ok {
+			// make writes the map type by its name: the name is valid in
+			// every file of the package, the type behind it maybe not (R9).
+			g.mapName = t.Value
+		}
 		return g.emit(b, ind, x, td.Type, g.files[t.Value], depth)
 
 	case *syntax.SelectorExpr:
@@ -608,6 +625,11 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 
 func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType, file *syntax.File, depth int) bool {
 	k, v, m := fmt.Sprintf("k%d", depth), fmt.Sprintf("v%d", depth), fmt.Sprintf("m%d", depth)
+	typ := g.mapName
+	g.mapName = ""
+	if typ == "" {
+		typ = g.typeIn(t, file)
+	}
 
 	// The key: a ref through RemapKey, another key that holds ids through
 	// its statements and RemapKeyFunc.
@@ -639,7 +661,7 @@ func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType,
 	if g.clone {
 		// A new map with the same keys; the values are unshared.
 		fmt.Fprintf(b, "%sif %s != nil {\n", ind, x)
-		fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, syntax.String(t), x)
+		fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, typ, x)
 		fmt.Fprintf(b, "%s\tfor %s, %s := range %s {\n", ind, k, v, x)
 		b.WriteString(val.String())
 		fmt.Fprintf(b, "%s\t\t%s[%s] = %s\n", ind, m, k, v)
@@ -654,7 +676,7 @@ func (g *remapGen) emitMap(b *strings.Builder, ind, x string, t *syntax.MapType,
 	}
 
 	fmt.Fprintf(b, "%sif len(%s) > 0 {\n", ind, x)
-	fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, syntax.String(t), x)
+	fmt.Fprintf(b, "%s\t%s := make(%s, len(%s))\n", ind, m, typ, x)
 	fmt.Fprintf(b, "%s\tfor %s, %s := range %s {\n", ind, k, v, x)
 	if keyExpr != "" {
 		fmt.Fprintf(b, "%s\t\tvar ok bool\n", ind)
@@ -775,10 +797,11 @@ func (g *remapGen) localGenericHas(name string, tpHold bool) bool {
 var runtimeRefRe = regexp.MustCompile(`(?:^|[^\w./])` + regexp.QuoteMeta(runtimePath) + `\.Ref\b`)
 
 // foreignHas reports whether the imported named type key ("path.Name")
-// holds an id: it has both methods, or one of its fields is an ecs.Ref or
-// a named type that holds one. A raw ecs.Id field does not count (D64).
-// Only struct types are described by export data, so a named non-struct
-// type of another package is taken to hold none.
+// holds an id. With the compiler's imports (gone.NamedTypes) it walks the
+// types: any named type, through what EcsRemapIds follows (R12). Without
+// them, from type strings: a struct whose field is an ecs.Ref or a named
+// type that holds one, and a non-struct is taken to hold none. A raw
+// ecs.Id does not count (D64).
 func (g *remapGen) foreignHas(key string) bool {
 	if v, ok := g.foreign[key]; ok {
 		return v
@@ -791,6 +814,14 @@ func (g *remapGen) foreignHas(key string) bool {
 	if !ok {
 		return false
 	}
+	// The compiler sees the types: any named type, not only a struct, and
+	// not by its type string (R12).
+	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
+		n, ok := nt.Named(path, name)
+		g.foreign[key] = ok && n.HoldsRefs
+		return g.foreign[key]
+	}
+	// An Imports without types (tests) describes structs only.
 	st, ok := g.ext.imports.Struct(path, name)
 	if !ok {
 		return false
@@ -982,6 +1013,10 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 	case *syntax.ArrayType:
 		g.checkWorldData(t.Elem, file, seen, manual)
 	case *syntax.MapType:
+		if !manual && !g.reported[t.Key.Pos()] && g.keyThroughPointer(t.Key, file, nil) {
+			g.reported[t.Key.Pos()] = true
+			g.sink.Errorf(t.Key.Pos(), "ecs: map key %s reaches ecs ids through a pointer: Save cannot copy it and would rewrite the live value; key the map by ecs.Ref[T] (D67)", syntax.String(t.Key))
+		}
 		g.checkWorldData(t.Key, file, seen, manual)
 		g.checkWorldData(t.Value, file, seen, manual)
 	case *syntax.StructType:
@@ -1033,4 +1068,89 @@ func (g *remapGen) importedHandle(key string) (syntax.GoneKind, bool) {
 		}
 	}
 	return 0, false
+}
+
+// typeIn writes t, a type declared in file, as the target file names it:
+// the qualifiers of file become imports of the target (R9).
+func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
+	if g.target == nil || file == nil || file == g.target {
+		return syntax.String(t)
+	}
+	type rename struct {
+		n   *syntax.Name
+		old string
+	}
+	var renamed []rename
+	syntax.Inspect(t, func(n syntax.Node) bool {
+		sel, ok := n.(*syntax.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkg, ok := sel.X.(*syntax.Name)
+		if !ok || sel.Sel == nil {
+			return false
+		}
+		path, _, ok := splitKey(importKey(file, pkg.Value, sel.Sel.Value))
+		if !ok || path == pkg.Value {
+			return false // not an import of file
+		}
+		alias, err := ensureImport(g.target, path, pathpkg.Base(path))
+		if err != nil {
+			g.sink.Errorf(sel.Pos(), "ecs: generated EcsRemapIds: %v", err)
+			return false
+		}
+		renamed = append(renamed, rename{pkg, pkg.Value})
+		pkg.Value = alias
+		return false
+	})
+	out := syntax.String(t)
+	for _, r := range renamed {
+		r.n.Value = r.old
+	}
+	return out
+}
+
+// holds reports whether a value of type t, declared in file, holds ids.
+func (g *remapGen) holds(t syntax.Expr, file *syntax.File) bool {
+	clone, pos, mapName := g.clone, g.pos, g.mapName
+	g.clone = false
+	var scratch strings.Builder
+	has := g.emit(&scratch, "", "x", t, file, 0)
+	g.clone, g.pos, g.mapName = clone, pos, mapName
+	return has
+}
+
+// keyThroughPointer reports whether a map key of type t reaches ids through
+// a pointer. Save could not copy such a key without changing the map, and
+// rewriting the copy would rewrite the live value (R11, D67).
+func (g *remapGen) keyThroughPointer(t syntax.Expr, file *syntax.File, seen map[string]bool) bool {
+	switch t := unparen(t).(type) {
+	case *syntax.Operation:
+		return t.Op == syntax.Mul && t.Y == nil && g.holds(t.X, file)
+	case *syntax.Name:
+		if seen[t.Value] {
+			return false
+		}
+		td := g.structs[t.Value]
+		if td == nil {
+			td = g.named[t.Value]
+		}
+		if td == nil {
+			return false
+		}
+		if seen == nil {
+			seen = make(map[string]bool)
+		}
+		seen[t.Value] = true
+		return g.keyThroughPointer(td.Type, g.files[t.Value], seen)
+	case *syntax.ArrayType:
+		return g.keyThroughPointer(t.Elem, file, seen)
+	case *syntax.StructType:
+		for _, f := range t.FieldList {
+			if f != nil && g.keyThroughPointer(f.Type, file, seen) {
+				return true
+			}
+		}
+	}
+	return false
 }
