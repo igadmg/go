@@ -213,7 +213,11 @@ func (d *driver) userGOFLAGS() string {
 // driver's own go commands need too. A relative -modfile is made absolute:
 // the go command resolves it against its working directory, and the driver
 // runs some go commands in the module root rather than in d.cwd.
-func (d *driver) setFlags(args []string) {
+//
+// The flags go to the driver's go commands in GOFLAGS, which can quote a
+// flag with one kind of quotes only: a flag with both is an error here
+// rather than a flag the go command splits (R41).
+func (d *driver) setFlags(args []string) error {
 	d.tags = extractTags(args)
 	d.flags = forwardedFlags(args)
 	for i, f := range d.flags {
@@ -221,6 +225,16 @@ func (d *driver) setFlags(args []string) {
 			d.flags[i] = "-modfile=" + filepath.Join(d.cwd, v)
 		}
 	}
+	all := d.flags
+	if d.tags != "" {
+		all = append([]string{"-tags=" + d.tags}, all...)
+	}
+	for _, f := range all {
+		if _, err := quoted.Join([]string{f}); err != nil {
+			return fmt.Errorf("flag %s cannot be passed in GOFLAGS: it has both quote characters", f)
+		}
+	}
+	return nil
 }
 
 // appendFlag appends one flag to a list of space-separated flags (GOFLAGS,
@@ -229,8 +243,8 @@ func (d *driver) setFlags(args []string) {
 func appendFlag(list, flag string) string {
 	quotedFlag, err := quoted.Join([]string{flag})
 	if err != nil {
-		// A flag with both quote characters cannot be quoted; pass it as
-		// it is and let the go command report it.
+		// setFlags refused a flag with both quote characters; only the
+		// user's own GOFLAGS, taken as they are, get here.
 		quotedFlag = flag
 	}
 	if list == "" {

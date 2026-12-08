@@ -151,6 +151,12 @@ func Register(g Generator) {
 	if g.Name() == "" {
 		panic("gone: generator with empty name")
 	}
+	// The locals of a generator are _gone_<name>_<x> (LocalPrefix): a
+	// name of the markers would make them markers (R36).
+	switch g.Name() {
+	case "pkg", "outer":
+		panic("gone: generator name " + g.Name() + " is reserved")
+	}
 	for _, old := range generators {
 		if old.Name() == g.Name() {
 			panic("gone: duplicate generator " + g.Name())

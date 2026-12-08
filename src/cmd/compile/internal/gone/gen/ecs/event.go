@@ -19,7 +19,6 @@ package ecs
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,12 +30,7 @@ import (
 // ecsKind returns the kind an ecs tag (`ecs:"event"`, `ecs:"component:
 // {transient}"`) starts with.
 func ecsKind(tag string) string {
-	v := reflect.StructTag(tag).Get("ecs")
-	v = strings.TrimSpace(v)
-	if i := strings.IndexAny(v, ",:{ \t"); i >= 0 {
-		v = v[:i]
-	}
-	return v
+	return gone.ParseECSTag(tag).Kind()
 }
 
 // isEventDecl reports a struct declaration whose embedded MetaTag says

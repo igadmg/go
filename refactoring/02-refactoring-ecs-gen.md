@@ -12,7 +12,6 @@
 ## C. Генератор
 | # | Что | Действие |
 |---|-----|----------|
-| C2 | `reflect.StructTag(...).Get("ecs")` разбирается в 8 местах (gen/ecs ×5, gone ×2, net ×1), gog — своим `lookupStructTag` (`gog/gen/tag.go:59`); разбор опций расходится | Одна функция `gone.ParseECSTag(raw) ECSTag` |
 | C3 | Импорты файла обходятся во многих местах (`imports.go`, `imports_add.go`, `lower.go`, `gen/ecs/generator.go`, `gen/lazy/lazy.go`, `dump.go`) | Тип `gone.FileImports` (path↔alias, dot/blank, `Ensure`) |
 
 ## E. После D61/D63
@@ -25,7 +24,7 @@
 
 ## Структурные рефакторинги
 1. **Разрезать `gen/ecs/generator.go`** (1576 строк) на `collect.go`, `storage.go`, `save.go`, `world.go`, `query.go`. Фазы `Generate` возвращают структуры. Поведение не меняется, регрессии ловит golden.
-2. **Единый слой синтаксических утилит в `gone`**: `ParseECSTag`, `FileImports` (C2, C3). Разбор тегов перестанет расходиться.
+2. **Единый слой синтаксических утилит в `gone`**: `FileImports` (C3). `gone.ParseECSTag` (C2) сделан 2026-12-08: им пользуются lowering и все генераторы компилятора; внешние gog и net — другой модуль и разбирают теги сами (у gog — многострочные значения).
 3. **Общий visitor «где в типе лежат Id»**: `EcsRemapIds`, `EcsCloneIds` и `ClearSaveRefs` уже на одном классификаторе (D64); остаются аксессоры `as.go`.
 
 Чистку без изменения поведения делать отдельными коммитами, после каждого гонять `test.sh` и golden.

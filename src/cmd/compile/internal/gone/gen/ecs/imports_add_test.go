@@ -53,8 +53,8 @@ var _ realtime.Clock
 	expr, _ = parseTypeExpr(got)
 	d.Type.ResultList[0].Type = expr
 	gone.ResolveCodeAliases(d, f)
-	if s := syntax.String(expr); s != "_gone_m.T" {
-		t.Errorf("type = %s, want _gone_m.T", s)
+	if s := syntax.String(expr); s != "_gone__m.T" {
+		t.Errorf("type = %s, want _gone__m.T", s)
 	}
 }
 
@@ -68,11 +68,11 @@ import "github.com/goccy/go-json"
 
 var _ = json.Marshal
 `)
-	if a := addImport(f, "encoding/json", ""); a != "_gone_json" {
-		t.Errorf("alias = %q, want _gone_json", a)
+	if a := addImport(f, "encoding/json", ""); a != "_gone__json" {
+		t.Errorf("alias = %q, want _gone__json", a)
 	}
-	if a := addImport(f, "example.com/other/json", ""); a != "_gone_json_2" {
-		t.Errorf("alias = %q, want _gone_json_2", a)
+	if a := addImport(f, "example.com/other/json", ""); a != "_gone__json_2" {
+		t.Errorf("alias = %q, want _gone__json_2", a)
 	}
 	if a, ok := gone.ImportAlias(f, "github.com/goccy/go-json", ""); !ok || a != "json" {
 		t.Errorf("unaliased go-json import = %q, %v; want json", a, ok)

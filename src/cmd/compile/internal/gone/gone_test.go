@@ -899,3 +899,54 @@ func (g *G[T]) Name() string { return "generated" }
 		t.Fatalf("errors = %q, want one duplicate-method error", sink.errs)
 	}
 }
+
+// A .gone file may not declare names with the prefix of generated code; a
+// plain .go file may: external generators write such names (R36).
+func TestReservedNames(t *testing.T) {
+	src := mustParse(t, `package p
+
+import _gone_json "encoding/json"
+
+type _gone_T struct{}
+
+func (x X) _gone_op_Add() {}
+
+var _gone_v, ok = 1, true
+
+type X struct{}
+`)
+	old := generators
+	t.Cleanup(func() { generators = old })
+	generators = nil
+	Register(fakeGenerator{name: "fake", modes: ModeAnnotation, applies: true})
+
+	p := NewPlan([]*syntax.File{src})
+	sink := &allErrorsSink{}
+	p.Generate(sink)
+	if len(sink.errs) != 4 {
+		t.Fatalf("errors = %q, want four", sink.errs)
+	}
+	for i, name := range []string{"_gone_json", "_gone_T", "_gone_op_Add", "_gone_v"} {
+		if !strings.Contains(sink.errs[i], name+": names starting with _gone_ are reserved") {
+			t.Errorf("error %d = %q, want one for %s", i, sink.errs[i], name)
+		}
+	}
+
+	plain, err := syntax.Parse(syntax.NewFileBase("plain.go"), strings.NewReader("package p\n\nvar _gone_v = 1\n"), nil, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p = NewPlan([]*syntax.File{plain})
+	sink = &allErrorsSink{}
+	p.Generate(sink)
+	if len(sink.errs) != 0 {
+		t.Errorf("errors in a .go file = %q, want none", sink.errs)
+	}
+
+	defer func() {
+		if recover() == nil {
+			t.Error("Register(outer) did not panic")
+		}
+	}()
+	Register(fakeGenerator{name: "outer"})
+}

@@ -210,3 +210,37 @@ func TestGenerateNameClashes(t *testing.T) {
 		t.Errorf("%d outputs, want only A_B's", len(outs))
 	}
 }
+
+// A field type named like the receiver x or the parameter v stays the
+// package's type after the locals are renamed (R31).
+func TestGenerateFieldTypeNamedLikeLocal(t *testing.T) {
+	p, f, s := plan(t, "package p\n\ntype x uint8\n\ntype v uint8\n\ntype F bits {\n\tA x : 4\n\tB v : 4\n}\n")
+	p.Generate(s)
+	if len(s.errs) != 0 {
+		t.Fatalf("errors: %v", s.errs)
+	}
+	var b strings.Builder
+	var decls []syntax.Decl
+	for _, d := range f.DeclList {
+		if fd, ok := d.(*syntax.FuncDecl); ok && fd.Recv != nil {
+			decls = append(decls, d)
+		}
+	}
+	if err := gone.DumpGenerated(&b, decls); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	for _, want := range []string{
+		"GetA() x { return x((",
+		"SetA(_gone_bits_v x) F",
+		"GetB() v { return v((",
+		"SetB(_gone_bits_v v) F",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, gone.OuterPrefix) {
+		t.Errorf("an Outer mark is left:\n%s", out)
+	}
+}

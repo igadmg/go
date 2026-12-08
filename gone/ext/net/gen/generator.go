@@ -72,11 +72,15 @@ func (*Generator) Name() string { return Name }
 
 func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 	var files []sdk.File
+	generating := make(map[string]bool, len(ctx.Packages))
+	for _, pkg := range ctx.Packages {
+		generating[pkg.PkgPath] = true
+	}
 	for _, pkg := range ctx.Packages {
 		if pkg.Types == nil {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
 		}
-		src, err := generatePackage(&packagesPackage{Name: pkg.Name, Types: pkg.Types})
+		src, err := generatePackage(&packagesPackage{Name: pkg.Name, Types: pkg.Types, Generating: generating})
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
 		}
@@ -96,6 +100,9 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 type packagesPackage struct {
 	Name  string
 	Types *types.Package
+	// Generating are the paths of the packages this run generates: a base
+	// of one of them gets its net code in the same run.
+	Generating map[string]bool
 }
 
 // entity is an entity type of the generated package or of a package it
@@ -306,6 +313,26 @@ func (n *names) declare(name, owner string) error {
 	return nil
 }
 
+// checkForeignBases reports a base entity of another package with rpc
+// methods whose package has no net code and is not generated in this run:
+// the derived code would name its ids and proxy, undefined when compiled
+// (R37).
+func checkForeignBases(entities []*entity, generating map[string]bool) error {
+	for _, e := range entities {
+		for a := e.base; a != nil; a = a.base {
+			if a.local || !a.listed() {
+				continue
+			}
+			p := a.typ.Obj().Pkg()
+			if generating[p.Path()] || p.Scope().Lookup("Rpc_SchemaHash") != nil {
+				continue
+			}
+			return fmt.Errorf("%s: the base %s.%s has rpc methods, but %s has no code of gone.ext/net: add net to its gone.ext and generate it first", e.name, p.Name(), a.name, p.Path())
+		}
+	}
+	return nil
+}
+
 // proxyReserved are the fields and methods of net.Remote that a proxy
 // method must not shadow.
 var proxyReserved = []string{"Remote", "Id", "Epoch", "Caller", "Call", "EcsRemapIds", "EcsCloneIds"}
@@ -413,6 +440,9 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 	}
 	if len(entities) == 0 {
 		return "", nil
+	}
+	if err := checkForeignBases(entities, pkg.Generating); err != nil {
+		return "", err
 	}
 	if err := declareNames(pkg.Types, entities); err != nil {
 		return "", err
@@ -692,8 +722,17 @@ func (g *pkgGen) proxy(b *strings.Builder, e *entity) error {
 	method := func(fn *types.Func, name, params, id string) {
 		sig := fn.Type().(*types.Signature)
 		var args, inits []string
-		for _, f := range paramFields(sig) {
-			args = append(args, f.arg+" "+g.p.typeString(f.typ))
+		fields := paramFields(sig)
+		for i, f := range fields {
+			typ := g.p.typeString(f.typ)
+			// A variadic method gets a variadic proxy; inside it the
+			// argument is the slice the params field holds (R37).
+			if sig.Variadic() && i == len(fields)-1 {
+				if s, ok := f.typ.(*types.Slice); ok {
+					typ = "..." + g.p.typeString(s.Elem())
+				}
+			}
+			args = append(args, f.arg+" "+typ)
 			inits = append(inits, f.name+": "+f.arg)
 		}
 		data := "nil"

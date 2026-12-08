@@ -107,10 +107,11 @@ done <"$manifest"
 # its file. Hooks live in the compiler, cmd/go, go/types, go/build and
 # cmd/api, so scan all of src. The source marker is the comment text after
 # "GONE-HOOK: "; it may go on with a description (" - ..."), a closing
-# parenthesis, a colon, or the rest of the comment, and some names contain
+# parenthesis, a colon or a parenthesized note, and some names contain
 # parentheses themselves ("operator overloading (binary)"). So a manifest
-# marker matches when it is a prefix of the source text that ends at a word
-# boundary (not followed by a letter, digit, '_' or '.').
+# marker matches when it is the whole source text or a prefix of it
+# followed by " - ", ":", ")" or " (". A word after a space does not
+# continue it: a short marker "gone" does not cover "gone files" (R41).
 unlisted=$(grep -RHn --include='*.go' -- 'GONE-HOOK: ' "$root/src" 2>/dev/null |
 	awk -v root="$root/" -v manifest="$manifest" '
 	BEGIN {
@@ -142,8 +143,8 @@ unlisted=$(grep -RHn --include='*.go' -- 'GONE-HOOK: ' "$root/src" 2>/dev/null |
 			m = mk[path, i]
 			if (index(text, m) != 1)
 				continue
-			next_ch = substr(text, length(m) + 1, 1)
-			if (next_ch == "" || next_ch !~ /[A-Za-z0-9_.]/) {
+			tail = substr(text, length(m) + 1)
+			if (tail == "" || tail ~ /^( - |:|\)| \()/) {
 				ok = 1
 				break
 			}

@@ -61,7 +61,6 @@ package ecs
 import (
 	"fmt"
 	"maps"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -1002,6 +1001,22 @@ func (g *remapGen) anyReaches(a syntax.Expr) bool {
 		if g.tparams[a.Value] || g.structs[a.Value] != nil {
 			return true
 		}
+		// A local alias reaches what it names: type R = ecs.Ref[A] (R34).
+		// Go has no alias cycles, the depth only guards broken code.
+		for depth := 0; depth < 16; depth++ {
+			td := g.named[a.Value]
+			if td == nil || !td.Alias {
+				break
+			}
+			n, ok := unparen(td.Type).(*syntax.Name)
+			if !ok {
+				return g.anyReaches(td.Type)
+			}
+			if g.tparams[n.Value] || g.structs[n.Value] != nil {
+				return true
+			}
+			a = n
+		}
 		return g.ownMethods(a.Value)
 	case *syntax.SelectorExpr, *syntax.IndexExpr:
 		return true
@@ -1045,7 +1060,22 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 			return
 		}
 		seen[key] = true
+		if len(td.TParamList) == 0 {
+			g.checkWorldData(td.Type, g.files[t.Value], seen, manual)
+			return
+		}
+		// In a generic declaration its type parameters are no types of
+		// the package: a field of type T is checked where Box[T] is
+		// instantiated (checkGenericArgs), not as the package's T (R33).
+		saved := g.tparams
+		g.tparams = make(map[string]bool, len(td.TParamList))
+		for _, p := range td.TParamList {
+			if p != nil && p.Name != nil {
+				g.tparams[p.Name.Value] = true
+			}
+		}
 		g.checkWorldData(td.Type, g.files[t.Value], seen, manual)
+		g.tparams = saved
 	case *syntax.SelectorExpr:
 		pkg, ok := t.X.(*syntax.Name)
 		if !ok || t.Sel == nil {
@@ -1187,8 +1217,7 @@ func (g *remapGen) importedHandle(key string) (syntax.GoneKind, bool) {
 	}
 	for _, f := range st.Fields {
 		if f.Embedded && f.TypePath == runtimePath && f.TypeName == "MetaTag" {
-			kind, _, _ := strings.Cut(reflect.StructTag(f.Tag).Get("ecs"), ",")
-			switch strings.TrimSpace(kind) {
+			switch gone.ParseECSTag(f.Tag).Kind() {
 			case "archetype":
 				return syntax.GoneEntity, true
 			case syntax.GoneQuery.Keyword():

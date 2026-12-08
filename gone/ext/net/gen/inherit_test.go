@@ -256,6 +256,35 @@ func (Derived) rpc_Own() {}
 	}
 }
 
+// A base of another package with rpc methods must have net code: without
+// it the derived code would not compile. A base generated in the same run
+// is accepted (R37).
+func TestInheritBaseWithoutNetCode(t *testing.T) {
+	u := newUniverse(t)
+	u.add("x/a", `package a
+import "ecs"
+`+ent("Base", "", false)+`
+func (Base) rpc_Ping(n int) int { return n }
+`)
+	src := `package b
+import (
+	"ecs"
+	"x/a"
+)
+` + ent("Derived", "	a.Base", true)
+	_, err := u.generate("x/b", src)
+	if err == nil || !strings.Contains(err.Error(), "the base a.Base has rpc methods, but x/a has no code of gone.ext/net") {
+		t.Fatalf("err = %v, want one for the base without net code", err)
+	}
+	pkg, err := u.check("x/b", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := generatePackage(&packagesPackage{Name: "b", Types: pkg, Generating: map[string]bool{"x/a": true}}); err != nil {
+		t.Errorf("with x/a generated in the same run: %v", err)
+	}
+}
+
 func TestInheritTwoBases(t *testing.T) {
 	u := newUniverse(t)
 	_, err := u.generate("p", `package p

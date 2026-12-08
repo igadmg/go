@@ -304,7 +304,8 @@ func render(lt *lazyType, alias string) (string, error) {
 	gone.Line(&b, lt.pos)
 	fmt.Fprintf(&b, "func (lo *%s) lazy_data_init() {\n", lt.base)
 	for _, m := range lt.methods {
-		fmt.Fprintf(&b, "\tlo.%s = %s.%s((%s).%s)\n", m.field(), alias, m.lazyNew(), m.recv, m.fn.Name.Value)
+		// A method expression: the receiver type may be named lo (R31).
+		fmt.Fprintf(&b, "\tlo.%s = %s.%s((%s).%s)\n", m.field(), alias, m.lazyNew(), gone.OuterExpr(m.fn.Recv.Type), m.fn.Name.Value)
 	}
 	b.WriteString("}\n\n")
 

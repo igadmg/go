@@ -6,7 +6,6 @@ package ecs
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -706,24 +705,14 @@ func parseFieldTag(lit string) (uint32, string) {
 	if err != nil {
 		return 0, ""
 	}
-	tag := reflect.StructTag(value).Get("ecs")
-	if tag == "" {
-		return 0, ""
-	}
 	var flags uint32
 	var alias string
-	for _, part := range strings.Split(tag, ",") {
-		name := strings.TrimSpace(part)
-		val := ""
-		if i := strings.IndexByte(name, ':'); i >= 0 {
-			val = strings.TrimSpace(name[i+1:])
-			name = strings.TrimSpace(name[:i])
-		}
-		switch name {
+	for _, o := range gone.ParseECSTag(value).Options {
+		switch o.Name {
 		case "a":
 			flags |= flagA
-			if val != "" {
-				alias = val
+			if o.Value != "" {
+				alias = o.Value
 			}
 		case "dto":
 			flags |= flagDto
@@ -1562,17 +1551,16 @@ func entityRare(spec *gone.Spec, sink gone.Sink) int {
 		if err != nil {
 			continue
 		}
-		for _, part := range strings.Split(reflect.StructTag(raw).Get("ecs"), ",") {
-			name, val, hasVal := strings.Cut(part, ":")
-			if strings.TrimSpace(name) != "rare" {
+		for _, o := range gone.ParseECSTag(raw).Options {
+			if o.Name != "rare" {
 				continue
 			}
-			if !hasVal {
+			if !o.HasValue {
 				return 1
 			}
-			n, err := strconv.Atoi(strings.TrimSpace(val))
+			n, err := strconv.Atoi(o.Value)
 			if err != nil || n < 1 {
-				sink.Errorf(f.Pos(), "ecs: entity %s: ecs:\"rare: %s\": want a positive number of copies (D41)", spec.Name(), strings.TrimSpace(val))
+				sink.Errorf(f.Pos(), "ecs: entity %s: ecs:\"rare: %s\": want a positive number of copies (D41)", spec.Name(), o.Value)
 				return 0
 			}
 			return n

@@ -105,3 +105,45 @@ type Node entity {
 		t.Errorf("the entity does not call the user's ClearSaveRefs:\n%s", out)
 	}
 }
+
+// A struct only embedded in a saved component is saved with it and gets no
+// ClearSaveRefs; a struct that is also an unsaved component elsewhere keeps
+// its own, and the saved component that embeds it gets an empty one, so
+// the promoted method never clears the refs Load restored (R35).
+func TestClearSaveRefsEmbeddedInSaved(t *testing.T) {
+	out, errs := eventSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+
+type Inner struct{ To ecs.Ref[Data] `+"`ecs:\"dto\"`"+` }
+
+type Shared struct{ Up ecs.Ref[Data] `+"`ecs:\"dto\"`"+` }
+
+type Saved struct {
+	Inner
+	Shared
+}
+
+type Node entity {
+	S *Saved `+"`ecs:\"save\"`"+`
+	T *Shared
+}
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	for _, want := range []string{
+		"func (e *Shared) ClearSaveRefs() { e.EcsRemapIds(",
+		"func (e *Saved) ClearSaveRefs() {}",
+		"func (e Node) ClearSaveRefs() { if e.T != nil { e.T.ClearSaveRefs() } }",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "(e *Inner) ClearSaveRefs") {
+		t.Errorf("a struct embedded only in a saved component got ClearSaveRefs:\n%s", out)
+	}
+}
