@@ -1,0 +1,27 @@
+package p
+
+func F(c, k string, n int) {
+	_ = map[string]int{c: 1}
+	_ = S{c: n, field: k}
+	_ = []map[string]int{{k: 1}, {c: n}}
+	_ = map[string]map[string]int{c: {k: n}}
+	_ = []S{{c: n}}
+	_ = []*map[string]int{{k: 1}}
+	_ = [2]map[string]int{{k: 1}}
+	_ = Named{{k: 1}}
+	_ = ecs.Ref[T]{Id: n}
+}
+-- want --
+package p
+
+func F(_gone_x_c, _gone_x_k string, _gone_x_n int) {
+	_ = map[string]int{_gone_x_c: 1}
+	_ = S{c: _gone_x_n, field: _gone_x_k}
+	_ = []map[string]int{{_gone_x_k: 1}, {_gone_x_c: _gone_x_n}}
+	_ = map[string]map[string]int{_gone_x_c: {_gone_x_k: _gone_x_n}}
+	_ = []S{{c: _gone_x_n}}
+	_ = []*map[string]int{{_gone_x_k: 1}}
+	_ = [2]map[string]int{{_gone_x_k: 1}}
+	_ = Named{{k: 1}}
+	_ = ecs.Ref[T]{Id: _gone_x_n}
+}

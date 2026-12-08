@@ -1,0 +1,11 @@
+The corpus of the local renaming of generated code (D70, R32), shared by
+the two copies of the pass:
+
+  cmd/compile/internal/gone  PrefixLocals on syntax (locals_test.go)
+  gone/ext/sdk                PrefixLocals on go/ast (locals_test.go)
+
+Each .txt file is Go source, a line "-- want --", and the source after
+renaming with the prefix _gone_x_. Both tests compare token by token,
+ignoring semicolons and a trailing comma: the two printers lay code out
+differently. A case that only one copy passes is a divergence: fix the
+copies, not the case.

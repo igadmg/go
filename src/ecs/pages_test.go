@@ -97,29 +97,61 @@ func TestBlockPagesAndPack(t *testing.T) {
 func TestLocOneSearch(t *testing.T) {
 	s := MakeBaseStorageWorld(3, 1)
 	s.SetFreeDelay(0)
-	var blocks []Id
+	// The layout is recorded from what Forge* return, not read back from
+	// the storage: the expectations do not share Loc's search (R40).
+	type span struct{ start, n int }
+	var blocks []span
 	for i := range 40 {
 		switch i % 5 {
 		case 1, 3:
-			blocks = append(blocks, s.ForgeBlock(1+i%4))
+			size := 1 + i%4
+			blocks = append(blocks, span{int(s.ForgeBlock(size).GetId()), size})
 		default:
 			s.ForgeId()
 		}
 	}
-	s.FreeEntity(blocks[2]) // a free window
+	window := blocks[2]
+	s.FreeEntity(MakeIdGenWorld(window.start, s.typeId, s.world, 1, 0).Allocate()) // a free window
+
+	blockOf := func(n int) (span, bool) {
+		for _, b := range blocks {
+			if n >= b.start && n < b.start+b.n {
+				return b, true
+			}
+		}
+		return span{}, false
+	}
+	pages := map[int]int{} // page -> block start: one page per live block
 	for n := 1; n <= s.id_last; n++ {
 		id := MakeIdGenWorld(n, s.typeId, s.world, 1, 0).Allocate()
 		got := s.Loc(id)
-		want := Loc{Index: s.StateIndex(n) - 1}
-		if b := s.blockAt(n); b != nil {
-			want = Loc{Page: b.page, Index: n - b.start, Len: b.length}
-			if b.page == 0 {
-				want = Loc{Index: -1}
+		b, inBlock := blockOf(n)
+		switch {
+		case !inBlock:
+			// An ordinary number's slot: the ordinary numbers below it.
+			below := n - 1
+			for _, b := range blocks {
+				below -= max(0, min(b.start+b.n, n)-b.start)
 			}
+			if want := (Loc{Index: below}); got != want {
+				t.Fatalf("Loc(%d), ordinary = %+v, want %+v", n, got, want)
+			}
+		case b == window:
+			if want := (Loc{Index: -1}); got != want {
+				t.Fatalf("Loc(%d), free window = %+v, want %+v", n, got, want)
+			}
+		default:
+			if got.Page <= 0 || got.Index != n-b.start || got.Len != b.n {
+				t.Fatalf("Loc(%d), block at %d of %d = %+v", n, b.start, b.n, got)
+			}
+			if start, ok := pages[got.Page]; ok && start != b.start {
+				t.Fatalf("Loc(%d): page %d is shared by the blocks at %d and %d", n, got.Page, start, b.start)
+			}
+			pages[got.Page] = b.start
 		}
-		if got != want {
-			t.Fatalf("Loc(%d) = %+v, want %+v", n, got, want)
-		}
+	}
+	if len(pages) != len(blocks)-1 {
+		t.Fatalf("%d pages for %d live blocks", len(pages), len(blocks)-1)
 	}
 }
 

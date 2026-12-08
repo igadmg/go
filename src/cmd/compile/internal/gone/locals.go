@@ -334,21 +334,7 @@ func (r *localRenamer) expr(x syntax.Expr) {
 		r.use(x, false)
 	case *syntax.BasicLit, *syntax.BadExpr:
 	case *syntax.CompositeLit:
-		r.typ(x.Type)
-		_, isMap := unparenExpr(x.Type).(*syntax.MapType)
-		for _, e := range x.ElemList {
-			kv, ok := e.(*syntax.KeyValueExpr)
-			if !ok {
-				r.expr(e)
-				continue
-			}
-			// A struct literal key is a field name. Without types an
-			// untyped or named literal type is taken to be a struct.
-			if _, field := kv.Key.(*syntax.Name); !field || isMap {
-				r.expr(kv.Key)
-			}
-			r.expr(kv.Value)
-		}
+		r.compositeLit(x, x.Type)
 	case *syntax.KeyValueExpr:
 		r.expr(x.Key)
 		r.expr(x.Value)
@@ -410,6 +396,50 @@ func (r *localRenamer) expr(x syntax.Expr) {
 		*syntax.InterfaceType, *syntax.FuncType, *syntax.MapType, *syntax.ChanType:
 		r.typ(x)
 	}
+}
+
+// compositeLit resolves the literal x of type t: its own type, or, when x
+// elides it ({...} inside an outer literal), the element type of the outer
+// literal (R32). A key of a map literal is an expression; a key of any
+// other literal is a field name. Without types a named literal type is
+// taken to be a struct.
+func (r *localRenamer) compositeLit(x *syntax.CompositeLit, t syntax.Expr) {
+	r.typ(x.Type)
+	var keyType, elemType syntax.Expr
+	isMap := false
+	switch lt := unparenExpr(t).(type) {
+	case *syntax.MapType:
+		isMap, keyType, elemType = true, lt.Key, lt.Value
+	case *syntax.ArrayType:
+		elemType = lt.Elem
+	case *syntax.SliceType:
+		elemType = lt.Elem
+	}
+	for _, e := range x.ElemList {
+		kv, ok := e.(*syntax.KeyValueExpr)
+		if !ok {
+			r.elem(e, elemType)
+			continue
+		}
+		if _, field := kv.Key.(*syntax.Name); !field || isMap {
+			r.elem(kv.Key, keyType)
+		}
+		r.elem(kv.Value, elemType)
+	}
+}
+
+// elem resolves e, an element or key of a literal whose element type is
+// t: an elided literal gets t, through a pointer for &T elided as {...}.
+func (r *localRenamer) elem(e, t syntax.Expr) {
+	lit, ok := e.(*syntax.CompositeLit)
+	if !ok || lit.Type != nil || t == nil {
+		r.expr(e)
+		return
+	}
+	if op, ok := unparenExpr(t).(*syntax.Operation); ok && op.Op == syntax.Mul && op.Y == nil {
+		t = op.X
+	}
+	r.compositeLit(lit, t)
 }
 
 // typ resolves x where a type is expected.

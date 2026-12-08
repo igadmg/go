@@ -351,21 +351,7 @@ func (r *localRenamer) expr(x ast.Expr) {
 		r.use(x, false)
 	case *ast.BasicLit, *ast.BadExpr:
 	case *ast.CompositeLit:
-		r.typ(x.Type)
-		_, isMap := ast.Unparen(x.Type).(*ast.MapType)
-		for _, e := range x.Elts {
-			kv, ok := e.(*ast.KeyValueExpr)
-			if !ok {
-				r.expr(e)
-				continue
-			}
-			// A struct literal key is a field name. Without types an
-			// untyped or named literal type is taken to be a struct.
-			if _, field := kv.Key.(*ast.Ident); !field || isMap {
-				r.expr(kv.Key)
-			}
-			r.expr(kv.Value)
-		}
+		r.compositeLit(x, x.Type)
 	case *ast.KeyValueExpr:
 		r.expr(x.Key)
 		r.expr(x.Value)
@@ -426,6 +412,48 @@ func (r *localRenamer) expr(x ast.Expr) {
 		*ast.FuncType, *ast.MapType, *ast.ChanType:
 		r.typ(x)
 	}
+}
+
+// compositeLit resolves the literal x of type t: its own type, or, when x
+// elides it ({...} inside an outer literal), the element type of the outer
+// literal (R32). A key of a map literal is an expression; a key of any
+// other literal is a field name. Without types a named literal type is
+// taken to be a struct.
+func (r *localRenamer) compositeLit(x *ast.CompositeLit, t ast.Expr) {
+	r.typ(x.Type)
+	var keyType, elemType ast.Expr
+	isMap := false
+	switch lt := ast.Unparen(t).(type) {
+	case *ast.MapType:
+		isMap, keyType, elemType = true, lt.Key, lt.Value
+	case *ast.ArrayType:
+		elemType = lt.Elt
+	}
+	for _, e := range x.Elts {
+		kv, ok := e.(*ast.KeyValueExpr)
+		if !ok {
+			r.elem(e, elemType)
+			continue
+		}
+		if _, field := kv.Key.(*ast.Ident); !field || isMap {
+			r.elem(kv.Key, keyType)
+		}
+		r.elem(kv.Value, elemType)
+	}
+}
+
+// elem resolves e, an element or key of a literal whose element type is
+// t: an elided literal gets t, through a pointer for &T elided as {...}.
+func (r *localRenamer) elem(e, t ast.Expr) {
+	lit, ok := e.(*ast.CompositeLit)
+	if !ok || lit.Type != nil || t == nil {
+		r.expr(e)
+		return
+	}
+	if star, ok := ast.Unparen(t).(*ast.StarExpr); ok {
+		t = star.X
+	}
+	r.compositeLit(lit, t)
 }
 
 // typ resolves x where a type is expected.
