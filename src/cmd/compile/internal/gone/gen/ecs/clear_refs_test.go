@@ -47,7 +47,7 @@ type Node entity {
 	for _, want := range []string{
 		"func (e *Base) ClearSaveRefs() { e.EcsRemapIds(func(ecs.Id) ecs.Id { return ecs.InvalidId }) }",
 		"func (e *Link) ClearSaveRefs() { e.EcsRemapIds(func(ecs.Id) ecs.Id { return ecs.InvalidId }) }",
-		"func (c *Link) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.Base.EcsRemapIds(fn); c.To.Id = fn(c.To.Id); for i0 := range c.All { c.All[i0].Id = fn(c.All[i0].Id) }; if c.Next != nil { c.Next.EcsRemapIds(fn) }; for i0 := range c.Grid { c.Grid[i0].Id = fn(c.Grid[i0].Id) }; if len(c.ByRef) > 0 {",
+		"func (c *Link) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.Base.EcsRemapIds(fn); c.To.Id = fn(c.To.Id); for i0 := range c.All { c.All[i0].Id = fn(c.All[i0].Id) }; for i0 := range c.Grid { c.Grid[i0].Id = fn(c.Grid[i0].Id) }; if len(c.ByRef) > 0 {",
 		"c.List.EcsRemapIds(fn) }",
 		"func (e Node) ClearSaveRefs() { if e.Link != nil { e.Link.ClearSaveRefs() } }",
 		"func (s *NodeStorage) ClearSaveRefs() { for e := range s.Enum() { e.ClearSaveRefs() } }",

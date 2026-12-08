@@ -455,7 +455,7 @@ func goneHoldsRefs(t types2.Type, seen map[*types2.Named]bool) bool {
 		}
 		return goneHoldsRefs(t.Underlying(), seen)
 	case *types2.Pointer:
-		return goneHoldsRefs(t.Elem(), seen)
+		return false // a pointer is not followed (D76)
 	case *types2.Slice:
 		return goneHoldsRefs(t.Elem(), seen)
 	case *types2.Array:

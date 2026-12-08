@@ -185,10 +185,10 @@ func TestSchemaIgnoresQueries(t *testing.T) {
 func TestRestoreIDsBlocks(t *testing.T) {
 	src := MakeBaseStorageWorld(3, 1)
 	src.SetFreeDelay(0)
-	a := src.ForgeId()
+	src.ForgeId()
 	dead := src.ForgeBlock(2)
-	blk := src.ForgeBlock(3)
-	c := src.ForgeId()
+	src.ForgeBlock(3)
+	src.ForgeId()
 	src.FreeEntity(dead)
 
 	var ids []Id
@@ -218,8 +218,9 @@ func TestRestoreIDsBlocks(t *testing.T) {
 		}
 	}
 	first := packed[2]
-	if first.GetGeneration() != blk.GetGeneration() || a.GetGeneration() != packed[0].GetGeneration() || c.GetGeneration() != packed[1].GetGeneration() {
-		t.Fatal("RestoreIDs changed a generation")
+	// RestoreIDs gives every id the pack generation (D61, D76).
+	if first.GetGeneration() != packGen || packed[0].GetGeneration() != packGen || packed[1].GetGeneration() != packGen {
+		t.Fatalf("restored generations %d %d %d, want %d", packed[0].GetGeneration(), packed[1].GetGeneration(), first.GetGeneration(), packGen)
 	}
 	if n := dst.FreeEntity(packed[3]); n != 0 {
 		t.Fatalf("FreeEntity of a block member freed %d", n)

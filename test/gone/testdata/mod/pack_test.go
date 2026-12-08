@@ -142,10 +142,13 @@ func TestPackRenumbers(t *testing.T) {
 		}
 	}
 	gold := map[uint64]int{}
+	var packGen uint8
 	for e := range d.DemoEntity.Enum() {
-		if e.Id.GetGeneration() != 1 {
-			t.Fatalf("after pack: id %v, want generation 1", e.Id)
+		// Every live id gets the pack generation, 14 or 15 (D76).
+		if g := e.Id.GetGeneration(); g < 14 || packGen != 0 && g != packGen {
+			t.Fatalf("after pack: id %v, want one pack generation (14 or 15)", e.Id)
 		}
+		packGen = e.Id.GetGeneration()
 		gold[e.Id.GetId()] = e.Data.Gold
 	}
 	if len(gold) != 7 || gold[want[0]] != 2 || gold[want[1]] != 3 || gold[want[2]] != 7 || gold[want[3]] != 8 {
@@ -157,7 +160,8 @@ func TestPackRenumbers(t *testing.T) {
 		}
 	}
 
-	// A second pack of a packed storage changes nothing.
+	// A second pack of a packed storage moves nothing; only the generation
+	// switches to the other pack generation (D76).
 	var ids []ecs.Id
 	for e := range d.DemoEntity.Enum() {
 		ids = append(ids, e.Id)
@@ -165,7 +169,7 @@ func TestPackRenumbers(t *testing.T) {
 	ecs.PackWorlds()
 	i := 0
 	for e := range d.DemoEntity.Enum() {
-		if i >= len(ids) || e.Id != ids[i] {
+		if i >= len(ids) || e.Id.GetId() != ids[i].GetId() || e.Id.GetGeneration() != 14+15-packGen {
 			t.Fatalf("pack of a packed storage moved %v (was %v)", e.Id, ids)
 		}
 		i++
@@ -361,7 +365,12 @@ func TestBlockComponentsPackAndLoad(t *testing.T) {
 		t.Fatalf("Save: %v", err)
 	}
 	check("after the pack", gold(d))
-	if e, ok := ecs.MakeRef[DemoEntity](blk.Id).Load(); !ok || e.Data.Gold != 10 {
+	// The block keeps its numbers; its ids get the pack generation (D76).
+	var packed ecs.Id
+	for e := range d.DemoEntity.Enum() {
+		packed = e.Id
+	}
+	if e, ok := ecs.MakeRef[DemoEntity](blk.Id.SetGeneration(packed.GetGeneration())).Load(); !ok || e.Data.Gold != 10 {
 		t.Fatal("after the pack: the block moved or lost its data")
 	}
 

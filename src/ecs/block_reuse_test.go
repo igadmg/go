@@ -162,7 +162,7 @@ func TestCutBlocksSaveRestore(t *testing.T) {
 
 // The stale mask of a window only grows: reusing a window kept it and
 // freeing it again overwrote it, so an id two block cycles old became
-// current again (instead of after 16 generations).
+// current again (instead of after packGenA generations).
 func TestBlockStaleMaskAccumulates(t *testing.T) {
 	s := MakeBaseStorageWorld(3, 1)
 	s.SetFreeDelay(0)
@@ -175,10 +175,11 @@ func TestBlockStaleMaskAccumulates(t *testing.T) {
 	refB := b
 	s.FreeEntity(b)
 	s.FreeEntity(a)
-	// Generations 1-3 are stale in the merged window; the other 13 are
-	// free. Only then does the 4-bit generation wrap, as for ordinary ids.
+	// Generations 1-3 are stale in the merged window; the other ones below
+	// the pack generations (D76) are free. Only then does the generation
+	// wrap, as for ordinary ids.
 	var seen []Id
-	for range 13 {
+	for range packGenA - 3 {
 		c := s.ForgeBlock(8)
 		seen = append(seen, c)
 		if s.IsCurrent(refB) || s.IsCurrent(a) {

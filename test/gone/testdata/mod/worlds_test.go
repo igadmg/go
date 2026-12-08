@@ -156,7 +156,8 @@ func TestEmptyStorageInWorld(t *testing.T) {
 }
 
 // A world has the storages it declares and no other (D65): LinkWorld does
-// not declare DemoEntity, so it has no storage of it, and saves only Linker.
+// not declare DemoEntity, so it has no storage of it, and saves only Linker
+// and Squaddie.
 func TestUndeclaredEntityHasNoStorage(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	l := NewLinkWorld()
@@ -164,7 +165,7 @@ func TestUndeclaredEntityHasNoStorage(t *testing.T) {
 		t.Fatalf("LinkWorld has a storage of DemoEntity (%T), which it does not declare", s)
 	}
 	storages := l.EcsStorages()
-	if len(storages) != 1 {
-		t.Fatalf("LinkWorld saves %d storages, want 1 (Linker)", len(storages))
+	if len(storages) != 2 {
+		t.Fatalf("LinkWorld saves %d storages, want 2 (Linker, Squaddie)", len(storages))
 	}
 }

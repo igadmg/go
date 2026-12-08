@@ -1,0 +1,33 @@
+package demo
+
+// A pack rewrites every ref of world data once (D76, R21), however many
+// components reach it: Squad values share one slice of refs. Pointers are
+// not followed: Trail rewrites the ref behind its pointer itself, in its
+// EcsRepackIds, which every pack calls.
+
+import "ecs"
+
+type Squad struct {
+	Members []ecs.Ref[DemoEntity]
+}
+
+type Trail struct {
+	To       ecs.Ref[DemoEntity]
+	Next     *Trail
+	Repacked int
+}
+
+// EcsRepackIds rewrites the ref behind Next, which the generated code does
+// not reach. The pointee may be shared or reach itself: that is Trail's own
+// business, and here every Next is a Trail of its own.
+func (c *Trail) EcsRepackIds(fn func(ecs.Id) ecs.Id) {
+	c.Repacked++
+	if c.Next != nil {
+		c.Next.To.Id = fn(c.Next.To.Id)
+	}
+}
+
+type Squaddie entity {
+	S *Squad
+	T *Trail
+}

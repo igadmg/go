@@ -97,7 +97,8 @@ type Linker struct {
 	Link *DemoLink `ecs:"save"`
 }
 type LinkWorld struct {
-	Linker LinkerStorage
+	Linker   LinkerStorage
+	Squaddie SquaddieStorage
 }
 type Overlay struct {
 	ecs.Archetype
@@ -469,6 +470,20 @@ var SharedPos_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.SharedPos",
 	Version: 2,
 }
+var _SquadDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Squad",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Members",
+		Type:  "[]ecs.Ref[DemoEntity]",
+		Flags: 0,
+	}},
+}
+var Squad_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Squad",
+	Version: 1,
+}
 var _SubScreenModelDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.SubScreenModel",
 	Kind:    ecs.KindComponent,
@@ -517,6 +532,28 @@ var _TempLinkDesc = &ecs.TypeDesc{
 }
 var TempLink_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.TempLink",
+	Version: 1,
+}
+var _TrailDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Trail",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "To",
+		Type:  "ecs.Ref[DemoEntity]",
+		Flags: 0,
+	}, {
+		Name:  "Next",
+		Type:  "*Trail",
+		Flags: 0,
+	}, {
+		Name:  "Repacked",
+		Type:  "int",
+		Flags: 0,
+	}},
+}
+var Trail_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Trail",
 	Version: 1,
 }
 var _WatchedDesc = &ecs.TypeDesc{
@@ -5541,8 +5578,8 @@ func EachSharedQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_ShadowEntityType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _ShadowedDesc, _SharedPosDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _ShadowEntityDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
-	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, Shadowed_Type, SharedPos_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Watched_Type})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_ShadowEntityType, &_SquaddieType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _ShadowedDesc, _SharedPosDesc, _SquadDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _TrailDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _ShadowEntityDesc, _SquaddieDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, Shadowed_Type, SharedPos_Type, Squad_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Trail_Type, Watched_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")
@@ -5653,6 +5690,7 @@ func NewLinkWorld() *LinkWorld {
 	_gone_ecs_w := &LinkWorld{}
 	ecs.ClaimWorld(_LinkWorldId, _gone_ecs_w)
 	_gone_ecs_w.Linker.SetWorld(_LinkWorldId)
+	_gone_ecs_w.Squaddie.SetWorld(_LinkWorldId)
 	return _gone_ecs_w
 }
 
@@ -5662,6 +5700,8 @@ func (_gone_ecs_w *LinkWorld) Destroy() {
 	}
 	_gone_ecs_w.Linker.Reset()
 	ecs.UnregisterStorage(_LinkWorldId, _gone_ecs_w.Linker.TypeId(), &_gone_ecs_w.Linker)
+	_gone_ecs_w.Squaddie.Reset()
+	ecs.UnregisterStorage(_LinkWorldId, _gone_ecs_w.Squaddie.TypeId(), &_gone_ecs_w.Squaddie)
 }
 
 func (_gone_ecs_w *LinkWorld) EcsWorldId() ecs.WorldT {
@@ -5669,13 +5709,16 @@ func (_gone_ecs_w *LinkWorld) EcsWorldId() ecs.WorldT {
 }
 
 func (_gone_ecs_w *LinkWorld) EcsStorages() []ecs.SaveStorage {
-	return []ecs.SaveStorage{_gone_ecs_w.Linker.EcsSaveStorage()}
+	return []ecs.SaveStorage{_gone_ecs_w.Linker.EcsSaveStorage(), _gone_ecs_w.Squaddie.EcsSaveStorage()}
 }
 
 func (_gone_ecs_w *LinkWorld) EcsRemapEvents(_gone_ecs_fn func(ecs.Id) ecs.Id) {}
 
 func (_gone_ecs_w *LinkWorld) EcsSave(_gone_ecs_enc ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
 	if _gone_ecs_err := _gone_ecs_w.Linker.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
+		return _gone_ecs_err
+	}
+	if _gone_ecs_err := _gone_ecs_w.Squaddie.SaveFiltered(_gone_ecs_enc, _gone_ecs_filter); _gone_ecs_err != nil {
 		return _gone_ecs_err
 	}
 	return nil
@@ -5696,6 +5739,12 @@ func (_gone_ecs_w *LinkWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_
 				return nil, _gone_ecs_err
 			}
 			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
+		case "gone.test/demo.Squaddie":
+			_gone_ecs_commit, _gone_ecs_err := _gone_ecs_w.Squaddie.EcsLoadPrepareNamed(_gone_ecs_dec, _gone_ecs_remap, _gone_ecs_st)
+			if _gone_ecs_err != nil {
+				return nil, _gone_ecs_err
+			}
+			_gone_ecs_commits = append(_gone_ecs_commits, _gone_ecs_commit)
 		default:
 			if _gone_ecs_err := ecs.SkipStorage(_gone_ecs_dec, _LinkWorldId, _gone_ecs_st); _gone_ecs_err != nil {
 				return nil, _gone_ecs_err
@@ -5705,6 +5754,11 @@ func (_gone_ecs_w *LinkWorld) EcsLoadNamed(_gone_ecs_dec ecs.Decoder, _gone_ecs_
 	if !_gone_ecs_seen["gone.test/demo.Linker"] {
 		_gone_ecs_commits = append(_gone_ecs_commits, func() {
 			_gone_ecs_w.Linker.Reset()
+		})
+	}
+	if !_gone_ecs_seen["gone.test/demo.Squaddie"] {
+		_gone_ecs_commits = append(_gone_ecs_commits, func() {
+			_gone_ecs_w.Squaddie.Reset()
 		})
 	}
 	return func() {

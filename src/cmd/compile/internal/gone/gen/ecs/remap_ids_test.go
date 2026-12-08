@@ -72,7 +72,6 @@ type Node entity {
 		"c.Inner.EcsRemapIds(fn)",
 		"c.Owner.Id = fn(c.Owner.Id)",
 		"for i0 := range c.all { c.all[i0].Id = fn(c.all[i0].Id) }",
-		"if c.next != nil { c.next.EcsRemapIds(fn) }",
 		"if len(c.byRef) > 0 { m0 := make(map[ecs.Ref[Data]]int, len(c.byRef)); for k0, v0 := range c.byRef { var ok bool; if k0.Id, ok = ecs.RemapKey(k0.Id, fn); !ok { continue }; m0[k0] = v0 }; c.byRef = m0 }",
 		"for k0, v0 := range c.named { for i1 := range v0 { v0[i1].Id = fn(v0[i1].Id) }; c.named[k0] = v0 }",
 		"for i0 := range c.grid { c.grid[i0].Id = fn(c.grid[i0].Id) }",
@@ -88,15 +87,17 @@ type Node entity {
 			t.Errorf("output does not contain %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"c.plain", "c.fn", "c.raw", "(c *Ids)", "(c *Pos) EcsRemapIds", "(c *Data) EcsRemapIds"} {
+	for _, bad := range []string{"c.plain", "c.fn", "c.raw", "c.next", "(c *Ids)", "(c *Pos) EcsRemapIds", "(c *Data) EcsRemapIds"} {
 		if strings.Contains(out, bad) {
 			t.Errorf("output contains %q:\n%s", bad, out)
 		}
 	}
 }
 
-// Recursive types settle: a list node that holds an id through itself.
-func TestRemapIdsRecursive(t *testing.T) {
+// D76: a pointer is not followed. A list node keeps the ref it holds by
+// value; a type that reaches refs only through a pointer holds none, so a
+// shared or cyclic pointee is never rewritten twice or forever (R21).
+func TestRemapIdsPointersNotFollowed(t *testing.T) {
 	out, errs := eventSource(t, nil, `package demo
 
 import "ecs"
@@ -115,12 +116,60 @@ type E entity { H *Holder }
 	if len(errs) != 0 {
 		t.Fatalf("errors: %v", errs)
 	}
-	for _, want := range []string{
-		"func (c *Node) EcsRemapIds(fn func(ecs.Id) ecs.Id) { if c.next != nil { c.next.EcsRemapIds(fn) }; c.r.Id = fn(c.r.Id) }",
-		"func (c *Holder) EcsRemapIds(fn func(ecs.Id) ecs.Id) { if c.head != nil { c.head.EcsRemapIds(fn) } }",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output does not contain %q:\n%s", want, out)
+	if want := "func (c *Node) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.r.Id = fn(c.r.Id) }"; !strings.Contains(out, want) {
+		t.Errorf("output does not contain %q:\n%s", want, out)
+	}
+	for _, bad := range []string{"c.next", "c.head", "(c *Holder) EcsRemapIds", "EStorage) EcsRemapIds"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output contains %q:\n%s", bad, out)
+		}
+	}
+}
+
+// D76: a component that declares EcsRepackIds gets it called by its
+// storage's EcsRemapIds, after the generated rewrite, also when the
+// generated code finds no ref in it.
+func TestRepackIds(t *testing.T) {
+	out, errs := eventSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+
+type Node struct {
+	next *Node
+	r    ecs.Ref[Data]
+}
+
+type Path struct {
+	to   ecs.Ref[Data]
+	head *Node
+}
+
+func (c *Path) EcsRepackIds(fn func(ecs.Id) ecs.Id) {}
+
+type Raw struct{ head *Node }
+
+func (c *Raw) EcsRepackIds(fn func(ecs.Id) ecs.Id) {}
+
+type Plain struct{ head *Node }
+
+type E entity {
+	P *Path
+	R *Raw
+	N *Plain
+}
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	want := "func (s *EStorage) EcsRemapIds(fn func(ecs.Id) ecs.Id) { for c := range s.compPath.All() { c.EcsRemapIds(fn); c.EcsRepackIds(fn) }; for c := range s.compRaw.All() { c.EcsRepackIds(fn) } }"
+	if !strings.Contains(out, want) {
+		t.Errorf("output does not contain %q:\n%s", want, out)
+	}
+	for _, bad := range []string{"compPlain.All()", "(c *Raw) EcsRemapIds", "c.head"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output contains %q:\n%s", bad, out)
 		}
 	}
 }
@@ -204,7 +253,7 @@ type Node entity {
 		"c.pairs.EcsRemapIds(fn)",
 		"if !ecs.RemapKeyFunc(fn, func(fn func(ecs.Id) ecs.Id) { k0.EcsRemapIds(fn) }) { continue }",
 		"c.g.EcsRemapIds(fn)",
-		"func (c *Link) EcsCloneIds() { c.Gens = ecs.CloneSlice(c.Gens); if c.P != nil { p0 := *c.P; c.P = &p0 }; c.pairs.EcsCloneIds(); if c.byKey != nil { m0 := make(map[Key][]ecs.Ref[Data], len(c.byKey)); for k0, v0 := range c.byKey { v0 = ecs.CloneSlice(v0); m0[k0] = v0 }; c.byKey = m0 }; c.g.EcsCloneIds(); c.p.EcsCloneIds(); c.More = ecs.CloneSlice(c.More) }",
+		"func (c *Link) EcsCloneIds() { c.Gens = ecs.CloneSlice(c.Gens); c.pairs.EcsCloneIds(); if c.byKey != nil { m0 := make(map[Key][]ecs.Ref[Data], len(c.byKey)); for k0, v0 := range c.byKey { v0 = ecs.CloneSlice(v0); m0[k0] = v0 }; c.byKey = m0 }; c.g.EcsCloneIds(); c.p.EcsCloneIds(); c.More = ecs.CloneSlice(c.More) }",
 		"func (c *LinkDto) EcsRemapIds(fn func(ecs.Id) ecs.Id) { c.To.Id = fn(c.To.Id); for i0 := range c.More { c.More[i0].Id = fn(c.More[i0].Id) } }",
 		"func (c *LinkDto) EcsCloneIds() { c.More = ecs.CloneSlice(c.More) }",
 		"ecs.FilterSaved(vals0, filter)",
@@ -382,8 +431,7 @@ type W world {
 		t.Errorf("warnings: %q", warns)
 	}
 	want := []string{
-		"Unit is an entity handle",    // Holder.unit
-		"Unit is an entity handle",    // Holder.ptr
+		"Unit is an entity handle",    // Holder.unit; Holder.ptr is behind a pointer (D76)
 		"Unit is an entity handle",    // Holder.list
 		"UnitQuery is a query handle", // Holder.byName
 		"UnitQuery is a query handle", // Holder.q
@@ -444,11 +492,12 @@ type HolderEntity entity { H *Holder }
 	}
 }
 
-// A map key that reaches refs through a pointer is an error: Save could
-// not copy it and would rewrite the live value (R11, D67). An ecs.Ref key,
-// or a struct key that holds one by value, is fine.
+// A map key that reaches refs only through a pointer holds none (D76): it
+// is neither an error nor rewritten, so Save never rewrites a live value
+// through a copied key (R11). An ecs.Ref key, or a struct key that holds
+// one by value, is rebuilt.
 func TestMapKeyThroughPointer(t *testing.T) {
-	_, errs, _ := generateSource(t, nil, `package demo
+	out, errs, _ := generateSource(t, nil, `package demo
 
 import "ecs"
 
@@ -469,13 +518,17 @@ type Graph struct {
 
 type G entity { G *Graph }
 `)
-	want := []string{"map key *Edge", "map key Wrap", "map key [2]*Edge"}
-	if len(errs) != len(want) {
-		t.Fatalf("errors = %q, want %d", errs, len(want))
+	if len(errs) != 0 {
+		t.Fatalf("errors = %q, want none", errs)
 	}
-	for i, w := range want {
-		if !strings.Contains(errs[i], "ecs: "+w+" reaches ecs ids through a pointer") || !strings.Contains(errs[i], "(D67)") {
-			t.Errorf("error %d = %q, want %q", i, errs[i], w)
+	for _, want := range []string{"range c.byRef", "range c.byPair"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"c.byPtr", "c.byWrap", "c.byArr", "c.byPlain"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output contains %q:\n%s", bad, out)
 		}
 	}
 }
