@@ -129,11 +129,13 @@ func (_gone_ecs_s *ShadowEntityStorage) Make(_gone_ecs_size ...int) ShadowEntity
 }
 
 func (_gone_ecs_s *ShadowEntityStorage) entityAt(_gone_ecs_id c.Id) ShadowEntity {
-	_gone_ecs_e := ShadowEntity{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.S = _gone_ecs_s.compShadowed.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return ShadowEntity{
+		Archetype: c.Archetype{
+			Id: _gone_ecs_id,
+		},
+		S: _gone_ecs_s.compShadowed.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *ShadowEntityStorage) Enum() func(yield func(ShadowEntity) bool) {

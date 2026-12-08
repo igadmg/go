@@ -1007,11 +1007,13 @@ func (_gone_ecs_s *AlphaStorage) Make(_gone_ecs_size ...int) Alpha {
 }
 
 func (_gone_ecs_s *AlphaStorage) entityAt(_gone_ecs_id ecs.Id) Alpha {
-	_gone_ecs_e := Alpha{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Pos = _gone_ecs_s.compSharedPos.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Alpha{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *AlphaStorage) Enum() func(yield func(Alpha) bool) {
@@ -1295,11 +1297,13 @@ func (_gone_ecs_s *BetaStorage) Make(_gone_ecs_size ...int) Beta {
 }
 
 func (_gone_ecs_s *BetaStorage) entityAt(_gone_ecs_id ecs.Id) Beta {
-	_gone_ecs_e := Beta{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Pos = _gone_ecs_s.compSharedPos.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Beta{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *BetaStorage) Enum() func(yield func(Beta) bool) {
@@ -2320,12 +2324,14 @@ func (_gone_ecs_s *DemoEntityStorage) Make(_gone_ecs_size ...int) DemoEntity {
 }
 
 func (_gone_ecs_s *DemoEntityStorage) entityAt(_gone_ecs_id ecs.Id) DemoEntity {
-	_gone_ecs_e := DemoEntity{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Data = _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc)
-	_gone_ecs_e.When = _gone_ecs_s.compTime.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return DemoEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+		When: _gone_ecs_s.compTime.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
@@ -2613,11 +2619,13 @@ func (_gone_ecs_s *ImportedDataStorage) Make(_gone_ecs_size ...int) ImportedData
 }
 
 func (_gone_ecs_s *ImportedDataStorage) entityAt(_gone_ecs_id ecs.Id) ImportedData {
-	_gone_ecs_e := ImportedData{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Data = _gone_ecs_s.compAccessComponent.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return ImportedData{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compAccessComponent.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *ImportedDataStorage) Enum() func(yield func(ImportedData) bool) {
@@ -3258,11 +3266,13 @@ func (_gone_ecs_s *LinkerStorage) Make(_gone_ecs_size ...int) Linker {
 }
 
 func (_gone_ecs_s *LinkerStorage) entityAt(_gone_ecs_id ecs.Id) Linker {
-	_gone_ecs_e := Linker{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Link = _gone_ecs_s.compDemoLink.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Linker{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Link: _gone_ecs_s.compDemoLink.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *LinkerStorage) Enum() func(yield func(Linker) bool) {
@@ -3547,11 +3557,13 @@ func (_gone_ecs_s *OverlayStorage) Make(_gone_ecs_size ...int) Overlay {
 }
 
 func (_gone_ecs_s *OverlayStorage) entityAt(_gone_ecs_id ecs.Id) Overlay {
-	_gone_ecs_e := Overlay{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Data = _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Overlay{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *OverlayStorage) Enum() func(yield func(Overlay) bool) {
@@ -3843,12 +3855,14 @@ func (_gone_ecs_s *PairEntityStorage) Make(_gone_ecs_size ...int) PairEntity {
 }
 
 func (_gone_ecs_s *PairEntityStorage) entityAt(_gone_ecs_id ecs.Id) PairEntity {
-	_gone_ecs_e := PairEntity{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.A = _gone_ecs_s.compPairA.At(_gone_ecs_loc)
-	_gone_ecs_e.B = _gone_ecs_s.compPairB.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return PairEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		A: _gone_ecs_s.compPairA.At(_gone_ecs_loc),
+		B: _gone_ecs_s.compPairB.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *PairEntityStorage) Enum() func(yield func(PairEntity) bool) {
@@ -4932,11 +4946,13 @@ func (_gone_ecs_s *TempEntityStorage) Make(_gone_ecs_size ...int) TempEntity {
 }
 
 func (_gone_ecs_s *TempEntityStorage) entityAt(_gone_ecs_id ecs.Id) TempEntity {
-	_gone_ecs_e := TempEntity{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.Link = _gone_ecs_s.compTempLink.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return TempEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Link: _gone_ecs_s.compTempLink.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *TempEntityStorage) Enum() func(yield func(TempEntity) bool) {
@@ -5197,11 +5213,13 @@ func (_gone_ecs_s *WatcherStorage) Make(_gone_ecs_size ...int) Watcher {
 }
 
 func (_gone_ecs_s *WatcherStorage) entityAt(_gone_ecs_id ecs.Id) Watcher {
-	_gone_ecs_e := Watcher{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.W = _gone_ecs_s.compWatched.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Watcher{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		W: _gone_ecs_s.compWatched.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *WatcherStorage) Enum() func(yield func(Watcher) bool) {
