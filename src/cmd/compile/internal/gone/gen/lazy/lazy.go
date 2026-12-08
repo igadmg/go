@@ -233,20 +233,8 @@ func validType(lt *lazyType, sink gone.Sink) bool {
 // (name is empty for an import without an explicit name).
 func importSet(f *syntax.File) map[string]bool {
 	set := make(map[string]bool)
-	for _, d := range f.DeclList {
-		imp, ok := d.(*syntax.ImportDecl)
-		if !ok || imp.Path == nil {
-			continue
-		}
-		name := ""
-		if imp.LocalPkgName != nil {
-			name = imp.LocalPkgName.Value
-		}
-		path, err := strconv.Unquote(imp.Path.Value)
-		if err != nil {
-			path = imp.Path.Value
-		}
-		set[name+" "+path] = true
+	for _, i := range gone.ImportsOf(f) {
+		set[i.Name+" "+i.Path] = true
 	}
 	return set
 }

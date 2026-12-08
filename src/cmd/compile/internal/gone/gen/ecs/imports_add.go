@@ -24,12 +24,7 @@ func addImport(f *syntax.File, path, name string) string {
 	if name == "" {
 		name = gone.PackageName(path)
 	}
-	used := make(map[string]bool)
-	for _, d := range f.DeclList {
-		if imp, ok := d.(*syntax.ImportDecl); ok && imp.LocalPkgName != nil {
-			used[imp.LocalPkgName.Value] = true
-		}
-	}
+	used := gone.ImportsOf(f).ExplicitNames()
 	base := "_gone__" + name
 	alias := base
 	for i := 2; used[alias]; i++ {

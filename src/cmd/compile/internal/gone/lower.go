@@ -5,7 +5,6 @@
 package gone
 
 import (
-	"strconv"
 	"strings"
 
 	"cmd/compile/internal/syntax"
@@ -167,24 +166,15 @@ func checkWorldBody(spec *Spec, sink Sink) {
 // miss its export data and fail to build. Explicit imports keep the toolchain
 // contract simple; automatic injection is a later go-command feature.
 func ensureRuntimeImport(file *syntax.File, pos syntax.Pos, sink Sink) (string, bool) {
-	for _, d := range file.DeclList {
-		decl, ok := d.(*syntax.ImportDecl)
-		if !ok || decl.Path == nil {
-			continue
-		}
-		p, err := strconv.Unquote(decl.Path.Value)
-		if err != nil || p != RuntimePath {
-			continue
-		}
-		if decl.LocalPkgName == nil {
+	if imp, ok := ImportsOf(file).ByPath(RuntimePath); ok {
+		switch imp.Name {
+		case "":
 			return runtimePkgName, true
-		}
-		switch decl.LocalPkgName.Value {
 		case ".", "_":
-			goneErrorf(sink, pos, "GONE: %s is imported as %q; use a named import so generated code can refer to it", RuntimePath, decl.LocalPkgName.Value)
+			goneErrorf(sink, pos, "GONE: %s is imported as %q; use a named import so generated code can refer to it", RuntimePath, imp.Name)
 			return "", false
 		default:
-			return decl.LocalPkgName.Value, true
+			return imp.Name, true
 		}
 	}
 
