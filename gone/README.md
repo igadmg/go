@@ -127,7 +127,7 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | `gone/doc/` | документация `00`–`15`, см. ниже |
 | `gone/scripts/` | сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
 | `gone/tools/querygen/` | глобальная query-фаза (`zz_gone_queries.go`); её запускает драйвер `gone` и `ecs-querygen.sh` |
-| `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net,toy}-gen` |
+| `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net}-gen` |
 | `gone/patches/` | снимки `git format-patch` коммитов `gone` (`sync-upstream.sh --snapshot`) |
 | `gone/hooks.manifest` | список всех правок upstream-файлов |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |

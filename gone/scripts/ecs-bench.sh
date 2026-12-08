@@ -24,16 +24,9 @@ if [ ! -x "$gobin" ]; then
 	exit 1
 fi
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=on
 # GONE sources are .gone files: no build tag is needed.
-export GOTOOLCHAIN=local
-export GOPROXY=off
-export GOSUMDB=off
 
 cd "$mod"
 exec "$gobin" test -vet=off -run '^$' -bench . -benchtime="$benchtime" "$@"

@@ -12,10 +12,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -50,6 +52,18 @@ type driver struct {
 
 	// toolID identifies the go command and compiler; see toolchainID.
 	toolID string
+
+	// cacheCollected reports that this run removed the stale round entries
+	// of the cache (collectCache).
+	cacheCollected bool
+
+	// runList is what generate listed for the whole run (go list -deps):
+	// the rounds take their packages from it instead of listing again
+	// (D3), until a round writes or removes a generated file, which
+	// changes the files of its package (runListStale).
+	runList      []*listPackage
+	runPatterns  []string
+	runListStale bool
 
 	// queryOverlay adds the generated query files to the final go command.
 	// It is empty when the query phase produced nothing.
@@ -334,6 +348,53 @@ type listModule struct {
 // dependencies are omitted. Patterns default to ./... .
 func (d *driver) listPackages(patterns []string, deps bool) ([]*listPackage, error) {
 	return d.listPackagesIn(d.cwd, patterns, deps)
+}
+
+// roundPackages returns what go list -deps would list for the patterns of a
+// round: from runList while no generated file changed in this run, else
+// from a new go list. A round's patterns are import paths (generationRounds)
+// or, for .go files, the patterns of the run itself.
+func (d *driver) roundPackages(patterns []string) ([]*listPackage, error) {
+	if d.runList == nil || d.runListStale {
+		return d.listPackages(patterns, true)
+	}
+	if slices.Equal(patterns, d.runPatterns) {
+		return d.runList, nil
+	}
+	byPath := make(map[string]*listPackage, len(d.runList))
+	for _, p := range d.runList {
+		byPath[p.ImportPath] = p
+	}
+	own := make(map[string]bool, len(patterns))
+	for _, pat := range patterns {
+		if byPath[pat] == nil {
+			// Not an import path of the run: list it.
+			return d.listPackages(patterns, true)
+		}
+		own[pat] = true
+	}
+	seen := map[string]bool{}
+	var walk func(path string)
+	walk = func(path string) {
+		p := byPath[path]
+		if p == nil || seen[path] {
+			return
+		}
+		seen[path] = true
+		for _, imp := range p.Imports {
+			walk(imp)
+		}
+	}
+	for _, pat := range patterns {
+		walk(pat)
+	}
+	var out []*listPackage
+	for _, path := range slices.Sorted(maps.Keys(seen)) {
+		c := *byPath[path]
+		c.DepOnly = !own[path]
+		out = append(out, &c)
+	}
+	return out, nil
 }
 
 func (d *driver) listPackagesIn(dir string, patterns []string, deps bool) ([]*listPackage, error) {

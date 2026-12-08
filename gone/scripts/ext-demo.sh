@@ -13,7 +13,6 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 gobin="$root/bin/go"
-driver="$root/bin/gone"
 demo="$root/test/gone/extdemo"
 
 if [ ! -x "$gobin" ]; then
@@ -22,21 +21,14 @@ if [ ! -x "$gobin" ]; then
 	exit 1
 fi
 
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
-
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=on
 export GOWORK=off
-export GOPROXY=off
-export GOSUMDB=off
-export GOTOOLCHAIN=local
 
-if [ ! -x "$driver" ]; then
-	"$gobin" build -o "$driver" cmd/gone
-fi
+# Built every run: go build is a no-op when cmd/gone is up to date, and a
+# driver left from an older tree would test old code.
+driver="$root/bin/gone$goexe"
+"$gobin" build -o "$driver" cmd/gone
 
 cd "$demo"
 

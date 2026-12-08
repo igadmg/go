@@ -28,12 +28,8 @@ if [ "$#" -eq 0 ]; then
 	set -- "$root/test/gone/testdata/ecs-demo" "$root/test/gone/testdata/mod"
 fi
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=off
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
 
 tmp=$(mktemp "${TMPDIR:-/tmp}/gone-querygen.XXXXXX")
 trap 'rm -f "$tmp"' EXIT INT TERM

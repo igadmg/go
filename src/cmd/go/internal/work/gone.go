@@ -16,15 +16,13 @@ import (
 	"cmd/go/internal/cfg"
 	"cmd/go/internal/load"
 	"cmd/go/internal/str"
+	"cmd/internal/objabi"
 )
 
 // goneStateFiles are files the GONE ECS generator keeps next to the package
 // sources (and in version control). The compiler reads the schema manifest
 // to number type versions and rewrites both files after generation.
-var goneStateFiles = []string{
-	"0.gone_schema.json",
-	"0.gone_meta.json",
-}
+var goneStateFiles = objabi.GoneStateFiles()
 
 // goneActionInputs adds the GONE state files of p to the compile action ID.
 //

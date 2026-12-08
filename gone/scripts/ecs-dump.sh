@@ -53,16 +53,9 @@ mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=on
 # GONE sources are .gone files: no build tag is needed.
-export GOTOOLCHAIN=local
-export GOPROXY=off
-export GOSUMDB=off
 
 # A dump is written only when the compiler really runs. go build would reuse
 # the object cached by the previous dump and write nothing, so ask for a

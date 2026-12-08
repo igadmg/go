@@ -59,6 +59,8 @@ func (d *driver) generate(patterns []string) error {
 	if err != nil {
 		return err
 	}
+	d.runList, d.runPatterns, d.runListStale = listed, patterns, false
+	defer func() { d.runList, d.runPatterns = nil, nil }()
 	known, genPatterns := generationScope(listed, patterns)
 
 	prev, err := d.loadState()
@@ -133,6 +135,7 @@ func (d *driver) generate(patterns []string) error {
 				} else if err := writeAtomic(name, []byte(f.Content)); err != nil {
 					return fmt.Errorf("writing %s: %v", name, err)
 				} else {
+					d.runListStale = true
 					fmt.Fprintf(os.Stderr, "gone: %s: wrote %s\n", f.Package, f.Name)
 				}
 				if next.Files[f.Package] == nil {
@@ -144,6 +147,7 @@ func (d *driver) generate(patterns []string) error {
 		// Before the next round reads them: a file this round no longer
 		// produces must not stay in the export data of its importers.
 		if hasStale(prev, next, round.pkgs) {
+			d.runListStale = true
 			if err := d.removeStale(prev, next, round.pkgs); err != nil {
 				return err
 			}
@@ -549,7 +553,9 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 	}
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = d.cwd
-	cmd.Env = append(d.env(), "GONE_OVERLAY="+overlayPath, "GONE_GO="+d.goCmd)
+	// The overlay goes by -overlay only; GONE_OVERLAY is the editor's and the
+	// fallback of a generator run by hand (E5).
+	cmd.Env = append(d.env(), "GONE_GO="+d.goCmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

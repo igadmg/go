@@ -115,7 +115,7 @@ dry run; would execute:
   git -C $root rebase --onto $new_ref $old_ref gone
   (rewrite gone/upstream.lock: branch/version/commit of $new_ref)
   $root/gone/scripts/check-hooks.sh --enforce --base $new_ref
-  (rebuild the toolchain: src/make.bash, or src/make.bat on Windows)
+  $root/gone/scripts/rebuild.sh --quiet
   $root/gone/scripts/test.sh
 
 Run again with --apply to do it.
@@ -182,17 +182,7 @@ echo "== upstream.lock: branch=$new_branch version=${new_version:-unknown} commi
 # test.sh uses bin/go and the installed compiler: rebuild them from the
 # rebased sources first, or the tests exercise the old toolchain.
 echo "== rebuilding the toolchain"
-case "$(uname -s)" in
-MINGW* | MSYS* | CYGWIN*)
-	# make.bash refuses to run under MinGW/MSYS.
-	# .\make.bat, not make.bat: with NoDefaultCurrentDirectoryInExePath
-	# set, cmd does not look for commands in the current directory.
-	(cd "$root/src" && cmd //c '.\make.bat')
-	;;
-*)
-	(cd "$root/src" && ./make.bash)
-	;;
-esac
+"$root/gone/scripts/rebuild.sh" --quiet
 "$root/gone/scripts/test.sh"
 
 echo "== range-diff (pre-rebase commits vs post-rebase commits)"

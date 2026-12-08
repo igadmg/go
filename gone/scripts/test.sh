@@ -23,13 +23,7 @@ if [ ! -x "$gobin" ]; then
 	exit 1
 fi
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
-# Keep build artifacts inside a writable temp area; the sandbox may mount
-# the default ~/.cache/go-build read-only.
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 # The fork is a GOROOT tree, not a module. In module mode the go command
 # refuses to resolve cmd/... packages ("not in std").
 export GO111MODULE=off
@@ -59,7 +53,7 @@ echo "== go/build dependency rules for the new std packages"
 "$gobin" test -count=1 -run TestDependencies go/build
 
 echo "== go build cmd/compile/gonefmt"
-"$gobin" build -o "$root/bin/gonefmt" cmd/compile/gonefmt
+"$gobin" build -o "$root/bin/gonefmt$goexe" cmd/compile/gonefmt
 
 echo "== gonefmt smoke test"
 tmp=$(mktemp -d)
@@ -73,7 +67,7 @@ type X struct {
 
 func (x X) Get() int { return x.A }
 EOF
-"$root/bin/gonefmt" "$tmp/x.go" >/dev/null
+"$root/bin/gonefmt$goexe" "$tmp/x.go" >/dev/null
 
 echo "== go list -export of a package of .gone files only"
 # External generators type-check against this export data; a package with
@@ -89,7 +83,7 @@ if [ -z "$export_file" ]; then
 fi
 echo "== go build cmd/gone and driver unit tests"
 "$gobin" test -count=1 cmd/gone
-"$gobin" build -o "$root/bin/gone" cmd/gone
+"$gobin" build -o "$root/bin/gone$goexe" cmd/gone
 
 echo "== go test gone/ext (external generators)"
 (
@@ -105,8 +99,8 @@ echo "== gog component conformance (gfx)"
 (
 	cd "$root/test/gone/gogtest"
 	GO111MODULE=on GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
-		"$root/bin/gone" test -count=1 ./...
-	"$root/bin/gone" clean >/dev/null
+		"$root/bin/gone$goexe" test -count=1 ./...
+	"$root/bin/gone$goexe" clean >/dev/null
 )
 
 echo "== golden tests"
@@ -126,6 +120,9 @@ echo "== GONE state files and go test"
 
 echo "== console ECS demo"
 "$root/gone/scripts/ecs-demo.sh" --quiet
+
+echo "== gogen differential (accessors of game/np/ui, then the full API)"
+"$root/gone/scripts/gogen-diff.sh" --check-only
 "$root/test/gone/gogen-diff/full/check.sh"
 
 echo "== ok"

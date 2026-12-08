@@ -6,6 +6,7 @@ package main
 
 import (
 	"bytes"
+	"cmd/internal/objabi"
 	"cmd/internal/quoted"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // materializedManifest is the driver's copy of the compiler's
@@ -62,7 +64,8 @@ type overlay struct {
 // is not an error here: the compiler writes the artifact before the type
 // check. A missing manifest is an error.
 func (d *driver) materialize(patterns []string) ([]*materializedPackage, string, error) {
-	pkgs, err := d.listPackages(patterns, true)
+	d.collectCache()
+	pkgs, err := d.roundPackages(patterns)
 	if err != nil {
 		return nil, "", err
 	}
@@ -104,6 +107,9 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	overlayName := filepath.Join(d.cache, "overlay-"+key+".json")
 	if old, err := os.ReadFile(hashName); err == nil && strings.TrimSpace(string(old)) == hash {
 		if mat, err := d.reuseMaterialized(own); err == nil {
+			// A used entry is fresh for collectCache.
+			now := time.Now()
+			os.Chtimes(hashName, now, now)
 			if err := d.writeOverlay(overlayName, mat, blanked); err != nil {
 				return nil, "", err
 			}
@@ -373,7 +379,7 @@ func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, erro
 		for _, name := range p.CgoFiles {
 			names = append(names, filepath.Join(p.Dir, name))
 		}
-		for _, name := range []string{"0.gone_schema.json", "0.gone_meta.json"} {
+		for _, name := range objabi.GoneStateFiles() {
 			name = filepath.Join(p.Dir, name)
 			if fileExists(name) {
 				names = append(names, name)
@@ -409,16 +415,56 @@ func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, erro
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// toolchainID identifies the go command and compiler that materialize
-// packages. A rebuilt compiler can lower the same sources differently, so it
-// must invalidate the cache like a source change does. Size and mtime are
-// enough: rebuild.sh and go install rewrite the binaries.
+// cacheMaxAge is how long a round entry of the cache (materialize-<key>.hash,
+// overlay-<key>.json) lives without a run that uses it (D12). A key is the
+// hash of a round's patterns, so every distinct command line adds one.
+const cacheMaxAge = 7 * 24 * time.Hour
+
+// collectCache removes, once per run, the round entries of the cache that no
+// run used for cacheMaxAge. An entry in use is rewritten or touched by every
+// run that uses it; gone clean still removes everything.
+func (d *driver) collectCache() {
+	if d.cacheCollected || d.cache == "" {
+		return
+	}
+	d.cacheCollected = true
+	entries, err := os.ReadDir(d.cache)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		round := strings.HasPrefix(name, "materialize-") && strings.HasSuffix(name, ".hash") ||
+			strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json")
+		if !round || e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) < cacheMaxAge {
+			continue
+		}
+		os.Remove(filepath.Join(d.cache, name))
+	}
+}
+
+// toolchainID identifies the compiler that materializes packages. A rebuilt
+// compiler can lower the same sources differently, so it must invalidate the
+// cache like a source change does. The compiler's -V=full line carries its
+// content id (gone-content=..., buildID=... for devel builds), the same id
+// cmd/go keys its build cache with (D13). Without it the size and mtime of
+// the go command and the compiler stand in.
 func (d *driver) toolchainID() string {
 	if d.goCmd == "" {
 		return ""
 	}
 	if d.toolID != "" {
 		return d.toolID
+	}
+	if out, err := d.goOutput("tool", "compile", "-V=full"); err == nil {
+		if line := strings.TrimSpace(string(out)); strings.Contains(line, "gone-content=") || strings.Contains(line, "buildID=") {
+			d.toolID = line
+			return d.toolID
+		}
 	}
 	names := []string{d.goCmd}
 	if out, err := d.goOutput("env", "GOTOOLDIR"); err == nil {
