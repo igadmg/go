@@ -62,18 +62,52 @@ type goArg struct {
 	end int
 }
 
+// argMode says how a bare "--" is read, which differs between go commands.
+type argMode int
+
+const (
+	// buildArgs is go build, go run and gone generate: the flag package
+	// ends the flags at "--", and the arguments after it are packages or
+	// files (for go run, the target and then the program's arguments). A
+	// "--" after a package is itself a positional argument: the flags ended
+	// at the package already.
+	buildArgs argMode = iota
+	// testArgs is go test: "--" and everything after it go to the test
+	// binary (cmd/go/internal/test/testflag.go).
+	testArgs
+)
+
 // scanArgs walks go build/test/run arguments the way the go command reads
 // them, as far as the driver needs: known value flags take the next argument,
-// all other flags are booleans, and -args (or a bare "--") ends the
-// arguments of the go command. It is best-effort: it never fails.
-func scanArgs(args []string) iter.Seq[goArg] {
+// all other flags are booleans, -args ends the arguments of the go command,
+// and "--" is read as mode says. It is best-effort: it never fails.
+func scanArgs(args []string, mode argMode) iter.Seq[goArg] {
 	return func(yield func(goArg) bool) {
+		positional := false
 		for i := 0; i < len(args); i++ {
 			arg := args[i]
 			if arg == "--" {
-				return
+				if mode == testArgs {
+					return
+				}
+				if !positional {
+					// The rest are packages or files, even those that
+					// look like flags.
+					for j := i + 1; j < len(args); j++ {
+						if !yield(goArg{value: args[j], hasValue: true, end: j + 1}) {
+							return
+						}
+					}
+					return
+				}
+				// After a package, "--" is one more positional argument.
+				if !yield(goArg{value: arg, hasValue: true, end: i + 1}) {
+					return
+				}
+				continue
 			}
 			if !strings.HasPrefix(arg, "-") || arg == "-" {
+				positional = true
 				if !yield(goArg{value: arg, hasValue: true, end: i + 1}) {
 					return
 				}
@@ -108,9 +142,9 @@ func normalizeFlag(name string) string {
 
 // packageArgs extracts the package patterns (or .go files) from go
 // build/test arguments.
-func packageArgs(args []string) []string {
+func packageArgs(args []string, mode argMode) []string {
 	var out []string
-	for a := range scanArgs(args) {
+	for a := range scanArgs(args, mode) {
 		if a.name == "" {
 			out = append(out, a.value)
 		}
@@ -118,24 +152,42 @@ func packageArgs(args []string) []string {
 	return out
 }
 
-// runTarget returns the first package/file argument of go run and the
-// arguments of the go command (up to and including the target). Everything
-// after the target belongs to the program, not to the build.
-func runTarget(args []string) (target string, goArgs []string) {
-	for a := range scanArgs(args) {
-		if a.name == "" {
-			return a.value, args[:a.end]
+// runTarget returns the target of go run and the arguments of the go command
+// (up to and including the target). Like the go command
+// (cmd/go/internal/run), the target is every leading .go file argument, or
+// else the first package argument. Everything after the target belongs to
+// the program, not to the build.
+func runTarget(args []string) (targets []string, goArgs []string) {
+	end := 0
+	for a := range scanArgs(args, buildArgs) {
+		if a.name != "" {
+			if len(targets) > 0 {
+				break // a flag of the program
+			}
+			continue
 		}
+		if !strings.HasSuffix(a.value, ".go") {
+			if len(targets) == 0 {
+				return []string{a.value}, args[:a.end]
+			}
+			break
+		}
+		targets = append(targets, a.value)
+		end = a.end
 	}
-	return "", args
+	if len(targets) == 0 {
+		return nil, args
+	}
+	return targets, args[:end]
 }
 
 // extractTags returns the value of the last -tags (or --tags) flag in args.
 // Only the generation side uses it; the final go command receives the
-// original args.
+// original args. The flags end at "--" in every go command, so the mode
+// does not matter here.
 func extractTags(args []string) string {
 	tags := ""
-	for a := range scanArgs(args) {
+	for a := range scanArgs(args, buildArgs) {
 		if a.name == "-tags" {
 			tags = a.value
 		}
@@ -154,7 +206,7 @@ func extractTags(args []string) string {
 // replaces the one from GOFLAGS rather than merging with it.
 func forwardedFlags(args []string) []string {
 	var out []string
-	for a := range scanArgs(args) {
+	for a := range scanArgs(args, buildArgs) {
 		switch a.name {
 		case "-mod", "-modfile":
 			if a.hasValue {

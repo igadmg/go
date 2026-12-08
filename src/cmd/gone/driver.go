@@ -59,6 +59,12 @@ type driver struct {
 	// into ide-overlay.json for the editor, which reads one manifest.
 	overlayPaths []string
 
+	// userFlags is the GOFLAGS the user set: the environment variable or, if
+	// it is empty, the go env config file (go env -w). userFlagsOK reports
+	// whether it was read; see userGOFLAGS.
+	userFlags   string
+	userFlagsOK bool
+
 	cfg *Config
 }
 
@@ -151,45 +157,102 @@ func fileExists(name string) bool {
 // missing toolchain from being downloaded; the driver is part of the
 // toolchain it drives.
 func (d *driver) env() []string {
+	env := baseEnv()
+	if d.tags == "" && len(d.flags) == 0 {
+		return env
+	}
+	return setEnv(env, "GOFLAGS", d.goflags())
+}
+
+// baseEnv is the environment of the driver plus GOTOOLCHAIN=local.
+func baseEnv() []string {
 	env := os.Environ()
 	if os.Getenv("GOTOOLCHAIN") == "" {
 		env = append(env, "GOTOOLCHAIN=local")
 	}
-	if d.tags != "" {
-		env = setEnvFlag(env, "GOFLAGS", "-tags="+d.tags)
-	}
-	for _, f := range d.flags {
-		env = setEnvFlag(env, "GOFLAGS", f)
-	}
 	return env
 }
 
+// goflags returns the GOFLAGS of the driver's go commands: the user's GOFLAGS
+// followed by -tags and the module flags of the command line.
+//
+// A non-empty GOFLAGS variable replaces the GOFLAGS of the go env config file
+// as a whole: the go command reads the file only when the variable is empty.
+// So the user's flags are taken as the go command would take them, from the
+// variable or else from the file. Otherwise `go env -w GOFLAGS=-mod=vendor`
+// would be lost as soon as the command line has -tags.
+func (d *driver) goflags() string {
+	v := d.userGOFLAGS()
+	if d.tags != "" {
+		v = appendFlag(v, "-tags="+d.tags)
+	}
+	for _, f := range d.flags {
+		v = appendFlag(v, f)
+	}
+	return v
+}
+
+// userGOFLAGS returns the GOFLAGS the user set (see driver.userFlags). The
+// go env config file is read by `go env GOFLAGS` with the driver's own
+// environment, once.
+func (d *driver) userGOFLAGS() string {
+	if d.userFlagsOK {
+		return d.userFlags
+	}
+	d.userFlagsOK = true
+	d.userFlags = os.Getenv("GOFLAGS")
+	if d.userFlags != "" || d.goCmd == "" {
+		return d.userFlags
+	}
+	cmd := exec.Command(d.goCmd, "env", "GOFLAGS")
+	cmd.Dir = d.cwd
+	cmd.Env = baseEnv()
+	if out, err := cmd.Output(); err == nil {
+		d.userFlags = strings.TrimSpace(string(out))
+	}
+	return d.userFlags
+}
+
 // setFlags records the flags of a go build/test/run command line that the
-// driver's own go commands need too.
+// driver's own go commands need too. A relative -modfile is made absolute:
+// the go command resolves it against its working directory, and the driver
+// runs some go commands in the module root rather than in d.cwd.
 func (d *driver) setFlags(args []string) {
 	d.tags = extractTags(args)
 	d.flags = forwardedFlags(args)
+	for i, f := range d.flags {
+		if v, ok := strings.CutPrefix(f, "-modfile="); ok && v != "" && !filepath.IsAbs(v) && d.cwd != "" {
+			d.flags[i] = "-modfile=" + filepath.Join(d.cwd, v)
+		}
+	}
 }
 
-// setEnvFlag appends one flag to an environment variable made of
-// space-separated flags (GOFLAGS, split by the go command with
-// cmd/internal/quoted), adding the variable if it is absent. The flag is
-// quoted if it needs to be.
-func setEnvFlag(env []string, key, flag string) []string {
+// appendFlag appends one flag to a list of space-separated flags (GOFLAGS,
+// split by the go command with cmd/internal/quoted). The flag is quoted if it
+// needs to be.
+func appendFlag(list, flag string) string {
 	quotedFlag, err := quoted.Join([]string{flag})
 	if err != nil {
 		// A flag with both quote characters cannot be quoted; pass it as
 		// it is and let the go command report it.
 		quotedFlag = flag
 	}
+	if list == "" {
+		return quotedFlag
+	}
+	return list + " " + quotedFlag
+}
+
+// setEnv sets key=value in env, replacing an existing entry.
+func setEnv(env []string, key, value string) []string {
 	prefix := key + "="
 	for i, kv := range env {
 		if strings.HasPrefix(kv, prefix) {
-			env[i] = kv + " " + quotedFlag
+			env[i] = prefix + value
 			return env
 		}
 	}
-	return append(env, prefix+quotedFlag)
+	return append(env, prefix+value)
 }
 
 func (d *driver) command(args ...string) *exec.Cmd {
