@@ -71,3 +71,11 @@ type Things []ecs.Ref[Thing]
 type ThingFunc struct {
 	Get func() ecs.Ref[Thing]
 }
+
+// ThingRefs and ThingPair are aliases: an alias declares no methods, so an
+// importer's component walks the type the alias stands for (R24).
+type ThingRefs = []ecs.Ref[Thing]
+
+type ThingPair = struct {
+	A, B ecs.Ref[Thing]
+}

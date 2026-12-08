@@ -113,18 +113,38 @@ func SkipMigrated(dec Decoder, typeName string) error {
 }
 
 // removedStorages are the entity types removed from the program whose saved
-// data Load drops (RegisterRemovedStorage).
-var removedStorages = map[string]bool{}
+// data Load drops (RegisterRemovedStorage); removedIn, per world name, the
+// types removed from one world only (RegisterRemovedStorageIn).
+var (
+	removedStorages = map[string]bool{}
+	removedIn       = map[string]map[string]bool{}
+)
 
 // RegisterRemovedStorage declares that the entity type typeName (the full
 // name, as in SaveStorage.Name) was removed from the program: Load skips
 // its section in an older save instead of failing, and a ref to one of its
 // entities loads as InvalidId. Without it such a save is not loaded: a
-// renamed type would otherwise lose its data silently. It is meant to be
-// called from init.
+// renamed type would otherwise lose its data silently. It covers only a
+// type the program no longer has: a type that moved to another world is
+// dropped from its old world with RegisterRemovedStorageIn (D78). It is
+// meant to be called from init.
 func RegisterRemovedStorage(typeName string) {
 	migrationMu.Lock()
 	removedStorages[typeName] = true
+	migrationMu.Unlock()
+}
+
+// RegisterRemovedStorageIn declares that the storage of the entity type
+// typeName was removed from the world named world, while the type may stay
+// in the program, in another world: Load skips its section of that world
+// and a ref into it loads as InvalidId (D78). It is meant to be called from
+// init.
+func RegisterRemovedStorageIn(world, typeName string) {
+	migrationMu.Lock()
+	if removedIn[world] == nil {
+		removedIn[world] = map[string]bool{}
+	}
+	removedIn[world][typeName] = true
 	migrationMu.Unlock()
 }
 
@@ -136,10 +156,33 @@ func IsRemovedStorage(typeName string) bool {
 	return removedStorages[typeName]
 }
 
-// errRemovedStorage is the error for a saved storage the world does not
-// have and that was not declared removed.
-func errRemovedStorage(world, typeName string) error {
+// checkRemovedStorage returns nil if the saved storage typeName of the
+// world named world, which the world does not have, may be skipped: it was
+// removed from that world, or the type was removed and the program has no
+// such type (D78). Else the save is invalid.
+func checkRemovedStorage(world, typeName string) error {
+	migrationMu.RLock()
+	inWorld, removed := removedIn[world][typeName], removedStorages[typeName]
+	migrationMu.RUnlock()
+	if inWorld {
+		return nil
+	}
+	if typeInProgram(typeName) {
+		return fmt.Errorf("%w: world %s has no storage %s, but the program has the type: if it moved to another world, call ecs.RegisterRemovedStorageIn(%q, %q) to drop its saved data in %s", ErrInvalidSave, world, typeName, world, typeName, world)
+	}
+	if removed {
+		return nil
+	}
 	return fmt.Errorf("%w: world %s has no storage %s; if the type was removed, call ecs.RegisterRemovedStorage(%q) to drop its saved data", ErrInvalidSave, world, typeName, typeName)
+}
+
+// typeInProgram reports whether an entity type of the program has the full
+// name typeName.
+func typeInProgram(typeName string) bool {
+	registerMu.Lock()
+	defer registerMu.Unlock()
+	_, ok := EcsEntitiesByName[typeName]
+	return ok
 }
 
 // SkipStorage consumes the section of a saved storage whose entity type was
@@ -147,9 +190,9 @@ func errRemovedStorage(world, typeName string) error {
 // saved component, none of which needs its type to exist. Generated
 // EcsLoadNamed calls it for a storage the world does not declare.
 func SkipStorage(dec Decoder, world WorldT, st SaveStorage) error {
-	if !IsRemovedStorage(st.Name) {
-		name, _ := WorldName(world)
-		return errRemovedStorage(name, st.Name)
+	name, _ := WorldName(world)
+	if err := checkRemovedStorage(name, st.Name); err != nil {
+		return err
 	}
 	for range 2 + len(st.Components) {
 		if err := dec.Decode(nil); err != nil {

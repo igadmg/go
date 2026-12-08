@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ecs"
+	"gone.test/demo/other"
 )
 
 // R21: two components share a slice of refs, and a pack moves the entities
@@ -69,6 +70,43 @@ func TestRepackIds(t *testing.T) {
 		for name, r := range map[string]ecs.Ref[DemoEntity]{"To": s.T.To, "Next.To": s.T.Next.To} {
 			if e, ok := r.Load(); !ok || e.Data.Gold != 5 {
 				t.Errorf("%s = %v after pack (ok %v), want the entity with Gold 5", name, r.Id, ok)
+			}
+		}
+	}
+}
+
+// R24: refs kept through aliases of another package, a slice and a struct
+// literal type, are rewritten by a pack like refs of a local type.
+func TestPackForeignAlias(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	o := other.NewOtherWorld()
+	o.Thing.SetFreeDelay(0)
+	hole := o.Thing.Make()
+	a := o.Thing.Make()
+	b := o.Thing.Make()
+	a.Data.Value = 1
+	b.Data.Value = 2
+	o.Thing.Free(hole) // a and b move down by one
+
+	w := NewLinkWorld()
+	s := w.Squaddie.Make()
+	s.R.Things = other.ThingRefs{a.Ref(), b.Ref()}
+	s.R.Pair = other.ThingPair{A: b.Ref(), B: a.Ref()}
+
+	ecs.PackWorlds()
+
+	for s := range w.Squaddie.Enum() {
+		for name, c := range map[string]struct {
+			r    ecs.Ref[other.Thing]
+			want int
+		}{
+			"Things[0]": {s.R.Things[0], 1},
+			"Things[1]": {s.R.Things[1], 2},
+			"Pair.A":    {s.R.Pair.A, 2},
+			"Pair.B":    {s.R.Pair.B, 1},
+		} {
+			if e, ok := c.r.Load(); !ok || e.Data.Value != c.want {
+				t.Errorf("%s = %v after pack (ok %v), want the thing with Value %d", name, c.r.Id, ok, c.want)
 			}
 		}
 	}

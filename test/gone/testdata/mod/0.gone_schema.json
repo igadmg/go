@@ -80,6 +80,10 @@
       "version": 2,
       "hash": "18789c599ce644679bb033059e54eaac"
     },
+    "gone.test/demo.Roster": {
+      "version": 1,
+      "hash": "0d567995ad168425ba387efa5d3940cc"
+    },
     "gone.test/demo.ScreenLayout": {
       "version": 2,
       "hash": "5a4900eeddd90e4dfe66f535d06b6494"
@@ -117,8 +121,8 @@
       "hash": "14fde3a34a1dbf95e2a8a868a4fd8ccb"
     },
     "gone.test/demo.Squaddie": {
-      "version": 1,
-      "hash": "e56655bf043d97befa563f8c7155760e"
+      "version": 2,
+      "hash": "c394fcf589998d6e792b7005056ddd15"
     },
     "gone.test/demo.SubScreen": {
       "version": 2,

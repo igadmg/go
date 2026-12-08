@@ -80,6 +80,32 @@ type IdRemap struct {
 	// numbers maps the saved ids of each loaded storage, keyed by its
 	// current type and world, to the ids the load gives them (D61).
 	numbers map[storageKey]map[uint64]reissued
+
+	// skipped are the storages whose section the load skipped, keyed by
+	// their saved type and world: a ref into one maps to InvalidId (D78).
+	skipped map[storageKey]bool
+}
+
+// skippedStorage is a saved storage whose section Load skips: its world id
+// in the save and its type name.
+type skippedStorage struct {
+	world WorldT
+	name  string
+}
+
+// skip records that the section of the storage typeName of the saved world
+// was skipped: a ref into it maps to InvalidId, even when the type lives on
+// in another world (D78). types is the type table of the save.
+func (m *IdRemap) skip(types []SaveTypeId, world WorldT, typeName string) {
+	for _, t := range types {
+		if t.Name == typeName {
+			if m.skipped == nil {
+				m.skipped = map[storageKey]bool{}
+			}
+			m.skipped[storageKey{world: world, typ: t.Id}] = true
+			return
+		}
+	}
 }
 
 // reissued is one entity of a load: its id in the save (without the Stored
@@ -138,7 +164,7 @@ func (m *IdRemap) OrLocal() *IdRemap {
 // IsIdentity reports whether the mapping leaves every id unchanged: types
 // and worlds keep their ids and no storage was loaded into it.
 func (m *IdRemap) IsIdentity() bool {
-	return m == nil || m.identity && len(m.numbers) == 0
+	return m == nil || m.identity && len(m.numbers) == 0 && len(m.skipped) == 0
 }
 
 // Id maps one saved id: its type and world to the current ones, then, for
@@ -149,6 +175,9 @@ func (m *IdRemap) IsIdentity() bool {
 func (m *IdRemap) Id(id Id) Id {
 	if m.IsIdentity() || id.IsNull() || id.IsRemote() {
 		return id
+	}
+	if m.skipped[storageKey{world: id.GetWorld(), typ: id.GetType()}] {
+		return InvalidId // its section was skipped (D78)
 	}
 	if !m.identity {
 		t, ok := m.types[id.GetType()]

@@ -632,6 +632,58 @@ type E entity { H *H }
 	}
 }
 
+// An alias of another package declares no methods: the type it stands for
+// is walked as a type of this package, its qualifiers becoming imports of
+// the generated file (R24). An alias the imports do not expand still needs
+// methods.
+func TestForeignAliasExpanded(t *testing.T) {
+	ecsQ := map[string]string{"p0": "ecs", "p1": "x/o"}
+	imps := namedImports{
+		fakeImports: fakeImports{},
+		named: map[string]gone.ImportedNamed{
+			"x/o.Refs":   {HoldsRefs: true, Alias: "[]p0.Ref[p1.T]", AliasImports: ecsQ},
+			"x/o.ByRef":  {HoldsRefs: true, Alias: "map[p0.Ref[p1.T]]int", AliasImports: ecsQ},
+			"x/o.Pair":   {HoldsRefs: true, Alias: "struct{A p0.Ref[p1.T]; N int}", AliasImports: ecsQ},
+			"x/o.Opaque": {HoldsRefs: true}, // an alias not expanded
+		},
+	}
+	out, errs := eventSource(t, imps, `package demo
+
+import (
+	"ecs"
+	"x/o"
+)
+
+type Data struct{ X int }
+type H struct {
+	refs  o.Refs
+	by    o.ByRef
+	pair  o.Pair
+	opq   o.Opaque
+	_r    ecs.Ref[Data]
+}
+type E entity { H *H }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "x/o.Opaque holds ecs ids but has no EcsRemapIds") {
+		t.Errorf("errors = %q, want one about x/o.Opaque", errs)
+	}
+	for _, want := range []string{
+		"c.refs[i0].Id = fn(c.refs[i0].Id)",
+		"c.pair.A.Id = fn(c.pair.A.Id)",
+		"c.refs = ecs.CloneSlice(c.refs)",
+		"m0 := make(map[ecs.Ref[o.T]]int, len(c.by))", // the existing import of x/o
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output does not contain %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"c.refs.EcsRemapIds", "c.by.EcsRemapIds", "c.pair.EcsRemapIds", "p0.", "p1."} {
+		if strings.Contains(out, bad) {
+			t.Errorf("output contains %q:\n%s", bad, out)
+		}
+	}
+}
+
 // generateFiles is eventSource for a package of several files.
 func generateFiles(t *testing.T, imports gone.Imports, srcs ...string) (string, []string) {
 	t.Helper()

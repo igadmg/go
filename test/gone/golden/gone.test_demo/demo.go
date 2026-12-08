@@ -392,6 +392,24 @@ var PairB_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.PairB",
 	Version: 1,
 }
+var _RosterDesc = &ecs.TypeDesc{
+	Name:    "gone.test/demo.Roster",
+	Kind:    ecs.KindComponent,
+	Version: 1,
+	Fields: []ecs.FieldDesc{{
+		Name:  "Things",
+		Type:  "other.ThingRefs",
+		Flags: 0,
+	}, {
+		Name:  "Pair",
+		Type:  "other.ThingPair",
+		Flags: 0,
+	}},
+}
+var Roster_Type = &ecs.TypeId{
+	Name:    "gone.test/demo.Roster",
+	Version: 1,
+}
 var _ScreenLayoutDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.ScreenLayout",
 	Kind:    ecs.KindComponent,
@@ -5578,8 +5596,8 @@ func EachSharedQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[SharedQuery] {
 var EcsPackage *ecs.Package
 
 func RegisterWorld() {
-	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_ShadowEntityType, &_SquaddieType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _ShadowedDesc, _SharedPosDesc, _SquadDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _TrailDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _ShadowEntityDesc, _SquaddieDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
-	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, Shadowed_Type, SharedPos_Type, Squad_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Trail_Type, Watched_Type})
+	EcsPackage = ecs.RegisterPackage("gone.test/demo", []*ecs.TypeId{&_AlphaType, &_BetaType, &_ButtonType, &_DeepScreenType, &_DemoEntityType, &_ImportedDataType, &_KnobType, &_LinkerType, &_OverlayType, &_PairEntityType, &_PlainScreenType, &_ShadowEntityType, &_SquaddieType, &_SubScreenType, &_TempEntityType, &_WatcherType}, []*ecs.TypeDesc{_ClicksDesc, _DeepViewDesc, _DemoComponentDesc, _DemoLinkDesc, _FancyLabelDesc, _PairADesc, _PairBDesc, _RosterDesc, _ScreenLayoutDesc, _ScreenModelDesc, _ScreenViewDesc, _ShadowedDesc, _SharedPosDesc, _SquadDesc, _SubScreenModelDesc, _SubScreenViewDesc, _TempLinkDesc, _TrailDesc, _WatchedDesc, _AlphaDesc, _BetaDesc, _ButtonDesc, _DeepScreenDesc, _DemoEntityDesc, _ImportedDataDesc, _KnobDesc, _LinkerDesc, _OverlayDesc, _PairEntityDesc, _PlainScreenDesc, _ShadowEntityDesc, _SquaddieDesc, _SubScreenDesc, _TempEntityDesc, _WatcherDesc, _DemoQueryDesc, _LabelQueryDesc, _ScreenQueryDesc, _SharedQueryDesc})
+	ecs.RegisterComponents(EcsPackage, []*ecs.TypeId{Clicks_Type, DeepView_Type, DemoComponent_Type, DemoLink_Type, FancyLabel_Type, PairA_Type, PairB_Type, Roster_Type, ScreenLayout_Type, ScreenModel_Type, ScreenView_Type, Shadowed_Type, SharedPos_Type, Squad_Type, SubScreenModel_Type, SubScreenView_Type, TempLink_Type, Trail_Type, Watched_Type})
 	_DemoWorldId = ecs.RegisterWorld("gone.test/demo.DemoWorld")
 	_LinkWorldId = ecs.RegisterWorld("gone.test/demo.LinkWorld")
 	_MultiWorldId = ecs.RegisterWorld("gone.test/demo.MultiWorld")

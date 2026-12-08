@@ -101,6 +101,15 @@ type remapGen struct {
 
 	target  *syntax.File // the file the methods being emitted go to
 	mapName string       // the named map type emitMap is called for, or ""
+
+	aliases map[string]*foreignAlias // expanded aliases of other packages (R24)
+}
+
+// foreignAlias is the type an alias of another package stands for, parsed
+// in a file of its own whose imports are the qualifiers of the type (R24).
+type foreignAlias struct {
+	typ  syntax.Expr
+	file *syntax.File
 }
 
 func (g *remapGen) method() string {
@@ -426,6 +435,55 @@ func (g *remapGen) repacks(key string) bool {
 	return ok && st.HasMethod(repackMethod)
 }
 
+// foreignAlias returns the type the imported alias key stands for, or nil
+// for a defined type or an alias the compiler's imports do not expand.
+func (g *remapGen) foreignAlias(key string) *foreignAlias {
+	if a, ok := g.aliases[key]; ok {
+		return a
+	}
+	if g.aliases == nil {
+		g.aliases = make(map[string]*foreignAlias)
+	}
+	g.aliases[key] = nil
+	if g.ext == nil || g.ext.imports == nil {
+		return nil
+	}
+	nt, ok := g.ext.imports.(gone.NamedTypes)
+	if !ok {
+		return nil
+	}
+	path, name, ok := splitKey(key)
+	if !ok {
+		return nil
+	}
+	n, ok := nt.Named(path, name)
+	if !ok || n.Alias == "" {
+		return nil
+	}
+	var src strings.Builder
+	src.WriteString("package _gone_alias\n")
+	quals := make([]string, 0, len(n.AliasImports))
+	for q := range n.AliasImports {
+		quals = append(quals, q)
+	}
+	slices.Sort(quals)
+	for _, q := range quals {
+		fmt.Fprintf(&src, "import %s %q\n", q, n.AliasImports[q])
+	}
+	fmt.Fprintf(&src, "type _ = %s\n", n.Alias)
+	f, err := syntax.Parse(syntax.NewFileBase(key), strings.NewReader(src.String()), nil, nil, 0)
+	if err != nil {
+		g.sink.Errorf(g.pos, "ecs: alias %s = %s: %v", key, n.Alias, err)
+		return nil
+	}
+	td, ok := f.DeclList[len(f.DeclList)-1].(*syntax.TypeDecl)
+	if !ok {
+		return nil
+	}
+	g.aliases[key] = &foreignAlias{typ: td.Type, file: f}
+	return g.aliases[key]
+}
+
 // requireMethods reports, once per type, a type of another package that
 // holds ids but lacks EcsRemapIds or EcsCloneIds: its ids could not be
 // rewritten, and reflection is not used for them (D62).
@@ -561,6 +619,11 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 			return false // a raw id is not rewritten (D64)
 		}
 		if g.foreignHas(key) {
+			// An alias declares no methods: what it stands for is walked
+			// as a type of this package (R24).
+			if a := g.foreignAlias(key); a != nil {
+				return g.emit(b, ind, x, a.typ, a.file, depth)
+			}
 			g.requireMethods(key)
 			fmt.Fprintf(b, "%s%s\n", ind, g.call(x))
 			return true
