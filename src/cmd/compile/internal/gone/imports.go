@@ -56,32 +56,7 @@ func PackageName(path string) string {
 // It returns false if the package is not imported in f, or if it is imported
 // as "." or "_" (generated code cannot refer to it by name).
 func ImportAlias(f *syntax.File, path, defaultName string) (string, bool) {
-	if f == nil {
-		return "", false
-	}
-	for _, d := range f.DeclList {
-		imp, ok := d.(*syntax.ImportDecl)
-		if !ok || imp.Path == nil {
-			continue
-		}
-		p, err := strconv.Unquote(imp.Path.Value)
-		if err != nil || p != path {
-			continue
-		}
-		if imp.LocalPkgName == nil {
-			if defaultName == "" {
-				return PackageName(path), true
-			}
-			return defaultName, true
-		}
-		switch imp.LocalPkgName.Value {
-		case ".", "_":
-			return "", false
-		default:
-			return imp.LocalPkgName.Value, true
-		}
-	}
-	return "", false
+	return ImportsOf(f).Alias(path, defaultName)
 }
 
 // Imports resolves declarations of imported packages from their export data.

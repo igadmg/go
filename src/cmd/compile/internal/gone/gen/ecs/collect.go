@@ -1,0 +1,388 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"cmd/compile/internal/gone"
+	"cmd/compile/internal/syntax"
+)
+
+// pkgState is what the generator collects from one package (collectPackage)
+// and what its phases add while they emit: the descriptors to register and
+// the outputs.
+type pkgState struct {
+	ctx  *gone.Context
+	sink gone.Sink
+
+	structs    map[string]bool // local struct types, the candidate components
+	structDecl map[string]*syntax.TypeDecl
+	structFile map[string]*syntax.File
+	events     map[string]bool // local event types (ecs:"event")
+	ext        *importedTypes
+	supers     map[string][]superRef
+
+	entities       []*entityMeta
+	byName         map[string]*entityMeta
+	componentNames map[string]bool // local components used by entities and queries
+	worldSpecs     []*gone.Spec
+	queries        []*queryMeta
+	firstSpec      *gone.Spec // where package-level declarations go
+	schema         *schemaState
+
+	hashMemo          map[string][16]byte // componentHash
+	componentByName   map[string]*componentDesc
+	componentTypeVars []string
+	descVars          []string
+	dtos              map[string][]dtoField
+	outputs           []gone.Output
+}
+
+// collectPackage reads the package: its components, events, entities
+// (flattened with their bases), worlds and queries, and opens the schema
+// manifest.
+func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
+	special := make(map[string]bool)
+	for _, spec := range ctx.Specs {
+		if spec != nil {
+			special[spec.Name()] = true
+		}
+	}
+
+	// Components are plain structs. GONE declarations are already lowered by
+	// this point, so scan the syntax tree and exclude entity/query/world names.
+	structs := make(map[string]bool)
+	structDecl := make(map[string]*syntax.TypeDecl)
+	structFile := make(map[string]*syntax.File)
+	for _, f := range ctx.Files {
+		if f == nil {
+			continue
+		}
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if !ok || td.Name == nil || special[td.Name.Value] {
+				continue
+			}
+			if _, ok := td.Type.(*syntax.StructType); ok {
+				structs[td.Name.Value] = true
+				structDecl[td.Name.Value] = td
+				structFile[td.Name.Value] = f
+			}
+		}
+	}
+
+	events := make(map[string]bool)
+	for name, td := range structDecl {
+		if isEventDecl(td) && gone.IsGoneSource(structFile[name]) {
+			events[name] = true
+		}
+	}
+
+	ext := newImportedTypes(ctx.Imports, sink)
+	supers := componentSupers(structDecl, structFile, ext.supersOf)
+	ext.supers = supers
+	hierarchy := gone.EntityHierarchy(ctx.Specs)
+	entityNames := make(map[string]bool)
+	for _, spec := range ctx.Specs {
+		if spec != nil && spec.Kind == syntax.GoneEntity {
+			entityNames[spec.Name()] = true
+		}
+	}
+
+	componentNames := make(map[string]bool)
+	var entities []*entityMeta
+	byName := make(map[string]*entityMeta)
+	owns := make(map[*entityMeta]ownEntity)
+	for _, spec := range ctx.Specs {
+		if spec == nil || spec.Kind != syntax.GoneEntity {
+			continue
+		}
+		em := &entityMeta{name: spec.Name(), spec: spec, info: hierarchy[spec]}
+		em.abstract = em.info != nil && em.info.Abstract
+		var own ownEntity
+		if spec.Struct != nil {
+			own.base, own.ext = checkEmbedded(spec, entityNames, ext, sink)
+			em.rare = entityRare(spec, sink)
+			for i, f := range spec.Struct.FieldList {
+				if f == nil || f.Name == nil {
+					continue
+				}
+				expr, key, pointer, ok := typeRef(f.Type, spec.File)
+				if !ok {
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", em.name, f.Name.Value, syntax.String(f.Type))
+					continue
+				}
+				component := structs[key]
+				if strings.Contains(key, ".") {
+					// Imported selector types are assumed to be components; local
+					// names need a struct declaration in this package.
+					component = true
+				}
+				if !component {
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
+					continue
+				}
+				if !pointer {
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
+					continue
+				}
+				if !strings.Contains(key, ".") {
+					componentNames[key] = true
+				}
+				ext.fill(key)
+				own.fields = append(own.fields, entityField{
+					name:      f.Name.Value,
+					expr:      expr,
+					key:       key,
+					pointer:   pointer,
+					component: component,
+					flags:     fieldFlagsAt(spec.Struct, i),
+				})
+			}
+		}
+		owns[em] = own
+		entities = append(entities, em)
+		byName[em.name] = em
+	}
+	// Flatten bases before subclasses; a cycle leaves the entity without a
+	// base (Go reports the recursive type).
+	flattened := make(map[*entityMeta]bool)
+	var flatten func(em *entityMeta, visiting map[*entityMeta]bool)
+	flatten = func(em *entityMeta, visiting map[*entityMeta]bool) {
+		if flattened[em] {
+			return
+		}
+		own := owns[em]
+		base := byName[own.base]
+		if own.ext != nil {
+			base = own.ext // flattened when resolved
+		}
+		if base != nil && visiting[base] {
+			sink.Errorf(em.spec.Pos(), "ecs: entity %s: inheritance cycle through %s (D35)", em.name, base.name)
+			base = nil
+		}
+		if base != nil && !base.imported {
+			visiting[em] = true
+			flatten(base, visiting)
+			delete(visiting, em)
+		}
+		flattenEntity(em, own, base, supers, sink)
+		flattened[em] = true
+		// The storage shape is decided from local syntax (HasStorageInterface):
+		// an abstract field left by an imported base is not seen there.
+		if !em.abstract && hasAbstractField(em) {
+			for _, f := range em.fields {
+				if f.abstract {
+					sink.Errorf(em.spec.Pos(), "ecs: entity %s must override abstract field %s of its base of another package (D35)", em.name, f.name)
+				}
+			}
+		}
+	}
+	pkgPath := ctx.PkgPath
+	for _, em := range entities {
+		flatten(em, map[*entityMeta]bool{})
+		if !em.abstract {
+			buildComponentStorage(em)
+			pkg := pkgPath
+			if pkg == "" && em.spec != nil {
+				pkg = packageName(em.spec)
+			}
+			for i := range em.components {
+				c := &em.components[i]
+				if strings.Contains(c.key, ".") {
+					c.fullName = c.key
+				} else {
+					c.fullName = pkg + "." + c.key
+				}
+			}
+		}
+	}
+
+	// A world only validates and names its entities; lowering has already
+	// turned the body into storage fields.
+	var worldSpecs []*gone.Spec
+	for _, spec := range ctx.Specs {
+		if spec == nil || spec.Kind != syntax.GoneWorld {
+			continue
+		}
+		worldSpecs = append(worldSpecs, spec)
+		seen := make(map[string]bool)
+		for _, we := range spec.WorldEntities {
+			key := we.Field
+			if key == "" {
+				key = we.Name
+			}
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			if we.Pkg != "" {
+				// Imported entity: its storage type is generated by its own
+				// package; the full type check validates the selector.
+				continue
+			}
+			if events[we.Name] {
+				continue
+			}
+			if byName[we.Name] == nil {
+				sink.Errorf(we.Pos, "ecs: world %s lists unknown entity %s", spec.Name(), we.Type)
+			} else if byName[we.Name].abstract {
+				sink.Errorf(we.Pos, "ecs: world %s lists abstract entity %s; an abstract entity cannot be created (D35)", spec.Name(), we.Type)
+			}
+		}
+	}
+
+	var queries []*queryMeta
+	for _, spec := range ctx.Specs {
+		if spec == nil || spec.Kind != syntax.GoneQuery {
+			continue
+		}
+		fields := queryFields(spec, structs, sink)
+		if len(fields) == 0 {
+			continue
+		}
+		for _, f := range fields {
+			if !strings.Contains(f.key, ".") {
+				componentNames[f.key] = true
+			}
+		}
+		queries = append(queries, &queryMeta{spec: spec, fields: fields})
+	}
+
+	var firstSpec *gone.Spec
+	if len(entities) > 0 {
+		firstSpec = entities[0].spec
+	} else if len(queries) > 0 {
+		firstSpec = queries[0].spec
+	} else if len(worldSpecs) > 0 {
+		firstSpec = worldSpecs[0]
+	}
+	var schema *schemaState
+	if firstSpec != nil {
+		schema = newSchemaState(stateDir(ctx, firstSpec.File), firstSpec.File)
+	}
+
+	return &pkgState{
+		ctx:             ctx,
+		sink:            sink,
+		structs:         structs,
+		structDecl:      structDecl,
+		structFile:      structFile,
+		events:          events,
+		ext:             ext,
+		supers:          supers,
+		entities:        entities,
+		byName:          byName,
+		componentNames:  componentNames,
+		worldSpecs:      worldSpecs,
+		queries:         queries,
+		firstSpec:       firstSpec,
+		schema:          schema,
+		hashMemo:        make(map[string][16]byte),
+		componentByName: make(map[string]*componentDesc),
+	}
+}
+
+func queryFields(spec *gone.Spec, structs map[string]bool, sink gone.Sink) []queryField {
+	if spec == nil || spec.Struct == nil {
+		return nil
+	}
+	var fields []queryField
+	for i, f := range spec.Struct.FieldList {
+		if f == nil || f.Name == nil {
+			continue
+		}
+		expr, key, pointer, ok := typeRef(f.Type, spec.File)
+		if !ok {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", spec.Name(), f.Name.Value, syntax.String(f.Type))
+			continue
+		}
+		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s is not a component", spec.Name(), f.Name.Value)
+			continue
+		}
+		if fieldFlagsAt(spec.Struct, i)&(flagVirtual|flagAbstract) != 0 {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s: virtual and abstract apply to entity fields, not to queries (D35)", spec.Name(), f.Name.Value)
+			continue
+		}
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: fieldFlagsAt(spec.Struct, i)})
+	}
+	return fields
+}
+
+func buildComponentStorage(em *entityMeta) {
+	byKey := make(map[string]string)
+	used := make(map[string]bool)
+	for i := range em.fields {
+		f := &em.fields[i]
+		if !f.component {
+			continue
+		}
+		if field, ok := byKey[f.key]; ok {
+			f.storage = field
+			continue
+		}
+		base := "comp" + upperCamel(lastTypeName(f.expr))
+		field := base
+		for n := 2; used[field]; n++ {
+			field = base + fmt.Sprint(n)
+		}
+		used[field] = true
+		byKey[f.key] = field
+		f.storage = field
+		em.components = append(em.components, componentMeta{
+			field:    field,
+			expr:     f.expr,
+			typeName: lastTypeName(f.expr),
+			key:      f.key,
+		})
+	}
+	// Two fields of one component type share a column: it is saved if
+	// either of them is ecs:"save".
+	for _, f := range em.fields {
+		if !f.component || !f.save {
+			continue
+		}
+		for i := range em.components {
+			if em.components[i].field == f.storage {
+				em.components[i].save = true
+			}
+		}
+	}
+}
+
+// entityRare reads the options of the entity's own embedded ecs.MetaTag:
+// ecs:"rare" for an entity expected in one copy, ecs:"rare: n" for n
+// copies (D41). It returns 0 for an ordinary entity.
+func entityRare(spec *gone.Spec, sink gone.Sink) int {
+	st := spec.Struct
+	for i, f := range st.FieldList {
+		if f == nil || f.Name != nil || !isRuntimeMarker(f.Type) || i >= len(st.TagList) || st.TagList[i] == nil {
+			continue
+		}
+		raw, err := strconv.Unquote(st.TagList[i].Value)
+		if err != nil {
+			continue
+		}
+		for _, o := range gone.ParseECSTag(raw).Options {
+			if o.Name != "rare" {
+				continue
+			}
+			if !o.HasValue {
+				return 1
+			}
+			n, err := strconv.Atoi(o.Value)
+			if err != nil || n < 1 {
+				sink.Errorf(f.Pos(), "ecs: entity %s: ecs:\"rare: %s\": want a positive number of copies (D41)", spec.Name(), o.Value)
+				return 0
+			}
+			return n
+		}
+	}
+	return 0
+}

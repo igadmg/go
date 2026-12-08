@@ -186,3 +186,67 @@ type Unit entity {
 		t.Fatalf("sink error = %q, want a clash with the entity field", sink.err)
 	}
 }
+
+// TestGenerateAsThroughAlias checks that a field whose type is an alias of a
+// ref or of a slice gets the accessors of what the alias stands for, like
+// the shared Id classifier (D64), and a defined type keeps the plain ones.
+func TestGenerateAsThroughAlias(t *testing.T) {
+	src := generatedSource(t, `package demo
+
+import "ecs"
+
+type UnitRef = ecs.Ref[Unit]
+type UnitRefs = []UnitRef
+type Names = []string
+type OwnRefs []ecs.Ref[Unit]
+
+type Links struct {
+	To    UnitRef  `+"`ecs:\"a\"`"+`
+	Many  UnitRefs `+"`ecs:\"a\"`"+`
+	Some  []UnitRef `+"`ecs:\"a\"`"+`
+	Names Names    `+"`ecs:\"a\"`"+`
+	Own   OwnRefs  `+"`ecs:\"a\"`"+`
+}
+
+type Unit entity {
+	Links *Links
+}
+
+type MainWorld world {
+	Unit
+}
+`, new(testSink))
+
+	for _, want := range []string{
+		"func (e Unit) To() Unit",
+		"func (e Unit) ToRef() ecs.Ref[Unit]",
+		"func (e Unit) ManySeq() ecs.Seq[Unit]",
+		"func (e Unit) GetMany(i int) Unit",
+		"func (e Unit) SomeSeq() ecs.Seq[Unit]",
+		"func (e Unit) GetNames(i int) string",
+		"func (e Unit) AppendNames(v string)",
+		"func (e Unit) Own() OwnRefs",
+		"func (e Unit) SetOwn(v OwnRefs)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("generated source does not contain %q:\n%s", want, src)
+		}
+	}
+}
+
+func TestAsNameable(t *testing.T) {
+	a := parse(t, "package demo\n\nimport m \"gamemath\"\n\ntype R = m.Vec\n")
+	b := parse(t, "package demo\n\nimport m \"other/m\"\n")
+	c := parse(t, "package demo\n\nimport m \"gamemath\"\n")
+	typ := a.DeclList[1].(*syntax.TypeDecl).Type
+	if asNameable(typ, a, b) {
+		t.Error("m.Vec of gamemath is nameable where m is other/m")
+	}
+	if !asNameable(typ, a, c) {
+		t.Error("m.Vec is not nameable where m is gamemath too")
+	}
+	local := parse(t, "package demo\n\ntype R = []Unit\n").DeclList[0].(*syntax.TypeDecl).Type
+	if !asNameable(local, a, b) {
+		t.Error("a type of the package is not nameable in another file")
+	}
+}

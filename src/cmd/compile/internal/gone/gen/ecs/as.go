@@ -80,6 +80,7 @@ func (*Generator) generateAs(
 	sink gone.Sink,
 ) []gone.Output {
 	user := userMethods(ctx.Files)
+	aliases := asAliasesOf(ctx.Files)
 
 	outByFile := make(map[*syntax.File]*strings.Builder)
 	var files []*syntax.File
@@ -118,7 +119,7 @@ func (*Generator) generateAs(
 		}
 		for _, af := range fields {
 			af.readOnly = readOnly
-			classifyAsField(&af)
+			classifyAsField(&af, aliases)
 			alias, ok := gone.CodeAlias(af.file, runtimePath, runtimeName)
 			if !ok {
 				alias = runtimeName
@@ -290,22 +291,100 @@ func embeddedName(t syntax.Expr) (string, bool) {
 	return n.Value, true
 }
 
-// classifyAsField decides which methods the field gets.
-func classifyAsField(af *asField) {
-	if st, ok := af.expr.(*syntax.SliceType); ok {
-		af.slice = true
-		if elem, ok := asRefElem(st.Elem, af.file); ok {
+// asAlias is a non-generic type alias of the package and its file.
+type asAlias struct {
+	typ  syntax.Expr
+	file *syntax.File
+}
+
+// asAliasesOf returns the non-generic type aliases of the package by name.
+func asAliasesOf(files []*syntax.File) map[string]asAlias {
+	out := make(map[string]asAlias)
+	for _, f := range files {
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if ok && td.Alias && td.TParamList == nil && td.Name != nil {
+				out[td.Name.Value] = asAlias{typ: td.Type, file: f}
+			}
+		}
+	}
+	return out
+}
+
+// resolveAsAlias returns what t stands for once the package's aliases are
+// looked through, and the file that spells it. Like the shared Id classifier
+// (D64), it sees ecs.Ref[T] and []T behind an alias; a defined type is its
+// own type and keeps the plain accessors.
+func resolveAsAlias(t syntax.Expr, file *syntax.File, aliases map[string]asAlias) (syntax.Expr, *syntax.File) {
+	seen := make(map[string]bool)
+	for {
+		t = unparen(t)
+		n, ok := t.(*syntax.Name)
+		if !ok || seen[n.Value] {
+			return t, file
+		}
+		a, ok := aliases[n.Value]
+		if !ok {
+			return t, file
+		}
+		seen[n.Value] = true
+		t, file = a.typ, a.file
+	}
+}
+
+// classifyAsField decides which methods the field gets. Behind an alias it
+// takes the slice or ref only if the element type is spelled the same in the
+// field's file, where the accessors are placed.
+func classifyAsField(af *asField, aliases map[string]asAlias) {
+	t, file := resolveAsAlias(af.expr, af.file, aliases)
+	if st, ok := t.(*syntax.SliceType); ok {
+		et, efile := resolveAsAlias(st.Elem, file, aliases)
+		if elem, ok := asRefElem(et, efile); ok {
+			if !asNameable(et.(*syntax.IndexExpr).Index, efile, af.file) {
+				return
+			}
+			af.slice = true
 			af.ref = true
 			af.elem = elem
 			return
 		}
+		if !asNameable(st.Elem, file, af.file) {
+			return
+		}
+		af.slice = true
 		af.elem = syntax.String(st.Elem)
 		return
 	}
-	if elem, ok := asRefElem(af.expr, af.file); ok {
+	if elem, ok := asRefElem(t, file); ok && asNameable(t.(*syntax.IndexExpr).Index, file, af.file) {
 		af.ref = true
 		af.elem = elem
 	}
+}
+
+// asNameable reports whether type expression t, written in file from, means
+// the same in file to: every package it names is imported there under the
+// same name.
+func asNameable(t syntax.Expr, from, to *syntax.File) bool {
+	if from == to {
+		return true
+	}
+	fromImports, toImports := gone.ImportsOf(from), gone.ImportsOf(to)
+	ok := true
+	syntax.Inspect(t, func(n syntax.Node) bool {
+		sel, isSel := n.(*syntax.SelectorExpr)
+		if !isSel || !ok {
+			return ok
+		}
+		pkg, isName := sel.X.(*syntax.Name)
+		if !isName {
+			return true
+		}
+		p1, ok1 := fromImports.PathOf(pkg.Value)
+		p2, ok2 := toImports.PathOf(pkg.Value)
+		ok = ok1 && ok2 && p1 == p2
+		return false
+	})
+	return ok
 }
 
 // asRefElem returns T of ecs.Ref[T].
