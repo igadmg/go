@@ -62,6 +62,7 @@ func (w *namedTestWorld) EcsLoadNamed(dec Decoder, _ *IdRemap, saved []SaveStora
 }
 
 func TestLoadAllowsAddedStorage(t *testing.T) {
+	defer BetweenFrames()()
 	id := RegisterWorld("ecs.test/named")
 	old := &namedTestWorld{id: id, names: []string{"A"}, values: map[string]string{"A": "old"}}
 	ClaimWorld(id, old)
@@ -89,6 +90,7 @@ func TestLoadAllowsAddedStorage(t *testing.T) {
 }
 
 func TestLoadRejectsMissingStorage(t *testing.T) {
+	defer BetweenFrames()()
 	id := RegisterWorld("ecs.test/named")
 	old := &namedTestWorld{id: id, names: []string{"A", "B"}, values: map[string]string{"A": "a", "B": "b"}}
 	ClaimWorld(id, old)

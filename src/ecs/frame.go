@@ -12,23 +12,44 @@ import (
 // PackWorlds, Save and Load move components and renumber entities. An
 // entity value or a component pointer that a running system holds would
 // point into a moved page, and an id it holds would name another entity
-// (D61, D66). So they run between frames, and refuse to run in one (R19,
-// D69).
+// (D61, D66). So they run only between frames (D77).
 //
-// A frame is World.Update, or RunFrame for a loop that runs its systems
-// by itself.
-var frames atomic.Int32
+// "Between frames" is not detected, it is granted: the game engine runs an
+// end-of-frame step on its game-loop goroutine, after every system of the
+// frame has returned, and opens the window there:
+//
+//	defer ecs.BetweenFrames()()
+//
+// Save, Load and PackWorlds run only while a window is open; outside one
+// Save and Load return ErrNotBetweenFrames and PackWorlds panics. A save
+// or load the game asks for during a frame is scheduled on the end of the
+// frame, not called in place.
+//
+// The window is a permission, not a lock: nothing stops another goroutine
+// from running systems while it is open. The engine opens it only where no
+// system runs, and Save, Load and PackWorlds are called on that goroutine.
+var betweenFrames atomic.Int32
 
-// ErrInFrame is returned by Save and Load called while a frame runs.
-var ErrInFrame = errors.New("ecs: called while a frame is running; call it between frames")
+// ErrNotBetweenFrames is returned by Save and Load called outside a
+// BetweenFrames window.
+var ErrNotBetweenFrames = errors.New("ecs: Save and Load run only between frames; schedule them on the end of the frame (ecs.BetweenFrames)")
 
-// FrameRunning reports whether a frame is running now.
-func FrameRunning() bool { return frames.Load() > 0 }
-
-// RunFrame runs fn as a frame: PackWorlds, Save and Load refuse to run
-// until it returns. World.Update does it itself.
-func RunFrame(fn func()) {
-	frames.Add(1)
-	defer frames.Add(-1)
-	fn()
+// BetweenFrames opens a window in which PackWorlds, Save and Load may run,
+// and returns the function that closes it:
+//
+//	defer ecs.BetweenFrames()()
+//
+// Windows nest; the close function closes its own window once, however
+// many times it is called.
+func BetweenFrames() (end func()) {
+	betweenFrames.Add(1)
+	var closed atomic.Bool
+	return func() {
+		if closed.CompareAndSwap(false, true) {
+			betweenFrames.Add(-1)
+		}
+	}
 }
+
+// IsBetweenFrames reports whether a BetweenFrames window is open.
+func IsBetweenFrames() bool { return betweenFrames.Load() > 0 }

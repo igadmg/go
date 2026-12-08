@@ -60,15 +60,15 @@ type LoadHook interface {
 // to an entity that is no longer alive becomes InvalidId. The save is
 // dense: SaveFilter numbers the entities of each storage without holes,
 // the ordinary ones first and the block members after them. Entity
-// values and component pointers taken before Save are stale after it: call
-// it between frames. In a frame (World.Update, RunFrame) it returns
-// ErrInFrame and changes nothing, and so does Load (R19).
+// values and component pointers taken before Save are stale after it, so
+// it runs only in a BetweenFrames window: outside one it returns
+// ErrNotBetweenFrames and changes nothing, and so does Load (D77).
 //
 // Passing the same world twice, an unregistered world or a world that is
 // not the live instance of its world (destroyed, D48) is an error.
 func Save(enc Encoder, worlds ...SavableWorld) error {
-	if FrameRunning() {
-		return fmt.Errorf("%w: save", ErrInFrame)
+	if !IsBetweenFrames() {
+		return fmt.Errorf("%w: save", ErrNotBetweenFrames)
 	}
 	f := &SaveFilter{saved: map[WorldT]bool{}}
 	header := SaveHeader{
@@ -123,8 +123,8 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 // entities saved in its storage is ErrInvalidSave: a broken number does
 // not size a storage by itself.
 func Load(dec Decoder, worlds ...SavableWorld) error {
-	if FrameRunning() {
-		return fmt.Errorf("%w: load", ErrInFrame)
+	if !IsBetweenFrames() {
+		return fmt.Errorf("%w: load", ErrNotBetweenFrames)
 	}
 	var header SaveHeader
 	if err := dec.Decode(&header); err != nil {
