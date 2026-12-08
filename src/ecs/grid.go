@@ -33,8 +33,12 @@ func (g Grid[T]) Clamp(xy vector2.Int) vector2.Int {
 
 // ReadGrid returns a copy of the components C of the cells of g, a block
 // of base, read from its column: the block's page (D63). It is nil when the
-// grid does not lie in a live block of base.
+// grid does not lie in a live block of base, the grid of a freed block
+// included, even when a new block took its numbers (R26).
 func ReadGrid[T Entity[T], C any](g Grid[T], base *BaseStorage, column *ComponentStorage[C]) []C {
+	if !base.IsCurrent(g.Start.Id.Restore()) {
+		return nil
+	}
 	l := base.Loc(g.Start.Id)
 	page := column.Block(l)
 	n := g.Size.Product()
