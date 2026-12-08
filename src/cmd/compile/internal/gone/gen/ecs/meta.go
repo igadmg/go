@@ -12,6 +12,7 @@ import (
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/objabi"
 )
 
 // packageMeta is the per-package build-time description used by the global
@@ -188,7 +189,7 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 		return
 	}
 	data = append(data, '\n')
-	writeFileAtomic(filepath.Join(dir, "0.gone_meta.json"), data)
+	writeFileAtomic(filepath.Join(dir, objabi.GoneMetaFile), data)
 }
 
 // writeFileAtomic replaces name with data unless it already holds exactly

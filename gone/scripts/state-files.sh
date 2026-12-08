@@ -33,16 +33,9 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=on
 # GONE sources are .gone files: no build tag is needed.
-export GOTOOLCHAIN=local
-export GOPROXY=off
-export GOSUMDB=off
 
 mod="$work/mod"
 mkdir -p "$mod/foo"

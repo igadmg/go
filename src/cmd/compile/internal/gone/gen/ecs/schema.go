@@ -15,9 +15,10 @@ import (
 	"slices"
 
 	"cmd/compile/internal/syntax"
+	"cmd/internal/objabi"
 )
 
-const schemaManifestName = "0.gone_schema.json"
+const schemaManifestName = objabi.GoneSchemaFile
 
 const (
 	kindArchetype = 1

@@ -55,18 +55,9 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-export GOROOT="$root"
-export PATH="$root/bin:$PATH"
-# Keep build artifacts inside a writable temp area; the sandbox may mount
-# the default ~/.cache/go-build read-only.
-: "${GOCACHE:=${TMPDIR:-/tmp}/gone-gocache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 export GO111MODULE=on
 # GONE sources are .gone files: no build tag is needed.
-export GOTOOLCHAIN=local
-export GOPROXY=off
-export GOSUMDB=off
 
 gen="$work/gen"
 schema="$work/schema"

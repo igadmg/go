@@ -23,7 +23,7 @@ Run:
 export GOROOT=/path/to/gone
 export PATH="$GOROOT/bin:$PATH"
 
-go build -o "$GOROOT/bin/gone" cmd/gone   # once
+go build -o "$GOROOT/bin/gone$(go env GOEXE)" cmd/gone   # once
 cd test/gone/extdemo
 gone test ./...
 ```

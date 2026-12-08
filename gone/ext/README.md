@@ -13,7 +13,7 @@ net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
             Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)
 net/gen/    the net generator: rpc_ methods → params, ids continued along the
             base-entity chain, Rpc_SchemaHash, registration table (D72)
-cmd/        gog-gen, net-gen and toy-gen (the smoke-test generator)
+cmd/        gog-gen and net-gen
 ```
 
 The driver (`src/cmd/gone`) materializes every `.gone` package with
