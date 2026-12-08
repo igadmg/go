@@ -223,12 +223,13 @@ func CodeAlias(f *syntax.File, path, defaultName string) (string, bool) {
 	return codeMarker(path, defaultName), true
 }
 
-// ResolveOutputs resolves the CodeAlias markers of a generator's outputs,
-// as Plan.Generate does; for tests that call a generator directly.
+// ResolveOutputs resolves the CodeAlias and Outer markers of a generator's
+// outputs, as Plan.Generate does; for tests that call a generator directly.
 func ResolveOutputs(outs []Output) {
 	for _, out := range outs {
 		for _, d := range out.Decls {
 			if d != nil {
+				stripOuter(d)
 				ResolveCodeAliases(d, out.File)
 			}
 		}

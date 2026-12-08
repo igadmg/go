@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 )
@@ -145,7 +146,15 @@ func (deadStorage) IsCurrent(Id) bool { return false }
 // the reference's storage pointer is not serialized. The world is part of the
 // key, so different worlds can register the same type; a world id has at most
 // one live instance (D48).
+//
+// A world id at or above MaxWorlds is not one RegisterWorld gives out and
+// panics: the storage would stay unregistered while its ids carried that
+// world (R39). A storage of a type that is not registered yet (InvalidType)
+// is not registered either.
 func RegisterStorage(world WorldT, v any) {
+	if uint(world) >= MaxWorlds {
+		panic(fmt.Sprintf("ecs: RegisterStorage: world %d is not below MaxWorlds (%d)", world, MaxWorlds))
+	}
 	s, ok := v.(HasTypeId)
 	if !ok {
 		return

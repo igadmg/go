@@ -13,7 +13,6 @@ package ecs
 // storage from the Id through the registry.
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -106,8 +105,7 @@ func (t *importedTypes) fill(key string) {
 func isEntityStruct(st *gone.ImportedStruct) bool {
 	for _, f := range st.Fields {
 		if f.Embedded && f.TypePath == runtimePath && f.TypeName == "MetaTag" {
-			kind, _, _ := strings.Cut(reflect.StructTag(f.Tag).Get("ecs"), ",")
-			return strings.TrimSpace(kind) == "archetype"
+			return gone.ParseECSTag(f.Tag).Kind() == "archetype"
 		}
 	}
 	return false

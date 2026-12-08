@@ -205,4 +205,8 @@ func (e E) rpc_Sum(xs ...int) int { return 0 }
 	if !strings.Contains(out, "params.Xs...") {
 		t.Errorf("variadic argument is not spread:\n%s", out)
 	}
+	// The proxy is variadic too (R37).
+	if !strings.Contains(out, "func (r Remote_E) Sum(xs ...int) (any, error)") {
+		t.Errorf("the proxy is not variadic:\n%s", out)
+	}
 }

@@ -199,6 +199,7 @@ func (p *Plan) Generate(sink Sink) {
 		Imports:  p.Imports,
 	}
 
+	p.checkReservedNames(sink)
 	declared := p.topLevelNames()
 	// Methods the user wrote win over generated ones with the same receiver
 	// type and name (as in gogen): the generated method is skipped. Two
@@ -277,6 +278,47 @@ func (p *Plan) topLevelNames() map[string]bool {
 		}
 	}
 	return names
+}
+
+// ReservedPrefix starts every name generated code declares: locals
+// (LocalPrefix), imports the generators add, operator helpers and the
+// markers of CodeAlias and Outer (D70).
+const ReservedPrefix = "_gone_"
+
+// checkReservedNames reports a name with ReservedPrefix declared in a .gone
+// file: an import name, a package-level name or a method. It could clash
+// with a name generated code declares or be taken for a marker (R36).
+// Plain .go files are not checked: external generators and
+// -gone-materialize write theirs with such names.
+func (p *Plan) checkReservedNames(sink Sink) {
+	check := func(n *syntax.Name) {
+		if n != nil && strings.HasPrefix(n.Value, ReservedPrefix) {
+			goneErrorf(sink, n.Pos(), "%s: names starting with %s are reserved for generated code (D70)", n.Value, ReservedPrefix)
+		}
+	}
+	for _, f := range p.Files {
+		if !IsGoneSource(f) {
+			continue
+		}
+		for _, d := range f.DeclList {
+			switch d := d.(type) {
+			case *syntax.ImportDecl:
+				check(d.LocalPkgName)
+			case *syntax.ConstDecl:
+				for _, n := range d.NameList {
+					check(n)
+				}
+			case *syntax.VarDecl:
+				for _, n := range d.NameList {
+					check(n)
+				}
+			case *syntax.TypeDecl:
+				check(d.Name)
+			case *syntax.FuncDecl:
+				check(d.Name)
+			}
+		}
+	}
 }
 
 // methodKeys returns "Type.Method" for every method declared in the package

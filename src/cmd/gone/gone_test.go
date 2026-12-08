@@ -912,3 +912,16 @@ func TestStateVersion(t *testing.T) {
 		t.Fatal("clean kept the cache of an unknown state version")
 	}
 }
+
+// A flag with both quote characters cannot be passed in GOFLAGS: setFlags
+// refuses it rather than hand the go command a flag it splits (R41).
+func TestSetFlagsBothQuotes(t *testing.T) {
+	d := &driver{}
+	err := d.setFlags([]string{"-tags", `a'b"c`, "./..."})
+	if err == nil || !strings.Contains(err.Error(), "both quote characters") {
+		t.Fatalf("err = %v, want one for the -tags flag", err)
+	}
+	if err := d.setFlags([]string{"-tags", "a b", "-modfile=it's.mod"}); err != nil {
+		t.Fatalf("err = %v, want none", err)
+	}
+}

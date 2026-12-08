@@ -22,6 +22,7 @@ package ecs
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -62,7 +63,13 @@ func (*Generator) generateClearSaveRefs(
 		}
 	}
 	// A struct embedded by value in a component is a component too: its
-	// refs are cleared through the embedding component.
+	// refs are cleared through the embedding component. embeds records
+	// which structs a component embeds by value.
+	direct := make(map[string]bool, len(components))
+	for key := range components {
+		direct[key] = true
+	}
+	embeds := make(map[string][]string)
 	var markEmbedded func(key string)
 	markEmbedded = func(key string) {
 		td := structDecl[key]
@@ -78,19 +85,37 @@ func (*Generator) generateClearSaveRefs(
 				continue
 			}
 			name, ok := embeddedName(f.Type)
-			if !ok || structDecl[name] == nil || components[name] {
+			if !ok || structDecl[name] == nil {
+				continue
+			}
+			embeds[key] = append(embeds[key], name)
+			if components[name] {
 				continue
 			}
 			components[name] = true
 			markEmbedded(name)
 		}
 	}
-	var componentKeys []string
-	for key := range components {
-		componentKeys = append(componentKeys, key)
-	}
+	componentKeys := slices.Sorted(maps.Keys(components))
 	for _, key := range componentKeys {
 		markEmbedded(key)
+	}
+	// A struct only embedded, never a component field itself, is saved
+	// when a saved component embeds it: a ClearSaveRefs of its own would
+	// be promoted into that component and clear the refs Load restored
+	// (R35).
+	var markSaved func(key string)
+	markSaved = func(key string) {
+		for _, name := range embeds[key] {
+			if direct[name] || saved[name] {
+				continue
+			}
+			saved[name] = true
+			markSaved(name)
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(saved)) {
+		markSaved(key)
 	}
 
 	// A component clears its refs when it is not saved and holds refs (it
@@ -138,6 +163,30 @@ func (*Generator) generateClearSaveRefs(
 			continue
 		}
 		add(file, fmt.Sprintf("\nfunc (e *%s) ClearSaveRefs() {\n\te.%s(func(%s.Id) %s.Id { return %s.InvalidId })\n}\n", key, remapMethod, alias, alias, alias))
+	}
+
+	// A saved component that embeds, at any depth by value, a struct with
+	// ClearSaveRefs (a component field elsewhere that is not saved, or a
+	// user's method) would get that method promoted: it gets an empty one
+	// of its own, since Load restored its refs (R35).
+	var promotes func(key string, seen map[string]bool) bool
+	promotes = func(key string, seen map[string]bool) bool {
+		for _, name := range embeds[key] {
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			if clears(name) || promotes(name, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, key := range keys {
+		if !saved[key] || user[key+".ClearSaveRefs"] || !promotes(key, map[string]bool{key: true}) {
+			continue
+		}
+		add(structFile[key], fmt.Sprintf("\n// ClearSaveRefs does nothing: %s is saved, Load restored its refs.\nfunc (e *%s) ClearSaveRefs() {}\n", key, key))
 	}
 
 	// Entity and storage methods.

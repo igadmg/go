@@ -133,7 +133,9 @@ func Render(spec *gone.Spec) string {
 			continue
 		}
 		bits, shift, mask := constNames(typ, f.Name)
-		ft := syntax.String(f.Type)
+		// The field's type may share its name with the receiver x or the
+		// parameter v: it is marked as the package's (R31).
+		ft := gone.OuterExpr(f.Type)
 
 		// The field's top bit moved to bit 63, then shifted back down
 		// arithmetically.

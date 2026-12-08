@@ -5,9 +5,7 @@
 package gone
 
 import (
-	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"cmd/compile/internal/syntax"
@@ -130,21 +128,5 @@ func IsRuntimeMarkerName(name string) bool {
 
 // HasECSFlag reports whether a field tag has flag in its ecs:"..." list.
 func HasECSFlag(tag *syntax.BasicLit, flag string) bool {
-	if tag == nil {
-		return false
-	}
-	value, err := strconv.Unquote(tag.Value)
-	if err != nil {
-		return false
-	}
-	for _, part := range strings.Split(reflect.StructTag(value).Get("ecs"), ",") {
-		name := strings.TrimSpace(part)
-		if i := strings.IndexByte(name, ':'); i >= 0 {
-			name = strings.TrimSpace(name[:i])
-		}
-		if name == flag {
-			return true
-		}
-	}
-	return false
+	return ParseECSTagLit(tag).Has(flag)
 }

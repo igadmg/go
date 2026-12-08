@@ -10,6 +10,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"strings"
 )
 
 // LocalPrefix is the prefix of every name a generator's function declares:
@@ -32,6 +33,8 @@ func PrefixFileLocals(src, prefix string) (string, error) {
 	for _, d := range f.Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok {
 			PrefixLocals(fd, prefix)
+		} else {
+			stripOuter(d)
 		}
 	}
 	var b bytes.Buffer
@@ -69,6 +72,27 @@ func PrefixLocals(fd *ast.FuncDecl, prefix string) {
 		r.stmts(fd.Body.List)
 	}
 	r.pop()
+	stripOuter(fd)
+}
+
+// OuterPrefix marks a name of generated code that refers to a
+// package-level name or an import, never to a local: x in the conversion
+// x(v) where the package declares type x and the function has a local x.
+// PrefixLocals leaves a marked name to the package and removes the mark,
+// as the compiler's copy does (R31).
+const OuterPrefix = "_gone_outer_"
+
+// Outer returns name marked as a package-level name (see OuterPrefix).
+func Outer(name string) string { return OuterPrefix + name }
+
+// stripOuter removes the OuterPrefix marks in n.
+func stripOuter(n ast.Node) {
+	ast.Inspect(n, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			id.Name = strings.TrimPrefix(id.Name, OuterPrefix)
+		}
+		return true
+	})
 }
 
 type localRenamer struct {

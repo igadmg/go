@@ -5,7 +5,6 @@
 package gone
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 
@@ -284,16 +283,11 @@ func mergeMetaTag(st *syntax.StructType, i int, kind string, pos syntax.Pos) {
 	if i < len(st.TagList) {
 		lit = st.TagList[i]
 	}
-	var opts string
-	if lit != nil {
-		if raw, err := strconv.Unquote(lit.Value); err == nil {
-			opts = reflect.StructTag(raw).Get("ecs")
-		}
-	}
-	first, _, _ := strings.Cut(opts, ",")
-	if strings.TrimSpace(first) == kind {
+	tag := ParseECSTagLit(lit)
+	if tag.Kind() == kind {
 		return
 	}
+	opts := tag.Raw
 	value := kind
 	if strings.TrimSpace(opts) != "" {
 		value += ", " + strings.TrimSpace(opts)

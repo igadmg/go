@@ -211,3 +211,15 @@ func TestRefDeferReleases(t *testing.T) {
 	// Deferring a stale ref is a no-op.
 	assert.Equal(t, Ref[staleThing]{}, r.Defer())
 }
+
+// A world id RegisterWorld never gives out is refused: the storage would
+// stay unregistered while its ids carried that world (R39).
+func TestRegisterStorageWorldOutOfRange(t *testing.T) {
+	b := MakeBaseStorageWorld(TypeT(1), 0)
+	defer func() {
+		if recover() == nil {
+			t.Error("RegisterStorage with world MaxWorlds did not panic")
+		}
+	}()
+	RegisterStorage(MaxWorlds, staleStorage{&b})
+}

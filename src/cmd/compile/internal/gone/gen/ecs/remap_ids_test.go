@@ -354,6 +354,37 @@ type Node entity { Link *Link }
 	}
 }
 
+// A local alias as a type argument reaches what it names: an alias of
+// ecs.Ref is reached by ecs.RemapAny, an alias of a slice of refs is not
+// (R34).
+func TestRemapIdsAliasTypeArgument(t *testing.T) {
+	_, errs := eventSource(t, nil, `package demo
+
+import "ecs"
+
+type Data struct{ X int }
+
+type Box[T any] struct{ v T }
+
+type R = ecs.Ref[Data]
+
+type RR = R
+
+type RS = []ecs.Ref[Data]
+
+type Link struct {
+	ref  Box[R]
+	ref2 Box[RR]
+	bad  Box[RS]
+}
+
+type Node entity { Link *Link }
+`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "type argument RS holds refs that ecs.RemapAny cannot reach") {
+		t.Errorf("errors = %q, want one for Box[RS]", errs)
+	}
+}
+
 // A type that declares one of the two methods must declare both: the other
 // one, generated from its fields, would not match it.
 func TestRemapIdsOneUserMethod(t *testing.T) {
@@ -492,6 +523,29 @@ type HolderEntity entity { H *Holder }
 	}
 }
 
+// A type parameter of a generic is not the package's type of the same
+// name: Box[int] with a field of type T keeps no raw id of the package's T
+// (R33).
+func TestWorldDataTypeParamNamedLikePackageType(t *testing.T) {
+	_, errs, _ := generateSource(t, nil, `package demo
+
+import "ecs"
+
+type T struct{ id ecs.Id }
+
+type Box[T any] struct{ v T }
+
+type Holder struct {
+	box Box[int]
+}
+
+type HolderEntity entity { H *Holder }
+`)
+	if len(errs) != 0 {
+		t.Fatalf("errors = %q, want none", errs)
+	}
+}
+
 // A map key that reaches refs only through a pointer holds none (D76): it
 // is neither an error nor rewritten, so Save never rewrites a live value
 // through a copied key (R11). An ecs.Ref key, or a struct key that holds
@@ -567,7 +621,7 @@ type Box entity { H *Holder }
 	}
 	for _, want := range []string{
 		"m0 := make(ByRef, len(c.m))",
-		"m0 := make(map[ecs.Ref[Data]]_gone_math.Float64Bits, len(c.in.m))", // an added import (O9)
+		"m0 := make(map[ecs.Ref[Data]]_gone__math.Float64Bits, len(c.in.m))", // an added import (O9)
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)

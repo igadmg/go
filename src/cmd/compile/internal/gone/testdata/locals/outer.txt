@@ -1,0 +1,23 @@
+package p
+
+func (x x) Get() x {
+	return _gone_outer_x(x.w)
+}
+
+func (lo *lo) init() {
+	lo.f = New((*_gone_outer_lo).M)
+	v := _gone_outer_v(0)
+	_ = v
+}
+-- want --
+package p
+
+func (_gone_x_x x) Get() x {
+	return x(_gone_x_x.w)
+}
+
+func (_gone_x_lo *lo) init() {
+	_gone_x_lo.f = New((*lo).M)
+	_gone_x_v := v(0)
+	_ = _gone_x_v
+}

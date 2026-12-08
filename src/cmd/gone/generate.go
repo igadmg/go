@@ -267,7 +267,9 @@ func (d *driver) writeIdeOverlay() error {
 // overlay is the "gone overlay" command: materialize the packages, run the
 // query phase and write the editor manifest, without building anything.
 func (d *driver) overlay(args []string) error {
-	d.setFlags(args)
+	if err := d.setFlags(args); err != nil {
+		return err
+	}
 	patterns := packageArgs(args, buildArgs)
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
@@ -762,7 +764,9 @@ func packagesOrCurrent(pkgs []string) []string {
 // generateCmd is gone generate: build flags (-tags, -mod, -modfile; the
 // others are accepted and ignored) and package patterns, ./... by default.
 func (d *driver) generateCmd(args []string) error {
-	d.setFlags(args)
+	if err := d.setFlags(args); err != nil {
+		return err
+	}
 	return d.generate(packageArgs(args, buildArgs))
 }
 
@@ -773,7 +777,9 @@ func (d *driver) test(args []string) error { return d.generateAndRun("test", arg
 // generateAndRun generates the packages of args, then runs go verb args with
 // the query overlay. mode says how args of verb are read.
 func (d *driver) generateAndRun(verb string, args []string, mode argMode) error {
-	d.setFlags(args)
+	if err := d.setFlags(args); err != nil {
+		return err
+	}
 	if err := d.generate(packagesOrCurrent(packageArgs(args, mode))); err != nil {
 		return err
 	}
@@ -783,7 +789,9 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 func (d *driver) run(args []string) error {
 	// The flags after the target are the program's.
 	targets, goArgs := runTarget(args)
-	d.setFlags(goArgs)
+	if err := d.setFlags(goArgs); err != nil {
+		return err
+	}
 	if err := d.generate(packagesOrCurrent(targets)); err != nil {
 		return err
 	}

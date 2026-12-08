@@ -4,7 +4,11 @@
 
 package gone
 
-import "cmd/compile/internal/syntax"
+import (
+	"strings"
+
+	"cmd/compile/internal/syntax"
+)
 
 // LocalPrefix is the prefix of every name a generator's function declares
 // (receiver, parameters, results, type parameters, locals): "_gone_" +
@@ -28,6 +32,9 @@ func LocalPrefix(generator string) string {
 func PrefixLocals(d syntax.Decl, prefix string) {
 	fd, ok := d.(*syntax.FuncDecl)
 	if !ok {
+		if d != nil {
+			stripOuter(d)
+		}
 		return
 	}
 	r := &localRenamer{prefix: prefix}
@@ -56,6 +63,59 @@ func PrefixLocals(d syntax.Decl, prefix string) {
 		r.stmts(fd.Body.List)
 	}
 	r.pop()
+	stripOuter(fd)
+}
+
+// OuterPrefix marks a name of generated code that refers to a
+// package-level name or an import, never to a local: x in the conversion
+// x(v) where the package declares type x and the function has a local x.
+// PrefixLocals leaves a marked name to the package and removes the mark
+// (R31). Use Outer or OuterExpr to write one.
+const OuterPrefix = "_gone_outer_"
+
+// Outer returns name marked as a package-level name (see OuterPrefix).
+func Outer(name string) string { return OuterPrefix + name }
+
+// OuterExpr prints the type expression t for generated code with every
+// name in it marked as package-level (see OuterPrefix): the generated
+// function may declare a local of the same name. Selected names and field
+// names are not marked. t is left as it was.
+func OuterExpr(t syntax.Expr) string {
+	var marked []*syntax.Name
+	skip := make(map[*syntax.Name]bool)
+	syntax.Inspect(t, func(n syntax.Node) bool {
+		switch n := n.(type) {
+		case *syntax.SelectorExpr:
+			skip[n.Sel] = true
+		case *syntax.Field:
+			if n.Name != nil {
+				skip[n.Name] = true
+			}
+		case *syntax.Name:
+			if !skip[n] && n.Value != "_" && !strings.HasPrefix(n.Value, OuterPrefix) {
+				marked = append(marked, n)
+			}
+		}
+		return true
+	})
+	for _, n := range marked {
+		n.Value = OuterPrefix + n.Value
+	}
+	s := syntax.String(t)
+	for _, n := range marked {
+		n.Value = n.Value[len(OuterPrefix):]
+	}
+	return s
+}
+
+// stripOuter removes the OuterPrefix marks in n.
+func stripOuter(n syntax.Node) {
+	syntax.Inspect(n, func(n syntax.Node) bool {
+		if name, ok := n.(*syntax.Name); ok {
+			name.Value = strings.TrimPrefix(name.Value, OuterPrefix)
+		}
+		return true
+	})
 }
 
 type localRenamer struct {
