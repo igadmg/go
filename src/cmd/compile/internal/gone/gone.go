@@ -180,26 +180,10 @@ func (p *Plan) Lower(sink Sink) {
 	p.lower(sink)
 }
 
-// NeedsTypes reports whether at least one active generator wants a shallow
-// type check before Generate.
-func (p *Plan) NeedsTypes() bool {
-	if p == nil {
-		return false
-	}
-	for _, g := range p.generators {
-		if g.NeedsTypes() {
-			return true
-		}
-	}
-	return false
-}
-
 // Generate runs the active generators, appends their declarations to the
-// target files, and records them for dumps.
-//
-// oracle may be nil. A generator that requires types must report an error via
-// sink instead of panicking when the oracle is missing.
-func (p *Plan) Generate(oracle Oracle, sink Sink) {
+// target files, and records them for dumps. Generators see syntax and the
+// imported packages (Context.Imports), not types2 of the package itself.
+func (p *Plan) Generate(sink Sink) {
 	if p == nil {
 		return
 	}
@@ -207,7 +191,6 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 	ctx := &Context{
 		Files:    p.Files,
 		Specs:    p.Specs,
-		Oracle:   oracle,
 		PkgPath:  p.PkgPath,
 		PkgDir:   p.PkgDir,
 		DumpOnly: p.DumpOnly,
@@ -224,11 +207,6 @@ func (p *Plan) Generate(oracle Oracle, sink Sink) {
 	generatedMethods := make(map[string]bool)
 
 	for _, g := range p.generators {
-		if g.NeedsTypes() && oracle == nil {
-			goneErrorf(sink, firstFilePos(p.Files), "%s: generator requires type information, but the type oracle is unavailable", g.Name())
-			continue
-		}
-
 		outputs, err := g.Generate(ctx, sink)
 		if err != nil {
 			goneErrorf(sink, firstFilePos(p.Files), "%s: %v", g.Name(), err)

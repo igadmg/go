@@ -10,6 +10,7 @@ import (
 	"crypto/md5"
 	"encoding/binary"
 	"hash"
+	"slices"
 )
 
 // Field is one field of a type descriptor.
@@ -58,7 +59,7 @@ func Combine(base [16]byte, refs map[string][16]byte) [16]byte {
 	for name := range refs {
 		names = append(names, name)
 	}
-	sortStrings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		writeString(h, name)
 		ref := refs[name]
@@ -69,10 +70,3 @@ func Combine(base [16]byte, refs map[string][16]byte) [16]byte {
 	return out
 }
 
-func sortStrings(s []string) {
-	for i := 1; i < len(s); i++ {
-		for j := i; j > 0 && s[j] < s[j-1]; j-- {
-			s[j], s[j-1] = s[j-1], s[j]
-		}
-	}
-}

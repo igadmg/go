@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -38,6 +39,9 @@ type outputFile struct {
 	Content string `json:"content"`
 }
 
+// stateVersion is the version of generatorState that loadState reads.
+const stateVersion = 1
+
 // generatorState records the files written by the previous run, so files that
 // are no longer produced can be removed.
 type generatorState struct {
@@ -61,7 +65,7 @@ func (d *driver) generate(patterns []string) error {
 	if err != nil {
 		return err
 	}
-	next := &generatorState{Version: 1, Files: map[string]map[string]string{}}
+	next := &generatorState{Version: stateVersion, Files: map[string]map[string]string{}}
 	produced := map[string]string{}
 
 	// On an error, the files this run already wrote (in earlier rounds, or
@@ -149,9 +153,8 @@ func (d *driver) generate(patterns []string) error {
 	if materialized == 0 {
 		fmt.Fprintln(os.Stderr, "gone: no .gone packages to materialize")
 	}
-	if err := d.removeStale(prev, next, known); err != nil {
-		return err
-	}
+	// Every package of known is in one round, and each round removed its
+	// stale files: nothing of known is stale here.
 	// Packages outside this run keep their generated files and their state:
 	// `gone build ./cmd/app` must not forget what `gone generate ./...` wrote
 	// for the rest of the module.
@@ -177,8 +180,8 @@ func (d *driver) generate(patterns []string) error {
 // of that text point back into the source.
 func (d *driver) writeIdeOverlay() error {
 	// The manifest lives in the module, next to nothing else: the language
-	// server is configured with a path that does not depend on GOCACHE, and
-	// the editor keeps working after `gone clean`.
+	// server is configured with a path that does not depend on GOCACHE.
+	// `gone clean` removes it with the cache it points into.
 	dir := filepath.Join(d.root, ".gone")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
@@ -391,7 +394,7 @@ func (d *driver) withQueryOverlay(args []string) []string {
 // unionState returns the files of both a and b; b's hash wins for a file in
 // both.
 func unionState(a, b *generatorState) *generatorState {
-	u := &generatorState{Version: 1, Files: map[string]map[string]string{}}
+	u := &generatorState{Version: stateVersion, Files: map[string]map[string]string{}}
 	for _, st := range []*generatorState{a, b} {
 		for pkg, files := range st.Files {
 			if u.Files[pkg] == nil {
@@ -598,7 +601,7 @@ func (d *driver) stateName() string {
 func (d *driver) loadState() (*generatorState, error) {
 	data, err := os.ReadFile(d.stateName())
 	if os.IsNotExist(err) {
-		return &generatorState{Version: 1, Files: map[string]map[string]string{}}, nil
+		return &generatorState{Version: stateVersion, Files: map[string]map[string]string{}}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -607,10 +610,24 @@ func (d *driver) loadState() (*generatorState, error) {
 	if err := json.Unmarshal(data, &st); err != nil {
 		return nil, fmt.Errorf("%s: %v", d.stateName(), err)
 	}
+	if st.Version != stateVersion {
+		return nil, &stateVersionError{d.stateName(), st.Version}
+	}
 	if st.Files == nil {
 		st.Files = map[string]map[string]string{}
 	}
 	return &st, nil
+}
+
+// stateVersionError is the error of loadState for a state of an unknown
+// version: one written by another gone. clean removes the cache without it.
+type stateVersionError struct {
+	name    string
+	version int
+}
+
+func (e *stateVersionError) Error() string {
+	return fmt.Sprintf("%s: unsupported state version %d; run gone clean", e.name, e.version)
 }
 
 func (d *driver) saveState(st *generatorState) error {
@@ -627,13 +644,18 @@ func (d *driver) saveState(st *generatorState) error {
 // a run over some packages says nothing about the files of the others. Only
 // files that still carry the generated header are removed.
 func (d *driver) removeStale(prev, next *generatorState, scope map[string]*listPackage) error {
-	pkgs, err := d.listPackagesIn(d.root, []string{"./..."}, false)
-	if err != nil {
-		return err
+	dirs := make(map[string]string, len(scope))
+	for path, p := range scope {
+		dirs[path] = p.Dir
 	}
-	dirs := make(map[string]string, len(pkgs))
-	for _, p := range pkgs {
-		dirs[p.ImportPath] = p.Dir
+	if scope == nil {
+		pkgs, err := d.listPackagesIn(d.root, []string{"./..."}, false)
+		if err != nil {
+			return err
+		}
+		for _, p := range pkgs {
+			dirs[p.ImportPath] = p.Dir
+		}
 	}
 
 	var oldPaths []string
@@ -676,11 +698,18 @@ func (d *driver) removeStale(prev, next *generatorState, scope map[string]*listP
 
 func (d *driver) clean() error {
 	st, err := d.loadState()
-	if err != nil {
+	var verr *stateVersionError
+	switch {
+	case errors.As(err, &verr):
+		// The files of another version's state are not known: only the
+		// cache goes.
+		fmt.Fprintf(os.Stderr, "gone: %s has state version %d; generated files are kept\n", verr.name, verr.version)
+	case err != nil:
 		return err
-	}
-	if err := d.removeStale(st, &generatorState{Version: 1, Files: map[string]map[string]string{}}, nil); err != nil {
-		return err
+	default:
+		if err := d.removeStale(st, &generatorState{Version: stateVersion, Files: map[string]map[string]string{}}, nil); err != nil {
+			return err
+		}
 	}
 	if err := os.RemoveAll(d.cache); err != nil {
 		return err
@@ -737,20 +766,18 @@ func (d *driver) generateCmd(args []string) error {
 	return d.generate(packageArgs(args, buildArgs))
 }
 
-func (d *driver) build(args []string) error {
-	d.setFlags(args)
-	if err := d.generate(packagesOrCurrent(packageArgs(args, buildArgs))); err != nil {
-		return err
-	}
-	return d.runGo(d.withQueryOverlay(append([]string{"build"}, args...))...)
-}
+func (d *driver) build(args []string) error { return d.generateAndRun("build", args, buildArgs) }
 
-func (d *driver) test(args []string) error {
+func (d *driver) test(args []string) error { return d.generateAndRun("test", args, testArgs) }
+
+// generateAndRun generates the packages of args, then runs go verb args with
+// the query overlay. mode says how args of verb are read.
+func (d *driver) generateAndRun(verb string, args []string, mode argMode) error {
 	d.setFlags(args)
-	if err := d.generate(packagesOrCurrent(packageArgs(args, testArgs))); err != nil {
+	if err := d.generate(packagesOrCurrent(packageArgs(args, mode))); err != nil {
 		return err
 	}
-	return d.runGo(d.withQueryOverlay(append([]string{"test"}, args...))...)
+	return d.runGo(d.withQueryOverlay(append([]string{verb}, args...))...)
 }
 
 func (d *driver) run(args []string) error {

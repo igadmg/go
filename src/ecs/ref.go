@@ -15,10 +15,6 @@ type HasTypeId interface {
 	TypeName() string
 }
 
-type HasId interface {
-	GetId() Id
-}
-
 type HasTypeIdM interface {
 	HasTypeId
 	SetTypeId(TypeT)

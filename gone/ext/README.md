@@ -4,10 +4,13 @@ External annotation generators for GONE. This is a separate Go module, not part
 of the GONE toolchain; `cmd/compile` does not import it.
 
 ```
-sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output
+sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output,
+            generated header, _gone_<gen>_ prefix for locals (D70)
 gog/        runtime contract for generated code (Init/Prepare/Defer)
-gog/gen/    the gog generator: New/Construct/Init/Prepare/Defer
-net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap, Codec (CheckSchema)
+gog/input/  gog:"input" contract: Scheme, Item, Component
+gog/gen/    the gog generator: New/Construct/Init/Prepare/Defer, gog:"input"
+net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
+            Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)
 net/gen/    the net generator: rpc_ methods → params, ids continued along the
             base-entity chain, Rpc_SchemaHash, registration table (D72)
 cmd/        gog-gen, net-gen and toy-gen (the smoke-test generator)

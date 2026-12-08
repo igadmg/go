@@ -132,7 +132,6 @@ type CmdFlags struct {
 	// GONE-HOOK: gone dump flags
 	GoneDumpGen     string `flag:"gone-dump-gen" help:"write the lowered GONE package to directory"`
 	GoneDumpSchema  string `flag:"gone-dump-schema" help:"write the GONE declaration schema to directory"`
-	GoneWriteGen    string `flag:"gone-write-gen" help:"write the generated GONE package to directory for tooling"`
 	GoneMaterialize string `flag:"gone-materialize" help:"write the generated GONE package and its materialize.json manifest to directory"`
 	GonePkgPath     string `flag:"gone-pkgpath" help:"import path used for the materialize directory (go build compiles a main package with -p main)"`
 	GonePkgDir      string `flag:"gone-pkgdir" help:"source directory of the package, where GONE state files are kept"`

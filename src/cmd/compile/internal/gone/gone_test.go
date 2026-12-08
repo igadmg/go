@@ -60,9 +60,6 @@ func F() int { return 1 }
 	if !p.Empty() {
 		t.Fatalf("plain Go produced a non-empty plan: %d specs, %d generators", len(p.Specs), len(p.generators))
 	}
-	if p.NeedsTypes() {
-		t.Fatal("empty plan needs types")
-	}
 	if len(p.Generated()) != 0 {
 		t.Fatal("empty plan generated declarations")
 	}
@@ -108,7 +105,7 @@ type X struct {
 
 	// M0: lowering and generation are no-ops and must be safe.
 	p.Lower(nil)
-	p.Generate(nil, nil)
+	p.Generate(nil)
 	if len(p.Generated()) != 0 {
 		t.Fatal("M0 plan generated declarations")
 	}
@@ -196,14 +193,12 @@ type fakeGenerator struct {
 	name    string
 	modes   Mode
 	applies bool
-	needs   bool
 	decls   []Output
 }
 
 func (g fakeGenerator) Name() string                   { return g.name }
 func (g fakeGenerator) Modes() Mode                    { return g.modes }
 func (g fakeGenerator) Applicable([]*syntax.File) bool { return g.applies }
-func (g fakeGenerator) NeedsTypes() bool               { return g.needs }
 func (g fakeGenerator) Generate(*Context, Sink) ([]Output, error) {
 	return g.decls, nil
 }
@@ -230,7 +225,7 @@ type Generated struct{ B int }
 	})
 
 	p := NewPlan([]*syntax.File{src})
-	p.Generate(nil, testSink{t: t})
+	p.Generate(testSink{t: t})
 
 	if len(p.Generated()) != 1 {
 		t.Fatalf("Generated() = %d decls, want 1", len(p.Generated()))
@@ -260,9 +255,6 @@ func TestRegisterAndPlanActivation(t *testing.T) {
 	p := NewPlan(nil)
 	if p.Empty() {
 		t.Fatal("annotation generator did not activate the plan")
-	}
-	if p.NeedsTypes() {
-		t.Fatal("fake generator should not need types")
 	}
 }
 
@@ -896,7 +888,7 @@ func (g *G[T]) Name() string { return "generated" }
 
 	p := NewPlan([]*syntax.File{src})
 	sink := &allErrorsSink{}
-	p.Generate(nil, sink)
+	p.Generate(sink)
 
 	// X.Get and G.Name are user methods: skipped silently. X.Set is new.
 	if len(p.Generated()) != 1 || p.Generated()[0] != gen.DeclList[1] {

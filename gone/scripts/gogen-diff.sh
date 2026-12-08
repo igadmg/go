@@ -24,7 +24,7 @@ cp -a "$fixture/gone" "$work/gone"
 (
 	cd "$work/gone"
 	export GOROOT="$root" GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOCACHE
-	"$gobin" build -gcflags=example.com/gonediff=-gone-write-gen="$work/gone-gen" ./...
+	"$gobin" build -gcflags=example.com/gonediff=-gone-dump-gen="$work/gone-gen" ./...
 )
 # Accessors only: gogen also emits the standard ECS API and implicit
 # <Entity>Query rows; compare the entity/query receivers GONE declares.

@@ -256,7 +256,7 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 				open = g
 			}
 		}
-		// GONE-HOOK: map the materialized declaration back to its .gone
+		// Map the materialized declaration back to its .gone
 		// source. Generated declarations share the entity position, so they
 		// are kept out of the source line map.
 		goneFile, goneLine := "", 0

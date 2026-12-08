@@ -41,9 +41,9 @@ var goneStateFiles = []string{
 // command, while one go test compiles p and then p [p.test], and the first
 // compile may rewrite the manifest that the second one reads.
 //
-// A compile with a GONE dump flag (-gone-dump-gen, -gone-dump-schema,
-// -gone-write-gen) is never a cache hit: a hit skips the compiler, so the
-// dump would not be written (DF14).
+// A compile with a GONE dump flag (goneDumpFlags: -gone-dump-gen,
+// -gone-dump-schema, -gone-materialize) is never a cache hit: a hit skips
+// the compiler, so the dump would not be written (DF14).
 func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 	for _, name := range goneStateFiles {
 		data, err := os.ReadFile(filepath.Join(p.Dir, name))
@@ -58,7 +58,7 @@ func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
 }
 
 // goneDumpFlags are the compiler flags that write GONE dumps.
-var goneDumpFlags = []string{"gone-dump-gen", "gone-dump-schema", "gone-write-gen", "gone-materialize"}
+var goneDumpFlags = []string{"gone-dump-gen", "gone-dump-schema", "gone-materialize"}
 
 // goneDumps reports whether gcflags ask the compiler for a GONE dump.
 func goneDumps(gcflags []string) bool {

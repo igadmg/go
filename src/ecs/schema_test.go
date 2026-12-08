@@ -41,9 +41,9 @@ func TestSchemaFingerprintAndVersion(t *testing.T) {
 	if len(changed) != 1 || changed[0] != "example.test/game.Player" {
 		t.Fatalf("Changed() = %v", changed)
 	}
-	bumped := changedSchema.BumpChanged(oldSchema)
+	bumped := changedSchema.Reconcile(oldSchema)
 	if len(bumped) != 1 || bumped[0] != "example.test/game.Player" {
-		t.Fatalf("BumpChanged() = %v", bumped)
+		t.Fatalf("Reconcile() = %v", bumped)
 	}
 	if got := changedSchema.Types["example.test/game.Player"].Version; got != 2 {
 		t.Fatalf("bumped version = %d, want 2", got)

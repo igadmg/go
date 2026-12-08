@@ -19,7 +19,7 @@ cp -a "$here/gone" "$work/gone"
 	cd "$work/gone"
 	export GOROOT="$root" PATH="$root/bin:$PATH"
 	export GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
-	"$gobin" build -gcflags=example.com/gonediff/...=-gone-write-gen="$work/gen" ./...
+	"$gobin" build -gcflags=example.com/gonediff/...=-gone-dump-gen="$work/gen" ./...
 )
 (
 	cd "$here/extract"

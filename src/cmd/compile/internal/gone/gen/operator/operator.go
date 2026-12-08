@@ -105,7 +105,6 @@ func (*Generator) Name() string { return "operator" }
 
 func (*Generator) Modes() gone.Mode { return gone.ModeAnnotation }
 
-func (*Generator) NeedsTypes() bool { return false }
 
 // Applicable reports whether some file has a //gone: directive. The parser
 // keeps those of .gone files in File.Comments (SourceComment.Directive).

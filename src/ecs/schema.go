@@ -164,11 +164,6 @@ func (s *Schema) Reconcile(prev Schema) []string {
 	return changed
 }
 
-// BumpChanged is kept as a compatibility alias for Reconcile.
-func (s *Schema) BumpChanged(prev Schema) []string {
-	return s.Reconcile(prev)
-}
-
 // Removed returns names that existed in prev but are absent now.
 func (s Schema) Removed(prev Schema) []string {
 	var names []string

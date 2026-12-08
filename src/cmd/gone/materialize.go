@@ -94,11 +94,17 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	if err != nil {
 		return nil, "", err
 	}
+	// The generated files of pkgs, blanked: read once for the overlays of
+	// this run.
+	blanked, err := d.blankGenerated(pkgs)
+	if err != nil {
+		return nil, "", err
+	}
 	hashName := filepath.Join(d.cache, "materialize-"+key+".hash")
 	overlayName := filepath.Join(d.cache, "overlay-"+key+".json")
 	if old, err := os.ReadFile(hashName); err == nil && strings.TrimSpace(string(old)) == hash {
 		if mat, err := d.reuseMaterialized(own); err == nil {
-			if err := d.writeOverlay(overlayName, mat, pkgs); err != nil {
+			if err := d.writeOverlay(overlayName, mat, blanked); err != nil {
 				return nil, "", err
 			}
 			return mat, overlayName, nil
@@ -125,7 +131,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 	// passes: a package unblocks its importers once its manifest exists.
 	// A real syntax error makes no progress and is reported after the last
 	// pass.
-	blank, err := d.blankOverlay(pkgs)
+	blank, err := d.blankOverlay(blanked)
 	if err != nil {
 		return nil, "", err
 	}
@@ -166,7 +172,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 		}
 	}
 
-	if err := d.writeOverlay(overlayName, mat, pkgs); err != nil {
+	if err := d.writeOverlay(overlayName, mat, blanked); err != nil {
 		return nil, "", err
 	}
 	if err := writeAtomic(hashName, []byte(hash+"\n")); err != nil {
@@ -176,8 +182,8 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 }
 
 // writeOverlay writes the overlay of the materialized packages (buildOverlay).
-func (d *driver) writeOverlay(name string, mat []*materializedPackage, pkgs []*listPackage) error {
-	ov, err := d.buildOverlay(mat, pkgs)
+func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked map[string]string) error {
+	ov, err := d.buildOverlay(mat, blanked)
 	if err != nil {
 		return err
 	}
@@ -237,12 +243,17 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 		}
 		return materializedManifest{}, fmt.Errorf("materializing %s: %v", p.ImportPath, err)
 	}
+	return parseManifest(manifestName, data)
+}
+
+// parseManifest decodes the materialize.json data read from name.
+func parseManifest(name string, data []byte) (materializedManifest, error) {
 	var m materializedManifest
 	if err := json.Unmarshal(data, &m); err != nil {
-		return materializedManifest{}, fmt.Errorf("%s: %v", manifestName, err)
+		return materializedManifest{}, fmt.Errorf("%s: %v", name, err)
 	}
 	if m.Format != 2 {
-		return materializedManifest{}, fmt.Errorf("%s: unsupported materialize format %d", manifestName, m.Format)
+		return materializedManifest{}, fmt.Errorf("%s: unsupported materialize format %d", name, m.Format)
 	}
 	return m, nil
 }
@@ -272,16 +283,14 @@ func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage,
 			continue
 		}
 		dir := filepath.Join(matRoot, sanitize(p.ImportPath))
-		data, err := os.ReadFile(filepath.Join(dir, "materialize.json"))
+		name := filepath.Join(dir, "materialize.json")
+		data, err := os.ReadFile(name)
 		if err != nil {
 			return nil, err
 		}
-		var m materializedManifest
-		if err := json.Unmarshal(data, &m); err != nil {
+		m, err := parseManifest(name, data)
+		if err != nil {
 			return nil, err
-		}
-		if m.Format != 2 {
-			return nil, fmt.Errorf("%s: unsupported materialize format %d", dir, m.Format)
 		}
 		mat = append(mat, &materializedPackage{pkg: p, dir: dir, manifest: m})
 	}
@@ -432,17 +441,17 @@ func (d *driver) toolchainID() string {
 // materialized file. The virtual path is what makes the go command and
 // go/packages see the file at all; the .gone source stays in place and is
 // ignored by stock tooling.
-func (d *driver) buildOverlay(mat []*materializedPackage, pkgs []*listPackage) (*overlay, error) {
-	// External generators must never see their own previous output: it would
-	// either duplicate declarations or hide a type that the next run has to
-	// recompute. Replace every generated file in the analysis view with an
-	// empty package clause. This covers materialized packages and plain .go
-	// packages that only carry annotations.
-	replace, err := d.blankGenerated(pkgs)
-	if err != nil {
-		return nil, err
+//
+// External generators must never see their own previous output: it would
+// either duplicate declarations or hide a type that the next run has to
+// recompute. blanked (blankGenerated) replaces every generated file in the
+// analysis view with an empty package clause. This covers materialized
+// packages and plain .go packages that only carry annotations.
+func (d *driver) buildOverlay(mat []*materializedPackage, blanked map[string]string) (*overlay, error) {
+	ov := &overlay{Replace: maps.Clone(blanked), Gone: map[string]string{}}
+	if ov.Replace == nil {
+		ov.Replace = map[string]string{}
 	}
-	ov := &overlay{Replace: replace, Gone: map[string]string{}}
 
 	for _, mp := range mat {
 		for i, f := range mp.manifest.Files {
@@ -466,14 +475,13 @@ func (d *driver) buildOverlay(mat []*materializedPackage, pkgs []*listPackage) (
 	return ov, nil
 }
 
-// blankOverlay writes a go build overlay that blanks the generated files of
-// pkgs and returns its path; "" when there are none.
-func (d *driver) blankOverlay(pkgs []*listPackage) (string, error) {
-	replace, err := d.blankGenerated(pkgs)
-	if err != nil || len(replace) == 0 {
-		return "", err
+// blankOverlay writes a go build overlay of blanked (blankGenerated) and
+// returns its path; "" when it is empty.
+func (d *driver) blankOverlay(blanked map[string]string) (string, error) {
+	if len(blanked) == 0 {
+		return "", nil
 	}
-	data, err := json.MarshalIndent(overlay{Replace: replace}, "", "  ")
+	data, err := json.MarshalIndent(overlay{Replace: blanked}, "", "  ")
 	if err != nil {
 		return "", err
 	}
@@ -485,11 +493,14 @@ func (d *driver) blankOverlay(pkgs []*listPackage) (string, error) {
 }
 
 // blankGenerated maps every generated file of pkgs to an empty package
-// clause.
+// clause. GOROOT packages are left out: gone generate never writes there.
 func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) {
 	replace := map[string]string{}
 	emptyDir := filepath.Join(d.cache, "empty")
 	for _, p := range pkgs {
+		if p.Standard || p.Goroot {
+			continue
+		}
 		for _, name := range p.GoFiles {
 			real := filepath.Join(p.Dir, name)
 			data, err := os.ReadFile(real)

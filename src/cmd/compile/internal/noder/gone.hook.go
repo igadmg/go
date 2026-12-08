@@ -11,7 +11,6 @@ import (
 	"slices"
 
 	"internal/buildcfg"
-	terrors "internal/types/errors"
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/gone"
@@ -63,9 +62,8 @@ var goneErrorCount = base.Errors
 // GONE front-end.
 //
 // It runs on the already parsed syntax tree, before types2: it builds the
-// plan, lowers GONE declarations, runs a shallow type check only if some
-// active generator needs types, runs the generators and writes the dumps
-// requested by flags. For a package that uses neither GONE declarations nor
+// plan, lowers GONE declarations, runs the generators (on syntax only, D81)
+// and writes the dumps requested by flags. For a package that uses neither GONE declarations nor
 // annotations, NewPlan returns an empty plan and nothing happens.
 //
 // The call site is marked with the hook comment in noder.go, next to
@@ -127,23 +125,10 @@ func goneProcess(m *posMap, noders []*noder) {
 	plan.Lower(sink)
 	plan.Imports = imports
 
-	var oracle gone.Oracle
-	if plan.NeedsTypes() {
-		oracle = goneShallowCheck(m, files)
-		if oracle == nil {
-			// The source has errors that the full type check will report.
-			// Do not run generators on a broken package.
-			return
-		}
-	}
-
-	plan.Generate(oracle, sink)
+	plan.Generate(sink)
 	goneSpecs = plan.Specs
 
-	for _, dir := range []string{base.Flag.GoneDumpGen, base.Flag.GoneWriteGen} {
-		if dir == "" {
-			continue
-		}
+	if dir := base.Flag.GoneDumpGen; dir != "" {
 		if err := gone.WritePackage(plan.Files, dir, plan.PkgPath); err != nil {
 			sink.Errorf(syntax.Pos{}, "writing generated GONE package: %v", err)
 		}
@@ -172,65 +157,11 @@ func materializePkgPath() string {
 	return base.Ctxt.Pkgpath
 }
 
-// goneShallowCheck type-checks the package with IgnoreFuncBodies so that
-// generators can resolve declaration-level type information without paying for
-// a full check. It returns nil if the source has errors; the real check later
-// reports them once.
-func goneShallowCheck(m *posMap, files []*syntax.File) gone.Oracle {
-	_ = m // reserved for future position-aware diagnostics
-	ctxt := types2.NewContext()
-	imp := &goneImporter{packages: make(map[string]*types2.Package)}
-
-	var firstErr error
-	conf := types2.Config{
-		Context:            ctxt,
-		GoVersion:          base.Flag.Lang,
-		IgnoreBranchErrors: true,
-		Importer:           imp,
-		Sizes:              types2.SizesFor("gc", buildcfg.GOARCH),
-		IgnoreFuncBodies:   true,
-	}
-	conf.Error = func(err error) {
-		// Generated declarations may be the only user of an import. The full
-		// check runs after generation and will report a genuinely unused
-		// import then.
-		if terr, ok := err.(types2.Error); ok && terr.Code == terrors.UnusedImport {
-			return
-		}
-		if firstErr == nil {
-			firstErr = err
-		}
-	}
-
-	info := &types2.Info{
-		Types:      make(map[syntax.Expr]types2.TypeAndValue),
-		Defs:       make(map[*syntax.Name]types2.Object),
-		Uses:       make(map[*syntax.Name]types2.Object),
-		Selections: make(map[*syntax.SelectorExpr]*types2.Selection),
-		Instances:  make(map[*syntax.Name]types2.Instance),
-		Implicits:  make(map[syntax.Node]types2.Object),
-		Scopes:     make(map[syntax.Node]*types2.Scope),
-	}
-
-	pkg, err := conf.Check(base.Ctxt.Pkgpath, files, info)
-	if err != nil || firstErr != nil {
-		// Materializing is the pass before the external generators: the
-		// source may use what they are about to write (var _ ui.Screen =
-		// MainScreen{} needs gog's Prepare), so an error here is expected.
-		// The view is still written; the real build reports what remains.
-		if base.Flag.GoneMaterialize == "" || pkg == nil {
-			return nil
-		}
-	}
-
-	return &goneOracle{info: info, pkg: pkg}
-}
-
 // goneImporter reads export data through the compiler's import config.
 //
 // It deliberately does not use noder.gcimports: that importer registers
 // packages in typecheck.Target and asserts unified-IR invariants that only
-// hold after the real import phase has started. Shallow GONE checks run before
+// hold after the real import phase has started. GONE generation runs before
 // that.
 type goneImporter struct {
 	packages map[string]*types2.Package
@@ -246,64 +177,6 @@ func (i *goneImporter) Import(path string) (*types2.Package, error) {
 		}
 		return os.Open(file)
 	})
-}
-
-// goneOracle adapts types2 information to the narrow gone.Oracle interface.
-type goneOracle struct {
-	info *types2.Info
-	pkg  *types2.Package
-}
-
-var _ gone.Oracle = (*goneOracle)(nil)
-
-func (o *goneOracle) typeString(t types2.Type) string {
-	return types2.TypeString(t, func(p *types2.Package) string {
-		if o.pkg != nil && p.Path() == o.pkg.Path() {
-			return ""
-		}
-		return p.Name()
-	})
-}
-
-func (o *goneOracle) TypeString(expr syntax.Expr) (string, bool) {
-	tv, ok := o.info.Types[expr]
-	if !ok || tv.Type == nil {
-		return "", false
-	}
-	return o.typeString(tv.Type), true
-}
-
-func (o *goneOracle) UnderlyingTypeString(expr syntax.Expr) (string, bool) {
-	tv, ok := o.info.Types[expr]
-	if !ok || tv.Type == nil {
-		return "", false
-	}
-	return o.typeString(types2.Unalias(tv.Type).Underlying()), true
-}
-
-func (o *goneOracle) FuncResultTypes(fd *syntax.FuncDecl) ([]string, bool) {
-	if fd == nil || fd.Name == nil {
-		return nil, false
-	}
-	obj, ok := o.info.Defs[fd.Name]
-	if !ok {
-		return nil, false
-	}
-	fn, ok := obj.(*types2.Func)
-	if !ok {
-		return nil, false
-	}
-	sig, ok := fn.Type().(*types2.Signature)
-	if !ok {
-		return nil, false
-	}
-
-	results := sig.Results()
-	out := make([]string, results.Len())
-	for i := 0; i < results.Len(); i++ {
-		out[i] = o.typeString(results.At(i).Type())
-	}
-	return out, true
 }
 
 // goneSink maps syntax positions to compiler positions and reports GONE

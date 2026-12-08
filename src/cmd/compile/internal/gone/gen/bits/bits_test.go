@@ -128,7 +128,7 @@ func TestGenerateSignedSmallWord(t *testing.T) {
 
 func TestGenerateThroughPlan(t *testing.T) {
 	p, f, s := plan(t, "package p\n\ntype F bits {\n\tOn bool : 1\n\tN  uint64\n}\n")
-	p.Generate(nil, s)
+	p.Generate(s)
 	if len(s.errs) != 0 {
 		t.Fatalf("errors: %v", s.errs)
 	}
@@ -157,7 +157,7 @@ func TestGenerateSkipsBrokenLayout(t *testing.T) {
 
 func TestGenerateDuplicateConstant(t *testing.T) {
 	p, _, s := plan(t, "package p\n\nconst F_On_Mask = 1\n\ntype F bits {\n\tOn bool : 1\n\t_ uint64\n}\n")
-	p.Generate(nil, s)
+	p.Generate(s)
 	if len(s.errs) == 0 || !strings.Contains(s.errs[0], "generated F_On_Mask clashes with a declaration of the package") {
 		t.Errorf("errors = %v, want a duplicate declaration error", s.errs)
 	}

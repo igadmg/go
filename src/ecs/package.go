@@ -28,7 +28,7 @@ type Package struct {
 	Components       []HasTypeIdM
 	ComponentsByName map[string]HasTypeIdM
 
-	// Generated type descriptions, filled by Register. Entities and components
+	// Generated type descriptions, filled by RegisterPackage. Entities and components
 	// also carry their own EcsDesc(); this list is what makes types without a
 	// storage of their own — queries, events, systems — discoverable.
 	//

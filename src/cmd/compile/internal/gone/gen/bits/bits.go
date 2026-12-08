@@ -59,7 +59,6 @@ func (*Generator) Modes() gone.Mode { return gone.ModeSyntax }
 
 func (*Generator) Applicable([]*syntax.File) bool { return false }
 
-func (*Generator) NeedsTypes() bool { return false }
 
 func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
 	var outputs []gone.Output
