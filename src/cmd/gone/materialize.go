@@ -381,9 +381,12 @@ func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, erro
 	h := sha256.New()
 	fmt.Fprintf(h, "toolchain=%s\n", d.toolchainID())
 	fmt.Fprintf(h, "tags=%s\n", d.tags)
-	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOFLAGS", "GOWORK"} {
+	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOWORK"} {
 		fmt.Fprintf(h, "%s=%s\n", key, os.Getenv(key))
 	}
+	// The GOFLAGS the go commands of the driver get, including those of the
+	// go env config file.
+	fmt.Fprintf(h, "GOFLAGS=%s\n", d.goflags())
 	for _, name := range names {
 		sum, err := hashFile(name)
 		if err != nil {

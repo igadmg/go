@@ -264,8 +264,8 @@ func (d *driver) writeIdeOverlay() error {
 // overlay is the "gone overlay" command: materialize the packages, run the
 // query phase and write the editor manifest, without building anything.
 func (d *driver) overlay(args []string) error {
-	d.tags = extractTags(args)
-	patterns := packageArgs(args)
+	d.setFlags(args)
+	patterns := packageArgs(args, buildArgs)
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
@@ -734,12 +734,12 @@ func packagesOrCurrent(pkgs []string) []string {
 // others are accepted and ignored) and package patterns, ./... by default.
 func (d *driver) generateCmd(args []string) error {
 	d.setFlags(args)
-	return d.generate(packageArgs(args))
+	return d.generate(packageArgs(args, buildArgs))
 }
 
 func (d *driver) build(args []string) error {
 	d.setFlags(args)
-	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
+	if err := d.generate(packagesOrCurrent(packageArgs(args, buildArgs))); err != nil {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{"build"}, args...))...)
@@ -747,7 +747,7 @@ func (d *driver) build(args []string) error {
 
 func (d *driver) test(args []string) error {
 	d.setFlags(args)
-	if err := d.generate(packagesOrCurrent(packageArgs(args))); err != nil {
+	if err := d.generate(packagesOrCurrent(packageArgs(args, testArgs))); err != nil {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{"test"}, args...))...)
@@ -755,12 +755,9 @@ func (d *driver) test(args []string) error {
 
 func (d *driver) run(args []string) error {
 	// The flags after the target are the program's.
-	target, goArgs := runTarget(args)
+	targets, goArgs := runTarget(args)
 	d.setFlags(goArgs)
-	if target == "" {
-		target = "."
-	}
-	if err := d.generate([]string{target}); err != nil {
+	if err := d.generate(packagesOrCurrent(targets)); err != nil {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{"run"}, args...))...)

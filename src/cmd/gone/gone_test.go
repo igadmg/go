@@ -268,6 +268,7 @@ func testGoCmd() string {
 func setGoEnv(t *testing.T) {
 	t.Setenv("GO111MODULE", "on")
 	t.Setenv("GOFLAGS", "")
+	t.Setenv("GOENV", "off") // no GOFLAGS from the user's go env -w
 	t.Setenv("GOPROXY", "off")
 	t.Setenv("GOWORK", "off")
 }
@@ -355,8 +356,30 @@ func TestPackageArgs(t *testing.T) {
 		{[]string{"-", "./pkg"}, []string{"-", "./pkg"}},
 	}
 	for _, c := range cases {
-		if got := packageArgs(c.args); !slices.Equal(got, c.want) {
-			t.Errorf("packageArgs(%q) = %q, want %q", c.args, got, c.want)
+		if got := packageArgs(c.args, testArgs); !slices.Equal(got, c.want) {
+			t.Errorf("packageArgs(%q, testArgs) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+// go build and gone generate read "--" with the flag package: the flags end
+// there and the rest are packages, unlike go test.
+func TestPackageArgsBuild(t *testing.T) {
+	cases := []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"-v", "--", "./foo"}, []string{"./foo"}},
+		{[]string{"--", "-x.go", "./a"}, []string{"-x.go", "./a"}},
+		{[]string{"-tags", "x", "--"}, nil},
+		// After a package the flags have ended: "--" is an argument.
+		{[]string{"./a", "--", "./b"}, []string{"./a", "--", "./b"}},
+		{[]string{"-o", "bin/app", "./cmd/app"}, []string{"./cmd/app"}},
+		{[]string{"-args", "./ignored"}, nil},
+	}
+	for _, c := range cases {
+		if got := packageArgs(c.args, buildArgs); !slices.Equal(got, c.want) {
+			t.Errorf("packageArgs(%q, buildArgs) = %q, want %q", c.args, got, c.want)
 		}
 	}
 }
@@ -364,19 +387,30 @@ func TestPackageArgs(t *testing.T) {
 func TestRunTarget(t *testing.T) {
 	cases := []struct {
 		args   []string
-		want   string
+		want   []string
 		goArgs []string
 	}{
-		{[]string{"./cmd/app", "-flag"}, "./cmd/app", []string{"./cmd/app"}},
-		{[]string{"-tags", "x", "./cmd/app", "arg"}, "./cmd/app", []string{"-tags", "x", "./cmd/app"}},
-		{[]string{"-o", "bin/app", "./cmd/app"}, "./cmd/app", []string{"-o", "bin/app", "./cmd/app"}},
-		{[]string{"-tags=x", "main.go", "-tags=y"}, "main.go", []string{"-tags=x", "main.go"}},
-		{[]string{"--exec", "w", "-buildvcs", "."}, ".", []string{"--exec", "w", "-buildvcs", "."}},
-		{[]string{"-race"}, "", []string{"-race"}},
+		{[]string{"./cmd/app", "-flag"}, []string{"./cmd/app"}, []string{"./cmd/app"}},
+		{[]string{"-tags", "x", "./cmd/app", "arg"}, []string{"./cmd/app"}, []string{"-tags", "x", "./cmd/app"}},
+		{[]string{"-o", "bin/app", "./cmd/app"}, []string{"./cmd/app"}, []string{"-o", "bin/app", "./cmd/app"}},
+		{[]string{"-tags=x", "main.go", "-tags=y"}, []string{"main.go"}, []string{"-tags=x", "main.go"}},
+		{[]string{"--exec", "w", "-buildvcs", "."}, []string{"."}, []string{"--exec", "w", "-buildvcs", "."}},
+		{[]string{"-race"}, nil, []string{"-race"}},
+		// Every leading .go file is the target.
+		{[]string{"a.go", "b.go", "arg.go2"}, []string{"a.go", "b.go"}, []string{"a.go", "b.go"}},
+		{[]string{"-v", "a.go", "b.go", "-x", "c.go"}, []string{"a.go", "b.go"}, []string{"-v", "a.go", "b.go"}},
+		{[]string{"a.go", "./pkg"}, []string{"a.go"}, []string{"a.go"}},
+		// A package target is one argument, even if a .go file follows.
+		{[]string{"./cmd/app", "x.go"}, []string{"./cmd/app"}, []string{"./cmd/app"}},
+		// "--" ends the flags of go run; the target follows it.
+		{[]string{"--", "main.go", "-x"}, []string{"main.go"}, []string{"--", "main.go"}},
+		{[]string{"-race", "--", "./cmd/app", "arg"}, []string{"./cmd/app"}, []string{"-race", "--", "./cmd/app"}},
+		// After the target, "--" and what follows belong to the program.
+		{[]string{"a.go", "--", "b.go"}, []string{"a.go"}, []string{"a.go"}},
 	}
 	for _, c := range cases {
 		got, goArgs := runTarget(c.args)
-		if got != c.want || !slices.Equal(goArgs, c.goArgs) {
+		if !slices.Equal(got, c.want) || !slices.Equal(goArgs, c.goArgs) {
 			t.Errorf("runTarget(%q) = %q, %q; want %q, %q", c.args, got, goArgs, c.want, c.goArgs)
 		}
 	}
@@ -427,21 +461,115 @@ func TestChdirFlag(t *testing.T) {
 // quoted as the go command splits it.
 func TestDriverEnvFlags(t *testing.T) {
 	t.Setenv("GOFLAGS", "-trimpath")
-	d := &driver{}
+	cwd := t.TempDir()
+	abs := filepath.Join(cwd, "abs.mod")
+	d := &driver{cwd: cwd}
 	d.setFlags([]string{"-tags", "a b", "--modfile", "my dir/go.mod", "-mod=mod", "./..."})
-	var goflags string
-	for _, kv := range d.env() {
+	want := []string{"-trimpath", "-tags=a b", "-modfile=" + filepath.Join(cwd, "my dir", "go.mod"), "-mod=mod"}
+	if got := envGOFLAGS(t, d.env()); !slices.Equal(got, want) {
+		t.Fatalf("GOFLAGS split %q; want %q", got, want)
+	}
+
+	// An absolute -modfile is kept as it is.
+	d = &driver{cwd: cwd}
+	d.setFlags([]string{"-modfile=" + abs})
+	if got := envGOFLAGS(t, d.env()); !slices.Equal(got, []string{"-trimpath", "-modfile=" + abs}) {
+		t.Fatalf("GOFLAGS split %q", got)
+	}
+}
+
+// envGOFLAGS returns the GOFLAGS of env, split as the go command splits it.
+func envGOFLAGS(t *testing.T, env []string) []string {
+	t.Helper()
+	var goflags []string
+	n := 0
+	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
-			goflags = v
+			n++
+			var err error
+			if goflags, err = quoted.Split(v); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	got, err := quoted.Split(goflags)
+	if n > 1 {
+		t.Fatalf("GOFLAGS set %d times", n)
+	}
+	return goflags
+}
+
+// A relative -modfile given in a subdirectory must name the same file for the
+// go commands the driver runs in the module root (removeStale, clean).
+func TestRelativeModfileInRoot(t *testing.T) {
+	setGoEnv(t)
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	// go.mod (needed to find the root) names another module than alt.mod,
+	// so the import paths tell which file the go command read; a missed
+	// -modfile resolved against root names no file at all.
+	for name, data := range map[string]string{
+		filepath.Join(root, "go.mod"):   "module example.com/wrong\n\ngo 1.27\n",
+		filepath.Join(root, "alt.mod"):  "module example.com/m\n\ngo 1.27\n",
+		filepath.Join(root, "a", "a.go"): "package a\n",
+		filepath.Join(sub, "s.go"):       "package sub\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := &driver{goCmd: testGoCmd(), cwd: sub, root: root}
+	d.setFlags([]string{"-modfile", filepath.Join("..", "alt.mod"), "."})
+	pkgs, err := d.listPackagesIn(root, []string{"./..."}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"-trimpath", "-tags=a b", "-modfile=my dir/go.mod", "-mod=mod"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("GOFLAGS = %q, split %q; want %q", goflags, got, want)
+	var paths []string
+	for _, p := range pkgs {
+		if p.Error != nil {
+			t.Fatalf("%s: %s", p.ImportPath, p.Error.Err)
+		}
+		paths = append(paths, p.ImportPath)
+	}
+	if want := []string{"example.com/m/a", "example.com/m/sub"}; !slices.Equal(paths, want) {
+		t.Fatalf("go list in root = %q, want %q", paths, want)
+	}
+}
+
+// GOFLAGS from the go env config file (go env -w) must survive the flags the
+// driver adds: a non-empty GOFLAGS variable replaces the file's GOFLAGS.
+func TestDriverEnvConfigGOFLAGS(t *testing.T) {
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "go.env")
+	if err := os.WriteFile(cfg, []byte("GOFLAGS=-trimpath -mod=mod\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOENV", cfg)
+	t.Setenv("GOFLAGS", "")
+	d := &driver{goCmd: testGoCmd(), cwd: dir}
+
+	// No flags of its own: the driver leaves GOFLAGS to the go command.
+	if got := envGOFLAGS(t, d.env()); got != nil {
+		t.Fatalf("GOFLAGS without command-line flags = %q, want unset", got)
+	}
+
+	d.setFlags([]string{"-tags", "x", "./..."})
+	want := []string{"-trimpath", "-mod=mod", "-tags=x"}
+	if got := envGOFLAGS(t, d.env()); !slices.Equal(got, want) {
+		t.Fatalf("GOFLAGS split %q; want %q", got, want)
+	}
+
+	// The variable wins over the file, as for the go command.
+	t.Setenv("GOFLAGS", "-v")
+	d = &driver{goCmd: testGoCmd(), cwd: dir}
+	d.setFlags([]string{"-tags", "x"})
+	if got := envGOFLAGS(t, d.env()); !slices.Equal(got, []string{"-v", "-tags=x"}) {
+		t.Fatalf("GOFLAGS split %q", got)
 	}
 }
 
