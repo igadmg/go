@@ -67,7 +67,6 @@ func (*Generator) Modes() gone.Mode { return gone.ModeSyntax | gone.ModeAnnotati
 
 func (*Generator) Applicable(files []*syntax.File) bool { return hasEventDecl(files) }
 
-func (*Generator) NeedsTypes() bool { return false }
 
 type entityField struct {
 	name      string

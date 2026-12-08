@@ -279,7 +279,9 @@ func upperFirst(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-// embeddedName returns the local type name of an embedded field.
+// embeddedName returns the local type of a field embedded by value, T:
+// not *T, p.T or T[A], which the walks that use it do not follow. It is not
+// embeddedFieldName, the field name of any embedded form.
 func embeddedName(t syntax.Expr) (string, bool) {
 	n, ok := t.(*syntax.Name)
 	if !ok {

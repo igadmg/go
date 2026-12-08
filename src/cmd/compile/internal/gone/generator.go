@@ -51,9 +51,6 @@ type Generator interface {
 	// files. Syntax-only generators return false.
 	Applicable(files []*syntax.File) bool
 
-	// NeedsTypes reports whether Generate needs a shallow type check.
-	NeedsTypes() bool
-
 	// Generate returns declarations to add to the package. It must not
 	// write files or mutate the AST directly; all mutations of
 	// File.DeclList are done by the caller. Use Context.Embed for
@@ -78,9 +75,6 @@ type Context struct {
 	// Specs are GONE declarations in this package. It is empty for a
 	// package that uses only annotations.
 	Specs []*Spec
-
-	// Oracle is nil unless at least one generator requested types.
-	Oracle Oracle
 
 	// PkgPath is the import path of the package being compiled.
 	PkgPath string
@@ -110,8 +104,8 @@ type Context struct {
 // type, if it is not embedded already.
 //
 // Generators whose generated type must be embedded in a user type call this
-// instead of mutating the AST directly. It runs after the shallow check and
-// before the full check, so the user's source does not need to mention the
+// instead of mutating the AST directly. It runs during generation, before the
+// type check, so the user's source does not need to mention the
 // generated type. It returns false if the type declaration is not found or is
 // not a struct.
 func (ctx *Context) Embed(typeName, fieldName string) bool {

@@ -56,7 +56,7 @@ func TestGoneDumps(t *testing.T) {
 		{nil, false},
 		{[]string{"-N", "-l"}, false},
 		{[]string{"-gone-dump-gen=/tmp/d"}, true},
-		{[]string{"--gone-write-gen", "/tmp/d"}, true},
+		{[]string{"--gone-materialize", "/tmp/d"}, true},
 		{[]string{"-gone-dump-schema=x"}, true},
 		{[]string{"-gone-materialize=/tmp/m"}, true},
 		{[]string{"-gone-pkgdir=x"}, false},

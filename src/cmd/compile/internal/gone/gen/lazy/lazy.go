@@ -51,11 +51,6 @@ func (*Generator) Name() string { return "lazy" }
 
 func (*Generator) Modes() gone.Mode { return gone.ModeAnnotation }
 
-// NeedsTypes is false: lazy signatures are generated from the source type
-// expressions, which are always valid in the same file and use the author's
-// import aliases. Oracle-based type rendering is reserved for generators that
-// need underlying types (see the ECS port).
-func (*Generator) NeedsTypes() bool { return false }
 
 func (*Generator) Applicable(files []*syntax.File) bool {
 	for _, f := range files {

@@ -21,7 +21,7 @@ applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|att
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.comments|parser field collecting all comments with SaveComments and //gone: directives in Gone mode, for File.Comments (D44, D50)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.goneNext|first //gone: directive not yet attached (D44)
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
-applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|GONE compiler flags: -gone-dump-gen, -gone-dump-schema, -gone-write-gen, -gone-materialize, -gone-pkgpath, -gone-pkgdir, -gone-state-readonly
+applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|GONE compiler flags: -gone-dump-gen, -gone-dump-schema, -gone-materialize, -gone-pkgpath, -gone-pkgdir, -gone-state-readonly
 applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
 applied|src/cmd/api/main_test.go|GONE-HOOK: skip gone std packages|keep GONE std packages out of the Go 1 API check (see src/cmd/api/gone_test.go)
 applied|src/go/types/stdlib_test.go|GONE-HOOK: skip GONE syntax packages|std ecs declares Id in id.gone, which go/parser does not read
@@ -54,5 +54,6 @@ applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE
 applied|src/cmd/go/internal/fsys/fsys.go|GONE-HOOK: gone files|IsGoDir: a directory of .gone files is a package directory (D50)
 applied|src/cmd/go/internal/modload/init.go|GONE-HOOK: gone files|go mod init: .gone files make the module root non-empty (D50)
 applied|src/cmd/go/internal/list/list.go|GONE-HOOK: gone files|go list -export/-compiled builds a package of .gone files only, so its export data is listed (D50)
-applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone imports|compiler import config includes built transitive dependencies for .gone packages, so a generator-added import resolves (D38)
+applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone imports|compiler import config includes built transitive dependencies for .gone packages, so a generator-added import resolves (D56)
 applied|src/cmd/go/internal/work/action.go|GONE-HOOK: gone imports|build transitive imports of .gone packages, so a generator-added import has an action and an archive
+applied|.gitignore|GONE-HOOK: gone tasks checkout|ignore the local checkout of the task backlog (gone.tasks/, tasks-project/)

@@ -7,6 +7,7 @@ package main
 import (
 	"cmd/internal/quoted"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -119,7 +120,11 @@ func TestBuildOverlay(t *testing.T) {
 			Files:   []materializedFile{{Source: "doc.gone", Output: "p.go"}},
 		},
 	}
-	ov, err := d.buildOverlay([]*materializedPackage{mp}, []*listPackage{mp.pkg})
+	blanked, err := d.blankGenerated([]*listPackage{mp.pkg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ov, err := d.buildOverlay([]*materializedPackage{mp}, blanked)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -511,8 +516,8 @@ func TestRelativeModfileInRoot(t *testing.T) {
 	// so the import paths tell which file the go command read; a missed
 	// -modfile resolved against root names no file at all.
 	for name, data := range map[string]string{
-		filepath.Join(root, "go.mod"):   "module example.com/wrong\n\ngo 1.27\n",
-		filepath.Join(root, "alt.mod"):  "module example.com/m\n\ngo 1.27\n",
+		filepath.Join(root, "go.mod"):    "module example.com/wrong\n\ngo 1.27\n",
+		filepath.Join(root, "alt.mod"):   "module example.com/m\n\ngo 1.27\n",
 		filepath.Join(root, "a", "a.go"): "package a\n",
 		filepath.Join(sub, "s.go"):       "package sub\n",
 	} {
@@ -687,7 +692,7 @@ func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
 		"example.com/m/b": {"0.gen_x.go": "x"},
 	}}
 	next := &generatorState{Files: map[string]map[string]string{}}
-	scope := map[string]*listPackage{"example.com/m/a": {ImportPath: "example.com/m/a"}}
+	scope := map[string]*listPackage{"example.com/m/a": {ImportPath: "example.com/m/a", Dir: filepath.Join(root, "a")}}
 	if err := d.removeStale(prev, next, scope); err != nil {
 		t.Fatal(err)
 	}
@@ -715,7 +720,14 @@ func TestBlankOverlay(t *testing.T) {
 	d := &driver{cache: cache}
 	p := &listPackage{Dir: pkgDir, ImportPath: "example.com/p", Name: "p", GoFiles: []string{"0.gen_tool.go", "p.go"}}
 
-	name, err := d.blankOverlay([]*listPackage{p})
+	blankOverlay := func(p *listPackage) (string, error) {
+		blanked, err := d.blankGenerated([]*listPackage{p})
+		if err != nil {
+			return "", err
+		}
+		return d.blankOverlay(blanked)
+	}
+	name, err := blankOverlay(p)
 	if err != nil || name == "" {
 		t.Fatalf("blankOverlay = %q, %v", name, err)
 	}
@@ -736,7 +748,7 @@ func TestBlankOverlay(t *testing.T) {
 	}
 
 	p.GoFiles = []string{"p.go"}
-	if name, err := d.blankOverlay([]*listPackage{p}); name != "" || err != nil {
+	if name, err := blankOverlay(p); name != "" || err != nil {
 		t.Fatalf("blankOverlay without generated files = %q, %v; want none", name, err)
 	}
 }
@@ -874,5 +886,29 @@ func TestGenerateFailureKeepsState(t *testing.T) {
 	}
 	if fileExists(genA) {
 		t.Fatal("gone clean left the file written before the failure")
+	}
+}
+
+// D11: a state of another version is refused, and gone clean still removes
+// the cache (the files it lists are not known).
+func TestStateVersion(t *testing.T) {
+	root := t.TempDir()
+	cache := filepath.Join(root, "cache")
+	if err := os.MkdirAll(cache, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	d := &driver{cache: cache, root: root}
+	if err := os.WriteFile(d.stateName(), []byte(`{"version": 99, "files": {}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var verr *stateVersionError
+	if _, err := d.loadState(); !errors.As(err, &verr) || verr.version != 99 {
+		t.Fatalf("loadState = %v, want a state version error", err)
+	}
+	if err := d.clean(); err != nil {
+		t.Fatalf("clean = %v", err)
+	}
+	if fileExists(cache) {
+		t.Fatal("clean kept the cache of an unknown state version")
 	}
 }

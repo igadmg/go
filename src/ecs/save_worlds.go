@@ -235,8 +235,8 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 // SaveFilter turns the ids of saved data into their saved form. A save is
 // dense (D61): in each storage the ordinary entities are numbered 1..p in
 // their order and the members of the live blocks p+1.. after them, one
-// block after another, all of generation 1; the live numbers may have
-// holes (blocks do not move on a pack), the saved ones do not. A reference
+// block after another, all of the pack generation (14 or 15, D76); the
+// live numbers may have holes (blocks do not move on a pack), the saved ones do not. A reference
 // into a world that is not saved is written as InvalidId, as if its field
 // were ecs:"transient", and counted for the report. Save has packed the
 // worlds already (PackWorlds), so every other id of world data names a live

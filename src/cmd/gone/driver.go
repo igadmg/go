@@ -98,10 +98,6 @@ func newDriver() (*driver, error) {
 		d.root = root
 	}
 	if d.root == "" {
-		cwd, err := os.Getwd()
-		if err != nil {
-			return nil, err
-		}
 		d.root = cwd
 	}
 

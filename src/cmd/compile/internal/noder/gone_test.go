@@ -15,51 +15,6 @@ import (
 	"cmd/internal/obj"
 )
 
-func TestGoneShallowCheckOracle(t *testing.T) {
-	oldCtxt, oldLang := base.Ctxt, base.Flag.Lang
-	t.Cleanup(func() {
-		base.Ctxt = oldCtxt
-		base.Flag.Lang = oldLang
-	})
-	base.Ctxt = new(obj.Link)
-	base.Ctxt.Pkgpath = "p"
-	base.Flag.Lang = "go1.27"
-
-	src := `package p
-
-type T struct{ A int }
-
-func (t T) lazy_X() int { return t.A }
-`
-	f, err := syntax.Parse(syntax.NewFileBase("p.go"), strings.NewReader(src), nil, nil, syntax.CheckBranches)
-	if err != nil {
-		t.Fatalf("parse: %v", err)
-	}
-
-	oracle := goneShallowCheck(new(posMap), []*syntax.File{f})
-	if oracle == nil {
-		t.Fatal("goneShallowCheck returned nil")
-	}
-
-	var fd *syntax.FuncDecl
-	for _, d := range f.DeclList {
-		if fn, ok := d.(*syntax.FuncDecl); ok {
-			fd = fn
-		}
-	}
-	if fd == nil {
-		t.Fatal("func declaration not found")
-	}
-
-	results, ok := oracle.FuncResultTypes(fd)
-	if !ok {
-		t.Fatal("FuncResultTypes failed")
-	}
-	if len(results) != 1 || results[0] != "int" {
-		t.Fatalf("FuncResultTypes = %v, want [int]", results)
-	}
-}
-
 // TestGoneProcessSkipsBrokenPackage checks that the GONE pass does not run on
 // a package whose parse reported errors: the trees may contain Bad* nodes, and
 // generators must never see them.
@@ -92,7 +47,7 @@ func f() { x := ; _ = x }
 		t.Fatal("entity declaration not found")
 	}
 
-	// base.Ctxt is not set up: reaching lowering or the shallow check would
+	// base.Ctxt is not set up: reaching lowering would
 	// crash, so returning early is also what keeps this test alive.
 	goneProcess(new(posMap), []*noder{{file: f}})
 

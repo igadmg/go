@@ -16,9 +16,11 @@
 
 ## Статус
 
-M0–M2 закрыты. M3 идёт: ECS-слайсы A–D готовы; `gog` и `net`
-реализованы как внешние генераторы (M3.6), см.
-[`doc/14.external-generators.md`](doc/14.external-generators.md).
+M0–M3 закрыты (ECS-слайсы A–F, миграции, DTO, differential, benchstat);
+`gog` и `net` реализованы как внешние генераторы (M3.6), см.
+[`doc/14.external-generators.md`](doc/14.external-generators.md). M4
+(полный ECS-порт `mengine`) в работе, M5 (тулинг) — частично. Подробно —
+[`doc/06.roadmap.md`](doc/06.roadmap.md).
 Готовы world/storage (`w.Mover.Make()`, `w.Mover.Enum()`), paged component
 storage, refs в компонентах, lifecycle с generation, type IDs/descriptors/`EcsPackage`, флаги полей,
 MD5-схема, generation-манифест версий и save/load storage, query-генерация и свободные
@@ -30,9 +32,11 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M1: printer печатает GONE-объявления (для `gonefmt`);
 - [x] M1: lowering в форму, которую понимает текущий ECS-тулинг;
 - [x] M1: `-gone-dump-gen` / `-gone-dump-schema` и golden-тесты;
-- [x] M2: shallow typecheck/`Oracle`, `gen/lazy`, вставка деклараций;
+- [x] M2: `gen/lazy`, вставка деклараций (shallow typecheck/`Oracle`
+      удалены в D81);
 - [x] `bits`: C-подобные битовые поля (`gen/bits`), `ecs.Id` на них (D31);
-- [x] M2: сохранение комментариев и `-gone-write-gen`;
+- [x] M2: сохранение комментариев и дамп пакета после генерации
+      (`-gone-write-gen`; с D81 — `-gone-dump-gen`);
 - [x] M3/A: `gen/ecs` entity storage, world и консольный ECS-пример;
 - [x] M3/B: stateless query (`Each<Query>` + глобальные `world.XQuery()`);
 - [x] M3/D: `world` с полями-хранилищами и свободные системы;
@@ -41,14 +45,17 @@ MD5-схема, generation-манифест версий и save/load storage, q
 - [x] M3.6: внешние annotation-генераторы: `-gone-materialize`, драйвер
       `gone`, SDK `gone.ext/sdk`, `gone.ext/gog` и `gone.ext/net`,
       e2e `test/gone/extdemo` ([`doc/14.external-generators.md`](doc/14.external-generators.md));
-- [ ] M3/E: миграторы схемы, DTO-проекции, differential-тесты с
-      `gogen-ecs` (storage на `ecs.BaseStorage`/`ComponentStorage` уже есть;
-      As-аксессоры — D38; события — D53; id типов для барьеров задач — D54;
-      сохраняемые и временные миры — D34; `ecs:"save"` и DTO компонентов
-      для сейва — D39);
-- [~] M3/F: бенчмарки — baseline готов (`ecs-bench.sh`), страницы
-      компонентов по степени двойки и `ecs:"rare"` — D41; сравнение после E;
-- [ ] M4: полный ECS-порт;
+- [x] M3/E: миграции (D57), DTO и debug (D58), differential с `gogen`
+      (`gogen-diff.sh`, `test/gone/gogen-diff/full/check.sh`); события —
+      D53, id типов для барьеров задач — D54, сохраняемые и временные миры — D34,
+      `ecs:"save"` и DTO компонентов — D39;
+- [x] M3/F: бенчмарки — `ecs-bench.sh`, `benchstat` с `gogen-ecs` —
+      `gogen-bench.sh`; страницы компонентов и `ecs:"rare"` — D41;
+- [~] M4: полный ECS-порт — bunnymark и `gone.ext/gog` в `mengine.gone`,
+      `input`/`colonization` остались;
+- [~] M5: тулинг — `-gone-materialize`, gonepls по манифесту драйвера
+      ([`doc/15.editor.md`](doc/15.editor.md)); `gonefmt` для `.gone` нет;
+- [x] L2: `.gone` — отдельный язык (D50);
 - [x] L1: перегрузка операторов `//gone:operator` для `gamemath` (D33,
       [`doc/10.operators.md`](doc/10.operators.md)) — компилятор и `go/types`
       (`gopls`/`vet` тулчейна GONE), `vector2` размечен;
@@ -103,10 +110,12 @@ go build -o bin/gone cmd/gone   # драйвер внешних генерато
 Проверка:
 
 ```sh
-gone/scripts/test.sh          # unit, syntax, noder/gonefmt, std-пакеты GONE,
-                              # golden, test/gone/testdata/mod, ECS-демо,
-                              # gone/ext, внешние gog/net (test/gone/extdemo)
-                              # и gog-компоненты (test/gone/gogtest)
+gone/scripts/test.sh          # unit gone, syntax, noder/gonefmt, std-пакеты GONE,
+                              # querygen, go/types+types2, go/build, gonefmt,
+                              # export data .gone-пакета, cmd/gone, gone/ext,
+                              # gog/net (ext-demo.sh), gog-компоненты
+                              # (test/gone/gogtest), golden, testdata/mod,
+                              # state-files.sh, ECS-демо, gogen-diff/full
 gone/scripts/golden.sh        # только golden (дамп, детерминизм, сравнение)
 gone/scripts/golden.sh update # перезаписать golden (с ревью diff)
 ```
@@ -115,19 +124,21 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 
 | Путь | Назначение |
 |---|---|
-| `gone/doc/` | архитектура, язык, генераторы, runbook синка |
-| `gone/scripts/` | `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `sync-upstream.sh`, `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`, `ext-demo.sh` |
+| `gone/doc/` | документация `00`–`15`, см. ниже |
+| `gone/scripts/` | сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
+| `gone/tools/querygen/` | глобальная query-фаза (`zz_gone_queries.go`); её запускает драйвер `gone` и `ecs-querygen.sh` |
+| `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net,toy}-gen` |
+| `gone/patches/` | снимки `git format-patch` коммитов `gone` (`sync-upstream.sh --snapshot`) |
 | `gone/hooks.manifest` | список всех правок upstream-файлов |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |
-| `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы |
+| `gone/THIRD_PARTY.md` | сторонний код, перенесённый в `GOROOT/src` |
+| `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы, материализация |
 | `src/cmd/compile/internal/gone/gen/` | встроенные генераторы: `bits`, `ecs`, `lazy`, `operator` |
-| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `clean`, `list` |
-| `gone/ext/` | внешний модуль `gone.ext`: SDK, генераторы `gog` и `net` |
-| `src/cmd/compile/internal/syntax/gone.go` | `GoneKind`, разбор/печать GONE-деклараций, AST-конструкторы |
+| `src/cmd/compile/internal/syntax/gone*.go` | `GoneKind`, разбор/печать GONE-деклараций, директивы `//gone:`, AST-конструкторы |
 | `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
 | `src/cmd/compile/gonefmt/` | CLI: форматирует обычный Go; GONE-файлы пока отклоняет, lowering нет |
-| `test/gone/` | e2e-тесты языка (M1); `test/gone/extdemo` — gog/net |
-| `gone/ext/` | модуль `gone.ext`: SDK, `gog`, `net`, `cmd/*-gen` |
+| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `clean`, `list`, `overlay` |
+| `test/gone/` | e2e: `testdata/` (язык, ECS-демо), `golden/`, `extdemo/` (gog/net), `gogtest/` (gog-компоненты), `gogen-diff/` (сравнение с `gogen`) |
 
 ## Два режима генераторов
 
@@ -140,8 +151,9 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
    (`type X entity { ... }`) и получает спеки из фронтенда. Здесь живут
    `gen/bits` и `gen/ecs`.
 
-`Modes()` — битовая маска, но сейчас каждый генератор работает в одном
-режиме: `bits` и `ecs` — syntax, `lazy` — annotation. Старые аннотированные
+`Modes()` — битовая маска: `bits` — syntax; `lazy` и `operator` —
+annotation; `ecs` — syntax и annotation (типы событий `ecs:"event"` в
+`.gone`-пакете без сущностей). Старые аннотированные
 ECS-структуры (`ecs:"archetype"`) `gen/ecs` не принимает: от hybrid-режима
 отказались.
 
@@ -218,8 +230,9 @@ GONE — отдельный язык поверх Go (D50 в
   пакета, и из других пакетов.
 - В `.go` GONE-синтаксиса нет: это обычный Go.
 - Тесты пишутся в `_test.go`; `_test.gone` и `import "C"` в `.gone` — ошибка.
-- `gopls`, `go vet`, `gofmt`, `-cover` файлы `.gone` пока не видят; vet для
-  пакетов с `.gone` пропускается.
+- стоковые `gopls`, `go vet`, `gofmt` и `-cover` файлы `.gone` пока не
+  видят; vet для пакетов с `.gone` пропускается. Для редактора есть
+  gonepls ([`doc/15.editor.md`](doc/15.editor.md)).
 - Импорт runtime (`ecs`) — явный (D12).
 - `gog`/`net` — не часть языка и не часть компилятора: их запускает драйвер
   `gone` на материализованном пакете; см.
@@ -246,7 +259,21 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
 - [`doc/04.decisions.md`](doc/04.decisions.md) — журнал решений.
 - [`doc/05.verification.md`](doc/05.verification.md) — как проверяем
   сгенерированный код.
-- [`doc/06.roadmap.md`](doc/06.roadmap.md) — этапы и критерии готовности.
+- [`doc/06.roadmap.md`](doc/06.roadmap.md) — этапы, статус и критерии
+  готовности.
 - [`doc/07.ecs-plan.md`](doc/07.ecs-plan.md) — ECS-first план и бэклог.
 - [`doc/08.extensions.md`](doc/08.extensions.md) — кодоген как внешняя
   библиотека: словарь вместо грамматики, ABI «факты → текст», драйвер.
+- [`doc/09.id-layout.md`](doc/09.id-layout.md) — раскладка `ecs.Id`.
+- [`doc/10.operators.md`](doc/10.operators.md) — перегрузка операторов
+  `//gone:operator` (D33).
+- [`doc/11.inheritance.md`](doc/11.inheritance.md) — наследование сущностей
+  и компонентов, `virtual`/`abstract` (D35).
+- [`doc/12.defects.md`](doc/12.defects.md) — известные дефекты.
+- [`doc/13.save-format.md`](doc/13.save-format.md) — формат сейва ECS.
+- [`doc/14.external-generators.md`](doc/14.external-generators.md) — внешние
+  генераторы и драйвер `gone`: материализация, gog/net, протокол.
+- [`doc/15.editor.md`](doc/15.editor.md) — редактор: gonepls, манифест
+  `.gone/overlay.json`, расширение VS Code.
+
+Оглавление с краткими описаниями — [`doc/README.md`](doc/README.md).

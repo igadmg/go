@@ -10,8 +10,8 @@ import (
 
 // Spec is the normalized form of one GONE declaration.
 //
-// It is built from syntax only. Generators that need type information obtain
-// it through Oracle, not through Spec.
+// It is built from syntax only. What generators know of imported packages
+// comes from Context.Imports.
 type Spec struct {
 	Kind   syntax.GoneKind
 	Decl   *syntax.TypeDecl
