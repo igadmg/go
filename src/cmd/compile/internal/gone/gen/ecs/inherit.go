@@ -250,6 +250,23 @@ func storeType(em *entityMeta) string {
 // renderBaseAssignments writes, into the body of entityAt, what fills the
 // embedded bases of e: the overridden fields, which point into the embedded
 // part of the overriding component.
+// renderEntityAtFields writes the body of entityAt for a derived entity:
+// its components, then the pointers along the base chain
+// (renderBaseAssignments), field by field.
+func renderEntityAtFields(b *strings.Builder, em *entityMeta, supers map[string][]superRef, name string) {
+	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
+	if len(em.components) > 0 {
+		b.WriteString("\tloc := s.Loc(id)\n")
+		for _, f := range em.fields {
+			if f.component && f.pointer {
+				fmt.Fprintf(b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
+			}
+		}
+	}
+	renderBaseAssignments(b, em, supers)
+	b.WriteString("\treturn e\n}\n\n")
+}
+
 func renderBaseAssignments(b *strings.Builder, em *entityMeta, supers map[string][]superRef) {
 	for _, f := range em.fields {
 		for _, d := range f.decls[1:] {

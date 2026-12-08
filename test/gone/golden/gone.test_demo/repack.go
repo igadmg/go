@@ -162,13 +162,15 @@ func (_gone_ecs_s *SquaddieStorage) Make(_gone_ecs_size ...int) Squaddie {
 }
 
 func (_gone_ecs_s *SquaddieStorage) entityAt(_gone_ecs_id ecs.Id) Squaddie {
-	_gone_ecs_e := Squaddie{}
-	_gone_ecs_e.Id = _gone_ecs_id
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
-	_gone_ecs_e.S = _gone_ecs_s.compSquad.At(_gone_ecs_loc)
-	_gone_ecs_e.T = _gone_ecs_s.compTrail.At(_gone_ecs_loc)
-	_gone_ecs_e.R = _gone_ecs_s.compRoster.At(_gone_ecs_loc)
-	return _gone_ecs_e
+	return Squaddie{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		S: _gone_ecs_s.compSquad.At(_gone_ecs_loc),
+		T: _gone_ecs_s.compTrail.At(_gone_ecs_loc),
+		R: _gone_ecs_s.compRoster.At(_gone_ecs_loc),
+	}
 }
 
 func (_gone_ecs_s *SquaddieStorage) Enum() func(yield func(Squaddie) bool) {

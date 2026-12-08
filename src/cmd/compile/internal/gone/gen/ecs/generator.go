@@ -67,7 +67,6 @@ func (*Generator) Modes() gone.Mode { return gone.ModeSyntax | gone.ModeAnnotati
 
 func (*Generator) Applicable(files []*syntax.File) bool { return hasEventDecl(files) }
 
-
 type entityField struct {
 	name      string
 	expr      string // source type expression, e.g. Name or input.Component
@@ -929,17 +928,24 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
-	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
-	if len(em.components) > 0 {
-		b.WriteString("\tloc := s.Loc(id)\n")
+	if len(em.chain) == 0 {
+		// One composite literal: built field by field, the value goes
+		// through a stack temporary whose copy-out reads the fresh 8-byte
+		// stores with 16-byte loads (a store-forwarding stall on every
+		// entity of Enum).
+		if len(em.components) > 0 {
+			b.WriteString("\tloc := s.Loc(id)\n")
+		}
+		fmt.Fprintf(&b, "\treturn %s{\n\t\tArchetype: %s.Archetype{Id: id},\n", name, alias)
 		for _, f := range em.fields {
 			if f.component && f.pointer {
-				fmt.Fprintf(&b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
+				fmt.Fprintf(&b, "\t\t%s: s.%s.At(loc),\n", f.name, f.storage)
 			}
 		}
+		b.WriteString("\t}\n}\n\n")
+	} else {
+		renderEntityAtFields(&b, em, supers, name)
 	}
-	renderBaseAssignments(&b, em, supers)
-	b.WriteString("\treturn e\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
