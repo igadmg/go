@@ -308,7 +308,7 @@ func (n *names) declare(name, owner string) error {
 
 // proxyReserved are the fields and methods of net.Remote that a proxy
 // method must not shadow.
-var proxyReserved = []string{"Remote", "Id", "Caller", "Call", "EcsRemapIds", "EcsCloneIds"}
+var proxyReserved = []string{"Remote", "Id", "Epoch", "Caller", "Call", "EcsRemapIds", "EcsCloneIds"}
 
 // declareNames checks every name generated for pkg.
 func declareNames(pkg *types.Package, entities []*entity) error {

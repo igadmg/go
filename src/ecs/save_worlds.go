@@ -221,6 +221,7 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	for _, commit := range commits {
 		commit()
 	}
+	nextIdEpoch() // the loaded worlds have new ids (D80)
 	for _, w := range order {
 		if h, ok := w.(LoadHook); ok {
 			if err := h.OnLoad(); err != nil {

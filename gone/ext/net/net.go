@@ -12,6 +12,7 @@
 package net
 
 import (
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"sort"
@@ -28,6 +29,43 @@ type RpcFuncsMap map[int]RpcFunc
 
 // RpcTypeFuncsMap maps an entity type id to the rpc methods of that type.
 type RpcTypeFuncsMap map[ecs.TypeT]RpcFuncsMap
+
+// ErrStaleIds is the answer to a call that carries an id epoch other than
+// the current one (ecs.IdEpoch): the peer packed or loaded its worlds
+// since it handed out the id, so the id may name another entity now. The
+// caller drops its ids of that peer and asks it for a sync (D80).
+var ErrStaleIds = errors.New("net: the call carries ids of an older id epoch: the peer renumbered its entities; resync")
+
+// ErrNoRpc is the answer to a call of an entity type or rpc method this
+// peer does not have, or of an entity it cannot find.
+var ErrNoRpc = errors.New("net: no such rpc or entity")
+
+// CheckEpoch returns ErrStaleIds when epoch, sent with a call, is not the
+// current id epoch of this process (D80).
+func CheckEpoch(epoch uint64) error {
+	if epoch != ecs.IdEpoch() {
+		return ErrStaleIds
+	}
+	return nil
+}
+
+// Dispatch runs one incoming call: it refuses a call of an older id epoch
+// (CheckEpoch), then calls the rpc method of the entity type of id. A
+// transport calls it on the goroutine that may touch the worlds.
+func (m RpcTypeFuncsMap) Dispatch(epoch uint64, id ecs.Id, method int, data any) (any, error) {
+	if err := CheckEpoch(epoch); err != nil {
+		return nil, err
+	}
+	fn := m[id.GetType()][method]
+	if fn == nil {
+		return nil, ErrNoRpc
+	}
+	res, ok := fn(id, data)
+	if !ok {
+		return nil, ErrNoRpc
+	}
+	return res, nil
+}
 
 // Codec is the caller's codec. The generated code does not inspect it; it is
 // passed through so an engine can register parameter and result types.
@@ -92,15 +130,24 @@ func (c *Codec) CheckSchema(peer uint64) error {
 }
 
 // RemoteCaller sends one rpc call to an entity on another peer and decodes
-// the result. The transport owns the wire format.
+// the result. The transport owns the wire format; it sends epoch with the
+// call, and the peer refuses it with ErrStaleIds when its ids have changed
+// since (RpcTypeFuncsMap.Dispatch, D80).
 type RemoteCaller interface {
-	Call(id ecs.Id, method int, params any) (any, error)
+	Call(id ecs.Id, epoch uint64, method int, params any) (any, error)
 }
 
 // Remote is the common state of a generated Remote_<Entity> proxy. Generated
 // methods only marshal their parameters and call Caller.Call.
+//
+// Epoch is the id epoch of the peer (its ecs.IdEpoch) when it handed out
+// Id: the transport sets both from the peer's sync. A call is sent with
+// it, and a peer whose epoch has moved on answers ErrStaleIds instead of
+// reaching another entity: the proxy's ids are then refreshed by a new
+// sync (D80).
 type Remote struct {
 	Id     ecs.Id
+	Epoch  uint64
 	Caller RemoteCaller
 }
 
@@ -116,5 +163,5 @@ func (r Remote) Call(method int, params any) (any, error) {
 	if r.Caller == nil {
 		return nil, nil
 	}
-	return r.Caller.Call(r.Id, method, params)
+	return r.Caller.Call(r.Id, r.Epoch, method, params)
 }
