@@ -256,6 +256,7 @@ func PackWorlds() {
 	for _, p := range plans {
 		p.apply()
 	}
+	nextIdEpoch() // every live id changed (D80)
 }
 
 // liveWorlds returns the live world instances.

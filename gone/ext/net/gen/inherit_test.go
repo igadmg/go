@@ -36,9 +36,10 @@ type RpcFuncsMap map[int]RpcFunc
 type RpcTypeFuncsMap map[ecs.TypeT]RpcFuncsMap
 type Codec struct{}
 func (c *Codec) AddSchema(pkg string, hash uint64) {}
-type RemoteCaller interface{ Call(id ecs.Id, method int, params any) (any, error) }
+type RemoteCaller interface{ Call(id ecs.Id, epoch uint64, method int, params any) (any, error) }
 type Remote struct {
 	Id     ecs.Id
+	Epoch  uint64
 	Caller RemoteCaller
 }
 func (r Remote) Call(method int, params any) (any, error) { return nil, nil }
