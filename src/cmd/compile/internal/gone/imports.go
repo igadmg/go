@@ -117,6 +117,13 @@ type ImportedNamed struct {
 	// interfaces, type parameters and a raw ecs.Id are not followed (D60,
 	// D64).
 	HoldsRefs bool
+	// Alias is, for an alias, the type it stands for as Go source, its
+	// packages qualified by the local names of AliasImports (R24). A
+	// generator walks it as a type of its own package: an alias declares
+	// no methods. Empty for a defined type, a generic alias, and an alias
+	// that reaches an unexported field of a struct literal type.
+	Alias        string
+	AliasImports map[string]string // qualifier in Alias -> import path
 }
 
 // HasMethod reports whether the type declares the method name.

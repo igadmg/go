@@ -5,7 +5,11 @@ package demo
 // not followed: Trail rewrites the ref behind its pointer itself, in its
 // EcsRepackIds, which every pack calls.
 
-import "ecs"
+import (
+	"ecs"
+
+	"gone.test/demo/other"
+)
 
 type Squad struct {
 	Members []ecs.Ref[DemoEntity]
@@ -27,7 +31,15 @@ func (c *Trail) EcsRepackIds(fn func(ecs.Id) ecs.Id) {
 	}
 }
 
+// Roster holds refs through aliases of another package (R24): the
+// generated code walks the slice and the struct they stand for.
+type Roster struct {
+	Things other.ThingRefs
+	Pair   other.ThingPair
+}
+
 type Squaddie entity {
 	S *Squad
 	T *Trail
+	R *Roster
 }

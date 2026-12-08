@@ -418,7 +418,42 @@ func (g *goneImports) Named(path, name string) (gone.ImportedNamed, bool) {
 		slices.Sort(out.Methods)
 	}
 	out.HoldsRefs = goneHoldsRefs(tn.Type(), make(map[*types2.Named]bool))
+	if a, ok := tn.Type().(*types2.Alias); ok && a.TypeParams().Len() == 0 && out.HoldsRefs && goneAliasWalkable(a.Rhs()) {
+		out.AliasImports = make(map[string]string)
+		quals := make(map[*types2.Package]string)
+		out.Alias = types2.TypeString(types2.Unalias(a), func(p *types2.Package) string {
+			q, ok := quals[p]
+			if !ok {
+				q = fmt.Sprintf("p%d", len(quals))
+				quals[p] = q
+				out.AliasImports[q] = p.Path()
+			}
+			return q
+		})
+	}
 	return out, true
+}
+
+// goneAliasWalkable reports whether code of another package can walk the
+// ids of t: no field of a struct literal type on the way is unexported
+// (R24). A named type is walked through its own methods.
+func goneAliasWalkable(t types2.Type) bool {
+	switch t := types2.Unalias(t).(type) {
+	case *types2.Slice:
+		return goneAliasWalkable(t.Elem())
+	case *types2.Array:
+		return goneAliasWalkable(t.Elem())
+	case *types2.Map:
+		return goneAliasWalkable(t.Key()) && goneAliasWalkable(t.Elem())
+	case *types2.Struct:
+		for i := 0; i < t.NumFields(); i++ {
+			f := t.Field(i)
+			if goneHoldsRefs(f.Type(), make(map[*types2.Named]bool)) && (!f.Exported() || !goneAliasWalkable(f.Type())) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // goneEcsPath is the path of the ECS runtime package.

@@ -1,6 +1,9 @@
 package demo
 
-import "ecs"
+import (
+	"ecs"
+	"gone.test/demo/other"
+)
 
 type Squad struct {
 	Members []ecs.Ref[DemoEntity]
@@ -18,22 +21,27 @@ func (c *Trail) EcsRepackIds(fn func(ecs.Id) ecs.Id) {
 	}
 }
 
+type Roster struct {
+	Things other.ThingRefs
+	Pair   other.ThingPair
+}
 type Squaddie struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
 	S *Squad
 	T *Trail
+	R *Roster
 }
 
 var _SquaddieType = ecs.TypeId{
 	Name:    "gone.test/demo.Squaddie",
-	Version: 1,
+	Version: 2,
 }
 var Squaddie_Type = &_SquaddieType
 var _SquaddieDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.Squaddie",
 	Kind:    ecs.KindArchetype,
-	Version: 1,
+	Version: 2,
 	Fields: []ecs.FieldDesc{{
 		Name:  "S",
 		Type:  "*Squad",
@@ -41,6 +49,10 @@ var _SquaddieDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "T",
 		Type:  "*Trail",
+		Flags: 0,
+	}, {
+		Name:  "R",
+		Type:  "*Roster",
 		Flags: 0,
 	}},
 }
@@ -50,14 +62,15 @@ func (_gone_ecs_s *SquaddieStorage) EcsDesc() *ecs.TypeDesc {
 }
 
 func (_gone_ecs_e Squaddie) EcsFields() []any {
-	return []any{_gone_ecs_e.S, _gone_ecs_e.T}
+	return []any{_gone_ecs_e.S, _gone_ecs_e.T, _gone_ecs_e.R}
 }
 
 type SquaddieStorage struct {
 	*ecs.BaseStorage
-	world     ecs.WorldT
-	compSquad ecs.ComponentStorage[Squad]
-	compTrail ecs.ComponentStorage[Trail]
+	world      ecs.WorldT
+	compSquad  ecs.ComponentStorage[Squad]
+	compTrail  ecs.ComponentStorage[Trail]
+	compRoster ecs.ComponentStorage[Roster]
 }
 
 func NewSquaddieStorage() *SquaddieStorage {
@@ -74,6 +87,20 @@ func (_gone_ecs_s *SquaddieStorage) initBase() {
 		_gone_ecs_b := ecs.MakeBaseStorageWorld(_SquaddieType.Id, _gone_ecs_s.world)
 		_gone_ecs_s.BaseStorage = &_gone_ecs_b
 	}
+}
+
+func SquaddieStorageIn(_gone_ecs_w ecs.WorldT) *SquaddieStorage {
+	_gone_ecs_s, _ := ecs.StorageFor(_gone_ecs_w, Squaddie_Type.Id).(*SquaddieStorage)
+	return _gone_ecs_s
+}
+
+func SquaddieStorageInOrCreate(_gone_ecs_w ecs.WorldT) *SquaddieStorage {
+	if _gone_ecs_s, _gone_ecs_ok := ecs.StorageFor(_gone_ecs_w, Squaddie_Type.Id).(*SquaddieStorage); _gone_ecs_ok {
+		return _gone_ecs_s
+	}
+	_gone_ecs_s := NewSquaddieStorage()
+	_gone_ecs_s.SetWorld(_gone_ecs_w)
+	return _gone_ecs_s
 }
 
 func (_gone_ecs_s *SquaddieStorage) TypeName() string {
@@ -120,6 +147,7 @@ func (_gone_ecs_s *SquaddieStorage) Make(_gone_ecs_size ...int) Squaddie {
 		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_block)
 		_gone_ecs_s.compSquad.NewBlock(_gone_ecs_loc)
 		_gone_ecs_s.compTrail.NewBlock(_gone_ecs_loc)
+		_gone_ecs_s.compRoster.NewBlock(_gone_ecs_loc)
 		return _gone_ecs_s.entityAt(_gone_ecs_block)
 	}
 	_gone_ecs_id := _gone_ecs_s.ForgeId()
@@ -128,6 +156,8 @@ func (_gone_ecs_s *SquaddieStorage) Make(_gone_ecs_size ...int) Squaddie {
 	*_gone_ecs_s.compSquad.At(_gone_ecs_loc) = *new(Squad)
 	_gone_ecs_s.compTrail.ReserveAt(_gone_ecs_loc)
 	*_gone_ecs_s.compTrail.At(_gone_ecs_loc) = *new(Trail)
+	_gone_ecs_s.compRoster.ReserveAt(_gone_ecs_loc)
+	*_gone_ecs_s.compRoster.At(_gone_ecs_loc) = *new(Roster)
 	return _gone_ecs_s.entityAt(_gone_ecs_id)
 }
 
@@ -137,6 +167,7 @@ func (_gone_ecs_s *SquaddieStorage) entityAt(_gone_ecs_id ecs.Id) Squaddie {
 	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
 	_gone_ecs_e.S = _gone_ecs_s.compSquad.At(_gone_ecs_loc)
 	_gone_ecs_e.T = _gone_ecs_s.compTrail.At(_gone_ecs_loc)
+	_gone_ecs_e.R = _gone_ecs_s.compRoster.At(_gone_ecs_loc)
 	return _gone_ecs_e
 }
 
@@ -220,6 +251,7 @@ func (_gone_ecs_s *SquaddieStorage) release(_gone_ecs_id ecs.Id) bool {
 	}
 	_gone_ecs_s.compSquad.FreeAt(_gone_ecs_loc)
 	_gone_ecs_s.compTrail.FreeAt(_gone_ecs_loc)
+	_gone_ecs_s.compRoster.FreeAt(_gone_ecs_loc)
 	return true
 }
 
@@ -230,6 +262,7 @@ func (_gone_ecs_s *SquaddieStorage) Free(_gone_ecs_e Squaddie) bool {
 func (_gone_ecs_s *SquaddieStorage) EcsCompact(_gone_ecs_perm []int) {
 	ecs.CompactColumn(&_gone_ecs_s.compSquad, _gone_ecs_perm)
 	ecs.CompactColumn(&_gone_ecs_s.compTrail, _gone_ecs_perm)
+	ecs.CompactColumn(&_gone_ecs_s.compRoster, _gone_ecs_perm)
 }
 
 func (_gone_ecs_s *SquaddieStorage) SaveFiltered(_gone_ecs_w ecs.Encoder, _gone_ecs_filter *ecs.SaveFilter) error {
@@ -279,6 +312,7 @@ func (_gone_ecs_s *SquaddieStorage) EcsLoadPrepareNamed(_gone_ecs_w ecs.Decoder,
 			_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
 			_gone_ecs_s.compSquad.ReserveAt(_gone_ecs_loc)
 			_gone_ecs_s.compTrail.ReserveAt(_gone_ecs_loc)
+			_gone_ecs_s.compRoster.ReserveAt(_gone_ecs_loc)
 		}
 	}, nil
 }
@@ -287,6 +321,13 @@ func (_gone_ecs_s *SquaddieStorage) Reset() {
 	_gone_ecs_s.FreeAll()
 	_gone_ecs_s.compSquad.Clear()
 	_gone_ecs_s.compTrail.Clear()
+	_gone_ecs_s.compRoster.Clear()
+}
+
+func (_gone_ecs_e *Roster) ClearSaveRefs() {
+	_gone_ecs_e.EcsRemapIds(func(ecs.Id) ecs.Id {
+		return ecs.InvalidId
+	})
 }
 
 func (_gone_ecs_e *Squad) ClearSaveRefs() {
@@ -308,12 +349,27 @@ func (_gone_ecs_e Squaddie) ClearSaveRefs() {
 	if _gone_ecs_e.T != nil {
 		_gone_ecs_e.T.ClearSaveRefs()
 	}
+	if _gone_ecs_e.R != nil {
+		_gone_ecs_e.R.ClearSaveRefs()
+	}
 }
 
 func (_gone_ecs_s *SquaddieStorage) ClearSaveRefs() {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_e.ClearSaveRefs()
 	}
+}
+
+func (_gone_ecs_c *Roster) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
+	for _gone_ecs_i0 := range _gone_ecs_c.Things {
+		_gone_ecs_c.Things[_gone_ecs_i0].Id = _gone_ecs_fn(_gone_ecs_c.Things[_gone_ecs_i0].Id)
+	}
+	_gone_ecs_c.Pair.A.Id = _gone_ecs_fn(_gone_ecs_c.Pair.A.Id)
+	_gone_ecs_c.Pair.B.Id = _gone_ecs_fn(_gone_ecs_c.Pair.B.Id)
+}
+
+func (_gone_ecs_c *Roster) EcsCloneIds() {
+	_gone_ecs_c.Things = ecs.CloneSlice(_gone_ecs_c.Things)
 }
 
 func (_gone_ecs_c *Squad) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id) {
@@ -339,5 +395,8 @@ func (_gone_ecs_s *SquaddieStorage) EcsRemapIds(_gone_ecs_fn func(ecs.Id) ecs.Id
 	for _gone_ecs_c := range _gone_ecs_s.compTrail.All() {
 		_gone_ecs_c.EcsRemapIds(_gone_ecs_fn)
 		_gone_ecs_c.EcsRepackIds(_gone_ecs_fn)
+	}
+	for _gone_ecs_c := range _gone_ecs_s.compRoster.All() {
+		_gone_ecs_c.EcsRemapIds(_gone_ecs_fn)
 	}
 }

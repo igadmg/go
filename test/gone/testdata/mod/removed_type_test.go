@@ -85,3 +85,77 @@ func TestLoadSkipsRemovedType(t *testing.T) {
 		t.Fatalf("Linker after load: %d entities, want 0 (its section was dropped)", n)
 	}
 }
+
+// R25 (D78): a saved world's storage whose type the program still has, in
+// another world. RegisterRemovedStorage does not cover it: the type was not
+// removed. RegisterRemovedStorageIn drops it from that world, and a ref
+// into the dropped section loads as InvalidId, not as a live id of a
+// storage that is not there.
+func TestLoadSkipsStorageMovedOut(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	d, l := NewDemoWorld(), NewLinkWorld()
+	a := d.DemoEntity.Make()
+	a.SetGold(7)
+	link := l.Linker.Make()
+	link.Link.To = a.Ref()
+
+	var buf bytes.Buffer
+	if err := ecs.Save(gobex.NewEncoder(&buf), d, l); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	// The saved DemoWorld is renamed to OverlayWorld, which has no
+	// DemoEntity and no Watcher storage, while the program has both types.
+	const demo, overlay = "gone.test/demo.DemoWorld", "gone.test/demo.OverlayWorld"
+	r := bytes.NewReader(buf.Bytes())
+	var header ecs.SaveHeader
+	if err := gobex.NewDecoder(r).Decode(&header); err != nil {
+		t.Fatalf("Decode header: %v", err)
+	}
+	rest := buf.Bytes()[len(buf.Bytes())-r.Len():]
+	var dropped []string
+	for i := range header.Worlds {
+		if header.Worlds[i].Name == demo {
+			header.Worlds[i].Name = overlay
+			for _, st := range header.Worlds[i].Storages {
+				dropped = append(dropped, st.Name)
+			}
+		}
+	}
+	if len(dropped) == 0 {
+		t.Fatal("no DemoWorld in the save")
+	}
+	var edited bytes.Buffer
+	if err := gobex.NewEncoder(&edited).Encode(header); err != nil {
+		t.Fatalf("Encode header: %v", err)
+	}
+	edited.Write(rest)
+	save := edited.Bytes()
+
+	d.Destroy()
+	o := NewOverlayWorld()
+	for _, name := range dropped {
+		ecs.RegisterRemovedStorage(name) // not enough: the type is in the program
+	}
+	err := ecs.Load(gobex.NewDecoder(bytes.NewReader(save)), o, l)
+	if !errors.Is(err, ecs.ErrInvalidSave) || !strings.Contains(err.Error(), "RegisterRemovedStorageIn") {
+		t.Fatalf("Load with only RegisterRemovedStorage = %v, want ErrInvalidSave naming RegisterRemovedStorageIn", err)
+	}
+
+	for _, name := range dropped {
+		ecs.RegisterRemovedStorageIn(overlay, name)
+	}
+	if err := ecs.Load(gobex.NewDecoder(bytes.NewReader(save)), o, l); err != nil {
+		t.Fatalf("Load with the storages removed from %s: %v", overlay, err)
+	}
+	n := 0
+	for e := range l.Linker.Enum() {
+		n++
+		if e.Link.To.Id != ecs.InvalidId {
+			t.Errorf("ref into the dropped section = %v, want InvalidId", e.Link.To.Id)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("Linker after load: %d entities, want 1", n)
+	}
+}

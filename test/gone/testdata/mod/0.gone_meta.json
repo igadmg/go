@@ -260,6 +260,11 @@
           "field": "T",
           "key": "gone.test/demo.Trail",
           "type": "*Trail"
+        },
+        {
+          "field": "R",
+          "key": "gone.test/demo.Roster",
+          "type": "*Roster"
         }
       ]
     },

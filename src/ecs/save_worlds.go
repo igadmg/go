@@ -167,6 +167,7 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	seenId := make(map[WorldT]string, len(header.Worlds))
 	order := make([]SavableWorld, len(header.Worlds))
 	savedStorages := make([][]SaveStorage, len(header.Worlds))
+	var skipped []skippedStorage // the sections Load skips (D78)
 	for i, hw := range header.Worlds {
 		if seenName[hw.Name] {
 			return fmt.Errorf("%w: world %s saved twice", ErrInvalidSave, hw.Name)
@@ -195,16 +196,20 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 				continue
 			}
 			// A removed type: its section is skipped (R5), if the program
-			// says so.
-			if !IsRemovedStorage(st.Name) {
-				return errRemovedStorage(hw.Name, st.Name)
+			// says so (D78).
+			if err := checkRemovedStorage(hw.Name, st.Name); err != nil {
+				return err
 			}
+			skipped = append(skipped, skippedStorage{world: hw.Id, name: st.Name})
 		}
 		order[i] = w
 		savedStorages[i] = hw.Storages
 	}
 
 	remap := header.IdRemap()
+	for _, s := range skipped {
+		remap.skip(header.Types, s.world, s.name)
+	}
 	commits := make([]func(), len(order))
 	for i, w := range order {
 		commit, err := w.EcsLoadNamed(dec, remap, savedStorages[i])
