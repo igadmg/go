@@ -163,3 +163,48 @@ func TestBlockPageReuseAndReadGrid(t *testing.T) {
 		}
 	}
 }
+
+// R26: a grid of a freed block reads nothing, even when a new block took
+// its numbers and its page; a page larger than maxKeptPage is let go on
+// free, a small one is kept for the next block of its number.
+func TestStaleGridAndBigPage(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	var col ComponentStorage[int]
+	blk := s.ForgeBlock(4)
+	l := s.Loc(blk)
+	col.NewBlock(l)
+	g := Grid[poolEnt]{Size: vector2.Make(2, 2), Start: Ref[poolEnt]{Id: blk}}
+	s.FreeEntity(blk)
+	col.FreeAt(l)
+
+	nb := s.ForgeBlock(4)
+	if nb.GetId() != blk.GetId() {
+		t.Fatalf("the new block got #%d, want the freed #%d", nb.GetId(), blk.GetId())
+	}
+	nl := s.Loc(nb)
+	col.NewBlock(nl)
+	for i := range col.Block(nl) {
+		col.Block(nl)[i] = 9
+	}
+	if got := ReadGrid(g, &s, &col); got != nil {
+		t.Fatalf("ReadGrid of the freed block = %v, want nil", got)
+	}
+	if got := ReadGrid(Grid[poolEnt]{Size: vector2.Make(2, 2), Start: Ref[poolEnt]{Id: nb}}, &s, &col); len(got) != 4 || got[0] != 9 {
+		t.Fatalf("ReadGrid of the new block = %v, want four 9s", got)
+	}
+
+	big := s.ForgeBlock(maxKeptPage + 1)
+	bl := s.Loc(big)
+	col.NewBlock(bl)
+	s.FreeEntity(big)
+	col.FreeAt(bl)
+	if p := col.blocks[bl.Page-1]; p != nil {
+		t.Fatalf("a freed page of %d components is kept (cap %d), want it let go", maxKeptPage+1, cap(p))
+	}
+	s.FreeEntity(nb)
+	col.FreeAt(nl)
+	if p := col.blocks[nl.Page-1]; p == nil || cap(p) < 4 {
+		t.Fatalf("a freed small page is let go, want it kept")
+	}
+}

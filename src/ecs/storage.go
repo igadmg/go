@@ -815,9 +815,16 @@ func (s *ComponentStorage[T]) Block(l Loc) []T {
 	return nil
 }
 
+// maxKeptPage is the capacity, in components, up to which the page of a
+// freed block is kept for the next block of its number. A larger page is
+// let go: one big block would otherwise pin its memory in every column
+// until Reset (R26).
+const maxKeptPage = 4096
+
 // FreeAt releases the component at l of a freed entity: an ordinary slot
-// is zeroed, the page of a block is zeroed and kept, empty, for the next
-// block that gets its number (NewBlock).
+// is zeroed; the page of a block is zeroed and kept, empty, for the next
+// block that gets its number (NewBlock), or let go when it is larger than
+// maxKeptPage.
 func (s *ComponentStorage[T]) FreeAt(l Loc) {
 	if l.Page == 0 {
 		if p := s.Slot(l.Index); p != nil {
@@ -826,9 +833,11 @@ func (s *ComponentStorage[T]) FreeAt(l Loc) {
 		return
 	}
 	if p := l.Page - 1; p < len(s.blocks) {
-		// Zeroed: a component pointer taken before the free sees a cleared
-		// component, as for an ordinary entity, and the reused page starts
-		// at zero.
+		if cap(s.blocks[p]) > maxKeptPage {
+			s.blocks[p] = nil
+			return
+		}
+		// Zeroed: the reused page starts at zero.
 		clear(s.blocks[p])
 		s.blocks[p] = s.blocks[p][:0]
 	}
