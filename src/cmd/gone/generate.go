@@ -136,6 +136,7 @@ func (d *driver) generate(patterns []string) error {
 					return fmt.Errorf("writing %s: %v", name, err)
 				} else {
 					d.runListStale = true
+					d.changes++
 					fmt.Fprintf(os.Stderr, "gone: %s: wrote %s\n", f.Package, f.Name)
 				}
 				if next.Files[f.Package] == nil {
@@ -148,6 +149,7 @@ func (d *driver) generate(patterns []string) error {
 		// produces must not stay in the export data of its importers.
 		if hasStale(prev, next, round.pkgs) {
 			d.runListStale = true
+			d.changes++
 			if err := d.removeStale(prev, next, round.pkgs); err != nil {
 				return err
 			}
@@ -546,6 +548,10 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
+	list, err := d.generatorList(patterns)
+	if err != nil {
+		return nil, fmt.Errorf("generator %q: %v", g.Name, err)
+	}
 	args := []string{
 		"-root", d.cwd,
 		"-overlay", overlayPath,
@@ -554,12 +560,13 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = d.cwd
 	// The overlay goes by -overlay only; GONE_OVERLAY is the editor's and the
-	// fallback of a generator run by hand (E5).
-	cmd.Env = append(d.env(), "GONE_GO="+d.goCmd)
+	// fallback of a generator run by hand (E5). The package list goes by
+	// GONE_LIST: an SDK that does not know it lists for itself.
+	cmd.Env = append(d.env(), "GONE_GO="+d.goCmd, "GONE_LIST="+list)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return nil, fmt.Errorf("generator %q timed out", g.Name)
 	}
@@ -572,6 +579,54 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 		return nil, fmt.Errorf("generator %q: invalid JSON output: %v\n%s", g.Name, err, strings.TrimSpace(stderr.String()))
 	}
 	return out.Files, nil
+}
+
+// generatorList returns the file with the output of
+// `go list -e -json -export -deps` for patterns, which the SDK reads instead
+// of running it once per generator (GONE_LIST). The list is made again after
+// a generated file was written or removed: that changes the files of a
+// package and the export data of its importers.
+func (d *driver) generatorList(patterns []string) (string, error) {
+	if d.genList != "" && d.genListChanges == d.changes && slices.Equal(patterns, d.genListPatterns) {
+		return d.genList, nil
+	}
+	args := append([]string{"list", "-e", "-json", "-export", "-deps"}, patterns...)
+	cmd := d.command(args...)
+	// As the SDK lists: without an overlay. GONE's go command compiles
+	// .gone files itself; their materialized copies would declare
+	// everything twice.
+	cmd.Env = withoutOverlayFlag(cmd.Env)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	runErr := cmd.Run()
+	if stdout.Len() == 0 {
+		return "", fmt.Errorf("go %s: %v\n%s", strings.Join(args, " "), runErr, strings.TrimSpace(stderr.String()))
+	}
+	name := filepath.Join(d.cache, "generator-list.json")
+	if err := writeAtomic(name, stdout.Bytes()); err != nil {
+		return "", err
+	}
+	d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
+	return name, nil
+}
+
+// withoutOverlayFlag removes -overlay from GOFLAGS in env.
+func withoutOverlayFlag(env []string) []string {
+	for i, kv := range env {
+		value, ok := strings.CutPrefix(kv, "GOFLAGS=")
+		if !ok {
+			continue
+		}
+		var flags []string
+		for _, f := range strings.Fields(value) {
+			if f != "-overlay" && !strings.HasPrefix(f, "-overlay=") {
+				flags = append(flags, f)
+			}
+		}
+		env[i] = "GOFLAGS=" + strings.Join(flags, " ")
+	}
+	return env
 }
 
 // checkWritable refuses to replace a file that gone did not generate. A

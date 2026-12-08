@@ -88,3 +88,27 @@ func TestRoundPackagesFromRunList(t *testing.T) {
 		t.Errorf("the run's own patterns: %d packages, want the run list", len(pkgs))
 	}
 }
+
+func TestWithoutOverlayFlag(t *testing.T) {
+	env := withoutOverlayFlag([]string{"A=1", "GOFLAGS=-mod=mod -overlay=/x.json -tags=t"})
+	if env[0] != "A=1" || env[1] != "GOFLAGS=-mod=mod -tags=t" {
+		t.Errorf("withoutOverlayFlag = %q", env)
+	}
+}
+
+// TestGeneratorListReused checks that the generators of a round share one
+// go list (GONE_LIST) until a generated file changes.
+func TestGeneratorListReused(t *testing.T) {
+	d := &driver{cache: t.TempDir(), goCmd: filepath.Join(t.TempDir(), "no-go")}
+	d.genList, d.genListPatterns, d.genListChanges = "list.json", []string{"p"}, 0
+	if got, err := d.generatorList([]string{"p"}); err != nil || got != "list.json" {
+		t.Fatalf("generatorList = %q, %v; want the saved list", got, err)
+	}
+	if _, err := d.generatorList([]string{"q"}); err == nil {
+		t.Error("generatorList of other patterns did not list again")
+	}
+	d.changes++
+	if _, err := d.generatorList([]string{"p"}); err == nil {
+		t.Error("generatorList after a written file did not list again")
+	}
+}
