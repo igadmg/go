@@ -65,6 +65,17 @@ type driver struct {
 	runPatterns  []string
 	runListStale bool
 
+	// changes counts the generated files this run wrote or removed.
+	changes int
+
+	// genList is the go list output the generators of a round share
+	// (sdk.ListEnv): saved for genListPatterns when changes was
+	// genListChanges, so a file a generator writes makes the next one list
+	// again.
+	genList         string
+	genListPatterns []string
+	genListChanges  int
+
 	// queryOverlay adds the generated query files to the final go command.
 	// It is empty when the query phase produced nothing.
 	queryOverlay string

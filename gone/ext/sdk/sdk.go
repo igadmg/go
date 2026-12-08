@@ -108,7 +108,7 @@ func Main(g Generator) {
 		*overlay = os.Getenv("GONE_OVERLAY")
 	}
 
-	ctx, err := Load(*root, *overlay, splitPatterns(*patterns))
+	ctx, err := loadRun(*root, *overlay, splitPatterns(*patterns), os.Getenv(ListEnv))
 	if err != nil {
 		fatal(err)
 	}
@@ -137,8 +137,20 @@ func Main(g Generator) {
 	}
 }
 
+// ListEnv names the file in which the driver passes the output of
+// `go list -e -json -export -deps` for the patterns of the run. The
+// generators of one round share it instead of each running go list (plan 04,
+// E6). Without it, as for a generator run by hand, Load runs go list itself.
+const ListEnv = "GONE_LIST"
+
 // Load builds the package graph for the driver's patterns.
 func Load(root, overlay string, patterns []string) (*Context, error) {
+	return loadRun(root, overlay, patterns, "")
+}
+
+// loadRun is Load that takes the go list output from the file listFile when
+// it is not empty.
+func loadRun(root, overlay string, patterns []string, listFile string) (*Context, error) {
 	replace, gone, err := readOverlay(overlay)
 	if err != nil {
 		return nil, err
@@ -150,7 +162,12 @@ func Load(root, overlay string, patterns []string) (*Context, error) {
 	// compiles .gone files, and adding a materialized .go copy of them would
 	// declare every method twice. The overlay is used only to read source
 	// files for the target packages below.
-	list, err := goList(root, patterns)
+	var list []*listPackage
+	if listFile != "" {
+		list, err = readList(listFile)
+	} else {
+		list, err = goList(root, patterns)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -232,8 +249,29 @@ func goList(root string, patterns []string) ([]*listPackage, error) {
 	if stdout.Len() == 0 {
 		return nil, fmt.Errorf("go %s: %v\n%s", strings.Join(args, " "), runErr, strings.TrimSpace(stderr.String()))
 	}
+	return decodeList(&stdout)
+}
 
-	dec := json.NewDecoder(&stdout)
+// readList reads the go list output the driver saved (ListEnv).
+func readList(name string) ([]*listPackage, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, fmt.Errorf("reading package list: %v", err)
+	}
+	defer f.Close()
+	list, err := decodeList(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", name, err)
+	}
+	if len(list) == 0 {
+		return nil, fmt.Errorf("%s: no packages", name)
+	}
+	return list, nil
+}
+
+// decodeList decodes the stream of JSON objects of go list -json.
+func decodeList(r io.Reader) ([]*listPackage, error) {
+	dec := json.NewDecoder(r)
 	var out []*listPackage
 	for {
 		var p listPackage
