@@ -105,16 +105,17 @@ func (s *BaseStorage) reuseBlock(length int) *block {
 }
 
 // nextBlockGen returns the generation after gen that is not in stale, or
-// gen+1 if every generation is (4 bits wrap, as for ordinary ids).
+// the next one if every generation is. Like ordinary ids, blocks never get
+// the pack generations (D76).
 func nextBlockGen(gen uint8, stale uint16) uint8 {
 	g := gen
-	for range 16 {
-		g = Id{}.SetGeneration(g + 1).GetGeneration()
+	for range packGenA {
+		g = nextGeneration(g)
 		if stale&(1<<g) == 0 {
 			return g
 		}
 	}
-	return Id{}.SetGeneration(gen + 1).GetGeneration()
+	return nextGeneration(gen)
 }
 
 // mergeFree merges the free window at i with the free windows right before

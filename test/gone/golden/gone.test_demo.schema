@@ -33,6 +33,7 @@ query LabelQuery
   field Label *other.Label
 world LinkWorld
   embedded Linker
+  embedded Squaddie
 entity Linker
   field Link *DemoLink `ecs:"save"`
 world MultiWorld
@@ -64,6 +65,9 @@ entity ShadowEntity
   field S *Shadowed
 query SharedQuery
   field Pos *SharedPos
+entity Squaddie
+  field S *Squad
+  field T *Trail
 entity SubScreen
   embedded Screen
   field View *SubScreenView `ecs:"virtual"`

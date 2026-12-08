@@ -112,6 +112,14 @@
       "version": 2,
       "hash": "5e27f75626c9e98fbbbf6b4542890e2b"
     },
+    "gone.test/demo.Squad": {
+      "version": 1,
+      "hash": "14fde3a34a1dbf95e2a8a868a4fd8ccb"
+    },
+    "gone.test/demo.Squaddie": {
+      "version": 1,
+      "hash": "e56655bf043d97befa563f8c7155760e"
+    },
     "gone.test/demo.SubScreen": {
       "version": 2,
       "hash": "214bfc7ca53aa3c5bac46754a907ce9c"
@@ -135,6 +143,10 @@
     "gone.test/demo.TempRef": {
       "version": 1,
       "hash": "482bf6d992465edfcfb40f49fdb94cc2"
+    },
+    "gone.test/demo.Trail": {
+      "version": 1,
+      "hash": "ab194aed8c2258406cc49132d42f5aff"
     },
     "gone.test/demo.Watched": {
       "version": 1,

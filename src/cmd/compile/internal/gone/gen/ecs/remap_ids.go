@@ -19,13 +19,22 @@ package ecs
 //
 // which cover every field: unexported, transient and not saved ones too.
 // They follow ecs.Ref[T], local structs and named types (their own
-// methods), pointers, slices, arrays, maps and anonymous structs. A map
-// whose key holds ids is rebuilt, and an entry whose key loses an id (fn
-// turns it into InvalidId) is dropped; a key that holds ids through a
-// pointer is an error in world data, since a copy of it would be another
-// key (D67). EcsCloneIds copies every slice, map
-// and pointer on the way to an id, so Save can filter a DTO, which shares
-// them with the live component, without changing the component.
+// methods), slices, arrays, maps and anonymous structs. A map whose key
+// holds ids is rebuilt, and an entry whose key loses an id (fn turns it
+// into InvalidId) is dropped (D67). EcsCloneIds copies every slice and map
+// on the way to an id, so Save can filter a DTO, which shares them with the
+// live component, without changing the component.
+//
+// Pointers are not followed (D76): a pointee may be shared by several
+// components or reach itself, and a pack would rewrite it twice or never
+// stop. Ids behind a pointer, like raw ids, are the component's own
+// business: a component type that declares
+//
+//	func (c *T) EcsRepackIds(fn func(ecs.Id) ecs.Id)
+//
+// gets it called by its storage's EcsRemapIds, that is by every pack, on
+// every reserved slot (free slots are zero), after the generated rewrite.
+// It is not called on Save or Load: they write and read DTOs.
 //
 // An entity is referenced by ecs.Ref[T] only (D64, D66). In components and
 // events the generator reports as errors a raw ecs.Id, which is not
@@ -37,7 +46,7 @@ package ecs
 // A local generic type whose fields can hold ids gets the same methods;
 // a field of a type parameter goes through ecs.RemapAny and ecs.CloneAny,
 // which reach an ecs.Ref and a type with the methods. A type argument that
-// holds refs only in a slice, map, array or pointer is an error: RemapAny
+// holds refs only in a slice, map or array is an error: RemapAny
 // could not reach them. A type of another package that holds refs must
 // have both methods: its package's generator emits them, a plain Go package
 // declares them by hand. A field of such a type without them is an error,
@@ -62,8 +71,9 @@ import (
 )
 
 const (
-	remapMethod = "EcsRemapIds"
-	cloneMethod = "EcsCloneIds"
+	remapMethod  = "EcsRemapIds"
+	cloneMethod  = "EcsCloneIds"
+	repackMethod = "EcsRepackIds"
 )
 
 type remapGen struct {
@@ -356,21 +366,26 @@ func (g *Generator) generateRemapIds(
 		rg.pos = em.spec.Pos()
 		var body strings.Builder
 		for _, c := range em.components {
-			var call string
+			var calls []string
 			switch {
 			case !strings.Contains(c.key, "."):
-				if !rg.has[c.key] {
-					continue
+				if rg.has[c.key] {
+					calls = append(calls, fmt.Sprintf("c.%s(fn)", remapMethod))
 				}
-				call = fmt.Sprintf("c.%s(fn)", remapMethod)
 			case rg.foreignHas(c.key):
 				rg.requireMethods(c.key)
-				call = fmt.Sprintf("c.%s(fn)", remapMethod)
-			default:
+				calls = append(calls, fmt.Sprintf("c.%s(fn)", remapMethod))
+			}
+			// The component's own pass over what the generated code does
+			// not follow (D76): pointers, raw ids.
+			if rg.repacks(c.key) {
+				calls = append(calls, fmt.Sprintf("c.%s(fn)", repackMethod))
+			}
+			if len(calls) == 0 {
 				continue
 			}
 			// Every reserved component, the pages of blocks too (D63).
-			fmt.Fprintf(&body, "\tfor c := range s.%s.All() {\n\t\t%s\n\t}\n", c.field, call)
+			fmt.Fprintf(&body, "\tfor c := range s.%s.All() {\n\t\t%s\n\t}\n", c.field, strings.Join(calls, "\n\t\t"))
 		}
 		if body.Len() == 0 {
 			continue
@@ -388,6 +403,27 @@ func (g *Generator) generateRemapIds(
 	}
 	// A local struct that holds refs has EcsRemapIds, generated or its own.
 	return outputs, func(name string) bool { return rg.has[name] && rg.structs[name] != nil }
+}
+
+// repacks reports whether the component type key (a local name or an
+// imported path.Name) declares EcsRepackIds (D76).
+func (g *remapGen) repacks(key string) bool {
+	if !strings.Contains(key, ".") {
+		return g.user[key+"."+repackMethod]
+	}
+	if g.ext == nil || g.ext.imports == nil {
+		return false
+	}
+	path, name, ok := splitKey(key)
+	if !ok {
+		return false
+	}
+	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
+		n, ok := nt.Named(path, name)
+		return ok && n.HasMethod(repackMethod)
+	}
+	st, ok := g.ext.imports.Struct(path, name)
+	return ok && st.HasMethod(repackMethod)
 }
 
 // requireMethods reports, once per type, a type of another package that
@@ -554,30 +590,11 @@ func (g *remapGen) emit(b *strings.Builder, ind, x string, t syntax.Expr, file *
 		return false
 
 	case *syntax.Operation:
-		if t.Op != syntax.Mul || t.Y != nil {
-			return false
-		}
-		if g.clone {
-			// The pointee is copied: the value no longer shares it.
-			p := fmt.Sprintf("p%d", depth)
-			var inner strings.Builder
-			if !g.emit(&inner, ind+"\t", p, t.X, file, depth+1) {
-				return false
-			}
-			fmt.Fprintf(b, "%sif %s != nil {\n%s\t%s := *%s\n%s%s\t%s = &%s\n%s}\n",
-				ind, x, ind, p, x, inner.String(), ind, x, p, ind)
-			return true
-		}
-		var inner strings.Builder
-		elem := "(*" + x + ")"
-		if n, ok := t.X.(*syntax.Name); ok && g.structs[n.Value] != nil {
-			elem = x // a method call goes through the pointer
-		}
-		if !g.emit(&inner, ind+"\t", elem, t.X, file, depth) {
-			return false
-		}
-		fmt.Fprintf(b, "%sif %s != nil {\n%s%s}\n", ind, x, inner.String(), ind)
-		return true
+		// A pointer is not followed (D76): a pointee may be shared by
+		// several components or reach itself, and a pack would rewrite its
+		// ids twice or never stop. Ids behind a pointer are the component's
+		// own business: its EcsRepackIds rewrites them during a pack.
+		return false
 
 	case *syntax.SliceType:
 		var inner strings.Builder
@@ -1000,18 +1017,13 @@ func (g *remapGen) checkWorldData(t syntax.Expr, file *syntax.File, seen map[str
 			}
 		}
 	case *syntax.Operation:
-		if t.Op == syntax.Mul && t.Y == nil {
-			g.checkWorldData(t.X, file, seen, manual)
-		}
+		// What lies behind a pointer is not world data the generated code
+		// reaches (D76): neither checked nor rewritten.
 	case *syntax.SliceType:
 		g.checkWorldData(t.Elem, file, seen, manual)
 	case *syntax.ArrayType:
 		g.checkWorldData(t.Elem, file, seen, manual)
 	case *syntax.MapType:
-		if !manual && !g.reported[t.Key.Pos()] && g.keyThroughPointer(t.Key, file, nil) {
-			g.reported[t.Key.Pos()] = true
-			g.sink.Errorf(t.Key.Pos(), "ecs: map key %s reaches ecs ids through a pointer: Save cannot copy it and would rewrite the live value; key the map by ecs.Ref[T] (D67)", syntax.String(t.Key))
-		}
 		g.checkWorldData(t.Key, file, seen, manual)
 		g.checkWorldData(t.Value, file, seen, manual)
 	case *syntax.StructType:
@@ -1163,49 +1175,4 @@ func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
 		r.n.Value = r.old
 	}
 	return out
-}
-
-// holds reports whether a value of type t, declared in file, holds ids.
-func (g *remapGen) holds(t syntax.Expr, file *syntax.File) bool {
-	clone, pos, mapName := g.clone, g.pos, g.mapName
-	g.clone = false
-	var scratch strings.Builder
-	has := g.emit(&scratch, "", "x", t, file, 0)
-	g.clone, g.pos, g.mapName = clone, pos, mapName
-	return has
-}
-
-// keyThroughPointer reports whether a map key of type t reaches ids through
-// a pointer. Save could not copy such a key without changing the map, and
-// rewriting the copy would rewrite the live value (R11, D67).
-func (g *remapGen) keyThroughPointer(t syntax.Expr, file *syntax.File, seen map[string]bool) bool {
-	switch t := unparen(t).(type) {
-	case *syntax.Operation:
-		return t.Op == syntax.Mul && t.Y == nil && g.holds(t.X, file)
-	case *syntax.Name:
-		if seen[t.Value] {
-			return false
-		}
-		td := g.structs[t.Value]
-		if td == nil {
-			td = g.named[t.Value]
-		}
-		if td == nil {
-			return false
-		}
-		if seen == nil {
-			seen = make(map[string]bool)
-		}
-		seen[t.Value] = true
-		return g.keyThroughPointer(td.Type, g.files[t.Value], seen)
-	case *syntax.ArrayType:
-		return g.keyThroughPointer(t.Elem, file, seen)
-	case *syntax.StructType:
-		for _, f := range t.FieldList {
-			if f != nil && g.keyThroughPointer(f.Type, file, seen) {
-				return true
-			}
-		}
-	}
-	return false
 }

@@ -247,6 +247,23 @@
       ]
     },
     {
+      "name": "gone.test/demo.Squaddie",
+      "local": "Squaddie",
+      "storage": "SquaddieStorage",
+      "components": [
+        {
+          "field": "S",
+          "key": "gone.test/demo.Squad",
+          "type": "*Squad"
+        },
+        {
+          "field": "T",
+          "key": "gone.test/demo.Trail",
+          "type": "*Trail"
+        }
+      ]
+    },
+    {
       "name": "gone.test/demo.SubScreen",
       "local": "SubScreen",
       "storage": "SubScreenStorage",
@@ -391,6 +408,12 @@
           "name": "Linker",
           "storage_pkg": "",
           "storage_name": "LinkerStorage"
+        },
+        {
+          "field": "Squaddie",
+          "name": "Squaddie",
+          "storage_pkg": "",
+          "storage_name": "SquaddieStorage"
         }
       ]
     },

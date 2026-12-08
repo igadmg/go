@@ -131,9 +131,10 @@ func (id Id) setFlags(fs int) Id {
 	return Id(idFlags(id).SetFlags(uint8(fs)))
 }
 
-// IncGeneration advances the 4-bit generation, wrapping after 16 values.
+// IncGeneration advances the generation of a reused slot. It wraps to 0
+// before the two pack generations, which only a pack gives (D76).
 func (id Id) IncGeneration() Id {
-	return id.SetGeneration(id.GetGeneration() + 1)
+	return id.SetGeneration(nextGeneration(id.GetGeneration()))
 }
 
 func (id Id) IsAllocated() bool { return id.GetAllocated() }

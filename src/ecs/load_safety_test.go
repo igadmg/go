@@ -78,8 +78,8 @@ func TestPrepareRestoreRemapsReferences(t *testing.T) {
 	for _, tt := range []struct {
 		ref, want Id
 	}{
-		{gen(1, 2), gen(1, packGen).Restore()},
-		{gen(2, 5).Store(), gen(2, packGen).Restore().Store()},
+		{gen(1, 2), gen(1, int(packGen)).Restore()},
+		{gen(2, 5).Store(), gen(2, int(packGen)).Restore().Store()},
 		{gen(1, 1), InvalidId},
 		{gen(3, 2), InvalidId},
 		{MakeIdGenWorld(4, 2, 1, 2, 0).Allocate(), MakeIdGenWorld(4, 2, 1, 2, 0).Allocate()}, // another storage

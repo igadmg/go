@@ -105,6 +105,7 @@ type Linker entity {
 // depends on whether DemoWorld is saved together with it.
 type LinkWorld world {
 	Linker
+	Squaddie // repack.gone: shared refs and EcsRepackIds (D76)
 }
 
 // Overlay exists in a copy or two: ecs:"rare" on its MetaTag sizes its

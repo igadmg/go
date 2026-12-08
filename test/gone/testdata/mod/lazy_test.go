@@ -160,7 +160,7 @@ func TestPackageDescriptors(t *testing.T) {
 	if got, want := EcsPackage.Name(), "gone.test/demo"; got != want {
 		t.Fatalf("package Name() = %q, want %q", got, want)
 	}
-	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.Alpha", "gone.test/demo.Beta", "gone.test/demo.Button", "gone.test/demo.DeepScreen", "gone.test/demo.DemoEntity", "gone.test/demo.ImportedData", "gone.test/demo.Knob", "gone.test/demo.Linker", "gone.test/demo.Overlay", "gone.test/demo.PairEntity", "gone.test/demo.PlainScreen", "gone.test/demo.ShadowEntity", "gone.test/demo.SubScreen", "gone.test/demo.TempEntity", "gone.test/demo.Watcher"}; !slices.Equal(got, want) {
+	if got, want := EcsPackage.EntityTypeNames(), []string{"gone.test/demo.Alpha", "gone.test/demo.Beta", "gone.test/demo.Button", "gone.test/demo.DeepScreen", "gone.test/demo.DemoEntity", "gone.test/demo.ImportedData", "gone.test/demo.Knob", "gone.test/demo.Linker", "gone.test/demo.Overlay", "gone.test/demo.PairEntity", "gone.test/demo.PlainScreen", "gone.test/demo.ShadowEntity", "gone.test/demo.Squaddie", "gone.test/demo.SubScreen", "gone.test/demo.TempEntity", "gone.test/demo.Watcher"}; !slices.Equal(got, want) {
 		t.Fatalf("EntityTypeNames() = %v, want %v", got, want)
 	}
 
@@ -227,9 +227,10 @@ func TestSaveLoad(t *testing.T) {
 		t.Fatalf("query Len = %d, want %d", got, want)
 	}
 	for _, row := range rows {
-		// A load reissues ids (D61): the one entity is #1 of generation 1.
-		if want := e.Id.SetId(1).SetGeneration(1); row.Id != want {
-			t.Fatalf("loaded id = %v, want %v", row.Id, want)
+		// A load reissues ids (D61): the one entity is #1 of the pack
+		// generation, 14 or 15 (D76).
+		if want := e.Id.SetId(1).SetGeneration(row.Id.GetGeneration()); row.Id != want || row.Id.GetGeneration() < 14 {
+			t.Fatalf("loaded id = %v, want #1 of a pack generation (%v)", row.Id, want)
 		}
 		if row.Data == nil || row.Data.Gold != 42 {
 			t.Fatalf("loaded Data = %+v, want Gold=42", row.Data)

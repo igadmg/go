@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"fmt"
 	"slices"
 	"time"
 )
@@ -22,10 +23,17 @@ import (
 // lowest one up, in the order of their old numbers; a live block between
 // them stays where it is.
 //
-// A pack keeps no generation history (D61): every live id gets the first
-// generation (1), the free ordinary numbers and the free windows start over
-// (their next use gets generation 1 again), and the free delay is dropped.
-// So a save, written right after the pack, carries no generations. An id
+// A pack keeps no generation history (D61): every live id gets the pack
+// generation (packGen), the free ordinary numbers and the free windows
+// start over (their next use gets generation 1), and the free delay is
+// dropped. So a save, written right after the pack, carries no history.
+//
+// Packs alternate two generations that no other id gets, packGenA and
+// packGenB (D76): ordinary ids and blocks cycle through 0..packGenA-1. Before
+// a pack no id of world data has the generation the pack gives, so an id
+// that has it was rewritten already: rewriting is idempotent, and a ref
+// reached twice (a slice or map shared by two components) keeps its entity
+// (R21). An id
 // kept outside world data is not rewritten and is invalid after the pack:
 // it may name no entity or another one. That is the program's error (D60);
 // a network peer is told to drop its ids instead (D61).
@@ -50,8 +58,30 @@ type packPlan struct {
 	moved bool  // some entity changes its number: the components move
 }
 
-// packGen is the generation of every live id after a pack.
-const packGen = 1
+// The pack generations (D76). No ordinary id or block gets them.
+const (
+	packGenA = 14
+	packGenB = 15
+)
+
+// packGen is the generation of every live id after the last pack, and of
+// the ids a Load gives. A Load does not switch it: the worlds it does not
+// load keep the ids of the last pack, and the next pack must give a
+// generation that none of them has. Like the pack itself, it is changed
+// between frames only.
+var packGen uint8 = packGenB
+
+// nextPackGen is the generation the next pack gives.
+func nextPackGen() uint8 { return packGenA + packGenB - packGen }
+
+// nextGeneration is the generation after g for an ordinary id or a block:
+// it wraps before the pack generations.
+func nextGeneration(g uint8) uint8 {
+	if g+1 >= packGenA {
+		return 0
+	}
+	return g + 1
+}
 
 // ordinaryNumbers returns the id numbers 1..id_last of no block, in
 // ascending order: the number of state slot i is the i-th of them. A pack
@@ -89,6 +119,9 @@ func (s *BaseStorage) planPack() *packPlan {
 		if !id.IsAllocated() || id.IsStored() {
 			continue
 		}
+		if id.GetGeneration() == packGen {
+			panic(fmt.Sprintf("ecs: pack: live %v already has the pack generation %d (D76)", id, packGen))
+		}
 		n := nums[k]
 		k++
 		if int(id.GetId()) != n {
@@ -100,6 +133,9 @@ func (s *BaseStorage) planPack() *packPlan {
 		p.perm = append(p.perm, slot)
 	}
 	for b := range s.liveBlocks() { // the live blocks keep their numbers
+		if b.gen == packGen {
+			panic(fmt.Sprintf("ecs: pack: a live block of type %d at %d already has the pack generation %d (D76)", s.typeId, b.start, packGen))
+		}
 		for n := b.start; n <= b.end(); n++ {
 			cur := s.blockId(b, n)
 			tab[n] = packEntry{cur: cur, next: cur.SetGeneration(packGen)}
@@ -112,9 +148,10 @@ func (s *BaseStorage) planPack() *packPlan {
 // packedId returns the id after the pack, or InvalidId for an id that names
 // no live entity: freed, of an older generation, or of a (world, type) that
 // has no storage. Null and remote ids are kept; Stored is a flag of the
-// reference and is kept too.
+// reference and is kept too. An id of the pack generation was rewritten
+// already and is kept (D76): a ref reached twice is rewritten once.
 func packedId(id Id) Id {
-	if id.IsNull() || id.IsRemote() {
+	if id.IsNull() || id.IsRemote() || id.GetGeneration() == packGen {
 		return id
 	}
 	b, ok := StorageFor(id.GetWorld(), id.GetType()).(interface{ EcsBase() *BaseStorage })
@@ -184,6 +221,7 @@ func PackWorlds() {
 	if FrameRunning() {
 		panic("ecs: PackWorlds called while a frame is running; call it between frames (R19)")
 	}
+	packGen = nextPackGen() // no live id has it (D76)
 	var plans []*packPlan
 	forEachStorage(func(v any) {
 		if _, dead := v.(deadStorage); dead {
