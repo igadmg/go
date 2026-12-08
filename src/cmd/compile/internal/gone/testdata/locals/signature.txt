@@ -1,0 +1,27 @@
+package p
+
+func (c *Box[T]) M(fn func(ecs.Id) ecs.Id, n int) (out []T, err error) {
+	return pkgLevel(c, fn(c.Id), n), nil
+}
+
+func G[K comparable, V any](m map[K]V) (k K) {
+	for k = range m {
+	}
+	return k
+}
+
+func Plain() int { return 1 }
+-- want --
+package p
+
+func (_gone_x_c *Box[_gone_x_T]) M(_gone_x_fn func(ecs.Id) ecs.Id, _gone_x_n int) (_gone_x_out []_gone_x_T, _gone_x_err error) {
+	return pkgLevel(_gone_x_c, _gone_x_fn(_gone_x_c.Id), _gone_x_n), nil
+}
+
+func G[_gone_x_K comparable, _gone_x_V any](_gone_x_m map[_gone_x_K]_gone_x_V) (_gone_x_k _gone_x_K) {
+	for _gone_x_k = range _gone_x_m {
+	}
+	return _gone_x_k
+}
+
+func Plain() int { return 1 }

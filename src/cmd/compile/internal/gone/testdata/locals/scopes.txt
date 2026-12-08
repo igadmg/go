@@ -1,0 +1,51 @@
+package p
+
+func F(c *C, n int) {
+	c := c
+	for i, v := range c.items {
+		i, w := i, v
+		_ = w
+	}
+	switch y := any(c).(type) {
+	case int:
+		_ = y
+	default:
+		_ = y.F
+	}
+	var ok bool
+	if v, ok := m[n]; ok {
+		_ = v
+	}
+	f := func(a int) int { return a + n }
+	_, _ = ok, f
+	select {
+	case v := <-ch:
+		_ = v
+	}
+}
+-- want --
+package p
+
+func F(_gone_x_c *C, _gone_x_n int) {
+	_gone_x_c := _gone_x_c
+	for _gone_x_i, _gone_x_v := range _gone_x_c.items {
+		_gone_x_i, _gone_x_w := _gone_x_i, _gone_x_v
+		_ = _gone_x_w
+	}
+	switch _gone_x_y := any(_gone_x_c).(type) {
+	case int:
+		_ = _gone_x_y
+	default:
+		_ = _gone_x_y.F
+	}
+	var _gone_x_ok bool
+	if _gone_x_v, _gone_x_ok := m[_gone_x_n]; _gone_x_ok {
+		_ = _gone_x_v
+	}
+	_gone_x_f := func(_gone_x_a int) int { return _gone_x_a + _gone_x_n }
+	_, _ = _gone_x_ok, _gone_x_f
+	select {
+	case _gone_x_v := <-ch:
+		_ = _gone_x_v
+	}
+}

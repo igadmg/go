@@ -1,0 +1,29 @@
+package p
+
+func F(loc int, T int) {
+	type local struct{ x int }
+	var l local
+	_ = new(loc)
+	_ = make([]loc, T)
+	_ = (*loc)(nil)
+	_ = l
+Outer:
+	for {
+		break Outer
+	}
+}
+-- want --
+package p
+
+func F(_gone_x_loc int, _gone_x_T int) {
+	type _gone_x_local struct{ x int }
+	var _gone_x_l _gone_x_local
+	_ = new(loc)
+	_ = make([]loc, _gone_x_T)
+	_ = (*loc)(nil)
+	_ = _gone_x_l
+Outer:
+	for {
+		break Outer
+	}
+}
