@@ -214,12 +214,12 @@ func (s *BaseStorage) commitPack(p *packPlan) {
 
 // PackWorlds packs every registered storage of every world in place and
 // rewrites every id of world data, the event queues of the live worlds
-// included (see above). Save calls it before it writes; it must run
-// between frames, with no system running: in a frame (World.Update,
-// RunFrame) it panics (R19).
+// included (see above). Save calls it before it writes; it runs only in a
+// BetweenFrames window, with no system running, and panics outside one
+// (D77).
 func PackWorlds() {
-	if FrameRunning() {
-		panic("ecs: PackWorlds called while a frame is running; call it between frames (R19)")
+	if !IsBetweenFrames() {
+		panic("ecs: PackWorlds called outside a BetweenFrames window; schedule it on the end of the frame (D77)")
 	}
 	packGen = nextPackGen() // no live id has it (D76)
 	var plans []*packPlan

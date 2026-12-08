@@ -7,54 +7,51 @@ package ecs
 import (
 	"errors"
 	"testing"
-	"time"
 )
 
-type frameSystem struct {
-	System
-	run func()
+// PackWorlds, Save and Load run only in a BetweenFrames window (D77).
+func TestSaveLoadOnlyBetweenFrames(t *testing.T) {
+	if IsBetweenFrames() {
+		t.Fatal("a window is open before the test")
+	}
+	if err := Save(nil); !errors.Is(err, ErrNotBetweenFrames) {
+		t.Errorf("Save outside a window: %v, want ErrNotBetweenFrames", err)
+	}
+	if err := Load(nil); !errors.Is(err, ErrNotBetweenFrames) {
+		t.Errorf("Load outside a window: %v, want ErrNotBetweenFrames", err)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("PackWorlds outside a window did not panic")
+			}
+		}()
+		PackWorlds()
+	}()
+
+	func() {
+		defer BetweenFrames()()
+		if !IsBetweenFrames() {
+			t.Fatal("BetweenFrames: no window is open")
+		}
+		PackWorlds() // allowed: no panic
+	}()
+	if IsBetweenFrames() {
+		t.Error("the window is still open after its end ran")
+	}
 }
 
-func (s *frameSystem) Update(time.Duration) { s.run() }
-func (s *frameSystem) Defer()               {}
-
-// PackWorlds, Save and Load refuse to run in a frame (R19, D69).
-func TestNoPackSaveLoadInFrame(t *testing.T) {
-	var saveErr, loadErr error
-	var packPanic any
-	sys := &frameSystem{run: func() {
-		saveErr = Save(nil)
-		loadErr = Load(nil)
-		func() {
-			defer func() { packPanic = recover() }()
-			PackWorlds()
-		}()
-	}}
-	w := MakeWorld()
-	w.AddSystem(sys)
-	w.Update(time.Millisecond)
-
-	if !errors.Is(saveErr, ErrInFrame) {
-		t.Errorf("Save in a frame: %v, want ErrInFrame", saveErr)
+// Windows nest, and a close function closes its own window once.
+func TestBetweenFramesNests(t *testing.T) {
+	outer := BetweenFrames()
+	inner := BetweenFrames()
+	inner()
+	inner() // a second call does not close the outer window
+	if !IsBetweenFrames() {
+		t.Fatal("closing the inner window closed the outer one")
 	}
-	if !errors.Is(loadErr, ErrInFrame) {
-		t.Errorf("Load in a frame: %v, want ErrInFrame", loadErr)
-	}
-	if packPanic == nil {
-		t.Error("PackWorlds in a frame did not panic")
-	}
-	if FrameRunning() {
-		t.Error("a frame is still running after Update")
-	}
-
-	ran := false
-	RunFrame(func() {
-		ran = true
-		if !FrameRunning() {
-			t.Error("RunFrame: no frame is running")
-		}
-	})
-	if !ran || FrameRunning() {
-		t.Errorf("RunFrame: ran %v, running after %v", ran, FrameRunning())
+	outer()
+	if IsBetweenFrames() {
+		t.Error("the window is open after both ends ran")
 	}
 }
