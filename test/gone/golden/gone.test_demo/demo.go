@@ -331,11 +331,11 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "ecs.Ref[DemoEntity]",
-		Flags: 3,
+		Flags: 1027,
 	}, {
 		Name:  "Gen",
 		Type:  "ecs.Ref[DemoEntity]",
-		Flags: 3,
+		Flags: 1027,
 	}, {
 		Name:  "Gens",
 		Type:  "[]ecs.Ref[DemoEntity]",
@@ -467,7 +467,7 @@ var _ShadowedDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "To",
 		Type:  "c.Ref[DemoEntity]",
-		Flags: 0,
+		Flags: 1024,
 	}},
 }
 var Shadowed_Type = &ecs.TypeId{
@@ -545,7 +545,7 @@ var _TempLinkDesc = &ecs.TypeDesc{
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "ecs.Ref[DemoEntity]",
-		Flags: 64,
+		Flags: 1088,
 	}},
 }
 var TempLink_Type = &ecs.TypeId{
@@ -559,7 +559,7 @@ var _TrailDesc = &ecs.TypeDesc{
 	Fields: []ecs.FieldDesc{{
 		Name:  "To",
 		Type:  "ecs.Ref[DemoEntity]",
-		Flags: 0,
+		Flags: 1024,
 	}, {
 		Name:  "Next",
 		Type:  "*Trail",
@@ -2245,13 +2245,13 @@ func (_gone_ecs_s *DeepScreenStorage) Reset() {
 
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
-	Version: 5,
+	Version: 6,
 }
 var DemoEntity_Type = &_DemoEntityType
 var _DemoEntityDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoEntity",
 	Kind:    ecs.KindArchetype,
-	Version: 5,
+	Version: 6,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -5510,7 +5510,7 @@ func (_gone_ecs_s *WatcherStorage) Reset() {
 var _DemoQueryDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoQuery",
 	Kind:    ecs.KindQuery,
-	Version: 4,
+	Version: 5,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",

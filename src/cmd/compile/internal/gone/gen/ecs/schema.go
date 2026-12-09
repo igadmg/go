@@ -77,9 +77,10 @@ func writeSchemaString(h hash.Hash, s string) {
 // schemaCodegenFlags are the field flags that only add code to the generated
 // package and say nothing about the stored data. They are left out of the
 // structural hash, so tagging a field with ecs:"a" (accessors, D38) neither
-// bumps the type version nor invalidates saves. ecs.FieldFlags applies the
-// same mask to the runtime fingerprint.
-const schemaCodegenFlags uint32 = flagA
+// bumps the type version nor invalidates saves. FlagRef follows from the
+// field type, which is hashed (D86). ecs.FieldFlags applies the same mask to
+// the runtime fingerprint.
+const schemaCodegenFlags uint32 = flagA | flagRef
 
 // A transient field is never saved, so it is not part of the save schema:
 // adding, changing or removing one changes no type version. ecs.TypeDesc
