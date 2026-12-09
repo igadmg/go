@@ -134,6 +134,17 @@ func isRuntimeMarker(t syntax.Expr) bool {
 	return name == "MetaTag" || name == "Archetype" || name == "Query"
 }
 
+// isMetaTag reports an embedded ecs.MetaTag (or MetaTag, dot-imported).
+func isMetaTag(t syntax.Expr) bool {
+	switch t := t.(type) {
+	case *syntax.Name:
+		return t.Value == "MetaTag"
+	case *syntax.SelectorExpr:
+		return t.Sel != nil && t.Sel.Value == "MetaTag"
+	}
+	return false
+}
+
 // checkEmbedded validates the embedded fields of an entity: runtime markers
 // and one base entity are allowed (D35). It returns the local base name or
 // the base entity of another package, resolved through ext.
