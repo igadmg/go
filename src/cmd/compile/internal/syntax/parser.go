@@ -561,6 +561,7 @@ func (p *parser) list(context string, sep, close token, f func() bool) Pos {
 func (p *parser) appendGroup(list []Decl, f func(*Group) Decl) []Decl {
 	if p.tok == _Lparen {
 		g := new(Group)
+		g.Pos = p.pos() // GONE-HOOK: Group.Pos
 		p.clearPragma()
 		p.next() // must consume "(" after calling clearPragma!
 		p.list("grouped declaration", _Semi, _Rparen, func() bool {

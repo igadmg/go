@@ -1,0 +1,53 @@
+package demo
+
+// Enums of the enum generator (D85): names, parsing and value lists of
+// integer constants, without stringer.
+
+type Goods uint8
+
+// enum:"prefix: Goods, yaml"
+const (
+	GoodsFood Goods = iota
+	GoodsSugar
+	_
+	GoodsOre
+	GoodsLast = GoodsOre
+)
+
+type Flags int
+
+// Bit flags: the values span a wide range, so the table is a map.
+// enum:"prefix: Flag"
+const (
+	FlagA Flags = 1 << iota
+	FlagB
+	FlagC
+	FlagD
+	FlagE
+	FlagF
+	FlagG
+	FlagH
+	FlagI
+	FlagJ
+	FlagK
+	FlagL
+)
+
+type Temperature int8
+
+// Signed values; the span overflows int8, so the table is a map.
+// enum:"linecomment"
+const (
+	Freezing Temperature = -100 // freezing
+	Mild     Temperature = 0    // mild
+	Hot      Temperature = 100  // hot
+)
+
+type Season int8
+
+// enum:""
+const (
+	Winter Season = iota - 1
+	Spring
+	Summer
+)

@@ -139,7 +139,8 @@ func (*decl) aDecl() {}
 
 // All declarations belonging to the same group point to the same Group node.
 type Group struct {
-	_ int // not empty so we are guaranteed different Group instances
+	_   int // not empty so we are guaranteed different Group instances
+	Pos Pos // GONE-HOOK: Group.Pos - position of the group's "(", for the doc comment of the group
 }
 
 // ----------------------------------------------------------------------------
