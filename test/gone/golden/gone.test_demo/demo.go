@@ -1036,6 +1036,16 @@ func (_gone_ecs_s *AlphaStorage) Each(_gone_ecs_fn func(Alpha)) {
 	}
 }
 
+func (_gone_ecs_s *AlphaStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type AlphaStorageI interface {
 	AsAlpha(id ecs.Id) (Alpha, bool)
 	ReleaseId(id ecs.Id) bool
@@ -1326,6 +1336,16 @@ func (_gone_ecs_s *BetaStorage) Each(_gone_ecs_fn func(Beta)) {
 	}
 }
 
+func (_gone_ecs_s *BetaStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type BetaStorageI interface {
 	AsBeta(id ecs.Id) (Beta, bool)
 	ReleaseId(id ecs.Id) bool
@@ -1608,6 +1628,16 @@ func (_gone_ecs_s *ButtonStorage) Len() int {
 func (_gone_ecs_s *ButtonStorage) Each(_gone_ecs_fn func(Button)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *ButtonStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 
@@ -1984,6 +2014,16 @@ func (_gone_ecs_s *DeepScreenStorage) Each(_gone_ecs_fn func(DeepScreen)) {
 	}
 }
 
+func (_gone_ecs_s *DeepScreenStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type DeepScreenStorageI interface {
 	SubScreenStorageI
 	AsDeepScreen(id ecs.Id) (DeepScreen, bool)
@@ -2354,6 +2394,16 @@ func (_gone_ecs_s *DemoEntityStorage) Each(_gone_ecs_fn func(DemoEntity)) {
 	}
 }
 
+func (_gone_ecs_s *DemoEntityStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type DemoEntityStorageI interface {
 	AsDemoEntity(id ecs.Id) (DemoEntity, bool)
 	ReleaseId(id ecs.Id) bool
@@ -2648,6 +2698,16 @@ func (_gone_ecs_s *ImportedDataStorage) Each(_gone_ecs_fn func(ImportedData)) {
 	}
 }
 
+func (_gone_ecs_s *ImportedDataStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type ImportedDataStorageI interface {
 	AsImportedData(id ecs.Id) (ImportedData, bool)
 	ReleaseId(id ecs.Id) bool
@@ -2931,6 +2991,16 @@ func (_gone_ecs_s *KnobStorage) Len() int {
 func (_gone_ecs_s *KnobStorage) Each(_gone_ecs_fn func(Knob)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *KnobStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 
@@ -3295,6 +3365,16 @@ func (_gone_ecs_s *LinkerStorage) Each(_gone_ecs_fn func(Linker)) {
 	}
 }
 
+func (_gone_ecs_s *LinkerStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type LinkerStorageI interface {
 	AsLinker(id ecs.Id) (Linker, bool)
 	ReleaseId(id ecs.Id) bool
@@ -3583,6 +3663,16 @@ func (_gone_ecs_s *OverlayStorage) Len() int {
 func (_gone_ecs_s *OverlayStorage) Each(_gone_ecs_fn func(Overlay)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *OverlayStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 
@@ -3882,6 +3972,16 @@ func (_gone_ecs_s *PairEntityStorage) Len() int {
 func (_gone_ecs_s *PairEntityStorage) Each(_gone_ecs_fn func(PairEntity)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *PairEntityStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 
@@ -4217,6 +4317,16 @@ func (_gone_ecs_s *PlainScreenStorage) Len() int {
 func (_gone_ecs_s *PlainScreenStorage) Each(_gone_ecs_fn func(PlainScreen)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *PlainScreenStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 
@@ -4626,6 +4736,16 @@ func (_gone_ecs_s *SubScreenStorage) Each(_gone_ecs_fn func(SubScreen)) {
 	}
 }
 
+func (_gone_ecs_s *SubScreenStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type SubScreenStorageI interface {
 	ScreenStorageI
 	AsSubScreen(id ecs.Id) (SubScreen, bool)
@@ -4975,6 +5095,16 @@ func (_gone_ecs_s *TempEntityStorage) Each(_gone_ecs_fn func(TempEntity)) {
 	}
 }
 
+func (_gone_ecs_s *TempEntityStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type TempEntityStorageI interface {
 	AsTempEntity(id ecs.Id) (TempEntity, bool)
 	ReleaseId(id ecs.Id) bool
@@ -5239,6 +5369,16 @@ func (_gone_ecs_s *WatcherStorage) Len() int {
 func (_gone_ecs_s *WatcherStorage) Each(_gone_ecs_fn func(Watcher)) {
 	for _gone_ecs_e := range _gone_ecs_s.Enum() {
 		_gone_ecs_fn(_gone_ecs_e)
+	}
+}
+
+func (_gone_ecs_s *WatcherStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
 	}
 }
 

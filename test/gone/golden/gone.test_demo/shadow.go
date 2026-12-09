@@ -158,6 +158,16 @@ func (_gone_ecs_s *ShadowEntityStorage) Each(_gone_ecs_fn func(ShadowEntity)) {
 	}
 }
 
+func (_gone_ecs_s *ShadowEntityStorage) EcsItems() func(yield func(c.Id, any) bool) {
+	return func(_gone_ecs_yield func(c.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type ShadowEntityStorageI interface {
 	AsShadowEntity(id c.Id) (ShadowEntity, bool)
 	ReleaseId(id c.Id) bool
