@@ -54,6 +54,10 @@ type IsTransientDeferable interface {
 	DeferTransient()
 }
 
+type IsPersistentDeferable interface {
+	DeferPersistent()
+}
+
 type IsFreeable interface {
 	Free()
 }
@@ -185,6 +189,11 @@ func (r *Ref[T]) With(fn func(t T)) bool {
 
 // Defer deallocates the referenced object and returns the null ref, which
 // the caller stores back: r = r.Defer(). A stale ref does nothing.
+//
+// A stored entity (asleep with the screen that owns it, see Store) has
+// released its transient part already: only its persistent part is left to
+// release, then the entity itself. Before D89 a stored entity was not
+// released at all, a leftover of the stored entities kept in a database.
 // TODO(iga): rename to Dispose?
 func (r Ref[T]) Defer() Ref[T] {
 	if r.Id.IsRemote() || !isCurrentId(r.Id) {
@@ -195,13 +204,21 @@ func (r Ref[T]) Defer() Ref[T] {
 	if !ok {
 		return Ref[T]{}
 	}
-	if di, ok := any(e).(IsDeferable); ok {
+	var t any = e
+	if r.Id.IsStored() {
+		if dp, ok := t.(IsPersistentDeferable); ok {
+			dp.DeferPersistent()
+		} else if _, ok := t.(IsTransientDeferable); !ok {
+			// No transient part: Defer is all persistent.
+			if di, ok := t.(IsDeferable); ok {
+				di.Defer()
+			}
+		}
+	} else if di, ok := t.(IsDeferable); ok {
 		di.Defer()
 	}
 
-	if !r.Id.IsStored() {
-		e.EcsRelease(r.Id)
-	}
+	e.EcsRelease(r.Id.Restore()) // the storage keeps ids without the stored flag
 
 	return Ref[T]{}
 }

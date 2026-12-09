@@ -44,7 +44,8 @@ type C struct {
 	wantAll(t, out,
 		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n\tif e.View != nil {\n\t\tif x, ok := e.View.M.Mark.Load(); ok {",
 		"func (e Sub) DeferPersistent() {\n\tif e.View != nil {\n\t\te.View.M.Mark = e.View.M.Mark.Defer()\n\t}\n}",
-		"func (e Sub) Defer() {\n\te.Base.Defer()\n\te.DeferPersistent()\n}",
+		// M's owned Mark sleeps first (D89), then its persistent part goes.
+		"func (e Sub) Defer() {\n\te.Base.Defer()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DeferPersistent()\n}",
 	)
 	for _, m := range []string{"GeneratedPrepare", "Defer"} {
 		body := declOf(out, "func (e Sub) "+m+"()")

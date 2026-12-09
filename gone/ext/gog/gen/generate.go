@@ -401,6 +401,10 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		switch {
 		case baseWholeT:
 			fmt.Fprintf(b, "\te.%s.Defer()\n", e.baseField)
+			// Released whole, as a transient component is: its components
+			// are cleared too, InitTransient initializes them again. A
+			// sleeping view must not keep its draw call (D89).
+			zeroComponents(p, b, "e."+e.baseField, e.base)
 		case baseT:
 			fmt.Fprintf(b, "\te.%s.DeferTransient()\n", e.baseField)
 		}
@@ -824,4 +828,39 @@ func lowerFirst(s string) string {
 	}
 	r, size := utf8.DecodeRuneInString(s)
 	return string(unicode.ToLower(r)) + s[size:]
+}
+
+// zeroComponents clears the components of entity type t held at path, those
+// of its embedded base entities included: the components a transient base
+// keeps after its Defer.
+func zeroComponents(p *printer, b *strings.Builder, path string, t *types.Named) {
+	st, ok := t.Underlying().(*types.Struct)
+	if !ok {
+		return
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		ft := types.Unalias(f.Type())
+		if f.Embedded() {
+			if n, ok := ft.(*types.Named); ok && n.Obj().Name() != "MetaTag" {
+				if _, ok := n.Underlying().(*types.Struct); ok {
+					zeroComponents(p, b, path+"."+n.Obj().Name(), n)
+				}
+			}
+			continue
+		}
+		ptr, ok := ft.(*types.Pointer)
+		if !ok {
+			continue
+		}
+		c, ok := types.Unalias(ptr.Elem()).(*types.Named)
+		if !ok {
+			continue
+		}
+		if _, ok := c.Underlying().(*types.Struct); !ok {
+			continue
+		}
+		fp := path + "." + f.Name()
+		fmt.Fprintf(b, "\tif %s != nil {\n\t\t*%s = %s\n\t}\n", fp, fp, zeroValue(p, c))
+	}
 }

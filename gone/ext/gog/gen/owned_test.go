@@ -74,7 +74,10 @@ type Sprite struct {
 		// The unit allocates owned entities in Construct, initializes them in Init.
 		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\te.Sprite.InitPersistent(rs, call_x)\n}",
-		"func (e Unit) Construct() Unit {\n\te.ConstructPersistent(ecs.ReentrySet{})\n\treturn e\n}",
+		"func (e Unit) Construct() Unit {\n\te.ConstructPersistent(ecs.ReentrySet{})\n\te.ConstructTransient(ecs.ReentrySet{})\n\treturn e\n}",
+		// The owned Draw sleeps with the unit and wakes with it (D89).
+		"func (e *Sprite) DeferTransient() {\n\te.Call.Store()\n}",
+		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Call.Restore()\n}",
 		"func (Unit) GogAllocate(world ecs.WorldT) Unit {",
 		"\treturn s.Make().Construct()\n}",
 		"func NewUnit(s *UnitStorage, call_x int) Unit {\n\te := s.Make()\n\te = e.Construct()\n\te.Init(ecs.ReentrySet{}, call_x)\n\treturn e\n}",
