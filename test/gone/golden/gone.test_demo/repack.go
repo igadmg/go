@@ -193,6 +193,16 @@ func (_gone_ecs_s *SquaddieStorage) Each(_gone_ecs_fn func(Squaddie)) {
 	}
 }
 
+func (_gone_ecs_s *SquaddieStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
+	return func(_gone_ecs_yield func(ecs.Id, any) bool) {
+		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
+			if !_gone_ecs_yield(_gone_ecs_id, _gone_ecs_s.entityAt(_gone_ecs_id)) {
+				return
+			}
+		}
+	}
+}
+
 type SquaddieStorageI interface {
 	AsSquaddie(id ecs.Id) (Squaddie, bool)
 	ReleaseId(id ecs.Id) bool

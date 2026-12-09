@@ -227,6 +227,14 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "func (s *%s) Each(fn func(%s)) {\n", storage, name)
 	b.WriteString("\tfor e := range s.Enum() {\n\t\tfn(e)\n\t}\n}\n\n")
 
+	// EcsItems is Enum for code that does not know the entity type (debug
+	// tools walking every storage of a world): each live entity with its id,
+	// the entity as any. Without it such code drives Enum by reflection.
+	fmt.Fprintf(&b, "func (s *%s) EcsItems() func(yield func(%s.Id, any) bool) {\n", storage, alias)
+	fmt.Fprintf(&b, "\treturn func(yield func(%s.Id, any) bool) {\n", alias)
+	b.WriteString("\t\tfor id := range s.EntityIds() {\n")
+	b.WriteString("\t\t\tif !yield(id, s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
+
 	renderStorageInterface(&b, em, alias)
 	renderRef(&b, em, alias)
 	renderStorageAs(&b, em, alias)
