@@ -231,9 +231,9 @@ func TestLoadHook(t *testing.T) {
 	}
 }
 
-// Save packs every world in place, the temporary ones too (D60): a world
-// that is not saved keeps working refs into the packed world, and its own
-// storages are packed as well.
+// Save packs the saved worlds in place (D60): a world that is not saved
+// keeps working refs into the packed world, and its own storages are not
+// packed (D87, pack_partial_test.go): the freed Linker leaves its hole.
 func TestSavePacksTemporaryWorlds(t *testing.T) {
 	t.Cleanup(ecs.DestroyAllWorlds)
 	d := NewDemoWorld()
@@ -255,8 +255,8 @@ func TestSavePacksTemporaryWorlds(t *testing.T) {
 	n := 0
 	for e := range l.Linker.Enum() {
 		n++
-		if e.Id.GetId() != 1 {
-			t.Errorf("temporary Linker id %v, want number 1", e.Id)
+		if e.Id != keep.Id {
+			t.Errorf("temporary Linker id %v, want %v kept", e.Id, keep.Id)
 		}
 		got, ok := e.Link.To.Load()
 		if !ok || got.Data.Gold != 9 || e.Link.To.Id.GetId() != 1 {

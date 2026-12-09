@@ -55,9 +55,10 @@ type LoadHook interface {
 // a field that may refer into a temporary world should be transient, and a
 // transient field is not saved.
 //
-// Save packs every world in place first (PackWorlds, D60, D61), temporary
-// ones too, and every id of world data is rewritten to match; a reference
-// to an entity that is no longer alive becomes InvalidId. The save is
+// Save packs the saved worlds in place first (PackWorlds, D60, D61, D87),
+// and every id into them of world data, of every world, is rewritten to
+// match; a reference to an entity that is no longer alive becomes
+// InvalidId. The unsaved worlds are not packed and keep their ids. The save is
 // dense: SaveFilter numbers the entities of each storage without holes,
 // the ordinary ones first and the block members after them. Entity
 // values and component pointers taken before Save are stale after it, so
@@ -95,7 +96,7 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 		header.Worlds = append(header.Worlds, SaveWorld{Name: name, Id: id, Storages: w.EcsStorages()})
 	}
 
-	PackWorlds()
+	packWorlds(f.saved) // the unsaved worlds keep their ids (D87)
 	if err := enc.Encode(header); err != nil {
 		return err
 	}

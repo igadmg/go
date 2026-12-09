@@ -219,8 +219,8 @@ func TestRestoreIDsBlocks(t *testing.T) {
 	}
 	first := packed[2]
 	// RestoreIDs gives every id the pack generation (D61, D76).
-	if first.GetGeneration() != packGen || packed[0].GetGeneration() != packGen || packed[1].GetGeneration() != packGen {
-		t.Fatalf("restored generations %d %d %d, want %d", packed[0].GetGeneration(), packed[1].GetGeneration(), first.GetGeneration(), packGen)
+	if first.GetGeneration() != dst.packGen() || packed[0].GetGeneration() != dst.packGen() || packed[1].GetGeneration() != dst.packGen() {
+		t.Fatalf("restored generations %d %d %d, want %d", packed[0].GetGeneration(), packed[1].GetGeneration(), first.GetGeneration(), dst.packGen())
 	}
 	if n := dst.FreeEntity(packed[3]); n != 0 {
 		t.Fatalf("FreeEntity of a block member freed %d", n)

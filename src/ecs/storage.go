@@ -46,7 +46,9 @@ type BaseStorage struct {
 	freeDelay time.Duration
 	delayed   []delayedId
 
-	pack []packEntry // the pack table while PackWorlds runs
+	pack       []packEntry // the pack table while PackWorlds runs
+	packingGen uint8       // the generation that pack gives
+	packedGen  uint8       // the generation of the last pack or Load, 0: none (packGen)
 }
 
 type delayedId struct {
@@ -343,7 +345,7 @@ func (s *BaseStorage) liveBlocks() iter.Seq[*block] {
 // 1..k, the members of the blocks the numbers after them, one block after
 // another; blocks is what SavedBlocks returned when the save was written.
 // The blocks are restored as blocks, so a block is still freed as a whole
-// through its first entity. Every id gets generation packGen, the type and
+// through its first entity. Every id gets generation s.packGen(), the type and
 // world of s; the saved generations only identify the entities for the
 // references to them (PrepareRestore, IdRemap).
 //
@@ -400,6 +402,7 @@ func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, erro
 	}
 
 	// The new ids: every check passed.
+	packGen := s.packGen()
 	s.States = make([]Id, plain)
 	for i := range plain {
 		next := MakeIdGenWorld(i+1, s.typeId, s.world, packGen, 0).Allocate().Restore()
@@ -456,6 +459,7 @@ type RestoredIds struct {
 // them are read (DF6).
 func (s *BaseStorage) PrepareRestore(ids []Id, blocks []int, remap *IdRemap) (*RestoredIds, error) {
 	r := &RestoredIds{tmp: MakeBaseStorageWorld(s.typeId, s.world)}
+	r.tmp.packedGen = s.packGen() // a Load does not switch it (packGen)
 	tab, err := r.tmp.reissue(ids, blocks)
 	if err != nil {
 		return nil, err
@@ -478,6 +482,7 @@ func (s *BaseStorage) CommitRestore(r *RestoredIds) {
 	s.freedBlockLen = t.freedBlockLen
 	s.pages = t.pages
 	s.freePages = t.freePages
+	s.packedGen = t.packedGen
 }
 
 // FreeAll frees every live entity, as Free of each ordinary id and of the

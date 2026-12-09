@@ -52,8 +52,8 @@ func TestRestoreIDsReissues(t *testing.T) {
 		t.Fatalf("RestoreIDs: %v", err)
 	}
 	for i, id := range ids {
-		if id.GetId() != uint64(i+1) || id.GetGeneration() != packGen || !s.IsCurrent(id) {
-			t.Fatalf("id %d = %v, want #%d of generation %d, current", i, id, i+1, packGen)
+		if id.GetId() != uint64(i+1) || id.GetGeneration() != s.packGen() || !s.IsCurrent(id) {
+			t.Fatalf("id %d = %v, want #%d of generation %d, current", i, id, i+1, s.packGen())
 		}
 	}
 	if len(s.States) != 2 || !s.IsBlock(3) || !s.IsBlock(4) || s.id_last != 4 {
@@ -78,8 +78,8 @@ func TestPrepareRestoreRemapsReferences(t *testing.T) {
 	for _, tt := range []struct {
 		ref, want Id
 	}{
-		{gen(1, 2), gen(1, int(packGen)).Restore()},
-		{gen(2, 5).Store(), gen(2, int(packGen)).Restore().Store()},
+		{gen(1, 2), gen(1, int(s.packGen())).Restore()},
+		{gen(2, 5).Store(), gen(2, int(s.packGen())).Restore().Store()},
 		{gen(1, 1), InvalidId},
 		{gen(3, 2), InvalidId},
 		{MakeIdGenWorld(4, 2, 1, 2, 0).Allocate(), MakeIdGenWorld(4, 2, 1, 2, 0).Allocate()}, // another storage
