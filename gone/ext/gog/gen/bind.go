@@ -48,6 +48,11 @@ func joinArgs(args []arg) string {
 // A parameter is bound by its target field (the map form), else by the next
 // positional value, else it keeps its name. A value that is an expression is
 // passed as is and not exposed; any other value renames the parameter.
+//
+// An exposed parameter sets field, the member it is bound for, so the map
+// form one level up names that member. An empty field keeps the target's
+// own: an embedded base component's parameters set fields promoted from it,
+// and the map form names them as Go does (`layerTerrain`, not `MapView`).
 func bindNew(where string, spec newSpec, target []param, field string) ([]arg, []param, error) {
 	var args []arg
 	var exposed []param
@@ -78,7 +83,11 @@ func bindNew(where string, spec newSpec, target []param, field string) ([]arg, [
 			name = v
 		}
 		name = safeParamName(name, i)
-		exposed = append(exposed, param{name: name, typ: tp.typ, field: field, variadic: tp.variadic})
+		pf := field
+		if pf == "" {
+			pf = tp.field
+		}
+		exposed = append(exposed, param{name: name, typ: tp.typ, field: pf, variadic: tp.variadic})
 		args = append(args, arg{param: name, variadic: tp.variadic})
 	}
 	// Old gogen accepted extra positional values and keys that do not map to
@@ -257,7 +266,11 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 		if cp.hasInitT {
 			target = append(target, cp.initTParams...)
 		}
-		args, exposed, err := bindNew(where, spec, target, f.name)
+		exposeAs := f.name
+		if f.embedded {
+			exposeAs = "" // promoted: the base's parameters keep their fields
+		}
+		args, exposed, err := bindNew(where, spec, target, exposeAs)
 		if err != nil {
 			return nil, nil, err
 		}
