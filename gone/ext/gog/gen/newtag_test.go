@@ -146,6 +146,38 @@ func (e E) Draw() {}
 	)
 }
 
+// The map form names a field promoted from an embedded base component as Go
+// does: mengine's WorldMapView embeds MapView, and the entity binds the map
+// layers of MapView by their own names. They were bound as "MapView" before,
+// matched no key, and became parameters of the entity that callers left nil.
+func TestNewMapFormEmbeddedComponent(t *testing.T) {
+	src := `package p
+` + marker + `
+type DrawCallFn func()
+type BaseView struct {
+	panel DrawCallFn ` + "`gog:\"new: panel_drawCall\"`" + `
+}
+type ViewModel struct {
+	BaseView ` + "`gog:\"new\"`" + `
+	extra DrawCallFn ` + "`gog:\"new: extra_drawCall\"`" + `
+}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	VM *ViewModel ` + "`gog:\"new: {\n\t\tpanel: '@.Draw',\n\t\textra: '@.Extra',\n\t}\"`" + `
+}
+type EStorage struct{}
+func (e E) Draw() {}
+func (e E) Extra() {}
+`
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e *ViewModel) InitPersistent(rs ecs.ReentrySet, panel_drawCall DrawCallFn, extra_drawCall DrawCallFn)",
+		"func (e E) InitPersistent(rs ecs.ReentrySet) {\n\te.VM.InitPersistent(rs, e.Draw, e.Extra)\n}",
+		"func NewE(s *EStorage) E",
+	)
+}
+
 // An embedded base with gog:"new: '#0, @.Render'" binds the parameters the
 // base exposes; the base's fields are constructed inline with those values.
 func TestNewBaseBinding(t *testing.T) {
