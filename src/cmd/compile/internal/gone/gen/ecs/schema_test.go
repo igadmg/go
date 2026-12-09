@@ -7,9 +7,11 @@ package ecs
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"cmd/compile/internal/gone"
+	"cmd/compile/internal/syntax"
 )
 
 func TestAccessorFlagNotInSchemaHash(t *testing.T) {
@@ -37,6 +39,34 @@ func TestAccessorFlagNotInSchemaHash(t *testing.T) {
 	saveV, saveH := s2.add("x.Comp", kindComponent, withSave, nil)
 	if saveV != plainV+1 || saveH == plainH {
 		t.Fatalf("ecs:\"save\" did not change the hash/version: version %d, same hash %v", saveV, saveH == plainH)
+	}
+}
+
+func TestMetaTagNotInComponentDesc(t *testing.T) {
+	f := parse(t, "package x\n\nimport \"ecs\"\n\n"+
+		"type Plain struct {\n\tX int `ecs:\"a\"`\n}\n\n"+
+		"type Tagged struct {\n\tecs.MetaTag `ecs:\"component\"`\n\n\tX int `ecs:\"a\"`\n}\n\n"+
+		"type Query struct{}\n\n"+
+		"type Embeds struct {\n\tQuery\n}\n")
+	decls := map[string]*syntax.TypeDecl{}
+	for _, d := range f.DeclList {
+		if td, ok := d.(*syntax.TypeDecl); ok {
+			decls[td.Name.Value] = td
+		}
+	}
+	plain := componentDescFields(decls["Plain"], f)
+	tagged := componentDescFields(decls["Tagged"], f)
+	// The marker holds no data and is never saved: writing or removing it
+	// must change neither the descriptor nor the schema hash.
+	if !slices.Equal(plain, tagged) {
+		t.Fatalf("MetaTag in the descriptor: %v vs %v", tagged, plain)
+	}
+	if descriptorHash("x.C", kindComponent, plain) != descriptorHash("x.C", kindComponent, tagged) {
+		t.Fatal("MetaTag changed the schema hash")
+	}
+	// Only MetaTag is dropped: an embedded local type stays.
+	if got := componentDescFields(decls["Embeds"], f); len(got) != 1 {
+		t.Fatalf("embedded Query dropped: %v", got)
 	}
 }
 

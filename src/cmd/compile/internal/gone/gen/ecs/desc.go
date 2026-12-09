@@ -149,7 +149,13 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 		if f == nil {
 			continue
 		}
-		// Every field takes part in the schema hash, including embedded
+		// An embedded ecs.MetaTag only marks the declaration: it holds no
+		// data and is never saved, so it is not part of the descriptor or
+		// the schema hash. Writing or removing it changes no version.
+		if f.Name == nil && isMetaTag(f.Type) {
+			continue
+		}
+		// Every other field takes part in the schema hash, including embedded
 		// fields (empty name) and types typeRef does not model (slices,
 		// maps, generic instances...): their structure is saved too.
 		name := ""
