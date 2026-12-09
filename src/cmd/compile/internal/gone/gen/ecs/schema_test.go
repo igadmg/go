@@ -70,6 +70,33 @@ func TestMetaTagNotInComponentDesc(t *testing.T) {
 	}
 }
 
+func TestRefFieldFlagged(t *testing.T) {
+	f := parse(t, "package x\n\nimport e \"ecs\"\n\n"+
+		"type Ref[T any] struct{}\n\n"+
+		"type C struct {\n\tA e.Ref[C]\n\tB Ref[C]\n\tD []e.Ref[C]\n}\n")
+	var td *syntax.TypeDecl
+	for _, d := range f.DeclList {
+		if d, ok := d.(*syntax.TypeDecl); ok && d.Name.Value == "C" {
+			td = d
+		}
+	}
+	fields := componentDescFields(td, f)
+	// Only a field of type ecs.Ref[T], under any import name, is FlagRef: a
+	// local Ref and a slice of refs are not (D86).
+	want := []bool{true, false, false}
+	for i, w := range want {
+		if got := fields[i].flags&flagRef != 0; got != w {
+			t.Errorf("%s: FlagRef %v, want %v", fields[i].name, got, w)
+		}
+	}
+	// The type is hashed already: the flag must not change the hash.
+	plain := slices.Clone(fields)
+	plain[0].flags &^= flagRef
+	if descriptorHash("x.C", kindComponent, plain) != descriptorHash("x.C", kindComponent, fields) {
+		t.Fatal("FlagRef changed the schema hash")
+	}
+}
+
 func TestSchemaVersionBump(t *testing.T) {
 	f := parse(t, "package x\n")
 	s := newSchemaState("", f)

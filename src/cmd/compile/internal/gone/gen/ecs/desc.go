@@ -166,9 +166,33 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 		if expr, _, pointer, ok := typeRef(f.Type, file); ok {
 			typ = fieldTypeString(expr, pointer)
 		}
-		fields = append(fields, descField{name: name, typ: typ, flags: fieldFlagsAt(st, idx)})
+		flags := fieldFlagsAt(st, idx)
+		if isEcsRef(f.Type, file) {
+			flags |= flagRef
+		}
+		fields = append(fields, descField{name: name, typ: typ, flags: flags})
 	}
 	return fields
+}
+
+// isEcsRef reports a field of type ecs.Ref[T]: its descriptor carries
+// FlagRef, so debug tools show the id and do not follow the reference (D86).
+// The type is already in the hash; FlagRef is not (schemaCodegenFlags).
+func isEcsRef(t syntax.Expr, file *syntax.File) bool {
+	ix, ok := t.(*syntax.IndexExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := ix.X.(*syntax.SelectorExpr)
+	if !ok || sel.Sel == nil || sel.Sel.Value != "Ref" {
+		return false
+	}
+	x, ok := sel.X.(*syntax.Name)
+	if !ok {
+		return false
+	}
+	alias, ok := gone.ImportAlias(file, runtimePath, runtimeName)
+	return ok && x.Value == alias
 }
 
 // emitComponents emits the descriptors and type ids of the local

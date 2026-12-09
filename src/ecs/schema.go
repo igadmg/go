@@ -40,9 +40,10 @@ type Schema struct {
 // codegenFlags are the field flags that only add code to the generated
 // package and say nothing about the stored data: ecs:"a" generates accessors
 // (D38). They are left out of the fingerprint, so tagging a field neither
-// bumps the type version nor invalidates a save. The generator applies the
-// same mask (gen/ecs schema.go, schemaCodegenFlags).
-const codegenFlags = FlagA
+// bumps the type version nor invalidates a save. FlagRef follows from the
+// field type, which is hashed (D86). The generator applies the same mask
+// (gen/ecs schema.go, schemaCodegenFlags).
+const codegenFlags = FlagA | FlagRef
 
 // writeString hashes a length-prefixed string: a hash of name and type must
 // not depend on where one ends and the other begins.

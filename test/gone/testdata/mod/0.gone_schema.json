@@ -29,16 +29,16 @@
       "hash": "cdf2ba183603f3ea9d110cdba2abb9b2"
     },
     "gone.test/demo.DemoEntity": {
-      "version": 5,
-      "hash": "6de35d4516812be68f16edbc33452de4"
+      "version": 6,
+      "hash": "806d87f3e032637f8a30eb68eddbc079"
     },
     "gone.test/demo.DemoLink": {
       "version": 4,
       "hash": "c025ed7aeff2224acaf01b7a8b8277fd"
     },
     "gone.test/demo.DemoQuery": {
-      "version": 4,
-      "hash": "c6609e0f0932ffad996579619b595c59"
+      "version": 5,
+      "hash": "02ae9242aeecbe3400327d54f94a53b0"
     },
     "gone.test/demo.FancyLabel": {
       "version": 2,
