@@ -213,6 +213,65 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 	}
 }
 
+// A package that declares a world registers its sources too (D88): gfx draws
+// through ecs.QuerySeq[gfx.DrawQuery], and a game whose draw-call entities
+// have storages of their own (a world package) drew none of them. The world
+// query methods keep their imports next to the sources.
+func TestRegistrationsWithWorld(t *testing.T) {
+	root := t.TempDir()
+	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
+
+	libMeta := meta{
+		Package:     "example.test/lib",
+		PackageName: "lib",
+		Queries: []metaQuery{{
+			Name:    "PosQuery",
+			Package: "example.test/lib",
+			Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+		}},
+	}
+	data, _ := json.Marshal(libMeta)
+	if err := os.MkdirAll(lib, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lib, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	// app: an entity with lib's component, its own query and a world.
+	writeMeta(t, app, "example.test/app", "app", "A")
+	var appMeta meta
+	data, _ = os.ReadFile(filepath.Join(app, "0.gone_meta.json"))
+	if err := json.Unmarshal(data, &appMeta); err != nil {
+		t.Fatal(err)
+	}
+	appMeta.Entities[0].Components[0].Key = "example.test/lib.Pos"
+	appMeta.Queries[0].Fields[0].Key = "example.test/lib.Pos"
+	data, _ = json.Marshal(appMeta)
+	if err := os.WriteFile(filepath.Join(app, "0.gone_meta.json"), data, 0o666); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := run(root, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	src := readGenerated(t, app)
+	for _, want := range []string{
+		"func (w *AWorld) AQuery() ecs.Seq[AQuery]",
+		"func (w *AWorld) PosQuery() ecs.Seq[q0.PosQuery]",
+		"func RegisterQueries() bool",
+		"ecs.RegisterQuery(querySource_AEnt_q0_PosQuery)",
+		"ecs.RegisterQuery(querySource_AEnt_local_AQuery)",
+		"ecs.RegisterQueryPackage(RegisterQueries)",
+		`q0 "example.test/lib"`,
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("app: generated code lacks %q:\n%s", want, src)
+		}
+	}
+}
+
 // With -out the generated files stay out of the source tree: the gone driver
 // keeps them in its cache and adds them to the build through an overlay.
 func TestOutDirectory(t *testing.T) {

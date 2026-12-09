@@ -297,9 +297,7 @@ func run(root, out string) error {
 				body.WriteString("\t}\n}\n\n")
 			}
 		}
-		if len(f.Worlds) == 0 {
-			generateRegistrations(&body, imports, f, files, pkgNames, pkgImports)
-		}
+		generateRegistrations(&body, imports, f, files, pkgNames, pkgImports)
 
 		if body.Len() == 0 {
 			// Nothing to generate any more: drop a file left by an earlier
@@ -339,12 +337,18 @@ func run(root, out string) error {
 }
 
 // generateRegistrations writes the query sources of a package that owns
-// entities but declares no world: the dynamic-world case. Such a package has
-// no world query methods, and the query it satisfies may be declared in a
-// package it cannot be seen from (the query owner cannot import the storage
-// owner). The package registers its own sources in the global query phase
-// instead, and the generated init hands RegisterQueries to ecs, so the
-// program runs them all with one call.
+// entities. The query it satisfies may be declared in a package it cannot be
+// seen from (the query owner cannot import the storage owner): gfx draws
+// through ecs.QuerySeq[gfx.DrawQuery] and cannot name the storages of a game.
+// The package registers its own sources in the global query phase, and the
+// generated init hands RegisterQueries to ecs, so the program runs them all
+// with one call.
+//
+// A package that declares worlds registers them too (D88): its world query
+// methods serve code that holds the world, the sources serve a query owner
+// that walks ecs.QuerySeq. Without them the entities of such a package were
+// invisible to the query owner: mengine drew none of the draw calls of a
+// game whose entities have their own storages.
 func generateRegistrations(body *strings.Builder, imports map[string]string, f *meta, files []*meta, pkgNames map[string]string, pkgImports map[string]map[string]bool) {
 	type source struct {
 		name    string
@@ -355,6 +359,11 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		query   metaQuery
 		names   []string
 		exprs   []string
+	}
+
+	before := map[string]bool{} // the imports of the world query methods
+	for path := range imports {
+		before[path] = true
 	}
 
 	var sources []source
@@ -404,8 +413,13 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	}
 
 	// Only the packages a source actually names are imported: a query that
-	// matched no entity must not leave an unused import behind.
-	clear(imports)
+	// matched no entity must not leave an unused import behind. The world
+	// query methods written before keep theirs.
+	for path := range imports {
+		if !before[path] {
+			delete(imports, path)
+		}
+	}
 	for _, s := range sources {
 		if s.alias != "" {
 			imports[s.pkgPath] = s.alias
