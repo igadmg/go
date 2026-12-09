@@ -95,6 +95,8 @@ func goneProcess(m *posMap, noders []*noder) {
 
 	sink := goneSink{m: m}
 	if plan.Empty() {
+		// void and none are lowered even without GONE declarations (D83).
+		gone.LowerValueKeywords(files, sink)
 		// A .gone file may contain only plain Go, or only annotations no
 		// active generator consumes. External generators still need the
 		// materialized view, so write it even when there is no GONE work.
@@ -127,6 +129,11 @@ func goneProcess(m *posMap, noders []*noder) {
 
 	plan.Generate(sink)
 	goneSpecs = plan.Specs
+
+	// After generation, so generators and the schema see void and none as
+	// written; before the dumps, the materialized view and types2, which
+	// see plain Go (D83).
+	gone.LowerValueKeywords(plan.Files, sink)
 
 	if dir := base.Flag.GoneDumpGen; dir != "" {
 		if err := gone.WritePackage(plan.Files, dir, plan.PkgPath); err != nil {
