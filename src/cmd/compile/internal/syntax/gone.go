@@ -334,6 +334,15 @@ func NewStructType(pos Pos) *StructType {
 	return st
 }
 
+// NewCompositeLit returns a typ{} composite literal with no elements at pos.
+//
+// GONE lowering uses it for the none keyword of .gone files: struct{}{}.
+func NewCompositeLit(pos Pos, typ Expr) *CompositeLit {
+	lit := &CompositeLit{Type: typ, Rbrace: pos}
+	lit.pos = pos
+	return lit
+}
+
 // NewPointerType returns a *T type expression.
 func NewPointerType(pos Pos, elem Expr) *Operation {
 	op := &Operation{Op: Mul, X: elem}
