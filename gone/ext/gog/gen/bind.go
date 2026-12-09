@@ -152,6 +152,8 @@ const (
 	callMethod                       // e.F.<method>(args): a lifecycle method of a member
 	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
+	callSleepOwned                   // e.F.Store(): the owned entities sleep with their owner
+	callWakeOwned                    // e.F.Restore(): and wake with it
 	callRaw                          // expr: steps rendered already (override.go)
 	callZero                         // e.F = its zero value
 )
@@ -202,6 +204,16 @@ func (c call) render(p *printer, b *strings.Builder) {
 		f.name = c.field
 		s, _ := ownedRefDefer(p, &f)
 		b.WriteString(s)
+	case callSleepOwned, callWakeOwned:
+		m := "Store"
+		if c.kind == callWakeOwned {
+			m = "Restore"
+		}
+		if c.owned.slice {
+			fmt.Fprintf(b, "\tfor i := range e.%s {\n\t\te.%s[i].%s()\n\t}\n", c.field, c.field, m)
+		} else {
+			fmt.Fprintf(b, "\te.%s.%s()\n", c.field, m)
+		}
 	case callRaw:
 		b.WriteString(c.expr)
 	case callZero:

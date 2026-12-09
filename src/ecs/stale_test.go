@@ -198,11 +198,12 @@ func TestRefDeferReleases(t *testing.T) {
 	s := newStaleStorage(t, 7006, 3)
 	id := s.ForgeId()
 
-	// A stored ref does not own the entity: Defer leaves it alive.
+	// A stored ref owns its sleeping entity: Defer releases it (D89).
 	stored := MakeRef[staleThing](id.Store())
-	stored.Defer()
-	assert.True(t, s.IsCurrent(id), "Defer of a stored ref must not free")
+	assert.Equal(t, Ref[staleThing]{}, stored.Defer())
+	assert.False(t, s.IsCurrent(id), "Defer of a stored ref must release the entity")
 
+	id = s.ForgeId()
 	r := MakeRef[staleThing](id)
 	assert.Equal(t, Ref[staleThing]{}, r.Defer())
 	assert.False(t, s.IsCurrent(id), "Defer must release the entity")

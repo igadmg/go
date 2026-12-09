@@ -66,7 +66,9 @@ type Sprite struct {
 	wantAll(t, out,
 		// Each part is created in its own pass,
 		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Keep.Id.IsNull() {",
-		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n}",
+		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n\te.Keep.Restore()\n}",
+		// the persistent Keep sleeps with its owner (D89),
+		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n\te.Keep.Store()\n}",
 		// initialized in its own pass, each owned entity with a set of its own,
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Keep.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
 		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
@@ -172,6 +174,23 @@ func (Draw) Defer() {}
 	wantAll(t, out,
 		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n}",
 		"func (e Bunny) Defer() {\n\te.DeferTransient()\n}",
+	)
+}
+
+// The components of a transient base released whole are cleared too, as a
+// transient component is (D89): a view asleep with its screen kept the draw
+// function of its gfx.BoundDrawCallEntity base and was drawn on.
+func TestTransientBaseClearsComponents(t *testing.T) {
+	src := `package p
+import "ecs"
+type Call struct{ Fn func() }
+` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`\n\tCall *Call") + `
+func (Draw) Defer() {}
+` + ecsEntity("Bunny", "\tDraw\n\tN int")
+	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n\tif e.Draw.Call != nil {\n\t\t*e.Draw.Call = Call{}\n\t}\n}",
 	)
 }
 

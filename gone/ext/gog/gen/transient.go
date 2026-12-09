@@ -192,10 +192,20 @@ func setAlloc(calls []call, c *types.Named) {
 // ConstructTransient of a component.
 func memberConsCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, world string, refs, allocNested bool) []call {
 	if o, ok := ownedRefOf(f); ok {
-		if !refs || o.slice || !o.spec.present {
+		if !refs {
 			return nil
 		}
-		return []call{{kind: callAllocOwned, field: f.name, owned: o, expr: world, transient: mode == modeFullT, cons: true}}
+		var out []call
+		if !o.slice && o.spec.present {
+			out = append(out, call{kind: callAllocOwned, field: f.name, owned: o, expr: world, transient: mode == modeFullT, cons: true})
+		}
+		if mode == modeSplit {
+			// A persistent owned entity sleeps with its owner (D89): the
+			// owner's Restore wakes it, its transient part built again. A
+			// new one is not stored, so Restore leaves it alone.
+			out = append(out, call{kind: callWakeOwned, field: f.name, owned: o, transient: true, cons: true})
+		}
+		return out
 	}
 	c := memberComponent(f)
 	if c == nil {
@@ -224,7 +234,15 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 		if !refs {
 			return nil
 		}
-		return []call{{kind: callReleaseOwned, field: f.name, owned: o, transient: mode == modeFullT}}
+		out := []call{{kind: callReleaseOwned, field: f.name, owned: o, transient: mode == modeFullT}}
+		if mode == modeSplit {
+			// The owner's Store puts the persistent owned entity to sleep
+			// too (D89): a screen pushed down the stack must not keep the
+			// draw calls of its views. ecs.Ref.Defer releases a sleeping
+			// entity's persistent part.
+			out = append(out, call{kind: callSleepOwned, field: f.name, owned: o, transient: true})
+		}
+		return out
 	}
 	c := memberComponent(f)
 	if c == nil {
