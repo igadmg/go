@@ -1,0 +1,10 @@
+{
+	// Gone extension (extensions/vscode-gone): gonepls from this GOROOT.
+	// The manifest is written by `gone overlay ./...` (or any `gone build`)
+	// run in src/, the std module's root.
+	"gone.goroot": "${workspaceFolder}",
+	"gone.overlayPath": "${workspaceFolder}/src/.gone/overlay.json",
+	"[gone]": {
+		"editor.formatOnSave": false
+	}
+}
