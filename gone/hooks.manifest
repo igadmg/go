@@ -13,6 +13,8 @@
 #
 applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: TypeDecl.Gone|TypeDecl carries the GONE declaration kind (zero for plain Go)
 applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: File.Comments|File carries comments for GONE annotation generators and //gone: directives
+applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: Group.Pos|Group carries the position of its "(", so annotation generators find the doc comment of a grouped declaration (D85)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: Group.Pos|appendGroup records the position of the group's "(" (D85)
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneProcess|run the GONE front-end on the parsed syntax tree before type checking
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneParseMode|parse .gone files in syntax.Gone mode (GONE keywords, declarations, //gone: directives) and retain their comments (D50)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|parse `type X entity|query|world|bits { ... }` in .gone files (D50)

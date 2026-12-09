@@ -16,6 +16,7 @@ import (
 	"cmd/compile/internal/gone"
 	bitsgen "cmd/compile/internal/gone/gen/bits"
 	ecsgen "cmd/compile/internal/gone/gen/ecs"
+	enumgen "cmd/compile/internal/gone/gen/enum"
 	lazygen "cmd/compile/internal/gone/gen/lazy"
 	operatorgen "cmd/compile/internal/gone/gen/operator"
 	"cmd/compile/internal/importer"
@@ -31,6 +32,7 @@ func init() {
 	gone.Register(bitsgen.New())
 	gone.Register(ecsgen.New())
 	gone.Register(lazygen.New())
+	gone.Register(enumgen.New())
 }
 
 // goneParseMode parses .gone files as GONE source (syntax.Gone: the GONE
