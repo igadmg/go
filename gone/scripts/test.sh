@@ -103,6 +103,14 @@ echo "== gog component conformance (gfx)"
 	"$root/bin/gone$goexe" clean >/dev/null
 )
 
+echo "== gog input codegen"
+(
+	cd "$root/test/gone/goginput"
+	GO111MODULE=on GOWORK=off GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local \
+		"$root/bin/gone$goexe" test -count=1 ./...
+	"$root/bin/gone$goexe" clean >/dev/null
+)
+
 echo "== golden tests"
 "$root/gone/scripts/golden.sh" check
 

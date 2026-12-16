@@ -7,8 +7,8 @@ of the GONE toolchain; `cmd/compile` does not import it.
 sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output,
             generated header, _gone_<gen>_ prefix for locals (D70)
 gog/        runtime contract for generated code (Init/Prepare/Defer)
-gog/input/  gog:"input" contract: Scheme, Item, Component
 gog/gen/    the gog generator: New/Construct/Init/Prepare/Defer, gog:"input"
+            (entity templates on the item types, generated Go, no runtime contract)
 net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
             Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)
 net/gen/    the net generator: rpc_ methods → params, ids continued along the

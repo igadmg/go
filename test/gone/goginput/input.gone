@@ -1,0 +1,189 @@
+package goginput
+
+import (
+	"ecs"
+	rl "gone.test/goginput/rl"
+	"gone.test/goginput/rect2"
+)
+
+// World is the world the generated schemes create trigger entities in;
+// the engine's input package has the same helper over worldid.Get().
+var testWorld ecs.WorldT
+
+func World() ecs.WorldT { return testWorld }
+
+type KeyMask uint
+type KeySet []rl.UnifiedKeyType
+type KeyChord []KeySet
+
+type KeyInputComponent struct {
+	Key       KeySet
+	Chord     KeyChord
+	Event     int
+	Delay     float32
+	Frequency float32
+	OnPress   func(mask KeyMask)
+}
+
+// KeyInputEntity declares the field templates the generator fills. The tag
+// is on a field, not on ecs.MetaTag: GONE lowering keeps only the ecs
+// options of the MetaTag tag.
+type KeyInputEntity entity {
+	Input *KeyInputComponent `gog:"input: {
+	Input: {
+		Key: ['KeySet${key}', '${keyfn}'],
+		Chord: 'KeyChord${chord}',
+		Event: '${event}',
+		Delay: '${delay}',
+		Frequency: '${frequency}',
+		'func(mask KeyMask)': {
+			OnPress: 'func(mask KeyMask) { i_func(mask) }'
+		},
+		'func()': {
+			OnPress: 'func(_ KeyMask) { i_func() }'
+		}
+	}
+}"`
+}
+
+type BoundComponent struct {
+	r rect2.Float32
+}
+
+func (b *BoundComponent) SetBound(r rect2.Float32) { b.r = r }
+func (b *BoundComponent) Bound() rect2.Float32     { return b.r }
+
+type BoundKeyInputEntity entity {
+	Bound *BoundComponent
+	Input *KeyInputComponent `gog:"input: {
+	Bound: {'.SetBound': '${bound}'},
+	Input: {
+		Key: ['KeySet${key}', '${keyfn}'],
+		Chord: 'KeyChord${chord}',
+		Event: '${event}',
+		Delay: '${delay}',
+		Frequency: '${frequency}',
+		'func(mask KeyMask)': {
+			OnPress: 'func(mask KeyMask) { i_func(mask) }'
+		},
+		'func()': {
+			OnPress: 'func(_ KeyMask) { i_func() }'
+		}
+	}
+}"`
+}
+
+type InputScheme interface {
+	BaseScheme() InputScheme
+	Keys() map[rl.UnifiedKeyType]struct{}
+	Init()
+	Prepare()
+	Layout(rect rect2.Float32)
+	Rebuild()
+	Defer()
+}
+
+type BaseInputScheme[T ecs.Entity[T]] struct {
+	Name   string
+	screen ecs.Ref[T]
+}
+
+func MakeBaseInputScheme[T ecs.Entity[T]](name string, screen ecs.Ref[T]) BaseInputScheme[T] {
+	return BaseInputScheme[T]{Name: name, screen: screen}
+}
+
+func (s BaseInputScheme[T]) BaseScheme() InputScheme { return nil }
+func (s BaseInputScheme[T]) Screen() T              { return s.screen.Get() }
+
+type InputSchemeComponent struct {
+	input InputScheme
+}
+
+func (c *InputSchemeComponent) SelectInputScheme(s InputScheme) {
+	if c.input != nil {
+		c.input.Defer()
+	}
+	c.input = s
+	if s != nil {
+		s.Init()
+		s.Prepare()
+	}
+}
+
+func (c *InputSchemeComponent) EnableInputScheme() {
+	if c.input != nil {
+		c.input.Init()
+		c.input.Prepare()
+	}
+}
+
+func (c *InputSchemeComponent) DisableInputScheme() {
+	if c.input != nil {
+		c.input.Defer()
+	}
+}
+
+func (c *InputSchemeComponent) Scheme() InputScheme { return c.input }
+
+type ScreenInput struct {
+	InputSchemeComponent
+}
+
+type Screen entity {
+	Input *ScreenInput
+}
+
+/*
+	gog:"input: {
+			a: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyEscape, rl.KeyRight ],
+						delay: 0.2,
+						frequency: 0.1,
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputA(mask KeyMask) {}
+
+/*
+	gog:"input: {
+			.enabled: 's.Enabled()',
+			b: {
+				desktop: {
+					KeyInputEntity: {
+						keyfn: 's.InputKeys()',
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputB() {}
+
+/*
+	gog:"input: {
+			c: {
+				desktop: {
+					BoundKeyInputEntity: {
+						bound: 'rect',
+						key: [ rl.MouseLeft ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputC() {}
+
+func (s Screen) InputKeys() KeySet { return KeySet{rl.KeyRight} }
+
+var inputEnabled = true
+
+func (s Screen) Enabled() bool { return inputEnabled }

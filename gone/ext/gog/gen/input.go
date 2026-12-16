@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,7 +16,30 @@ import (
 	"unicode/utf8"
 )
 
-// inputSpec is the parsed `gog:"input: ..."` of one entity.
+// The input scheme generator follows gogen-gog: an item type (KeyInputEntity,
+// BoundKeyInputEntity, ...) declares, in a gog:"input" tag on one of its
+// fields, how a DSL field maps to Go. The generator resolves the type by the
+// name used in the tag, renders the templates with the DSL values as Go
+// expressions, and emits the code that makes the entity and points its
+// callbacks at the handler method. There is no engine-neutral descriptor in
+// the middle: the generated file is ordinary Go and the compiler checks it.
+//
+// The tag on an item type looks like this (an entity field, not ecs.MetaTag:
+// GONE lowering rewrites the MetaTag and keeps only its ecs options):
+//
+//	gog:"input: {
+//	    Bound: {'.SetBound': '${bound}'},
+//	    Input: {
+//	        Key: ['input.KeySet${key}', '${keyfn}'],
+//	        'func(mask input.KeyMask)': {OnPress: 'func(mask input.KeyMask) { i_func(mask) }'},
+//	    }
+//	}"
+//
+// A value list is a list of alternatives: the first template whose ${...}
+// placeholders all have a DSL value wins. An array DSL value renders as a Go
+// composite literal ({a, b}), not as fmt.Sprint's [a b].
+
+// inputSpec is the parsed gog:"input: ..." of one method.
 type inputSpec struct {
 	Schemes   map[string]*inputScheme
 	Condition string
@@ -27,13 +51,17 @@ type inputScheme struct {
 }
 
 type inputItem struct {
-	Name  string
-	Kind  string
-	Props map[string]string
-	Fn    string
+	Name      string
+	Kind      string
+	Props     map[string]any
+	Fn        string
+	Sig       string
+	Condition string
 }
 
-// collectInputs finds input doc tags on entity methods.
+// collectInputs finds input doc tags on entity methods. Items with the same
+// trigger name are kept: .enabled branches of one trigger are several
+// assignments to the same field, as in gogen-gog.
 func collectInputs(pkg *toolsPackage, entities []*entity) map[*entity]*inputSpec {
 	if pkg == nil || pkg.TypesInfo == nil {
 		return nil
@@ -67,38 +95,22 @@ func collectInputs(pkg *toolsPackage, entities []*entity) map[*entity]*inputSpec
 			if err != nil {
 				continue
 			}
-			for name := range spec.Schemes {
-				for j := range spec.Schemes[name].Items {
-					spec.Schemes[name].Items[j].Fn = fn.Name()
-				}
-			}
+			sig := signatureKey(fn)
 			if out[e] == nil {
 				out[e] = &inputSpec{Schemes: map[string]*inputScheme{}}
-			}
-			if out[e].Condition == "" {
-				out[e].Condition = spec.Condition
 			}
 			for name, scheme := range spec.Schemes {
 				if out[e].Schemes[name] == nil {
 					out[e].Schemes[name] = &inputScheme{Name: name}
 				}
-				out[e].Schemes[name].Items = append(out[e].Schemes[name].Items, scheme.Items...)
-			}
-		}
-	}
-	for _, spec := range out {
-		for _, scheme := range spec.Schemes {
-			seen := map[string]bool{}
-			unique := scheme.Items[:0]
-			for _, item := range scheme.Items {
-				if seen[item.Name] {
-					continue
+				for j := range scheme.Items {
+					item := scheme.Items[j]
+					item.Fn = fn.Name()
+					item.Sig = sig
+					item.Condition = spec.Condition
+					out[e].Schemes[name].Items = append(out[e].Schemes[name].Items, item)
 				}
-				seen[item.Name] = true
-				unique = append(unique, item)
 			}
-			scheme.Items = unique
-			sort.Slice(scheme.Items, func(i, j int) bool { return scheme.Items[i].Name < scheme.Items[j].Name })
 		}
 	}
 	return out
@@ -164,15 +176,27 @@ func parseInput(raw string) (*inputSpec, error) {
 		}
 		items[name] = m
 	}
-	for itemName, schemes := range items {
-		for schemeName, def := range schemes {
+	itemNames := make([]string, 0, len(items))
+	for name := range items {
+		itemNames = append(itemNames, name)
+	}
+	sort.Strings(itemNames)
+	for _, itemName := range itemNames {
+		schemes := items[itemName]
+		schemeNames := make([]string, 0, len(schemes))
+		for name := range schemes {
+			schemeNames = append(schemeNames, name)
+		}
+		sort.Strings(schemeNames)
+		for _, schemeName := range schemeNames {
+			def := schemes[schemeName]
 			def = resolveAlias(schemes, def, map[string]bool{})
 			m, ok := def.(map[string]any)
 			if !ok {
 				continue
 			}
 			// A scheme with no items (`desktop: {}`) still exists: it gets a
-			// type with no Item fields and an empty Build. It must not fall
+			// type with no trigger fields and an empty Build. It must not fall
 			// back to default just because no item binds it.
 			if spec.Schemes[schemeName] == nil {
 				spec.Schemes[schemeName] = &inputScheme{Name: schemeName}
@@ -185,14 +209,11 @@ func parseInput(raw string) (*inputSpec, error) {
 				kinds = append(kinds, k)
 			}
 			sort.Strings(kinds)
-			var kind string
-			if len(kinds) > 0 {
-				kind = kinds[0]
-			}
-			props := map[string]string{}
+			kind := kinds[0]
+			props := map[string]any{}
 			if pm, ok := m[kind].(map[string]any); ok {
 				for k, v := range pm {
-					props[k] = fmt.Sprint(v)
+					props[k] = v
 				}
 			}
 			spec.Schemes[schemeName].Items = append(spec.Schemes[schemeName].Items, inputItem{
@@ -204,22 +225,6 @@ func parseInput(raw string) (*inputSpec, error) {
 	}
 	if spec.Schemes["default"] == nil {
 		spec.Schemes["default"] = &inputScheme{Name: "default"}
-	}
-	for _, s := range spec.Schemes {
-		// The same trigger can be declared more than once (several key
-		// alternatives). gogen kept one field per name; do the same instead
-		// of emitting duplicate struct fields.
-		seen := map[string]bool{}
-		unique := s.Items[:0]
-		for _, item := range s.Items {
-			if seen[item.Name] {
-				continue
-			}
-			seen[item.Name] = true
-			unique = append(unique, item)
-		}
-		s.Items = unique
-		sort.Slice(s.Items, func(i, j int) bool { return s.Items[i].Name < s.Items[j].Name })
 	}
 	return spec, nil
 }
@@ -380,43 +385,358 @@ func (p *flowParser) bare() any {
 	return v
 }
 
-// generateInput emits CreateInputScheme/Select/Enable/Disable and the per
-// scheme types for one entity.
-func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec) error {
-	field, ok := inputField(e)
-	if !ok {
-		return fmt.Errorf("%s: gog input requires an input component with SelectInputScheme/EnableInputScheme", e.name)
-	}
-	p.qualify(types.NewPackage("gone.ext/gog/input", "goginput"))
-
-	names := make([]string, 0, len(spec.Schemes))
-	for name := range spec.Schemes {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-
-	fmt.Fprintf(b, "\nfunc (s %s) CreateInputScheme(name string) goginput.Scheme {\n\tswitch name {\n", e.name)
-	for _, name := range names {
-		if name == "default" {
-			continue
-		}
-		fmt.Fprintf(b, "\tcase %q:\n\t\treturn &%s{\n\t\t\tBase: goginput.MakeBase(name, s),\n\t\t}\n", name, inputSchemeType(e, name))
-	}
-	fmt.Fprintf(b, "\t}\n\treturn &%s{\n\t\tBase: goginput.MakeBase(name, s),\n\t}\n}\n", inputSchemeType(e, "default"))
-
-	fmt.Fprintf(b, "\nfunc (s %s) SelectInputScheme(name string) {\n\ts.%s.SelectInputScheme(s.CreateInputScheme(name))\n}\n", e.name, field)
-	fmt.Fprintf(b, "\nfunc (s %s) EnableInputScheme() {\n\ts.%s.EnableInputScheme()\n}\n", e.name, field)
-	fmt.Fprintf(b, "\nfunc (s %s) DisableInputScheme() {\n\ts.%s.DisableInputScheme()\n}\n", e.name, field)
-
-	for _, name := range names {
-		if err := generateInputScheme(p, b, e, spec.Schemes[name], spec.Condition); err != nil {
-			return err
-		}
-	}
-	return nil
+// inputTemplate is the gog:"input" tag of an item type.
+type inputTemplate struct {
+	Groups []*inputGroup
 }
 
-func inputField(e *entity) (string, bool) {
+// inputGroup is one field of the item type (Input, Bound, DragSource, ...).
+type inputGroup struct {
+	Field  string
+	Layout string // the method of a layout-only group ('.SetBound' -> SetBound)
+	Fields []*inputField
+	Funcs  []*inputFunc
+}
+
+type inputField struct {
+	Name      string
+	Templates []string
+}
+
+type inputFunc struct {
+	Sig    string // signature without parameter names
+	Fields []*inputField
+}
+
+// parseInputTemplate parses the tag value (without the gog:"input:" prefix).
+func parseInputTemplate(raw string) (*inputTemplate, error) {
+	v, err := parseFlow(raw)
+	if err != nil {
+		return nil, err
+	}
+	root, ok := v.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("input template: expected a map")
+	}
+	t := &inputTemplate{}
+	for groupName, groupValue := range root {
+		gm, ok := groupValue.(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("input template %s: expected a map", groupName)
+		}
+		g := &inputGroup{Field: groupName}
+		for name, value := range gm {
+			if strings.HasPrefix(name, "func(") {
+				fm, ok := value.(map[string]any)
+				if !ok {
+					return nil, fmt.Errorf("input template %s.%s: expected a map", groupName, name)
+				}
+				f := &inputFunc{Sig: normalizeSignature(name)}
+				for field, fv := range fm {
+					templates, err := templateStrings(fv)
+					if err != nil {
+						return nil, fmt.Errorf("input template %s.%s.%s: %v", groupName, name, field, err)
+					}
+					f.Fields = append(f.Fields, &inputField{Name: field, Templates: templates})
+				}
+				sort.Slice(f.Fields, func(i, j int) bool { return f.Fields[i].Name < f.Fields[j].Name })
+				g.Funcs = append(g.Funcs, f)
+				continue
+			}
+			if strings.HasPrefix(name, ".") {
+				g.Layout = name[1:]
+				continue
+			}
+			templates, err := templateStrings(value)
+			if err != nil {
+				return nil, fmt.Errorf("input template %s.%s: %v", groupName, name, err)
+			}
+			g.Fields = append(g.Fields, &inputField{Name: name, Templates: templates})
+		}
+		sort.Slice(g.Fields, func(i, j int) bool { return g.Fields[i].Name < g.Fields[j].Name })
+		sort.Slice(g.Funcs, func(i, j int) bool { return g.Funcs[i].Sig < g.Funcs[j].Sig })
+		t.Groups = append(t.Groups, g)
+	}
+	sort.Slice(t.Groups, func(i, j int) bool { return t.Groups[i].Field < t.Groups[j].Field })
+	return t, nil
+}
+
+func templateStrings(v any) ([]string, error) {
+	switch v := v.(type) {
+	case string:
+		return []string{v}, nil
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, e := range v {
+			s, ok := e.(string)
+			if !ok {
+				return nil, fmt.Errorf("expected a string, got %T", e)
+			}
+			out = append(out, s)
+		}
+		return out, nil
+	}
+	return nil, fmt.Errorf("expected a string or a list, got %T", v)
+}
+
+// readInputTemplate finds the gog:"input" tag on a field of the item type.
+// The tag lives on an entity field, not on ecs.MetaTag: GONE lowering rewrites
+// the MetaTag tag and keeps only its ecs options.
+func readInputTemplate(named *types.Named) (*inputTemplate, error) {
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return nil, fmt.Errorf("%s is not a struct", named.Obj().Name())
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		tag := st.Tag(i)
+		value, ok := structTagValue(tag, "gog")
+		if !ok {
+			continue
+		}
+		rest, ok := strings.CutPrefix(strings.TrimSpace(value), "input:")
+		if !ok {
+			continue
+		}
+		return parseInputTemplate(strings.TrimSpace(rest))
+	}
+	return nil, nil
+}
+
+// structTagValue returns the value of key:"..." in a raw struct tag. Unlike
+// reflect.StructTag it accepts newlines inside the value: gog input templates
+// are multi-line and old gogen-gog read them with its own tag parser.
+func structTagValue(tag, key string) (string, bool) {
+	marker := key + `:"`
+	i := strings.Index(tag, marker)
+	if i < 0 {
+		return "", false
+	}
+	s := tag[i+len(marker):]
+	escaped := false
+	for j := 0; j < len(s); j++ {
+		switch {
+		case escaped:
+			escaped = false
+		case s[j] == '\\':
+			escaped = true
+		case s[j] == '"':
+			return s[:j], true
+		}
+	}
+	return "", false
+}
+
+// signatureKey is a method signature without parameter names and package
+// aliases: func(input.DragPhase, vector2.Float32) bool. gogen-gog matched the
+// func(...) keys of an item template the same way.
+func signatureKey(fn *types.Func) string {
+	sig, ok := fn.Type().(*types.Signature)
+	if !ok {
+		return ""
+	}
+	q := func(p *types.Package) string {
+		if p == fn.Pkg() {
+			return ""
+		}
+		return p.Name()
+	}
+	var b strings.Builder
+	b.WriteString("func(")
+	for i := 0; i < sig.Params().Len(); i++ {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(types.TypeString(sig.Params().At(i).Type(), q))
+	}
+	b.WriteString(")")
+	results := sig.Results()
+	switch results.Len() {
+	case 0:
+	case 1:
+		b.WriteString(" ")
+		b.WriteString(types.TypeString(results.At(0).Type(), q))
+	default:
+		b.WriteString(" (")
+		for i := 0; i < results.Len(); i++ {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(types.TypeString(results.At(i).Type(), q))
+		}
+		b.WriteString(")")
+	}
+	return b.String()
+}
+
+// normalizeSignature drops the parameter names from an item template's
+// func(...) key, so `func(phase input.DragPhase, xy vector2.Float32) bool`
+// matches a method whose parameters are named differently.
+func normalizeSignature(s string) string {
+	s = strings.TrimSpace(s)
+	if !strings.HasPrefix(s, "func(") {
+		return s
+	}
+	open := strings.Index(s, "(")
+	depth := 0
+	close := -1
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				close = i
+			}
+		}
+		if close >= 0 {
+			break
+		}
+	}
+	if close < 0 {
+		return s
+	}
+	params := splitSignatureParams(s[open+1 : close])
+	typesOnly := make([]string, 0, len(params))
+	for _, p := range params {
+		typesOnly = append(typesOnly, paramType(p))
+	}
+	out := "func(" + strings.Join(typesOnly, ", ") + ")"
+	if rest := strings.TrimSpace(s[close+1:]); rest != "" {
+		out += " " + rest
+	}
+	return out
+}
+
+func splitSignatureParams(s string) []string {
+	var out []string
+	depth := 0
+	start := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				out = append(out, strings.TrimSpace(s[start:i]))
+				start = i + 1
+			}
+		}
+	}
+	if rest := strings.TrimSpace(s[start:]); rest != "" {
+		out = append(out, rest)
+	}
+	return out
+}
+
+func paramType(p string) string {
+	fields := strings.Fields(p)
+	if len(fields) < 2 {
+		return strings.TrimSpace(p)
+	}
+	// A name is a single identifier; a type contains a dot, a bracket or is a
+	// keyword/builtin. `phase input.DragPhase` -> input.DragPhase,
+	// `wheel float32` -> float32.
+	name := fields[0]
+	if strings.ContainsAny(name, ".[]*~") {
+		return strings.TrimSpace(p)
+	}
+	if len(fields) == 2 {
+		return fields[1]
+	}
+	return strings.TrimSpace(strings.TrimPrefix(p, name))
+}
+
+var templatePlaceholder = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+// renderTemplate substitutes ${name} with the DSL value. The whole template
+// fails if a placeholder has no value, so a list of templates works as a list
+// of alternatives.
+func renderTemplate(tmpl string, props map[string]any) (string, bool) {
+	ok := true
+	out := templatePlaceholder.ReplaceAllStringFunc(tmpl, func(m string) string {
+		name := m[2 : len(m)-1]
+		v, exists := props[name]
+		if !exists {
+			ok = false
+			return m
+		}
+		return renderValue(v)
+	})
+	return out, ok
+}
+
+// renderValue turns a DSL value into Go source. Arrays become composite
+// literals with commas ({a, b}); fmt.Sprint's [a b] is not Go.
+func renderValue(v any) string {
+	switch v := v.(type) {
+	case []any:
+		parts := make([]string, 0, len(v))
+		for _, e := range v {
+			parts = append(parts, renderValue(e))
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	case string:
+		return v
+	case nil:
+		return ""
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+// inputType is one resolved item type with its template.
+type inputType struct {
+	named *types.Named
+	pkg   *types.Package
+	tmpl  *inputTemplate
+}
+
+// resolveInputType finds the type named by a DSL item (KeyInputEntity, ...)
+// in the entity's package or its imports. Imported types are the normal case:
+// the engine's input package is one of the entity package's imports.
+func resolveInputType(pkg *types.Package, name string) (*types.Named, *types.Package, bool) {
+	if obj := pkg.Scope().Lookup(name); obj != nil {
+		if tn, ok := obj.(*types.TypeName); ok && !tn.IsAlias() {
+			if named, ok := tn.Type().(*types.Named); ok {
+				return named, pkg, true
+			}
+		}
+	}
+	var found *types.Named
+	var foundPkg *types.Package
+	for _, imp := range pkg.Imports() {
+		obj := imp.Scope().Lookup(name)
+		tn, ok := obj.(*types.TypeName)
+		if !ok || tn.IsAlias() {
+			continue
+		}
+		named, ok := tn.Type().(*types.Named)
+		if !ok {
+			continue
+		}
+		if found == nil {
+			found, foundPkg = named, imp
+			continue
+		}
+		// Prefer the package literally named input; two other candidates
+		// would make the template ambiguous.
+		if imp.Name() == "input" && foundPkg.Name() != "input" {
+			found, foundPkg = named, imp
+			continue
+		}
+		if foundPkg.Name() == "input" {
+			continue
+		}
+		return nil, nil, false
+	}
+	return found, foundPkg, found != nil
+}
+
+// inputField returns the entity field that holds its input component.
+func entityInputField(e *entity) (string, bool) {
 	for _, f := range e.fields {
 		c := component(f.typ)
 		if c == nil {
@@ -429,76 +749,555 @@ func inputField(e *entity) (string, bool) {
 	return "", false
 }
 
+// inputGen is the state of one entity's input generation.
+type inputGen struct {
+	p     *printer
+	e     *entity
+	field string
+	types map[string]*inputType
+	// samePackage are the entity types of this package that get input
+	// schemes in this same run: their generated methods are not in the
+	// materialized view yet.
+	samePackage map[*types.Named]bool
+
+	inputPkg *types.Package
+	ecsPkg   *types.Package
+	rect2Pkg *types.Package
+	rlPkg    *types.Package
+}
+
+func joinQual(q, name string) string {
+	if q == "" {
+		return name
+	}
+	return q + "." + name
+}
+
+func (g *inputGen) qInput() string        { return g.p.qualify(g.inputPkg) }
+func (g *inputGen) qn(name string) string { return joinQual(g.qInput(), name) }
+func (g *inputGen) qEcs() string          { return g.p.qualify(g.ecsPkg) }
+func (g *inputGen) qRect2() string        { return g.p.qualify(g.rect2Pkg) }
+func (g *inputGen) typeRef(kind string) string {
+	if q := g.qInput(); q != "" {
+		return q + "." + kind
+	}
+	return kind
+}
+
+// qualifyExpr rewrites the input package prefix of a template to the alias
+// the generated file uses for it.
+func (g *inputGen) qualifyExpr(s string) string {
+	q := g.qInput()
+	switch q {
+	case "":
+		return strings.ReplaceAll(s, "input.", "")
+	case "input":
+		return s
+	default:
+		return strings.ReplaceAll(s, "input.", q+".")
+	}
+}
+
+// generateInput emits CreateInputScheme/Select/Enable/Disable and one scheme
+// type per platform for an entity.
+func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, samePackage map[*types.Named]bool) error {
+	field, ok := entityInputField(e)
+	if !ok {
+		return fmt.Errorf("%s: gog input requires an input component with SelectInputScheme/EnableInputScheme", e.name)
+	}
+	g := &inputGen{p: p, e: e, field: field, types: map[string]*inputType{}, samePackage: samePackage}
+	inputStart := b.Len()
+	for _, scheme := range spec.Schemes {
+		for i := range scheme.Items {
+			item := &scheme.Items[i]
+			if strings.HasPrefix(item.Kind, "_") {
+				continue
+			}
+			if _, ok := g.types[item.Kind]; ok {
+				continue
+			}
+			named, pkg, found := resolveInputType(e.pkg, item.Kind)
+			if !found {
+				// gogen-gog skipped unknown types; the typo in the DSL was a
+				// way to leave a trigger documented but disabled.
+				continue
+			}
+			tmpl, err := readInputTemplate(named)
+			if err != nil {
+				return fmt.Errorf("%s.%s: %v", e.name, item.Fn, err)
+			}
+			if tmpl == nil {
+				continue
+			}
+			g.types[item.Kind] = &inputType{named: named, pkg: pkg, tmpl: tmpl}
+		}
+	}
+	g.inputPkg = g.findInputPkg(field)
+	if g.inputPkg == nil {
+		return fmt.Errorf("%s: cannot find the input package (item type or input component)", e.name)
+	}
+	g.ecsPkg = findEcs(e.pkg)
+	if g.ecsPkg == nil {
+		return fmt.Errorf("%s: cannot find the ecs package", e.name)
+	}
+	g.rect2Pkg = findImportByName(g.inputPkg, "rect2")
+	if g.rect2Pkg == nil {
+		return fmt.Errorf("%s: the input package does not import rect2", e.name)
+	}
+	g.rlPkg = findRaylib(g.inputPkg, e.pkg)
+	if g.rlPkg == nil {
+		return fmt.Errorf("%s: cannot find the raylib package for Keys", e.name)
+	}
+	if g.rlPkg != nil {
+		if p.exprImports == nil {
+			p.exprImports = map[string]string{}
+		}
+		p.exprImports["rl"] = g.rlPkg.Path()
+	}
+
+	// CreateInputScheme, Select/Enable/Disable.
+	names := make([]string, 0, len(spec.Schemes))
+	for name := range spec.Schemes {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	fmt.Fprintf(b, "\nfunc (s %s) CreateInputScheme(name string) %s {\n\tswitch name {\n", e.name, g.qn("InputScheme"))
+	for _, name := range names {
+		if name == "default" {
+			continue
+		}
+		fmt.Fprintf(b, "\tcase %q:\n\t\treturn &%s{\n\t\t\tBaseInputScheme: %s(name, %s.MakeRef[%s](s.Id)),\n\t\t}\n",
+			name, inputSchemeType(e, name), g.qn("MakeBaseInputScheme"), g.qEcs(), e.name)
+	}
+	fmt.Fprintf(b, "\t}\n\treturn &%s{\n\t\tBaseInputScheme: %s(name, %s.MakeRef[%s](s.Id)),\n\t}\n}\n",
+		inputSchemeType(e, "default"), g.qn("MakeBaseInputScheme"), g.qEcs(), e.name)
+
+	fmt.Fprintf(b, "\nfunc (s %s) SelectInputScheme(name string) {\n\ts.%s.SelectInputScheme(s.CreateInputScheme(name))\n", e.name, field)
+	writeInputCascade(g, b, e, "SelectInputScheme")
+	b.WriteString("}\n")
+	fmt.Fprintf(b, "\nfunc (s %s) EnableInputScheme() {\n\ts.%s.EnableInputScheme()\n", e.name, field)
+	writeInputCascade(g, b, e, "EnableInputScheme")
+	b.WriteString("}\n")
+	fmt.Fprintf(b, "\nfunc (s %s) DisableInputScheme() {\n\ts.%s.DisableInputScheme()\n", e.name, field)
+	writeInputCascade(g, b, e, "DisableInputScheme")
+	b.WriteString("}\n")
+
+	for _, name := range names {
+		if err := generateInputScheme(g, b, spec.Schemes[name]); err != nil {
+			return err
+		}
+	}
+	if strings.Contains(b.String()[inputStart:], "vector2.") {
+		if v := findImportByName(g.inputPkg, "vector2"); v != nil {
+			if p.exprImports == nil {
+				p.exprImports = map[string]string{}
+			}
+			p.exprImports["vector2"] = v.Path()
+		}
+	}
+	return nil
+}
+
+func (g *inputGen) findInputPkg(field string) *types.Package {
+	for _, f := range g.e.fields {
+		if f.name != field {
+			continue
+		}
+		if pkg := inputComponentPkg(f.typ, 0); pkg != nil {
+			return pkg
+		}
+	}
+	for _, imp := range g.e.pkg.Imports() {
+		if imp.Name() == "input" {
+			return imp
+		}
+	}
+	return nil
+}
+
+// inputComponentPkg finds the package of input.InputSchemeComponent in a
+// component, through embedded components.
+func inputComponentPkg(t types.Type, depth int) *types.Package {
+	if depth > 8 {
+		return nil
+	}
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, ok := t.(*types.Named)
+	if !ok {
+		return nil
+	}
+	if named.Obj().Name() == "InputSchemeComponent" {
+		return named.Obj().Pkg()
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return nil
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		if pkg := inputComponentPkg(st.Field(i).Type(), depth+1); pkg != nil {
+			return pkg
+		}
+	}
+	return nil
+}
+
+func findImportByName(pkg *types.Package, name string) *types.Package {
+	for _, imp := range pkg.Imports() {
+		if imp.Name() == name {
+			return imp
+		}
+	}
+	return nil
+}
+
+func findRaylib(pkgs ...*types.Package) *types.Package {
+	for _, pkg := range pkgs {
+		for _, imp := range pkg.Imports() {
+			if imp.Name() == "raylib" || strings.HasSuffix(imp.Path(), "/raylib-go/raylib") {
+				return imp
+			}
+		}
+	}
+	return nil
+}
+
+// inputFieldSpec is one generated trigger field of a scheme.
+type inputFieldSpec struct {
+	Name string
+	Kind string
+	Type *inputType
+	Item *inputItem
+}
+
+// schemeFields deduplicates trigger names into struct fields, keeping the
+// first kind (gogen-gog kept one field per name).
+func (g *inputGen) schemeFields(scheme *inputScheme) ([]*inputFieldSpec, error) {
+	var out []*inputFieldSpec
+	byName := map[string]*inputFieldSpec{}
+	for i := range scheme.Items {
+		item := &scheme.Items[i]
+		t := g.types[item.Kind]
+		if t == nil {
+			continue
+		}
+		if prev, ok := byName[item.Name]; ok {
+			if prev.Kind != item.Kind {
+				return nil, fmt.Errorf("%s: trigger %q has types %s and %s", g.e.name, item.Name, prev.Kind, item.Kind)
+			}
+			continue
+		}
+		fs := &inputFieldSpec{Name: item.Name, Kind: item.Kind, Type: t, Item: item}
+		byName[item.Name] = fs
+		out = append(out, fs)
+	}
+	return out, nil
+}
+
+func generateInputScheme(g *inputGen, b *strings.Builder, scheme *inputScheme) error {
+	if scheme == nil {
+		scheme = &inputScheme{Name: "default"}
+	}
+	fields, err := g.schemeFields(scheme)
+	if err != nil {
+		return err
+	}
+	name := inputSchemeType(g.e, scheme.Name)
+	ecsQ := g.qEcs()
+	fmt.Fprintf(b, "\ntype %s struct {\n\t%s[%s]\n", name, g.qn("BaseInputScheme"), g.e.name)
+	for _, f := range fields {
+		fmt.Fprintf(b, "\t%s %s.Ref[%s]\n", exportName(f.Name), ecsQ, g.typeRef(f.Kind))
+	}
+	b.WriteString("}\n")
+
+	fmt.Fprintf(b, "\nvar _ %s = (*%s)(nil)\n", g.qn("InputScheme"), name)
+	fmt.Fprintf(b, "\nfunc (o *%s) Init() {}\n", name)
+	fmt.Fprintf(b, "\nfunc (o *%s) Prepare() { o.Rebuild() }\n", name)
+	writeInputKeys(g, b, name, fields)
+	writeInputLayout(g, b, name, fields)
+	writeInputDefer(g, b, name, fields)
+	fmt.Fprintf(b, "\nfunc (o *%s) Rebuild() { o.Build() }\n", name)
+	writeInputBuild(g, b, name, scheme, fields)
+	return nil
+}
+
+func keyGroup(t *inputTemplate) (string, *inputField) {
+	for _, group := range t.Groups {
+		if group.Layout != "" {
+			continue
+		}
+		for _, f := range group.Fields {
+			if f.Name == "Key" {
+				return group.Field, f
+			}
+		}
+	}
+	return "", nil
+}
+
+func writeInputKeys(g *inputGen, b *strings.Builder, name string, fields []*inputFieldSpec) {
+	const rlQ = "rl"
+	fmt.Fprintf(b, "\nfunc (o *%s) Keys() map[%s.UnifiedKeyType]struct{} {\n\tkeys := map[%s.UnifiedKeyType]struct{}{}\n", name, rlQ, rlQ)
+	for _, f := range fields {
+		group, _ := keyGroup(f.Type.tmpl)
+		if group == "" {
+			continue
+		}
+		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\tfor _, k := range o.%s.Get().%s.Key {\n\t\t\tkeys[k] = struct{}{}\n\t\t}\n\t}\n",
+			exportName(f.Name), exportName(f.Name), group)
+	}
+	b.WriteString("\treturn keys\n}\n")
+}
+
+func writeInputLayout(g *inputGen, b *strings.Builder, name string, fields []*inputFieldSpec) {
+	rectQ := g.qRect2()
+	fmt.Fprintf(b, "\nfunc (o *%s) Layout(rect %s.Float32) {\n\ts := o.Screen()\n\ti := s.%s\n\t_ = i\n\t_ = s\n", name, rectQ, g.field)
+	for _, f := range fields {
+		bound, ok := f.Item.Props["bound"].(string)
+		if !ok {
+			continue
+		}
+		for _, group := range f.Type.tmpl.Groups {
+			if group.Layout == "" {
+				continue
+			}
+			fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\to.%s.Get().%s.%s(%s)\n\t}\n",
+				exportName(f.Name), exportName(f.Name), group.Field, group.Layout, bound)
+		}
+	}
+	b.WriteString("}\n")
+}
+
+func writeInputDefer(g *inputGen, b *strings.Builder, name string, fields []*inputFieldSpec) {
+	fmt.Fprintf(b, "\nfunc (o *%s) Defer() {\n", name)
+	for _, f := range fields {
+		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\to.%s = o.%s.Defer()\n\t}\n",
+			exportName(f.Name), exportName(f.Name), exportName(f.Name))
+	}
+	b.WriteString("}\n")
+}
+
+func writeInputBuild(g *inputGen, b *strings.Builder, name string, scheme *inputScheme, fields []*inputFieldSpec) {
+	ecsQ := g.qEcs()
+	fmt.Fprintf(b, "\nfunc (o *%s) Build() {\n\ts := o.Screen()\n\t_ = s\n", name)
+	if len(fields) > 0 {
+		fmt.Fprintf(b, "\tused := map[%s.Id]struct{}{}\n\t_ = used\n", ecsQ)
+	}
+	// Every item, including the repeated names of .enabled branches.
+	for i := range scheme.Items {
+		item := &scheme.Items[i]
+		t := g.types[item.Kind]
+		if t == nil {
+			continue
+		}
+		if item.Condition != "" {
+			fmt.Fprintf(b, "\tif %s {\n", item.Condition)
+			writeInputItem(g, b, "\t\t", item, t)
+			b.WriteString("\t}\n")
+		} else {
+			b.WriteString("\t{\n")
+			writeInputItem(g, b, "\t\t", item, t)
+			b.WriteString("\t}\n")
+		}
+	}
+	// Triggers whose condition turned false (or that are gone) are deferred.
+	for _, f := range fields {
+		field := exportName(f.Name)
+		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\tif _, ok := used[o.%s.Id]; !ok {\n\t\t\to.%s = o.%s.Defer()\n\t\t}\n\t}\n",
+			field, field, field, field)
+	}
+	b.WriteString("}\n")
+}
+
+func writeInputItem(g *inputGen, b *strings.Builder, indent string, item *inputItem, t *inputType) {
+	ecsQ := g.qEcs()
+	field := exportName(item.Name)
+	typeRef := g.typeRef(item.Kind)
+	typeQ := g.p.qualify(t.pkg)
+	world := g.qn("World") + "()"
+	alloc := fmt.Sprintf("%s.New%s(%s.%sStorageInOrCreate(%s))", typeQ, item.Kind, typeQ, item.Kind, world)
+	if typeQ == "" {
+		alloc = fmt.Sprintf("New%s(%sStorageInOrCreate(%s))", item.Kind, item.Kind, world)
+	}
+	fmt.Fprintf(b, "%svar inEntity %s\n", indent, typeRef)
+	fmt.Fprintf(b, "%sif o.%s.IsValid() {\n%s\tinEntity = o.%s.Get()\n%s} else {\n%s\tinEntity = %s\n%s}\n",
+		indent, field, indent, field, indent, indent, alloc, indent)
+	fmt.Fprintf(b, "%so.%s = %s.MakeRef[%s](inEntity.Id)\n", indent, field, ecsQ, typeRef)
+	fmt.Fprintf(b, "%sused[inEntity.Id] = struct{}{}\n", indent)
+	fmt.Fprintf(b, "%si_func := s.%s\n%s_ = i_func\n", indent, item.Fn, indent)
+	for _, group := range t.tmpl.Groups {
+		writeInputGroup(g, b, indent, item, group)
+	}
+}
+
+func writeInputGroup(g *inputGen, b *strings.Builder, indent string, item *inputItem, group *inputGroup) {
+	field, ok := structField(g.types[item.Kind].named, group.Field)
+	if !ok {
+		return
+	}
+	ptr, ok := field.typ.Underlying().(*types.Pointer)
+	if !ok {
+		return
+	}
+	fmt.Fprintf(b, "%s{\n%si := inEntity.%s\n", indent, indent, group.Field)
+	if !hasSelfTag(field.typ) {
+		fmt.Fprintf(b, "%s*i = %s{}\n", indent, g.p.typeString(ptr.Elem()))
+	}
+	if group.Layout == "" {
+		for _, f := range group.Fields {
+			if expr, ok := renderFields(f.Templates, item.Props); ok {
+				fmt.Fprintf(b, "%si.%s = %s\n", indent, f.Name, g.qualifyExpr(expr))
+			}
+		}
+	}
+	if group.Layout == "" && len(group.Funcs) > 0 {
+		if funcs, ok := matchFunc(group.Funcs, item.Sig); ok {
+			for _, f := range funcs {
+				if expr, ok := renderFields(f.Templates, item.Props); ok {
+					fmt.Fprintf(b, "%si.%s = %s\n", indent, f.Name, g.qualifyExpr(expr))
+				}
+			}
+		}
+	}
+	fmt.Fprintf(b, "%s}\n", indent)
+}
+
+func renderFields(templates []string, props map[string]any) (string, bool) {
+	for _, tmpl := range templates {
+		if expr, ok := renderTemplate(tmpl, props); ok {
+			return expr, true
+		}
+	}
+	return "", false
+}
+
+func matchFunc(funcs []*inputFunc, sig string) ([]*inputField, bool) {
+	for _, f := range funcs {
+		if f.Sig == normalizeSignature(sig) {
+			return f.Fields, true
+		}
+	}
+	return nil, false
+}
+
+func hasSelfTag(t types.Type) bool {
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		t = ptr.Elem()
+	}
+	named, ok := t.(*types.Named)
+	if !ok {
+		return false
+	}
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		if strings.Contains(st.Tag(i), `ecs:"self"`) {
+			return true
+		}
+		if f := st.Field(i); f.Embedded() {
+			if hasSelfTag(f.Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func structField(named *types.Named, name string) (*field, bool) {
+	st, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return nil, false
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if f.Name() == name {
+			return &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), embedded: f.Embedded()}, true
+		}
+	}
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if !f.Embedded() {
+			continue
+		}
+		if base, ok := f.Type().(*types.Named); ok {
+			if out, ok := structField(base, name); ok {
+				return out, true
+			}
+		}
+	}
+	return nil, false
+}
+
 func inputSchemeType(e *entity, scheme string) string {
 	return e.name + "InputScheme_" + exportName(scheme)
 }
 
-func generateInputScheme(p *printer, b *strings.Builder, e *entity, scheme *inputScheme, condition string) error {
-	if scheme == nil {
-		scheme = &inputScheme{Name: "default"}
-	}
-	name := inputSchemeType(e, scheme.Name)
-	fmt.Fprintf(b, "\ntype %s struct {\n\tgoginput.Base[%s]\n", name, e.name)
-	for _, item := range scheme.Items {
-		fmt.Fprintf(b, "\t%s goginput.Item\n", exportName(item.Name))
-	}
-	b.WriteString("}\n")
-	fmt.Fprintf(b, "\nvar _ goginput.Scheme = (*%s)(nil)\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Init() {}\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Prepare() { o.Rebuild() }\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Layout(area any) {}\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Defer() {}\n", name)
-	fmt.Fprintf(b, "\nfunc (o *%s) Rebuild() { o.Build() }\n", name)
-	// s is the screen: item callbacks and the condition use it. A scheme
-	// with no items (main's `desktop: {}`) has nothing to bind.
-	usesScreen := false
-	for _, item := range scheme.Items {
-		usesScreen = usesScreen || item.Fn != ""
-	}
-	fmt.Fprintf(b, "\nfunc (o *%s) Build() {\n", name)
-	switch {
-	case usesScreen:
-		b.WriteString("\ts := o.Screen()\n")
-	case condition != "":
-		// The condition (.enabled) may or may not refer to s.
-		b.WriteString("\ts := o.Screen()\n\t_ = s\n")
-	}
-	indent := "\t"
-	if condition != "" {
-		fmt.Fprintf(b, "\tif %s {\n", condition)
-		indent = "\t\t"
-	}
-	for _, item := range scheme.Items {
-		props := "nil"
-		if len(item.Props) > 0 {
-			keys := make([]string, 0, len(item.Props))
-			for k := range item.Props {
-				keys = append(keys, k)
-			}
-			sort.Strings(keys)
-			var sb strings.Builder
-			sb.WriteString("map[string]string{")
-			for i, k := range keys {
-				if i > 0 {
-					sb.WriteString(", ")
-				}
-				fmt.Fprintf(&sb, "%q: %q", k, item.Props[k])
-			}
-			sb.WriteString("}")
-			props = sb.String()
+// writeInputCascade selects the same scheme on the entity's owned children
+// that have an input component, as gogen-gog did.
+func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string) {
+	// The children are fields of the entity's components; only one level is
+	// generated here, the child's own Select/Enable/Disable continue.
+	for _, f := range e.fields {
+		ct := f.typ
+		if ptr, ok := ct.Underlying().(*types.Pointer); ok {
+			ct = ptr.Elem()
 		}
-		fn := "nil"
-		if item.Fn != "" {
-			fn = "s." + item.Fn
+		c, ok := ct.(*types.Named)
+		if !ok || c.Obj().Pkg() != e.pkg {
+			continue
 		}
-		fmt.Fprintf(b, "%so.%s = goginput.MakeItem(%q, %q, %s, %s)\n",
-			indent, exportName(item.Name), item.Name, item.Kind, props, fn)
+		st, ok := c.Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+		for i := 0; i < st.NumFields(); i++ {
+			sf := st.Field(i)
+			target, ref := refTarget(sf.Type())
+			if target == nil {
+				continue
+			}
+			if !g.hasInput(target) {
+				continue
+			}
+			arg := "()"
+			if method == "SelectInputScheme" {
+				arg = "(name)"
+			}
+			if ref {
+				fmt.Fprintf(b, "\ts.%s.%s.Get().%s%s\n", f.name, sf.Name(), method, arg)
+			} else {
+				fmt.Fprintf(b, "\ts.%s.%s.%s%s\n", f.name, sf.Name(), method, arg)
+			}
+		}
 	}
-	if condition != "" {
-		b.WriteString("\t}\n")
+}
+
+// refTarget returns the entity type behind ecs.Ref[T] or *T.
+func refTarget(t types.Type) (*types.Named, bool) {
+	if named, ok := t.(*types.Named); ok && named.Obj().Name() == "Ref" && named.TypeArgs().Len() == 1 {
+		if target, ok := named.TypeArgs().At(0).(*types.Named); ok {
+			return target, true
+		}
 	}
-	b.WriteString("}\n")
-	return nil
+	if ptr, ok := t.Underlying().(*types.Pointer); ok {
+		if target, ok := ptr.Elem().(*types.Named); ok {
+			return target, false
+		}
+	}
+	return nil, false
+}
+
+// hasInput reports whether a type has an input component. Imported entities
+// are checked structurally; same-package entities are checked by their
+// generated methods (the materialized view has no generated code).
+func (g *inputGen) hasInput(t *types.Named) bool {
+	if t.Obj().Pkg() == g.e.pkg {
+		return g.samePackage[t]
+	}
+	return hasMethod(t, "SelectInputScheme") && hasMethod(t, "EnableInputScheme")
 }
 
 func exportName(s string) string {

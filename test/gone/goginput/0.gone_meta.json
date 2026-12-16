@@ -1,0 +1,55 @@
+{
+  "package": "gone.test/goginput",
+  "package_name": "goginput",
+  "entities": [
+    {
+      "name": "gone.test/goginput.BoundKeyInputEntity",
+      "local": "BoundKeyInputEntity",
+      "storage": "BoundKeyInputEntityStorage",
+      "components": [
+        {
+          "field": "Bound",
+          "key": "gone.test/goginput.BoundComponent",
+          "type": "*BoundComponent"
+        },
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.KeyInputComponent",
+          "type": "*KeyInputComponent"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput.KeyInputEntity",
+      "local": "KeyInputEntity",
+      "storage": "KeyInputEntityStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.KeyInputComponent",
+          "type": "*KeyInputComponent"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput.Screen",
+      "local": "Screen",
+      "storage": "ScreenStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.ScreenInput",
+          "type": "*ScreenInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}
