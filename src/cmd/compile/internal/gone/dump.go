@@ -258,14 +258,17 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 		}
 		// Map the materialized declaration back to its .gone
 		// source. Generated declarations share the entity position, so they
-		// are kept out of the source line map.
-		goneFile, goneLine := "", 0
+		// are kept out of the source line map: their directive names
+		// <file>.gen.go, at the line and column of the entity they were
+		// generated for, so that tools can lead from generated code to it.
+		goneFile, goneLine, goneCol := "", 0, 0
 		if g == nil {
 			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" {
 				goneFile, goneLine = pos.RelFilename(), int(pos.RelLine())
 				key := fmt.Sprintf("%s:%d", goneFile, goneLine)
 				if seen[key] {
-					goneFile, goneLine = goneFile+".gen.go", 1
+					goneFile = goneFile + ".gen.go"
+					goneCol = int(pos.RelCol())
 				} else {
 					seen[key] = true
 					if genFile == "" {
@@ -292,7 +295,11 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 				}
 			}
 		}
-		if goneFile != "" {
+		if goneFile != "" && goneCol > 0 {
+			if _, err := fmt.Fprintf(w, "//line %s:%d:%d\n", goneFile, goneLine, goneCol); err != nil {
+				return err
+			}
+		} else if goneFile != "" {
 			if _, err := fmt.Fprintf(w, "//line %s:%d\n", goneFile, goneLine); err != nil {
 				return err
 			}
