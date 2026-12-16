@@ -26,7 +26,7 @@ dst="$HOME/.vscode/extensions/$id"
 rm -rf "$dst"
 mkdir -p "$dst"
 # Only what a VSIX would carry: the bundle has no runtime node_modules.
-for f in package.json language-configuration.json README.md NOTICE.md out syntaxes snippets; do
+for f in package.json language-configuration.json README.md NOTICE.md LICENSE images out syntaxes snippets; do
 	[ -e "$src/$f" ] && cp -R "$src/$f" "$dst/"
 done
 
