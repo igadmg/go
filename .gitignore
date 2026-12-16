@@ -58,3 +58,6 @@ tasks-project/
 
 # GONE-HOOK: gone driver caches — materialized .gone sources and the go build cache
 .cache/
+
+# GONE-HOOK: gone overlay manifest (GONE_OVERLAY) written by the toolchain
+.gone/
