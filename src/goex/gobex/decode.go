@@ -91,12 +91,27 @@ func (d *decBuffer) Reset() {
 }
 
 // We pass the bytes.Buffer separately for easier testing of the infrastructure
-// without requiring a full Decoder.
-func (dec *Decoder) newDecoderState(buf *decBuffer) decoderState {
-	return decoderState{
-		dec: dec,
-		b:   buf,
+// without requiring a full Decoder. The states are reused through dec.freeList:
+// a state is created for every nested struct, and without the list every one
+// of them escapes to the heap (decodeStruct takes its address).
+func (dec *Decoder) newDecoderState(buf *decBuffer) *decoderState {
+	d := dec.freeList
+	if d == nil {
+		d = new(decoderState)
+	} else {
+		dec.freeList = d.next
 	}
+	d.dec = dec
+	d.b = buf
+	d.next = nil
+	return d
+}
+
+func (dec *Decoder) freeDecoderState(d *decoderState) {
+	d.dec = nil
+	d.b = nil
+	d.next = dec.freeList
+	dec.freeList = d
 }
 
 func overflow(name string) error {
@@ -633,12 +648,13 @@ func (engine *decEngine) compileDec(dec *Decoder, remoteId typeId, ut *userTypeI
 // struct field (although with an illegal field number).
 func (dec *Decoder) decodeSingle(engine *decEngine, value reflect.Value) {
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = singletonField
 	if state.decodeUint() != 0 {
 		errorf("decode: corrupted data: non-zero delta for singleton")
 	}
 	instr := &engine.instr[singletonField]
-	instr.op(&state, value)
+	instr.op(state, value)
 }
 
 // decodeStruct decodes a top-level struct and stores it in value.
@@ -651,6 +667,7 @@ func (dec *Decoder) decodeStruct(engine *decEngine, value reflect.Value) {
 		dec.enter()
 	}
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = -1
 	for state.b.Len() > 0 {
 		delta := int(state.decodeUint())
@@ -673,7 +690,7 @@ func (dec *Decoder) decodeStruct(engine *decEngine, value reflect.Value) {
 				field = decAlloc(field)
 			}
 		}
-		instr.op(&state, field)
+		instr.op(state, field)
 		state.fieldnum = fieldnum
 	}
 	if engine.recursive {
@@ -687,6 +704,7 @@ var noValue reflect.Value
 func (dec *Decoder) ignoreStruct(engine *decEngine) {
 	dec.enter()
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = -1
 	for state.b.Len() > 0 {
 		delta := int(state.decodeUint())
@@ -701,7 +719,7 @@ func (dec *Decoder) ignoreStruct(engine *decEngine) {
 			error_(errRange)
 		}
 		instr := &engine.instr[fieldnum]
-		instr.op(&state, noValue)
+		instr.op(state, noValue)
 		state.fieldnum = fieldnum
 	}
 	dec.leave()
@@ -711,13 +729,14 @@ func (dec *Decoder) ignoreStruct(engine *decEngine) {
 // destination. It's used when calling Decode with a nil value.
 func (dec *Decoder) ignoreSingle(engine *decEngine) {
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = singletonField
 	delta := int(state.decodeUint())
 	if delta != 0 {
 		errorf("decode: corrupted data: non-zero delta for singleton")
 	}
 	instr := &engine.instr[singletonField]
-	instr.op(&state, noValue)
+	instr.op(state, noValue)
 }
 
 // decodeArrayHelper does the work for decoding arrays and slices.

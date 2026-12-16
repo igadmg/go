@@ -56,11 +56,12 @@ func (dec *Decoder) decodeAny(id typeId) (v any) {
 		return dec.decodeAnyStruct(wt)
 	}
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = singletonField
 	if state.decodeUint() != 0 {
 		errorf("decode: corrupted data: non-zero delta for singleton")
 	}
-	return dec.decodeAnyOf(&state, id)
+	return dec.decodeAnyOf(state, id)
 }
 
 // decodeAnyOf decodes one value of the wire type id from state.
@@ -167,6 +168,7 @@ func (dec *Decoder) decodeAnyMap(state *decoderState, mt *mapType) any {
 func (dec *Decoder) decodeAnyStruct(wt *wireType) map[string]any {
 	dec.enter()
 	state := dec.newDecoderState(&dec.buf)
+	defer dec.freeDecoderState(state)
 	state.fieldnum = -1
 
 	value := map[string]any{}
@@ -184,7 +186,7 @@ func (dec *Decoder) decodeAnyStruct(wt *wireType) map[string]any {
 		}
 		fieldnum := state.fieldnum + delta
 		field := &fields[fieldnum]
-		value[field.Name] = dec.decodeAnyOf(&state, field.Id)
+		value[field.Name] = dec.decodeAnyOf(state, field.Id)
 		state.fieldnum = fieldnum
 	}
 	dec.leave()
