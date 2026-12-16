@@ -15,6 +15,37 @@ func newStore() {
 	}
 }
 
+var benchSink int
+
+// BenchmarkMoverIterate is the pure id iteration: no entity, no components.
+func BenchmarkMoverIterate(b *testing.B) {
+	newStore()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		n := 0
+		for range Mover_S.EntityIds() {
+			n++
+		}
+		benchSink = n
+	}
+}
+
+// BenchmarkMoverUpdateComponents is BenchmarkMoverUpdate without the entity
+// value: the id iterator plus Item for the two touched components.
+func BenchmarkMoverUpdateComponents(b *testing.B) {
+	newStore()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for id := range Mover_S.EntityIds() {
+			index := id.GetIndex()
+			p := Mover_S.S_Pos.Item(index)
+			v := Mover_S.S_Vel.Item(index)
+			p.X += v.DX
+			p.Y += v.DY
+		}
+	}
+}
+
 func BenchmarkMoverUpdate(b *testing.B) {
 	newStore()
 	b.ReportAllocs()
