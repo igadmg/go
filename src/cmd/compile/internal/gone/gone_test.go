@@ -850,6 +850,41 @@ const Single = 3
 	}
 }
 
+// TestWriteMaterializedGeneratedLine guards the //line directive of a
+// generated declaration: it names <file>.gen.go, out of the source line
+// map, at the line and column of the entity it was generated for, so that
+// gopls can lead from generated code to that entity.
+func TestWriteMaterializedGeneratedLine(t *testing.T) {
+	f, err := syntax.Parse(syntax.NewFileBase("g.gone"), strings.NewReader("package p\n\ntype (\n\tA int\n)\n\n  type X struct{}\n"), nil, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, err := syntax.Parse(syntax.NewFileBase("gen.gone"), strings.NewReader("package p\n\nfunc (X) Get() int { return 0 }\n"), nil, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entity := f.DeclList[len(f.DeclList)-1]
+	d := gen.DeclList[0]
+	d.SetPos(entity.Pos())
+	f.DeclList = append(f.DeclList, d)
+
+	var b strings.Builder
+	if err := writeMaterializedFile(&b, f); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	want := fmt.Sprintf("//line g.gone.gen.go:%d:%d\nfunc (X) Get() int", entity.Pos().RelLine(), entity.Pos().RelCol())
+	if !strings.Contains(out, want) {
+		t.Errorf("materialized file lacks %q:\n%s", want, out)
+	}
+	if !strings.Contains(out, "//line g.gone:7\ntype X struct") {
+		t.Errorf("the entity's own directive changed:\n%s", out)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "g.gone", out, 0); err != nil {
+		t.Fatalf("materialized file is not valid Go: %v\n%s", err, out)
+	}
+}
+
 func TestGenerateUserMethodWins(t *testing.T) {
 	src := mustParse(t, `package p
 
