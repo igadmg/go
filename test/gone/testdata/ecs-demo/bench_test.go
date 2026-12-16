@@ -73,9 +73,59 @@ func BenchmarkMoverUpdate(b *testing.B) {
 	}
 }
 
+var benchSink int
+
+// BenchmarkMoverIterate is the pure id iteration: no entity, no components.
+func BenchmarkMoverIterate(b *testing.B) {
+	store := newBenchStore()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		n := 0
+		for range store.EntityIds() {
+			n++
+		}
+		benchSink = n
+	}
+}
+
+// BenchmarkMoverUpdateComponents is BenchmarkMoverUpdate without the entity
+// value: the id iterator plus Loc/At for the two touched components. It
+// separates storage access from building the four-pointer Mover.
+func BenchmarkMoverUpdateComponents(b *testing.B) {
+	store := newBenchStore()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		for id := range store.EntityIds() {
+			loc := store.Loc(id)
+			p := store.compPosition.At(loc)
+			v := store.compVelocity.At(loc)
+			p.X += v.DX
+			p.Y += v.DY
+		}
+	}
+}
+
 // BenchmarkMoverUpdateAccessors is BenchmarkMoverUpdate through the
 // ecs:"a" accessors (D38): they are thin wrappers and must inline into the
 // same field access, so the two benchmarks should match.
+// BenchmarkMoverUpdateEnum is BenchmarkMoverUpdate with the storage iterator
+// instead of Each's callback: the same EntityIds/entityAt path without one
+// indirect call per entity.
+func BenchmarkMoverUpdateEnum(b *testing.B) {
+	store := newBenchStore()
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		for e := range store.Enum() {
+			e.Pos.X += e.Vel.DX
+			e.Pos.Y += e.Vel.DY
+		}
+	}
+}
+
 func BenchmarkMoverUpdateAccessors(b *testing.B) {
 	store := newBenchStore()
 	b.ReportAllocs()
