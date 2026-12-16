@@ -55,3 +55,6 @@ _testmain.go
 # GONE-HOOK: gone tasks checkout. Local checkout of the task backlog (see github.com/igadmg/gone.tasks)
 gone.tasks/
 tasks-project/
+
+# GONE-HOOK: gone driver caches — materialized .gone sources and the go build cache
+.cache/
