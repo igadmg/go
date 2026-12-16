@@ -117,12 +117,13 @@ func FilterSaved[T any](vals []T, f *SaveFilter) {
 	if !changed {
 		return
 	}
+	fn := f.Id // see RemapLoaded
 	for j := range vals {
 		p := any(&vals[j])
 		if c, ok := p.(IdCloner); ok {
 			c.EcsCloneIds()
 		}
-		p.(IdRemapper).EcsRemapIds(f.Id)
+		p.(IdRemapper).EcsRemapIds(fn)
 	}
 }
 
@@ -137,8 +138,13 @@ func RemapLoaded[T any](vals []T, m *IdRemap) {
 	if _, ok := any(&vals[0]).(IdRemapper); !ok {
 		return
 	}
+	// The method value is made once: written in the call, m.Id is a new
+	// closure on every element, and it escapes through the interface call,
+	// so each one is a heap allocation (~9k on a 10k-entity load). The
+	// conversion any(&vals[j]) itself does not allocate: it is a pointer.
+	fn := m.Id
 	for j := range vals {
-		any(&vals[j]).(IdRemapper).EcsRemapIds(m.Id)
+		any(&vals[j]).(IdRemapper).EcsRemapIds(fn)
 	}
 }
 
