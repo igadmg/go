@@ -1,0 +1,5 @@
+{
+  "generators": [
+    {"name": "gog", "tool": "gone.ext/cmd/gog-gen"}
+  ]
+}

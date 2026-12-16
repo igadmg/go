@@ -1,0 +1,28 @@
+{
+  "types": {
+    "gone.test/goginput.BoundComponent": {
+      "version": 1,
+      "hash": "d65967f01a3c68dd1e6d3201e3330337"
+    },
+    "gone.test/goginput.BoundKeyInputEntity": {
+      "version": 1,
+      "hash": "273f493f0bc3165488bbaafb95f2ddf0"
+    },
+    "gone.test/goginput.KeyInputComponent": {
+      "version": 1,
+      "hash": "9cd3d22fc0bbb5d40f09fb907582a075"
+    },
+    "gone.test/goginput.KeyInputEntity": {
+      "version": 1,
+      "hash": "07b43cdcc15f10b7b9636f9214dbf7ed"
+    },
+    "gone.test/goginput.Screen": {
+      "version": 1,
+      "hash": "f61177a562a2b385b62d2e77ae17007e"
+    },
+    "gone.test/goginput.ScreenInput": {
+      "version": 1,
+      "hash": "9950b0e4a0e0bb81320baf9914deba43"
+    }
+  }
+}

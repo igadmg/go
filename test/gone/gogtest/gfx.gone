@@ -3,7 +3,6 @@ package gfx
 import (
 	"ecs"
 	"gamemath/rect2"
-	goginput "gone.ext/gog/input"
 )
 
 type LayerId int
@@ -151,34 +150,6 @@ type LabelEntity entity {
 
 func (l LabelEntity) Render(source rect2.Float32) { rendered++ }
 
-// ScreenInput is an input component; it embeds the runtime component that
-// the generated scheme methods call.
-type ScreenInput struct {
-	goginput.Component
-}
-
-type InputScreen entity {
-	Input *ScreenInput
-}
-
-func (s InputScreen) InputClickKey() int { return 0 }
-
-/*
-gog:"input: {
-	click: {
-		desktop: {
-			KeyInputEntity: {
-				keyfn: 's.InputClickKey()',
-			}
-		},
-		laptop: desktop,
-		empty: {},
-		default: desktop
-	}
-}"
-*/
-func (s InputScreen) InputClick() {}
-
 // MarkComponent counts its Prepare calls.
 type MarkComponent struct {
 	N int
@@ -240,7 +211,6 @@ type GfxWorld world {
 	AnimatedSprite
 	AnimatedSpriteStrange
 	NestedEntity
-	InputScreen
 	TrailEntity
 	ViewEntity
 	LabelEntity

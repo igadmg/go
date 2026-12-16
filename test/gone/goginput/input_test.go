@@ -1,0 +1,75 @@
+package goginput
+
+import (
+	"testing"
+
+	ecs "ecs"
+	"gone.test/goginput/rect2"
+	rl "gone.test/goginput/rl"
+)
+
+func TestGeneratedInputScheme(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	screen := ScreenStorageInOrCreate(testWorld).Make()
+	screen.SelectInputScheme("desktop")
+
+	scheme, ok := screen.Input.Scheme().(*ScreenInputScheme_Desktop)
+	if !ok {
+		t.Fatalf("scheme = %T", screen.Input.Scheme())
+	}
+	if !scheme.A.IsValid() || !scheme.B.IsValid() {
+		t.Fatal("trigger entities were not made")
+	}
+
+	a := scheme.A.Get().Input
+	want := KeySet{rl.KeyEscape, rl.KeyRight}
+	if len(a.Key) != len(want) || a.Key[0] != want[0] || a.Key[1] != want[1] {
+		t.Fatalf("a.Key = %v, want %v", a.Key, want)
+	}
+	if a.Delay != 0.2 {
+		t.Fatalf("a.Delay = %v", a.Delay)
+	}
+	if a.OnPress == nil {
+		t.Fatal("a.OnPress is nil")
+	}
+
+	b := scheme.B.Get().Input
+	if len(b.Key) != 1 || b.Key[0] != rl.KeyRight {
+		t.Fatalf("b.Key = %v, want the keyfn result", b.Key)
+	}
+	if b.OnPress == nil {
+		t.Fatal("b.OnPress is nil")
+	}
+
+	if _, ok := scheme.Keys()[rl.KeyEscape]; !ok {
+		t.Fatalf("Keys = %v, want KeyEscape", scheme.Keys())
+	}
+	if !scheme.C.IsValid() {
+		t.Fatal("the bound trigger was not made")
+	}
+	scheme.Layout(rect2.Float32(42))
+	if got := scheme.C.Get().Bound.Bound(); got != rect2.Float32(42) {
+		t.Fatalf("bound = %v, want 42", got)
+	}
+}
+
+// The second method's .enabled applies to its item only; A has no condition.
+func TestGeneratedEnabledIsPerItem(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	screen := ScreenStorageInOrCreate(testWorld).Make()
+	screen.SelectInputScheme("desktop")
+	scheme := screen.Input.Scheme().(*ScreenInputScheme_Desktop)
+
+	if !scheme.A.IsValid() {
+		t.Fatal("a was dropped by b's .enabled")
+	}
+
+	inputEnabled = false
+	scheme.Rebuild()
+	if !scheme.A.IsValid() {
+		t.Fatal("a must stay: it has no .enabled")
+	}
+	if scheme.B.IsValid() {
+		t.Fatal("b was not deferred after its .enabled turned false")
+	}
+}

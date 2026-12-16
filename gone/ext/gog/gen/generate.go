@@ -164,12 +164,16 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 		}
 	}
 	inputs := collectInputs(pkg, entities)
+	inputTypes := map[*types.Named]bool{}
+	for e := range inputs {
+		inputTypes[e.typ] = true
+	}
 	for _, e := range entities {
 		if err := generateEntity(p, &body, e, components); err != nil {
 			return "", err
 		}
 		if spec := inputs[e]; spec != nil {
-			if err := generateInput(p, &body, e, spec); err != nil {
+			if err := generateInput(p, &body, e, spec, inputTypes); err != nil {
 				return "", err
 			}
 		}

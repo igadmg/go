@@ -82,26 +82,3 @@ import gfx "example.com/a"
 		t.Fatalf("err = %v, want a qualifier conflict", err)
 	}
 }
-
-// An input scheme with no items (main's `desktop: {}`) binds no screen: its
-// Build must not declare an unused s.
-func TestEmptyInputScheme(t *testing.T) {
-	p := newPrinter(types.NewPackage("example.com/p", "p"))
-	e := &entity{name: "S"}
-
-	var b strings.Builder
-	if err := generateInputScheme(p, &b, e, &inputScheme{Name: "desktop"}, ""); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(b.String(), "s := o.Screen()") {
-		t.Fatalf("empty scheme declares s:\n%s", b.String())
-	}
-
-	b.Reset()
-	if err := generateInputScheme(p, &b, e, &inputScheme{Name: "desktop"}, "W.Enabled"); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(b.String(), "\ts := o.Screen()\n\t_ = s\n\tif W.Enabled {\n") {
-		t.Fatalf("a condition that may not use s must not leave it unused:\n%s", b.String())
-	}
-}

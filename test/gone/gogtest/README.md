@@ -43,9 +43,6 @@ features that bunnymark does not:
   round, also from a clean checkout), so the derived entity calls them
   (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
   of handling the base's fields itself;
-- `gog:"input"` doc tags: `CreateInputScheme`, `Select/Enable/Disable`,
-  per-platform scheme types, aliases (`laptop: desktop`), `default` and an
-  empty scheme (`empty: {}`) with no `Item` fields;
 - `AnimatedSpriteStrange` adapted to pointer components;
 - base `DrawEntity` gets `NewDrawEntity`: it has subclasses, but the concrete
   `DrawEntityStorage` exists and is looked up by name;
@@ -79,6 +76,6 @@ Not covered yet (adaptations from the original gfx):
 
 - value component fields (`DrawCall DrawComponent`) are not supported by
   GONE entity fields; `AnimatedSpriteStrange` uses pointers instead;
-- the input conformance uses the generic `gone.ext/gog/input` contract: it
-  records item kind/props/callback and scheme selection, but does not create
-  real engine key/mouse/gesture entities yet.
+- input codegen (`gog:"input"`) needs an engine-like input package (item
+  templates, `InputScheme`, `rect2`, raylib); it is covered by the mengine
+  build for now, not by this module.
