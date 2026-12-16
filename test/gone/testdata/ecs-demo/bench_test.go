@@ -107,9 +107,6 @@ func BenchmarkMoverUpdateComponents(b *testing.B) {
 	}
 }
 
-// BenchmarkMoverUpdateAccessors is BenchmarkMoverUpdate through the
-// ecs:"a" accessors (D38): they are thin wrappers and must inline into the
-// same field access, so the two benchmarks should match.
 // BenchmarkMoverUpdateEnum is BenchmarkMoverUpdate with the storage iterator
 // instead of Each's callback: the same EntityIds/entityAt path without one
 // indirect call per entity.
@@ -126,6 +123,9 @@ func BenchmarkMoverUpdateEnum(b *testing.B) {
 	}
 }
 
+// BenchmarkMoverUpdateAccessors is BenchmarkMoverUpdate through the
+// ecs:"a" accessors (D38): they are thin wrappers and must inline into the
+// same field access, so the two benchmarks should match.
 func BenchmarkMoverUpdateAccessors(b *testing.B) {
 	store := newBenchStore()
 	b.ReportAllocs()
