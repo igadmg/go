@@ -3,7 +3,8 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Rebuild the GONE toolchain (bin/go, bin/gofmt, pkg/tool) from src.
+# Rebuild the GONE toolchain (bin/go, bin/gofmt, pkg/tool) from src, then
+# install gonepls from the tools submodule (install-gonepls.sh).
 #
 # bin/ is git-ignored, so git pull/rebase never updates bin/go. After a pull
 # that touches cmd/compile or the GONE standard packages (ecs, bits, ...) the
@@ -11,11 +12,13 @@
 # script after such a pull, before ecs-demo.sh/test.sh.
 #
 # The bootstrap toolchain is the usual one for make.bash: $GOROOT_BOOTSTRAP,
-# or the `go` command found in $PATH. Nothing is downloaded and nothing is
-# installed into the system.
+# or the `go` command found in $PATH. Nothing is installed into the system;
+# the only download is the module dependencies of gonepls, through GOPROXY,
+# on its first build.
 #
-# Usage: gone/scripts/rebuild.sh [--quiet]
-#   --quiet  keep make.bash output and show it only if the build fails.
+# Usage: gone/scripts/rebuild.sh [--quiet] [--no-gonepls]
+#   --quiet       keep make.bash output and show it only if the build fails.
+#   --no-gonepls  do not install gonepls into bin/.
 
 set -eu
 
@@ -23,17 +26,21 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 src="$root/src"
 
 quiet=0
+gonepls=1
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-q | --quiet)
 		quiet=1
 		;;
+	--no-gonepls)
+		gonepls=0
+		;;
 	-h | --help)
-		echo "usage: $0 [--quiet]"
+		echo "usage: $0 [--quiet] [--no-gonepls]"
 		exit 0
 		;;
 	*)
-		echo "usage: $0 [--quiet]" >&2
+		echo "usage: $0 [--quiet] [--no-gonepls]" >&2
 		exit 2
 		;;
 	esac
@@ -90,3 +97,15 @@ if [ ! -x "$gobin" ]; then
 fi
 
 echo "rebuild.sh: ok ($("$gobin" version))"
+
+# gonepls goes with the compiler: the editor resolves .gone files through
+# the overlay this driver writes. A failed gonepls build does not undo the
+# toolchain; --no-gonepls skips it.
+if [ "$gonepls" -eq 1 ]; then
+	if [ -f "$root/tools/gopls/gonepls/main.go" ]; then
+		"$root/gone/scripts/install-gonepls.sh" ||
+			echo "rebuild.sh: gonepls was not installed; the toolchain is" >&2
+	else
+		echo "rebuild.sh: no tools submodule, gonepls skipped (git submodule update --init tools)" >&2
+	fi
+fi
