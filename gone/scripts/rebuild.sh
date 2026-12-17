@@ -3,8 +3,9 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Rebuild the GONE toolchain (bin/go, bin/gofmt, pkg/tool) from src, then
-# install gonepls from the tools submodule (install-gonepls.sh).
+# Rebuild the GONE toolchain (bin/go, bin/gofmt, bin/gone, bin/gonefmt,
+# pkg/tool) from src, then install gonepls from the tools submodule
+# (install-gonepls.sh).
 #
 # bin/ is git-ignored, so git pull/rebase never updates bin/go. After a pull
 # that touches cmd/compile or the GONE standard packages (ecs, bits, ...) the
@@ -95,6 +96,19 @@ if [ ! -x "$gobin" ]; then
 	echo "rebuild.sh: $root/bin/go was not installed" >&2
 	exit 1
 fi
+
+# make.bash installs std and the upstream cmd/ commands, not GONE's own
+# cmd/gone and cmd/compile/gonefmt. Build them with the fresh toolchain too:
+# the driver and the formatter are part of a usable GONE installation.
+goexe=$("$gobin" env GOEXE)
+(cd "$root" && "$gobin" build -o "$root/bin/gone$goexe" cmd/gone) || {
+	echo "rebuild.sh: cmd/gone was not built" >&2
+	exit 1
+}
+(cd "$root" && "$gobin" build -o "$root/bin/gonefmt$goexe" cmd/compile/gonefmt) || {
+	echo "rebuild.sh: cmd/compile/gonefmt was not built" >&2
+	exit 1
+}
 
 echo "rebuild.sh: ok ($("$gobin" version))"
 
