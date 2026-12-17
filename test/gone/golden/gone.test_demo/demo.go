@@ -5530,7 +5530,7 @@ func (_gone_ecs_q DemoQuery) EcsFields() []any {
 	return []any{_gone_ecs_q.Data, _gone_ecs_q.When}
 }
 
-func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
+func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage, _gone_ecs_s1 *OverlayStorage) ecs.Seq[DemoQuery] {
 	return func(_gone_ecs_yield func(DemoQuery) bool) {
 		if _gone_ecs_s0 != nil {
 			for _gone_ecs_e := range _gone_ecs_s0.Enum() {
@@ -5547,12 +5547,28 @@ func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage) ecs.Seq[DemoQuery] {
 				}
 			}
 		}
+		if _gone_ecs_s1 != nil {
+			for _gone_ecs_e := range _gone_ecs_s1.Enum() {
+				if !(_gone_ecs_e.Data == nil) {
+					if !_gone_ecs_yield(DemoQuery{
+						Query: ecs.Query{
+							Id: _gone_ecs_e.Id,
+						},
+						Data: _gone_ecs_e.Data,
+						When: nil,
+					}) {
+						return
+					}
+				}
+			}
+		}
 	}
 }
 
 func EachDemoQueryIn(_gone_ecs_w ecs.WorldT) ecs.Seq[DemoQuery] {
 	_gone_ecs_s0, _ := ecs.StorageFor(_gone_ecs_w, DemoEntity_Type.Id).(*DemoEntityStorage)
-	return EachDemoQuery(_gone_ecs_s0)
+	_gone_ecs_s1, _ := ecs.StorageFor(_gone_ecs_w, Overlay_Type.Id).(*OverlayStorage)
+	return EachDemoQuery(_gone_ecs_s0, _gone_ecs_s1)
 }
 
 var _LabelQueryDesc = &ecs.TypeDesc{
