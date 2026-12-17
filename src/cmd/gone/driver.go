@@ -93,6 +93,31 @@ type driver struct {
 	cfg *Config
 }
 
+// siblingGo finds the go command of the toolchain this gone belongs to. An
+// installed toolchain is a copy of the tree it was built in, so the go next
+// to the gone executable comes first: runtime.GOROOT is the build tree (or
+// nothing, in a -trimpath release build) and may hold another toolchain or
+// none at all. It returns "" when neither has a go command.
+func siblingGo() string {
+	var dirs []string
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	if root := runtime.GOROOT(); root != "" {
+		dirs = append(dirs, filepath.Join(root, "bin"))
+	}
+	for _, dir := range dirs {
+		p := filepath.Join(dir, "go"+exeSuffix())
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
+	return ""
+}
+
 func newDriver() (*driver, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -105,14 +130,14 @@ func newDriver() (*driver, error) {
 		cache: os.Getenv("GONE_CACHE"),
 	}
 	if d.goCmd == "" {
-		d.goCmd = filepath.Join(runtime.GOROOT(), "bin", "go"+exeSuffix())
-		if _, err := os.Stat(d.goCmd); err != nil {
-			path, err := exec.LookPath("go")
-			if err != nil {
-				return nil, fmt.Errorf("no go command: %v", err)
-			}
-			d.goCmd = path
+		d.goCmd = siblingGo()
+	}
+	if d.goCmd == "" {
+		path, err := exec.LookPath("go")
+		if err != nil {
+			return nil, fmt.Errorf("no go command: %v", err)
 		}
+		d.goCmd = path
 	}
 
 	if d.root == "" {
