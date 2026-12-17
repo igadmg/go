@@ -66,6 +66,12 @@ func (d *driver) generate(patterns []string) error {
 	d.runList, d.runPatterns, d.runListStale = listed, patterns, false
 	defer func() { d.runList, d.runPatterns = nil, nil }()
 	known, genPatterns := generationScope(listed, patterns)
+	d.fastDirs = d.fastDirs[:0]
+	for _, p := range listed {
+		if p.Dir != "" {
+			d.fastDirs = append(d.fastDirs, p.Dir)
+		}
+	}
 
 	prev, err := d.loadState()
 	if err != nil {
@@ -110,7 +116,7 @@ func (d *driver) generate(patterns []string) error {
 		d.overlayPaths = append(d.overlayPaths, overlayPath)
 		materialized += len(mat)
 		for i, g := range d.cfg.Generators {
-			files, err := d.runGenerator(g, bins[i], overlayPath, round.patterns)
+			files, err := d.runGeneratorCached(g, bins[i], overlayPath, round)
 			if err != nil {
 				return err
 			}
@@ -176,6 +182,16 @@ func (d *driver) generate(patterns []string) error {
 	saved = true
 	if err := d.saveState(next); err != nil {
 		return err
+	}
+	d.fastGenerated = d.fastGenerated[:0]
+	for _, st := range []*generatorState{prev, next} {
+		for pkg, files := range st.Files {
+			if p := known[pkg]; p != nil {
+				for name := range files {
+					d.fastGenerated = append(d.fastGenerated, filepath.Join(p.Dir, name))
+				}
+			}
+		}
 	}
 	if err := d.generateQueries(); err != nil {
 		return err
@@ -528,30 +544,24 @@ func normPath(name string) string {
 // tool lives in the GOROOT tree, not in a module, so it is built with
 // GO111MODULE=off from the GOROOT directory.
 func (d *driver) buildQuerygen() (string, error) {
-	goroot, err := d.goOutput("env", "GOROOT")
-	if err != nil {
-		return "", err
+	root := d.goenv("GOROOT")
+	if root == "" {
+		return "", fmt.Errorf("query phase tool: go env GOROOT failed")
 	}
-	root := strings.TrimSpace(string(goroot))
 	src := filepath.Join(root, "gone", "tools", "querygen")
 	if _, err := os.Stat(src); err != nil {
 		return "", fmt.Errorf("query phase tool is missing: %v", err)
 	}
 
 	bin := filepath.Join(d.cache, "querygen"+exeSuffix())
-	cmd := exec.Command(d.goCmd, "build", "-o", bin, "./gone/tools/querygen")
-	cmd.Dir = root
-	cmd.Env = append(d.env(), "GO111MODULE=off")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			msg = err.Error()
-		}
-		return "", fmt.Errorf("building querygen: %s", msg)
+	env := append(d.env(), "GO111MODULE=off")
+	key := hashBytes([]byte("querygen\n" + root + "\n" + d.goCmd + "\n" + relevantEnv(env)))
+	if err := d.buildTool(bin, key, root, env, "./gone/tools/querygen"); err != nil {
+		return "", fmt.Errorf("building querygen: %v", err)
 	}
-
+	if !slices.Contains(d.toolBins, bin) {
+		d.toolBins = append(d.toolBins, bin)
+	}
 	return bin, nil
 }
 
@@ -702,26 +712,22 @@ func (d *driver) buildGenerator(g GeneratorConfig) (string, error) {
 	if runDir == "" {
 		runDir = d.root
 	}
-	args := []string{"build", "-o", bin, g.buildArg(d.root, runDir)}
-	cmd := d.commandIn(runDir, args...)
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		return "", fmt.Errorf("building generator %q: %v\n%s", g.Name, err, strings.TrimSpace(out.String()))
+	pkg := g.buildArg(d.root, runDir)
+	env := d.env()
+	key := hashBytes([]byte("generator\n" + g.Name + "\n" + pkg + "\n" + runDir + "\n" + d.goCmd + "\n" + relevantEnv(env)))
+	if err := d.buildTool(bin, key, runDir, env, pkg); err != nil {
+		return "", fmt.Errorf("building generator %q: %v", g.Name, err)
 	}
+	d.toolBins = append(d.toolBins, bin)
 	return bin, nil
 }
 
-// runGenerator runs one generator and decodes its JSON output.
-func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patterns []string) ([]outputFile, error) {
+// runGenerator runs one generator with the package list list and decodes
+// its JSON output. A valid output is saved as cacheName, unless that is "".
+func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath, list string, patterns []string, cacheName string) ([]outputFile, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	list, err := d.generatorList(patterns)
-	if err != nil {
-		return nil, fmt.Errorf("generator %q: %v", g.Name, err)
-	}
 	args := []string{
 		"-root", d.cwd,
 		"-overlay", overlayPath,
@@ -736,7 +742,7 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err = cmd.Run()
+	err := cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return nil, fmt.Errorf("generator %q timed out", g.Name)
 	}
@@ -747,6 +753,11 @@ func (d *driver) runGenerator(g GeneratorConfig, bin, overlayPath string, patter
 	var out output
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		return nil, fmt.Errorf("generator %q: invalid JSON output: %v\n%s", g.Name, err, strings.TrimSpace(stderr.String()))
+	}
+	if cacheName != "" {
+		if err := os.MkdirAll(filepath.Dir(cacheName), 0o777); err == nil {
+			writeAtomic(cacheName, stdout.Bytes())
+		}
 	}
 	return out.Files, nil
 }
@@ -766,6 +777,7 @@ func (d *driver) generatorList(patterns []string) (string, error) {
 			return "", err
 		}
 		d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
+		d.genListSum = hashBytes(data)
 		return name, nil
 	}
 	args := append(append([]string{"list", "-e", "-json", "-export", "-deps"}, d.genOverlayArgs()...), patterns...)
@@ -786,6 +798,7 @@ func (d *driver) generatorList(patterns []string) (string, error) {
 		return "", err
 	}
 	d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
+	d.genListSum = hashBytes(stdout.Bytes())
 	return name, nil
 }
 
@@ -809,7 +822,8 @@ func (d *driver) generatorListFromRun(patterns []string) ([]byte, bool) {
 		if p.raw == nil {
 			return nil, false
 		}
-		if same {
+		stale := bytes.Contains(p.raw, []byte(`"Stale"`))
+		if same && !stale {
 			// The run's own list: DepOnly and Match are already right.
 			buf.Write(p.raw)
 			buf.WriteByte('\n')
@@ -819,15 +833,23 @@ func (d *driver) generatorListFromRun(patterns []string) ([]byte, bool) {
 		if err := json.Unmarshal(p.raw, &obj); err != nil {
 			return nil, false
 		}
-		// The patterns of a derived round are import paths: a package
-		// they name matches its own path.
-		delete(obj, "DepOnly")
-		delete(obj, "Match")
-		if p.DepOnly {
-			obj["DepOnly"] = json.RawMessage("true")
-		} else {
-			match, _ := json.Marshal([]string{p.ImportPath})
-			obj["Match"] = match
+		// Stale says how the package was before go list built it: it
+		// differs between runs that build nothing, and would make the
+		// generators' list, and so their output cache key (D95), differ
+		// too. No generator reads it.
+		delete(obj, "Stale")
+		delete(obj, "StaleReason")
+		if !same {
+			// The patterns of a derived round are import paths: a package
+			// they name matches its own path.
+			delete(obj, "DepOnly")
+			delete(obj, "Match")
+			if p.DepOnly {
+				obj["DepOnly"] = json.RawMessage("true")
+			} else {
+				match, _ := json.Marshal([]string{p.ImportPath})
+				obj["Match"] = match
+			}
 		}
 		data, err := json.Marshal(obj)
 		if err != nil {
@@ -1083,8 +1105,7 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 	if err := d.setFlags(args); err != nil {
 		return err
 	}
-	d.earlyQueries = true
-	if err := d.generate(packagesOrCurrent(packageArgs(args, mode))); err != nil {
+	if err := d.generateFast(packagesOrCurrent(packageArgs(args, mode))); err != nil {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{verb}, args...))...)
@@ -1096,11 +1117,31 @@ func (d *driver) run(args []string) error {
 	if err := d.setFlags(goArgs); err != nil {
 		return err
 	}
-	d.earlyQueries = true
-	if err := d.generate(packagesOrCurrent(targets)); err != nil {
+	if err := d.generateFast(packagesOrCurrent(targets)); err != nil {
 		return err
 	}
 	return d.runGo(d.withQueryOverlay(append([]string{"run"}, args...))...)
+}
+
+// generateFast generates for a go command that gets the query overlay:
+// build, test and run. It makes the overlay before its go list (D94), and
+// skips generation when nothing changed since the last build of patterns
+// (fastPath, D95).
+func (d *driver) generateFast(patterns []string) error {
+	d.earlyQueries = true
+	if len(patterns) == 0 {
+		patterns = []string{"./..."}
+	}
+	if d.fastPath(patterns) {
+		return nil
+	}
+	before := d.fastBefore(patterns)
+	if err := d.generate(patterns); err != nil {
+		os.Remove(d.fastName(patterns))
+		return err
+	}
+	d.saveFast(patterns, before)
+	return nil
 }
 
 // mergeGorootOverlay adds the materialized view of the .gone files that live
@@ -1108,14 +1149,14 @@ func (d *driver) run(args []string) error {
 // reads them directly, but go list reports them apart from the Go files, so
 // the editor needs the same virtual-file view the module packages get.
 func (d *driver) mergeGorootOverlay(merged *overlay) error {
-	goroot, err := d.goOutput("env", "GOROOT")
-	if err != nil {
-		return err
+	goroot := d.goenv("GOROOT")
+	if goroot == "" {
+		return fmt.Errorf("go env GOROOT failed")
 	}
-	src := filepath.Join(strings.TrimSpace(string(goroot)), "src")
+	src := filepath.Join(goroot, "src")
 	var patterns []string
 	seen := map[string]bool{}
-	err = filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
 		}

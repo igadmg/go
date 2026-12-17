@@ -657,7 +657,8 @@ func (d *driver) collectCache() {
 		for _, e := range entries {
 			name := e.Name()
 			round := strings.HasPrefix(name, "materialize-") && strings.HasSuffix(name, ".hash") ||
-				strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json")
+				strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json") ||
+				strings.HasPrefix(name, "fast-") && strings.HasSuffix(name, ".json")
 			if round && !e.IsDir() && stale(e) {
 				os.Remove(filepath.Join(d.cache, name))
 			}
@@ -668,6 +669,15 @@ func (d *driver) collectCache() {
 		for _, e := range entries {
 			if e.IsDir() && stale(e) {
 				os.RemoveAll(filepath.Join(matRoot, e.Name()))
+			}
+		}
+	}
+	// The generator outputs (D95): a hit touches its entry.
+	genRoot := filepath.Join(d.cache, "gen")
+	if entries, err := os.ReadDir(genRoot); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() && stale(e) {
+				os.Remove(filepath.Join(genRoot, e.Name()))
 			}
 		}
 	}
@@ -686,15 +696,30 @@ func (d *driver) toolchainID() string {
 	if d.toolID != "" {
 		return d.toolID
 	}
-	if out, err := d.goOutput("tool", "compile", "-V=full"); err == nil {
-		if line := strings.TrimSpace(string(out)); strings.Contains(line, "gone-content=") || strings.Contains(line, "buildID=") {
+	// The -V=full line of a compiler is kept by its stamp and the go
+	// command's (D95): asking a compiler costs a go command per run.
+	var names []string
+	names = append(names, d.goCmdPath())
+	if tooldir := d.goenv("GOTOOLDIR"); tooldir != "" {
+		names = append(names, filepath.Join(tooldir, "compile"+exeSuffix()))
+	}
+	var stamp strings.Builder
+	for _, name := range names {
+		fmt.Fprintf(&stamp, "%s %v\n", name, statStamp(name))
+	}
+	idFile := filepath.Join(d.cache, "toolid")
+	if data, err := os.ReadFile(idFile); err == nil {
+		if st, line, ok := strings.Cut(string(data), "\x00"); ok && st == stamp.String() {
 			d.toolID = line
 			return d.toolID
 		}
 	}
-	names := []string{d.goCmd}
-	if out, err := d.goOutput("env", "GOTOOLDIR"); err == nil {
-		names = append(names, filepath.Join(strings.TrimSpace(string(out)), "compile"+exeSuffix()))
+	if out, err := d.goOutput("tool", "compile", "-V=full"); err == nil {
+		if line := strings.TrimSpace(string(out)); strings.Contains(line, "gone-content=") || strings.Contains(line, "buildID=") {
+			d.toolID = line
+			writeAtomic(idFile, []byte(stamp.String()+"\x00"+line))
+			return d.toolID
+		}
 	}
 	var b strings.Builder
 	for _, name := range names {

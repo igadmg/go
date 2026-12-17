@@ -110,6 +110,23 @@ type driver struct {
 	userFlagsOK bool
 
 	cfg *Config
+
+	// goEnv holds the go env variables of the run (goenv).
+	goEnv map[string]string
+
+	// sums hashes file contents once per file stamp (generatorKey).
+	sums sumCache
+
+	// genListSum is the hash of the contents of genList.
+	genListSum string
+
+	// fastDirs are the directories of the packages generate listed, and
+	// fastGenerated the generated files of its packages, before and after
+	// the run; toolBins are the tools it built. saveFast records them
+	// (D95).
+	fastDirs      []string
+	fastGenerated []string
+	toolBins      []string
 }
 
 // siblingGo finds the go command of the toolchain this gone belongs to. An
@@ -202,11 +219,7 @@ func newDriver() (*driver, error) {
 // moduleRoot returns the directory of the main module, or "" outside a
 // module.
 func (d *driver) moduleRoot() (string, error) {
-	out, err := d.goOutput("env", "GOMOD")
-	if err != nil {
-		return "", err
-	}
-	gomod := strings.TrimSpace(string(out))
+	gomod := d.goenv("GOMOD")
 	if gomod == "" || gomod == os.DevNull || !fileExists(gomod) {
 		return "", nil
 	}
@@ -269,12 +282,7 @@ func (d *driver) userGOFLAGS() string {
 	if d.userFlags != "" || d.goCmd == "" {
 		return d.userFlags
 	}
-	cmd := exec.Command(d.goCmd, "env", "GOFLAGS")
-	cmd.Dir = d.cwd
-	cmd.Env = baseEnv()
-	if out, err := cmd.Output(); err == nil {
-		d.userFlags = strings.TrimSpace(string(out))
-	}
+	d.userFlags = d.goenv("GOFLAGS")
 	return d.userFlags
 }
 
