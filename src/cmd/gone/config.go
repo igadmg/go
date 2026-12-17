@@ -30,6 +30,20 @@ type Config struct {
 type GeneratorConfig struct {
 	Name string `json:"name"`
 	Tool string `json:"tool"`
+
+	// Generators are the names of the generators the tool runs, when it
+	// runs more than one on one load of the packages (sdk.Main with
+	// several, D96); each file of its output names its generator. Empty:
+	// the tool is the generator Name.
+	Generators []string `json:"generators,omitempty"`
+}
+
+// produces returns the names of the generators the tool runs.
+func (g GeneratorConfig) produces() []string {
+	if len(g.Generators) > 0 {
+		return g.Generators
+	}
+	return []string{g.Name}
 }
 
 // loadConfig reads gone.ext from root. A missing file is an empty config: a
@@ -67,6 +81,17 @@ func loadConfig(root string) (*Config, error) {
 			return nil, fmt.Errorf("%s: duplicate generator %q", name, g.Name)
 		}
 		seen[g.Name] = true
+		for j, gen := range g.Generators {
+			gen = strings.TrimSpace(gen)
+			g.Generators[j] = gen
+			if gen == "" {
+				return nil, fmt.Errorf("%s: generator %q lists an empty name", name, g.Name)
+			}
+			if gen != g.Name && seen[gen] {
+				return nil, fmt.Errorf("%s: duplicate generator %q", name, gen)
+			}
+			seen[gen] = true
+		}
 	}
 	return &cfg, nil
 }

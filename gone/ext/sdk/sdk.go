@@ -84,10 +84,18 @@ type File struct {
 	Package string // import path
 	Name    string // base name, must end in .go
 	Content string
+
+	// Generator is the name of the generator that made the file. Main
+	// sets it: a tool that runs several generators (Main with more than
+	// one) tells the driver which of them wrote each file.
+	Generator string `json:"generator,omitempty"`
 }
 
 // Main runs g with the flags the driver passes and prints the JSON result.
-func Main(g Generator) {
+func Main(gens ...Generator) {
+	if len(gens) == 0 {
+		fatal(fmt.Errorf("sdk.Main: no generator"))
+	}
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: %s [-root dir] [-overlay file] [-patterns list]\n", os.Args[0])
 		flag.PrintDefaults()
@@ -112,22 +120,29 @@ func Main(g Generator) {
 	if err != nil {
 		fatal(err)
 	}
-	files, err := g.Generate(ctx)
-	if err != nil {
-		fatal(fmt.Errorf("%s: %v", g.Name(), err))
-	}
-	prefix := LocalPrefix(g.Name())
-	for i := range files {
-		// The locals of generated functions shadow no name of the
-		// package (D70).
-		src, err := PrefixFileLocals(files[i].Content, prefix)
+	// The packages are loaded once for all generators of the tool (D96):
+	// they read the same declarations.
+	var files []File
+	for _, g := range gens {
+		gfiles, err := g.Generate(ctx)
 		if err != nil {
-			fatal(fmt.Errorf("%s: %s: %v", g.Name(), files[i].Name, err))
+			fatal(fmt.Errorf("%s: %v", g.Name(), err))
 		}
-		files[i].Content = src
-		if !strings.HasPrefix(files[i].Content, Header) {
-			files[i].Content = Header + g.Name() + "; DO NOT EDIT.\n\n" + files[i].Content
+		prefix := LocalPrefix(g.Name())
+		for i := range gfiles {
+			// The locals of generated functions shadow no name of the
+			// package (D70).
+			src, err := PrefixFileLocals(gfiles[i].Content, prefix)
+			if err != nil {
+				fatal(fmt.Errorf("%s: %s: %v", g.Name(), gfiles[i].Name, err))
+			}
+			gfiles[i].Content = src
+			if !strings.HasPrefix(gfiles[i].Content, Header) {
+				gfiles[i].Content = Header + g.Name() + "; DO NOT EDIT.\n\n" + gfiles[i].Content
+			}
+			gfiles[i].Generator = g.Name()
 		}
+		files = append(files, gfiles...)
 	}
 	out := struct {
 		Files []File `json:"files"`
@@ -178,6 +193,18 @@ func loadRun(root, overlay string, patterns []string, listFile string) (*Context
 		}
 	}
 
+	// One file set and one importer for every package of the run (D96):
+	// the importer keeps each package it read from export data, so a
+	// dependency of several target packages is decoded once.
+	fset := token.NewFileSet()
+	imp := importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
+		name := exports[path]
+		if name == "" {
+			return nil, fmt.Errorf("no export data for %s", path)
+		}
+		return os.Open(name)
+	})
+
 	ctx := &Context{Root: root, Overlay: overlay, Patterns: patterns}
 	for _, p := range list {
 		if p.DepOnly {
@@ -197,7 +224,7 @@ func loadRun(root, overlay string, patterns []string, listFile string) (*Context
 		if len(p.CgoFiles) > 0 {
 			continue
 		}
-		pkg, err := checkPackage(p, replace, gone, exports)
+		pkg, err := checkPackage(fset, imp, p, replace, gone)
 		if err != nil {
 			return nil, err
 		}
@@ -314,11 +341,10 @@ func readOverlay(name string) (replace, gone map[string]string, err error) {
 }
 
 // checkPackage parses the selected files and type-checks the package.
-func checkPackage(p *listPackage, replace, gone map[string]string, exports map[string]string) (*Package, error) {
+func checkPackage(fset *token.FileSet, imp types.Importer, p *listPackage, replace, gone map[string]string) (*Package, error) {
 	if len(p.CgoFiles) > 0 {
 		return nil, fmt.Errorf("%s: cgo packages are not supported by gone.ext", p.ImportPath)
 	}
-	fset := token.NewFileSet()
 	var files []*ast.File
 	for _, name := range p.GoFiles {
 		path := name
@@ -367,13 +393,7 @@ func checkPackage(p *listPackage, replace, gone map[string]string, exports map[s
 	}
 	var typeErrors []error
 	conf := types.Config{
-		Importer: importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
-			name := exports[path]
-			if name == "" {
-				return nil, fmt.Errorf("no export data for %s", path)
-			}
-			return os.Open(name)
-		}),
+		Importer:         imp,
 		Sizes:            types.SizesFor("gc", targetArch()),
 		IgnoreFuncBodies: true, // generators read declarations, not bodies
 		Error:            func(err error) { typeErrors = append(typeErrors, err) },

@@ -41,6 +41,9 @@ type outputFile struct {
 	Package string `json:"package"` // import path
 	Name    string `json:"name"`    // base name, .go
 	Content string `json:"content"`
+	// Generator names the generator of the file, for a tool that runs
+	// several (D96); empty means the tool's own name.
+	Generator string `json:"generator"`
 }
 
 // stateVersion is the version of generatorState that loadState reads.
@@ -121,16 +124,23 @@ func (d *driver) generate(patterns []string) error {
 				return err
 			}
 			for _, f := range files {
+				gen := f.Generator
+				if gen == "" {
+					gen = g.Name
+				}
+				if !slices.Contains(g.produces(), gen) {
+					return fmt.Errorf("%s: tool %q produced a file of generator %q, which it does not list", configFile, g.Name, gen)
+				}
 				p := known[f.Package]
 				if p == nil {
-					return fmt.Errorf("%s: generator %q produced a file for unknown package %q", g.Name, g.Name, f.Package)
+					return fmt.Errorf("%s: generator %q produced a file for unknown package %q", gen, gen, f.Package)
 				}
 				key := f.Package + "/" + f.Name
 				if old, ok := produced[key]; ok {
-					return fmt.Errorf("generators %q and %q both produced %s", old, g.Name, key)
+					return fmt.Errorf("generators %q and %q both produced %s", old, gen, key)
 				}
-				produced[key] = g.Name
-				if err := validateGenerated(g.Name, p, f); err != nil {
+				produced[key] = gen
+				if err := validateGenerated(gen, p, f); err != nil {
 					return err
 				}
 				name := filepath.Join(p.Dir, f.Name)

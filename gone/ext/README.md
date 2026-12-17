@@ -13,7 +13,7 @@ net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
             Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)
 net/gen/    the net generator: rpc_ methods → params, ids continued along the
             base-entity chain, Rpc_SchemaHash, registration table (D72)
-cmd/        gog-gen and net-gen
+cmd/        gen (gog and net on one load of the packages), gog-gen, net-gen
 ```
 
 The driver (`src/cmd/gone`) materializes every `.gone` package with
@@ -36,11 +36,14 @@ Use it from a module with a `gone.ext` file:
 ```json
 {
   "generators": [
-    {"name": "gog", "tool": "gone.ext/cmd/gog-gen"},
-    {"name": "net", "tool": "gone.ext/cmd/net-gen"}
+    {"name": "gen", "tool": "gone.ext/cmd/gen", "generators": ["gog", "net"]}
   ]
 }
 ```
+
+(`gone.ext/cmd/gog-gen` and `gone.ext/cmd/net-gen` run one generator each,
+with a configuration entry `{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}`
+apiece.)
 
 and a module requirement for the generator (a `tools.go` with a `tools` build
 tag keeps it through `go mod tidy`):
@@ -50,7 +53,7 @@ tag keeps it through `go mod tidy`):
 
 package demo
 
-import _ "gone.ext/cmd/gog-gen"
+import _ "gone.ext/cmd/gen"
 ```
 
 Then `gone generate` / `gone build` / `gone test`.
