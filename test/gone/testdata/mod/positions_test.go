@@ -17,7 +17,7 @@ func TestGeneratedFramesAtDeclaration(t *testing.T) {
 	s := NewDemoEntityStorage()
 	s.Make()
 	var frames []runtime.Frame
-	for range EachDemoQuery(s) {
+	for range EachDemoQuery(s, nil) {
 		pc := make([]uintptr, 16)
 		n := runtime.Callers(1, pc)
 		fs := runtime.CallersFrames(pc[:n])
