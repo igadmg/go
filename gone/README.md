@@ -136,7 +136,7 @@ gone/scripts/rebuild.sh          # --quiet прячет вывод make.bash п�
 export GOROOT=/path/to/gone
 export PATH="$GOROOT/bin:$PATH"
 
-go version           # go1.27.4
+go version           # go1.27.5
 go build -o bin/gone cmd/gone   # драйвер внешних генераторов
 ```
 
