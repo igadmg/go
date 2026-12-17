@@ -48,6 +48,19 @@ func TestCollectCache(t *testing.T) {
 			os.Chtimes(path, old, old)
 		}
 	}
+	// Package entries of the materialize cache: directories under mat/.
+	for _, name := range []string{"old", "new"} {
+		path := filepath.Join(dir, "mat", name)
+		if err := os.MkdirAll(filepath.Join(path, "example.com_p"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if name == "old" {
+			if err := os.Chtimes(path, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+		files[filepath.Join("mat", name)] = name == "new"
+	}
 	d := &driver{cache: dir}
 	d.collectCache()
 	for name, keep := range files {

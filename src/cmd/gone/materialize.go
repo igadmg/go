@@ -15,10 +15,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -63,6 +65,14 @@ type overlay struct {
 // already refer to a symbol an external generator has not produced yet). That
 // is not an error here: the compiler writes the artifact before the type
 // check. A missing manifest is an error.
+//
+// Materialization is a dump build, so the go command never caches it (DF14).
+// The driver caches it per package instead: a package is materialized into
+// mat/<key>/, where key hashes every input that can change its view
+// (packageKeys). An entry is reused whenever its key comes back, so editing
+// one package of a round rebuilds that package only, and undoing an edit
+// finds the old entry. The packages that do need a build are built in
+// parallel (materializePackages).
 func (d *driver) materialize(patterns []string) ([]*materializedPackage, string, error) {
 	d.collectCache()
 	pkgs, err := d.roundPackages(patterns)
@@ -76,9 +86,10 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 			own = append(own, p)
 		}
 	}
-	// One generate run materializes round by round (generationRounds): each
-	// set of patterns has its own cache entry.
-	key := hashBytes([]byte(strings.Join(patterns, "\n")))[:16]
+	// The overlay of a round is rewritten by every run that has the round;
+	// it is named by the round's patterns.
+	roundKey := hashBytes([]byte(strings.Join(patterns, "\n")))[:16]
+	overlayName := filepath.Join(d.cache, "overlay-"+roundKey+".json")
 
 	matRoot := filepath.Join(d.cache, "mat")
 	objRoot := filepath.Join(d.cache, "obj")
@@ -86,40 +97,6 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 		return nil, "", err
 	}
 
-	// Materialization is a dump build, so the go command never caches it.
-	// Cache it here instead: if no source file that can affect the generated
-	// package changed, reuse the previous artifacts and overlay.
-	exports, err := d.depExports(own)
-	if err != nil {
-		return nil, "", err
-	}
-	hash, err := d.sourceHash(pkgs, exports)
-	if err != nil {
-		return nil, "", err
-	}
-	// The generated files of pkgs, blanked: read once for the overlays of
-	// this run.
-	blanked, err := d.blankGenerated(pkgs)
-	if err != nil {
-		return nil, "", err
-	}
-	hashName := filepath.Join(d.cache, "materialize-"+key+".hash")
-	overlayName := filepath.Join(d.cache, "overlay-"+key+".json")
-	if old, err := os.ReadFile(hashName); err == nil && strings.TrimSpace(string(old)) == hash {
-		if mat, err := d.reuseMaterialized(own); err == nil {
-			// A used entry is fresh for collectCache.
-			now := time.Now()
-			os.Chtimes(hashName, now, now)
-			if err := d.writeOverlay(overlayName, mat, blanked); err != nil {
-				return nil, "", err
-			}
-			return mat, overlayName, nil
-		}
-		// A missing artifact falls through to a rebuild; materializePackage
-		// replaces each package's artifacts.
-	}
-
-	var mat []*materializedPackage
 	var todo []*listPackage
 	for _, p := range own {
 		if len(p.GoneFiles) == 0 {
@@ -131,60 +108,178 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 		todo = append(todo, p)
 	}
 
-	// A package that already refers to a symbol from a generator cannot be
-	// type-checked before that generator has run, but the compiler writes
-	// the materialized artifact before the type check. Materialize in
-	// passes: a package unblocks its importers once its manifest exists.
-	// A real syntax error makes no progress and is reported after the last
-	// pass.
-	blank, err := d.blankOverlay(blanked)
+	exports, err := d.depExports(own)
 	if err != nil {
 		return nil, "", err
 	}
-	done := make(map[string]bool, len(todo))
-	errs := make(map[string]error, len(todo))
-	for pass := 0; pass <= len(todo); pass++ {
-		progress := false
-		for _, p := range todo {
-			if done[p.ImportPath] {
-				continue
-			}
-			m, err := d.materializePackage(p, matRoot, objRoot, blank)
-			if err != nil {
-				errs[p.ImportPath] = err
-				continue
-			}
-			delete(errs, p.ImportPath)
-			done[p.ImportPath] = true
-			progress = true
-			mat = append(mat, &materializedPackage{
-				pkg:      p,
-				dir:      filepath.Join(matRoot, sanitize(p.ImportPath)),
-				manifest: m,
-			})
-		}
-		if len(done) == len(todo) {
-			break
-		}
-		if !progress {
-			break
-		}
+	keys, err := d.packageKeys(pkgs, todo, exports)
+	if err != nil {
+		return nil, "", err
 	}
-	if len(done) != len(todo) {
-		for _, p := range todo {
-			if !done[p.ImportPath] {
-				return nil, "", errs[p.ImportPath]
-			}
-		}
+	// The generated files of pkgs, blanked: read once for the overlays of
+	// this run.
+	blanked, err := d.blankGenerated(pkgs)
+	if err != nil {
+		return nil, "", err
 	}
 
+	done := make(map[string]*materializedPackage, len(todo))
+	var build []*listPackage
+	for _, p := range todo {
+		root := filepath.Join(matRoot, keys[p.ImportPath])
+		if mp, err := reuseMaterialized(p, root); err == nil {
+			// A used entry is fresh for collectCache.
+			now := time.Now()
+			os.Chtimes(root, now, now)
+			done[p.ImportPath] = mp
+			continue
+		}
+		// A missing or broken entry is rebuilt; materializePackage
+		// replaces the package's artifacts.
+		build = append(build, p)
+	}
+	if len(build) > 0 {
+		blank, err := d.blankOverlay(blanked)
+		if err != nil {
+			return nil, "", err
+		}
+		built, err := d.materializePackages(pkgs, build, keys, matRoot, objRoot, blank)
+		if err != nil {
+			return nil, "", err
+		}
+		maps.Copy(done, built)
+	}
+
+	mat := make([]*materializedPackage, 0, len(todo))
+	for _, p := range todo {
+		mat = append(mat, done[p.ImportPath])
+	}
 	if err := d.writeOverlay(overlayName, mat, blanked); err != nil {
 		return nil, "", err
 	}
-	if err := writeAtomic(hashName, []byte(hash+"\n")); err != nil {
-		return nil, "", err
-	}
 	return mat, overlayName, nil
+}
+
+// materializePackages materializes the packages of build, each into
+// matRoot/<its key>, in parallel. A package starts once the packages of
+// build that it imports, directly or not, are done: its materialize build
+// compiles them, and it may use what they declare.
+//
+// A package that already refers to a symbol from a generator cannot be
+// type-checked before that generator has run, but the compiler writes the
+// materialized artifact before the type check. A package that failed is
+// tried again after the others, in passes, while a pass makes progress. A
+// real syntax error makes no progress and is reported after the last pass.
+func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string]string, matRoot, objRoot, blank string) (map[string]*materializedPackage, error) {
+	byPath := make(map[string]*listPackage, len(pkgs))
+	for _, p := range pkgs {
+		byPath[p.ImportPath] = p
+	}
+	inBuild := make(map[string]bool, len(build))
+	for _, p := range build {
+		inBuild[p.ImportPath] = true
+	}
+
+	one := func(p *listPackage) (*materializedPackage, error) {
+		root := filepath.Join(matRoot, keys[p.ImportPath])
+		m, err := d.materializePackage(p, root, objRoot, blank)
+		if err != nil {
+			return nil, err
+		}
+		return &materializedPackage{pkg: p, dir: filepath.Join(root, sanitize(p.ImportPath)), manifest: m}, nil
+	}
+
+	// The go commands of the goroutines read the driver's GOFLAGS, which
+	// is read lazily: read it here, before they start.
+	d.goflags()
+
+	type result struct {
+		mp  *materializedPackage
+		err error
+	}
+	results := make([]result, len(build))
+	finished := make(map[string]chan struct{}, len(build))
+	for _, p := range build {
+		finished[p.ImportPath] = make(chan struct{})
+	}
+	sem := make(chan struct{}, materializeJobs())
+	var wg sync.WaitGroup
+	for i, p := range build {
+		var deps []string
+		for dep := range importClosure(byPath, p.ImportPath) {
+			if inBuild[dep] {
+				deps = append(deps, dep)
+			}
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer close(finished[p.ImportPath])
+			// The import graph has no cycles: every wait ends.
+			for _, dep := range deps {
+				<-finished[dep]
+			}
+			sem <- struct{}{}
+			mp, err := one(p)
+			<-sem
+			results[i] = result{mp, err}
+		}()
+	}
+	wg.Wait()
+
+	for pass := 0; pass < len(build); pass++ {
+		failed, progress := false, false
+		for i, p := range build {
+			if results[i].err == nil {
+				continue
+			}
+			failed = true
+			mp, err := one(p)
+			results[i] = result{mp, err}
+			if err == nil {
+				progress = true
+			}
+		}
+		if !failed || !progress {
+			break
+		}
+	}
+
+	out := make(map[string]*materializedPackage, len(build))
+	for i, p := range build {
+		if results[i].err != nil {
+			return nil, results[i].err
+		}
+		out[p.ImportPath] = results[i].mp
+	}
+	return out, nil
+}
+
+// materializeJobs is how many materialize builds run at once.
+func materializeJobs() int {
+	return max(1, runtime.GOMAXPROCS(0))
+}
+
+// importClosure returns the packages of byPath that path imports, directly
+// or not, without path itself.
+func importClosure(byPath map[string]*listPackage, path string) map[string]bool {
+	seen := map[string]bool{}
+	var walk func(string)
+	walk = func(path string) {
+		p := byPath[path]
+		if p == nil {
+			return
+		}
+		for _, imp := range p.Imports {
+			if !seen[imp] {
+				seen[imp] = true
+				walk(imp)
+			}
+		}
+	}
+	walk(path)
+	delete(seen, path)
+	return seen
 }
 
 // writeOverlay writes the overlay of the materialized packages (buildOverlay).
@@ -279,52 +374,59 @@ func materializeGcflags(importPath, matRoot string) (string, error) {
 	return importPath + "=" + flags, nil
 }
 
-// reuseMaterialized rebuilds the in-memory package list and the overlay from
-// a previous successful materialization. It fails if any manifest is missing.
-func (d *driver) reuseMaterialized(pkgs []*listPackage) ([]*materializedPackage, error) {
-	matRoot := filepath.Join(d.cache, "mat")
-	var mat []*materializedPackage
-	for _, p := range pkgs {
-		if len(p.GoneFiles) == 0 {
-			continue
-		}
-		dir := filepath.Join(matRoot, sanitize(p.ImportPath))
-		name := filepath.Join(dir, "materialize.json")
-		data, err := os.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-		m, err := parseManifest(name, data)
-		if err != nil {
-			return nil, err
-		}
-		mat = append(mat, &materializedPackage{pkg: p, dir: dir, manifest: m})
+// reuseMaterialized returns the package p materialized under root by an
+// earlier run. It fails if the manifest or a file it names is missing.
+func reuseMaterialized(p *listPackage, root string) (*materializedPackage, error) {
+	dir := filepath.Join(root, sanitize(p.ImportPath))
+	name := filepath.Join(dir, "materialize.json")
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
 	}
-	return mat, nil
+	m, err := parseManifest(name, data)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range m.Files {
+		if _, err := os.Stat(filepath.Join(dir, f.Output)); err != nil {
+			return nil, err
+		}
+	}
+	return &materializedPackage{pkg: p, dir: dir, manifest: m}, nil
 }
 
-// depExports returns "importPath exportFile" for every dependency of the
-// packages with .gone files among own (not for own packages themselves),
-// sorted. Lowering reads the dependencies from their export data, so that
-// is what the materialize cache must key on: the export files of the build
-// cache are named by a hash of their content, so a dependency whose export
-// data changed (a plain Go edit, the generated output of an earlier round,
-// a new gog output) gets a new name. A dependency that does not build has no
-// export file; it is listed with an empty one.
+// depExports returns "importPath contentID" for every dependency of own that
+// is not in own, sorted; nil if no package of own has .gone files. Lowering
+// reads the dependencies from their export data, so that is what the
+// materialize cache must key on.
 //
-// It runs go list -export on the imports of those packages only: own
-// packages may not compile yet (they can refer to what a generator has not
-// produced), and the materialize build compiles them anyway.
+// The content ID is the second half of the build ID: the hash of the export
+// data without the build ID, the same ID cmd/go keys the compile of an
+// importer with. An edit that leaves the export data as it was (a comment, a
+// function body) keeps it, so it does not rebuild the materialization of
+// every importer. The name of the export file would: it is the hash of the
+// whole file, build ID included. A dependency that does not build has no
+// build ID; it is listed with an empty one.
+//
+// The imports of every package of own are listed, not only those of the
+// .gone packages: a .gone package that imports a plain package of own sees
+// the export data of that package, which depends on its imports.
+//
+// It runs go list -export on those imports only: own packages may not
+// compile yet (they can refer to what a generator has not produced), and the
+// materialize build compiles them anyway.
 func (d *driver) depExports(own []*listPackage) ([]string, error) {
 	ownPaths := make(map[string]bool, len(own))
+	gone := false
 	for _, p := range own {
 		ownPaths[p.ImportPath] = true
+		gone = gone || len(p.GoneFiles) > 0
+	}
+	if !gone {
+		return nil, nil
 	}
 	imports := map[string]bool{}
 	for _, p := range own {
-		if len(p.GoneFiles) == 0 {
-			continue
-		}
 		for _, imp := range p.Imports {
 			if imp != "C" && !ownPaths[imp] {
 				imports[imp] = true
@@ -334,7 +436,10 @@ func (d *driver) depExports(own []*listPackage) ([]string, error) {
 	if len(imports) == 0 {
 		return nil, nil
 	}
-	args := []string{"list", "-e", "-deps", "-export", "-f", "{{.ImportPath}} {{.Export}}"}
+	if lines, ok := d.depExportsFromRun(ownPaths, imports); ok {
+		return lines, nil
+	}
+	args := []string{"list", "-e", "-deps", "-export", "-f", "{{.ImportPath}} {{.BuildID}}"}
 	args = append(args, slices.Sorted(maps.Keys(imports))...)
 	out, err := d.goOutput(args...)
 	if err != nil && len(bytes.TrimSpace(out)) == 0 {
@@ -343,35 +448,131 @@ func (d *driver) depExports(own []*listPackage) ([]string, error) {
 	var lines []string
 	for line := range strings.Lines(string(out)) {
 		line = strings.TrimRight(line, "\r\n")
-		path, _, _ := strings.Cut(line, " ")
+		path, buildID, _ := strings.Cut(line, " ")
 		if line == "" || ownPaths[path] {
 			continue
 		}
-		lines = append(lines, line)
+		lines = append(lines, path+" "+contentID(buildID))
 	}
 	sort.Strings(lines)
 	return lines, nil
 }
 
-// sourceHash hashes every input that can change a materialized package: the
-// selected source files, the ECS state files, the module files, and the
-// export data of the dependencies (exports, see depExports).
-func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, error) {
-	var names []string
+// depExportsFromRun is depExports taken from the run's list (D92): imports
+// and what they import, directly or not, without the packages of ownPaths.
+// It reports false when the run's list cannot stand in: it was not made
+// with -export, a generated file changed since (runListStale), or it lacks
+// a package.
+func (d *driver) depExportsFromRun(ownPaths, imports map[string]bool) ([]string, bool) {
+	if len(d.runList) == 0 || d.runListStale || d.runList[0].raw == nil {
+		return nil, false
+	}
+	byPath := make(map[string]*listPackage, len(d.runList))
+	for _, p := range d.runList {
+		byPath[p.ImportPath] = p
+	}
+	seen := map[string]bool{}
+	var walk func(string) bool
+	walk = func(path string) bool {
+		if seen[path] {
+			return true
+		}
+		seen[path] = true
+		p := byPath[path]
+		if p == nil {
+			return false
+		}
+		for _, imp := range p.Imports {
+			if imp != "C" && !walk(imp) {
+				return false
+			}
+		}
+		return true
+	}
+	for imp := range imports {
+		if !walk(imp) {
+			return nil, false
+		}
+	}
+	var lines []string
+	for path := range seen {
+		if !ownPaths[path] {
+			lines = append(lines, path+" "+contentID(byPath[path].BuildID))
+		}
+	}
+	sort.Strings(lines)
+	return lines, true
+}
+
+// contentID returns the content ID of a build ID: its last element
+// (actionID/contentID, or longer for a binary; cmd/go/internal/work).
+func contentID(buildID string) string {
+	return buildID[strings.LastIndex(buildID, "/")+1:]
+}
+
+// packageKeys returns the materialize cache key of every package of todo. A
+// key hashes every input that can change the package's materialized view:
+//
+//   - the toolchain, the build tags and environment, GOFLAGS, go.mod and
+//     go.sum;
+//   - the source files and ECS state files of the package, and of every
+//     package it imports, directly or not, that is in the round (pkgs that
+//     are not DepOnly);
+//   - the export data of every package it imports, directly or not, that is
+//     not in the round (exports, see depExports). A dependency with .gone
+//     files that does not build (it may refer to what a generator has not
+//     produced yet) has no export data: its source and state files stand
+//     in. A dependency that builds is keyed by its export data only, so an
+//     edit to it that keeps its API does not rebuild its importers.
+//
+// Files written by an external generator are inputs of the next build, not
+// of materialization: they cannot add .gone declarations, and hashing them
+// would invalidate the cache right after every successful generate run.
+// Packages of the round that the package does not import are not inputs:
+// an edit to one of them leaves its key as it was.
+func (d *driver) packageKeys(pkgs, todo []*listPackage, exports []string) (map[string]string, error) {
+	byPath := make(map[string]*listPackage, len(pkgs))
 	for _, p := range pkgs {
-		if p.DepOnly && len(p.GoneFiles) == 0 {
+		byPath[p.ImportPath] = p
+	}
+	exportIDs := make(map[string]string, len(exports))
+	for _, e := range exports {
+		path, id, _ := strings.Cut(e, " ")
+		exportIDs[path] = id
+	}
+
+	header := sha256.New()
+	fmt.Fprintf(header, "toolchain=%s\n", d.toolchainID())
+	fmt.Fprintf(header, "tags=%s\n", d.tags)
+	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOWORK"} {
+		fmt.Fprintf(header, "%s=%s\n", key, os.Getenv(key))
+	}
+	// The GOFLAGS the go commands of the driver get, including those of the
+	// go env config file.
+	fmt.Fprintf(header, "GOFLAGS=%s\n", d.goflags())
+	for _, name := range []string{"go.mod", "go.sum"} {
+		name = filepath.Join(d.root, name)
+		if !fileExists(name) {
 			continue
 		}
+		sum, err := hashFile(name)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(header, "%s\x00%s\n", name, sum)
+	}
+	headerSum := header.Sum(nil)
+
+	// The packages of a round share most of their imports: hash each
+	// package's files once.
+	inputs := map[string]string{}
+	packageInputs := func(p *listPackage) (string, error) {
+		if s, ok := inputs[p.ImportPath]; ok {
+			return s, nil
+		}
+		var names []string
 		for _, name := range p.GoFiles {
-			name = filepath.Join(p.Dir, name)
-			// Files written by an external generator are inputs of the next
-			// build, not of materialization: they cannot add .gone
-			// declarations, and hashing them would invalidate the cache
-			// right after every successful generate run.
-			if data, err := os.ReadFile(name); err == nil && strings.HasPrefix(string(data), generatedHeader) {
-				continue
-			}
-			names = append(names, name)
+			names = append(names, filepath.Join(p.Dir, name))
 		}
 		for _, name := range p.GoneFiles {
 			names = append(names, filepath.Join(p.Dir, name))
@@ -380,70 +581,94 @@ func (d *driver) sourceHash(pkgs []*listPackage, exports []string) (string, erro
 			names = append(names, filepath.Join(p.Dir, name))
 		}
 		for _, name := range objabi.GoneStateFiles() {
-			name = filepath.Join(p.Dir, name)
-			if fileExists(name) {
+			if name = filepath.Join(p.Dir, name); fileExists(name) {
 				names = append(names, name)
 			}
 		}
-	}
-	for _, name := range []string{"go.mod", "go.sum"} {
-		name = filepath.Join(d.root, name)
-		if fileExists(name) {
-			names = append(names, name)
+		sort.Strings(names)
+		var b strings.Builder
+		for _, name := range names {
+			data, err := os.ReadFile(name)
+			if err != nil {
+				return "", err
+			}
+			if strings.HasSuffix(name, ".go") && strings.HasPrefix(string(data), generatedHeader) {
+				continue
+			}
+			fmt.Fprintf(&b, "%s\x00%s\n", name, hashBytes(data))
 		}
+		inputs[p.ImportPath] = b.String()
+		return inputs[p.ImportPath], nil
 	}
-	sort.Strings(names)
-	h := sha256.New()
-	fmt.Fprintf(h, "toolchain=%s\n", d.toolchainID())
-	fmt.Fprintf(h, "tags=%s\n", d.tags)
-	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOWORK"} {
-		fmt.Fprintf(h, "%s=%s\n", key, os.Getenv(key))
-	}
-	// The GOFLAGS the go commands of the driver get, including those of the
-	// go env config file.
-	fmt.Fprintf(h, "GOFLAGS=%s\n", d.goflags())
-	for _, name := range names {
-		sum, err := hashFile(name)
+
+	keys := make(map[string]string, len(todo))
+	for _, p := range todo {
+		h := sha256.New()
+		h.Write(headerSum)
+		fmt.Fprintf(h, "package %s\n", p.ImportPath)
+		s, err := packageInputs(p)
 		if err != nil {
-			return "", err
+			return nil, err
 		}
-		fmt.Fprintf(h, "%s\x00%s\n", name, sum)
+		h.Write([]byte(s))
+		for _, path := range slices.Sorted(maps.Keys(importClosure(byPath, p.ImportPath))) {
+			q := byPath[path]
+			if q == nil {
+				continue
+			}
+			id, built := exportIDs[path]
+			if !q.DepOnly || len(q.GoneFiles) > 0 && id == "" {
+				s, err := packageInputs(q)
+				if err != nil {
+					return nil, err
+				}
+				fmt.Fprintf(h, "source %s\n%s", path, s)
+			}
+			if built {
+				fmt.Fprintf(h, "export %s %s\n", path, id)
+			}
+		}
+		keys[p.ImportPath] = hex.EncodeToString(h.Sum(nil))[:32]
 	}
-	for _, e := range exports {
-		fmt.Fprintf(h, "export %s\n", e)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return keys, nil
 }
 
-// cacheMaxAge is how long a round entry of the cache (materialize-<key>.hash,
-// overlay-<key>.json) lives without a run that uses it (D12). A key is the
-// hash of a round's patterns, so every distinct command line adds one.
+// cacheMaxAge is how long an entry of the cache lives without a run that
+// uses it (D12): a round's overlay-<key>.json, a package's mat/<key>/. Every
+// distinct command line adds a round entry, every distinct state of a
+// package a mat entry.
 const cacheMaxAge = 7 * 24 * time.Hour
 
-// collectCache removes, once per run, the round entries of the cache that no
-// run used for cacheMaxAge. An entry in use is rewritten or touched by every
-// run that uses it; gone clean still removes everything.
+// collectCache removes, once per run, the entries of the cache that no run
+// used for cacheMaxAge. An entry in use is rewritten or touched by every run
+// that uses it; gone clean still removes everything. materialize-<key>.hash
+// files are the round entries of older drivers.
 func (d *driver) collectCache() {
 	if d.cacheCollected || d.cache == "" {
 		return
 	}
 	d.cacheCollected = true
-	entries, err := os.ReadDir(d.cache)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		name := e.Name()
-		round := strings.HasPrefix(name, "materialize-") && strings.HasSuffix(name, ".hash") ||
-			strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json")
-		if !round || e.IsDir() {
-			continue
-		}
+	stale := func(e os.DirEntry) bool {
 		info, err := e.Info()
-		if err != nil || time.Since(info.ModTime()) < cacheMaxAge {
-			continue
+		return err == nil && time.Since(info.ModTime()) >= cacheMaxAge
+	}
+	if entries, err := os.ReadDir(d.cache); err == nil {
+		for _, e := range entries {
+			name := e.Name()
+			round := strings.HasPrefix(name, "materialize-") && strings.HasSuffix(name, ".hash") ||
+				strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json")
+			if round && !e.IsDir() && stale(e) {
+				os.Remove(filepath.Join(d.cache, name))
+			}
 		}
-		os.Remove(filepath.Join(d.cache, name))
+	}
+	matRoot := filepath.Join(d.cache, "mat")
+	if entries, err := os.ReadDir(matRoot); err == nil {
+		for _, e := range entries {
+			if e.IsDir() && stale(e) {
+				os.RemoveAll(filepath.Join(matRoot, e.Name()))
+			}
+		}
 	}
 }
 

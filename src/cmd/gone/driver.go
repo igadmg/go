@@ -57,10 +57,12 @@ type driver struct {
 	// of the cache (collectCache).
 	cacheCollected bool
 
-	// runList is what generate listed for the whole run (go list -deps):
-	// the rounds take their packages from it instead of listing again
-	// (D3), until a round writes or removes a generated file, which
-	// changes the files of its package (runListStale).
+	// runList is what generate listed for the whole run (go list -deps
+	// -export): the rounds take their packages from it instead of listing
+	// again (D3), and their export data and generator lists too (D92),
+	// until a round writes or removes a generated file, which changes the
+	// files of its package and the export data of its importers
+	// (runListStale).
 	runList      []*listPackage
 	runPatterns  []string
 	runListStale bool
@@ -371,6 +373,14 @@ type listPackage struct {
 	Error          *struct {
 		Err string `json:"Err"`
 	} `json:"Error"`
+	// BuildID is set by go list -export.
+	BuildID string `json:"BuildID"`
+
+	// raw is the package's JSON object as go list printed it, and order
+	// its place in the output (dependencies first); both only in a list
+	// made with -export (listRunPackages), for the generator list.
+	raw   json.RawMessage
+	order int
 }
 
 type listModule struct {
@@ -391,11 +401,23 @@ func (d *driver) listPackages(patterns []string, deps bool) ([]*listPackage, err
 // from a new go list. A round's patterns are import paths (generationRounds)
 // or, for .go files, the patterns of the run itself.
 func (d *driver) roundPackages(patterns []string) ([]*listPackage, error) {
+	if pkgs, ok := d.runListFor(patterns); ok {
+		return pkgs, nil
+	}
+	return d.listPackages(patterns, true)
+}
+
+// runListFor returns what go list -deps would list for patterns, taken from
+// runList: the packages patterns name and what they import, directly or
+// not, the imports DepOnly. It reports false when runList cannot stand in:
+// there is none, a generated file changed since it was made
+// (runListStale), or a pattern is not an import path of it.
+func (d *driver) runListFor(patterns []string) ([]*listPackage, bool) {
 	if d.runList == nil || d.runListStale {
-		return d.listPackages(patterns, true)
+		return nil, false
 	}
 	if slices.Equal(patterns, d.runPatterns) {
-		return d.runList, nil
+		return d.runList, true
 	}
 	byPath := make(map[string]*listPackage, len(d.runList))
 	for _, p := range d.runList {
@@ -404,8 +426,7 @@ func (d *driver) roundPackages(patterns []string) ([]*listPackage, error) {
 	own := make(map[string]bool, len(patterns))
 	for _, pat := range patterns {
 		if byPath[pat] == nil {
-			// Not an import path of the run: list it.
-			return d.listPackages(patterns, true)
+			return nil, false
 		}
 		own[pat] = true
 	}
@@ -430,16 +451,36 @@ func (d *driver) roundPackages(patterns []string) ([]*listPackage, error) {
 		c.DepOnly = !own[path]
 		out = append(out, &c)
 	}
-	return out, nil
+	return out, true
+}
+
+// listRunPackages lists the packages of a generate run: go list -deps
+// -export, so that the rounds can take the export data of their
+// dependencies and the generator list from it (runListFor) instead of a go
+// list each. -export compiles every package; the rounds would compile them
+// anyway, and go list -e reports a package that does not compile yet (it
+// can refer to what a generator has not produced) instead of failing.
+func (d *driver) listRunPackages(patterns []string) ([]*listPackage, error) {
+	return d.goList(d.cwd, patterns, true, true)
 }
 
 func (d *driver) listPackagesIn(dir string, patterns []string, deps bool) ([]*listPackage, error) {
+	return d.goList(dir, patterns, deps, false)
+}
+
+// goList runs go list -e -json for patterns in dir, with -deps and -export as
+// deps and export say. With export, every package keeps its JSON object
+// (listPackage.raw).
+func (d *driver) goList(dir string, patterns []string, deps, export bool) ([]*listPackage, error) {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
 	args := []string{"list", "-e", "-json"}
 	if deps {
 		args = append(args, "-deps")
+	}
+	if export {
+		args = append(args, "-export")
 	}
 	args = append(args, patterns...)
 	out, err := d.goOutputIn(dir, args...)
@@ -453,11 +494,18 @@ func (d *driver) listPackagesIn(dir string, patterns []string, deps bool) ([]*li
 	dec := json.NewDecoder(bytes.NewReader(out))
 	var pkgs []*listPackage
 	for {
-		var p listPackage
-		if err := dec.Decode(&p); err == io.EOF {
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err == io.EOF {
 			break
 		} else if err != nil {
 			return nil, fmt.Errorf("decoding go list: %v", err)
+		}
+		var p listPackage
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("decoding go list: %v", err)
+		}
+		if export {
+			p.raw, p.order = raw, len(pkgs)
 		}
 		pkgs = append(pkgs, &p)
 	}

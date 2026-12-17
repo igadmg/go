@@ -55,7 +55,7 @@ func (d *driver) generate(patterns []string) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	listed, err := d.listPackages(patterns, true)
+	listed, err := d.listRunPackages(patterns)
 	if err != nil {
 		return err
 	}
@@ -590,6 +590,14 @@ func (d *driver) generatorList(patterns []string) (string, error) {
 	if d.genList != "" && d.genListChanges == d.changes && slices.Equal(patterns, d.genListPatterns) {
 		return d.genList, nil
 	}
+	if data, ok := d.generatorListFromRun(patterns); ok {
+		name := filepath.Join(d.cache, "generator-list.json")
+		if err := writeAtomic(name, data); err != nil {
+			return "", err
+		}
+		d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
+		return name, nil
+	}
 	args := append([]string{"list", "-e", "-json", "-export", "-deps"}, patterns...)
 	cmd := d.command(args...)
 	// As the SDK lists: without an overlay. GONE's go command compiles
@@ -609,6 +617,70 @@ func (d *driver) generatorList(patterns []string) (string, error) {
 	}
 	d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
 	return name, nil
+}
+
+// generatorListFromRun returns the generator list of patterns taken from the
+// run's list (runListFor, D92) instead of a go list of its own: the JSON
+// objects go list printed for the packages of the round, in its order, with
+// DepOnly and Match as a go list of patterns would print them. It reports
+// false when the run's list cannot stand in: it was not made with -export,
+// a generated file changed since, or the user's GOFLAGS has -overlay, which
+// the run's list saw and the generators' list must not.
+func (d *driver) generatorListFromRun(patterns []string) ([]byte, bool) {
+	pkgs, ok := d.runListFor(patterns)
+	if !ok || len(pkgs) == 0 || hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) {
+		return nil, false
+	}
+	pkgs = slices.Clone(pkgs)
+	sort.SliceStable(pkgs, func(i, j int) bool { return pkgs[i].order < pkgs[j].order })
+	same := slices.Equal(patterns, d.runPatterns)
+	var buf bytes.Buffer
+	for _, p := range pkgs {
+		if p.raw == nil {
+			return nil, false
+		}
+		if same {
+			// The run's own list: DepOnly and Match are already right.
+			buf.Write(p.raw)
+			buf.WriteByte('\n')
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(p.raw, &obj); err != nil {
+			return nil, false
+		}
+		// The patterns of a derived round are import paths: a package
+		// they name matches its own path.
+		delete(obj, "DepOnly")
+		delete(obj, "Match")
+		if p.DepOnly {
+			obj["DepOnly"] = json.RawMessage("true")
+		} else {
+			match, _ := json.Marshal([]string{p.ImportPath})
+			obj["Match"] = match
+		}
+		data, err := json.Marshal(obj)
+		if err != nil {
+			return nil, false
+		}
+		buf.Write(data)
+		buf.WriteByte('\n')
+	}
+	return buf.Bytes(), true
+}
+
+// hasOverlayFlag reports whether GOFLAGS in env has -overlay.
+func hasOverlayFlag(env []string) bool {
+	for _, kv := range env {
+		if value, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
+			for _, f := range strings.Fields(value) {
+				if f == "-overlay" || strings.HasPrefix(f, "-overlay=") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // withoutOverlayFlag removes -overlay from GOFLAGS in env.

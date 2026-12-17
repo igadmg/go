@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLoadConfig(t *testing.T) {
@@ -166,55 +167,98 @@ func TestBuildOverlay(t *testing.T) {
 	}
 }
 
-func TestSourceHashIgnoresGenerated(t *testing.T) {
+// A package's materialize key changes with its own sources and with the
+// sources and export data of what it imports, but not with generated files
+// or with a package of the round it does not import; an undone edit gives
+// the old key back.
+func TestPackageKeys(t *testing.T) {
 	root := t.TempDir()
-	pkgDir := filepath.Join(root, "p")
-	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
-		t.Fatal(err)
-	}
 	write := func(name, data string) {
-		if err := os.WriteFile(filepath.Join(pkgDir, name), []byte(data), 0o644); err != nil {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	write("a.gone", "package p\n")
+	write("p/a.gone", "package p\n")
+	write("q/q.go", "package q\n")
+	write("r/r.gone", "package r\n")
 	d := &driver{root: root}
-	p := &listPackage{Dir: pkgDir, ImportPath: "p", Name: "p", GoneFiles: []string{"a.gone"}}
+	p := &listPackage{Dir: filepath.Join(root, "p"), ImportPath: "p", Name: "p", GoneFiles: []string{"a.gone"}, Imports: []string{"q", "example.com/dep"}}
+	q := &listPackage{Dir: filepath.Join(root, "q"), ImportPath: "q", Name: "q", GoFiles: []string{"q.go"}}
+	r := &listPackage{Dir: filepath.Join(root, "r"), ImportPath: "r", Name: "r", GoneFiles: []string{"r.gone"}}
+	dep := &listPackage{ImportPath: "example.com/dep", DepOnly: true}
+	pkgs := []*listPackage{dep, p, q, r}
+	todo := []*listPackage{p, r}
 
-	exports := []string{"example.com/dep /cache/aa/aaaa-d", "fmt /cache/bb/bbbb-d"}
-	h1, err := d.sourceHash([]*listPackage{p}, exports)
-	if err != nil {
-		t.Fatal(err)
+	exports := []string{"example.com/dep aaaa", "fmt bbbb"}
+	key := func(exports []string) string {
+		t.Helper()
+		keys, err := d.packageKeys(pkgs, todo, exports)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if keys["p"] == "" || keys["p"] == keys["r"] {
+			t.Fatalf("keys = %v, want distinct keys for p and r", keys)
+		}
+		return keys["p"]
 	}
-	write("0.gen_x.go", generatedHeader+"x\n\npackage p\n")
-	h2, err := d.sourceHash([]*listPackage{p}, exports)
-	if err != nil {
-		t.Fatal(err)
+	k1 := key(exports)
+
+	p.GoFiles = []string{"0.gen_x.go"}
+	write("p/0.gen_x.go", generatedHeader+"x\n\npackage p\n")
+	if key(exports) != k1 {
+		t.Fatal("a generated file changed the materialize key")
 	}
-	if h1 != h2 {
-		t.Fatal("a generated file changed the materialize hash")
+	// A dependency with new export data (an API change, a new generator
+	// output) changes the key.
+	if key([]string{"example.com/dep cccc", "fmt bbbb"}) == k1 {
+		t.Fatal("a dependency export change did not change the materialize key")
 	}
-	// A dependency with new export data (a plain Go edit, a new generator
-	// output) changes the hash.
-	h3, err := d.sourceHash([]*listPackage{p}, []string{"example.com/dep /cache/cc/cccc-d", "fmt /cache/bb/bbbb-d"})
-	if err != nil {
-		t.Fatal(err)
+	// A package of the round that p does not import is not an input.
+	write("r/r.gone", "package r\n\nvar R = 1\n")
+	if key(exports) != k1 {
+		t.Fatal("an edit to a package p does not import changed its key")
 	}
-	if h3 == h1 {
-		t.Fatal("a dependency export change did not change the materialize hash")
+	// A plain package of the round that p imports is.
+	write("q/q.go", "package q\n\nvar Q = 1\n")
+	if key(exports) == k1 {
+		t.Fatal("an edit to an imported package of the round did not change the key")
 	}
-	write("a.gone", "package p\n\nvar A = 1\n")
-	h4, err := d.sourceHash([]*listPackage{p}, exports)
-	if err != nil {
-		t.Fatal(err)
+	write("q/q.go", "package q\n")
+	write("p/a.gone", "package p\n\nvar A = 1\n")
+	if key(exports) == k1 {
+		t.Fatal("a .gone change did not change the materialize key")
 	}
-	if h4 == h1 {
-		t.Fatal("a .gone change did not change the materialize hash")
+	write("p/a.gone", "package p\n")
+	if key(exports) != k1 {
+		t.Fatal("an undone edit did not give the old key back")
+	}
+
+	// A .gone dependency outside the round that builds is keyed by its
+	// export data, not by its sources; one that does not build (no
+	// content ID) by its sources.
+	write("g/g.gone", "package g\n")
+	g := &listPackage{Dir: filepath.Join(root, "g"), ImportPath: "g", Name: "g", GoneFiles: []string{"g.gone"}, DepOnly: true}
+	pkgs = append(pkgs, g)
+	p.Imports = append(p.Imports, "g")
+	for _, id := range []string{"gggg", ""} {
+		withG := append([]string{"g " + id}, exports...)
+		k := key(withG)
+		write("g/g.gone", "package g\n\n// A comment.\n")
+		edited := key(withG)
+		write("g/g.gone", "package g\n")
+		if built := id != ""; (edited == k) != built {
+			t.Errorf("content ID %q: a source edit to g changed the key = %v, want %v", id, edited != k, !built)
+		}
 	}
 }
 
-// depExports lists the export files of the dependencies of .gone packages,
-// not of the packages themselves, and a dependency edit changes them.
+// depExports lists the content IDs of the dependencies of the round, not of
+// its own packages. An edit to the export data of a dependency changes its
+// ID; an edit that leaves the export data as it was does not.
 func TestDepExports(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, data string) {
@@ -229,6 +273,7 @@ func TestDepExports(t *testing.T) {
 	write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	write("dep/dep.go", "package dep\n\nconst A = 1\n")
 	setGoEnv(t)
+	t.Setenv("GOCACHE", t.TempDir())
 	d := &driver{goCmd: testGoCmd(), cwd: root, root: root}
 	own := []*listPackage{
 		{ImportPath: "example.com/m/p", GoneFiles: []string{"p.gone"}, Imports: []string{"example.com/m/dep", "example.com/m/q"}},
@@ -240,15 +285,32 @@ func TestDepExports(t *testing.T) {
 	}
 	export := func(lines []string, pkg string) string {
 		for _, l := range lines {
-			if path, file, _ := strings.Cut(l, " "); path == pkg {
-				return file
+			if path, id, _ := strings.Cut(l, " "); path == pkg {
+				return id
 			}
 		}
 		return ""
 	}
 	e1 := export(lines, "example.com/m/dep")
-	if e1 == "" || len(lines) != 1 {
-		t.Fatalf("depExports = %q, want the export file of example.com/m/dep only", lines)
+	if e1 == "" || strings.Contains(e1, "/") {
+		t.Fatalf("depExports = %q, want the content ID of example.com/m/dep", lines)
+	}
+	// The imports of a plain package of the round are listed too.
+	if export(lines, "fmt") == "" {
+		t.Fatalf("depExports = %q, want fmt, imported by example.com/m/q", lines)
+	}
+	for _, own := range []string{"example.com/m/p", "example.com/m/q"} {
+		if export(lines, own) != "" {
+			t.Fatalf("depExports = %q, lists %s of the round", lines, own)
+		}
+	}
+	write("dep/dep.go", "package dep\n\nconst A = 1\n\n// A comment.\n")
+	lines, err = d.depExports(own)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e2 := export(lines, "example.com/m/dep"); e2 != e1 {
+		t.Fatalf("content ID after a comment = %q, before %q; want the same", e2, e1)
 	}
 	write("dep/dep.go", "package dep\n\nconst A = 2\n")
 	lines, err = d.depExports(own)
@@ -256,12 +318,109 @@ func TestDepExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	if e2 := export(lines, "example.com/m/dep"); e2 == "" || e2 == e1 {
-		t.Fatalf("export file after an edit = %q, before %q; want a new one", e2, e1)
+		t.Fatalf("content ID after an edit = %q, before %q; want a new one", e2, e1)
 	}
 
 	// No .gone package: nothing to list, and no go command is run.
 	if lines, err := (&driver{}).depExports(own[1:]); err != nil || lines != nil {
 		t.Fatalf("depExports without .gone packages = %q, %v", lines, err)
+	}
+}
+
+func TestContentID(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                "",
+		"aaa/bbb":         "bbb",
+		"aaa/bbb/ccc/ddd": "ddd",
+	} {
+		if got := contentID(in); got != want {
+			t.Errorf("contentID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// materialize builds the .gone packages of a round, an importer after what
+// it imports, and reuses each package's entry while its key holds: an edit
+// to one package rebuilds that package and its importers only, and an
+// undone edit finds the old entry.
+func TestMaterializeCache(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	write("a/a.gone", "package a\n\nfunc A() int { return 1 }\n")
+	write("b/b.gone", "package b\n\nimport \"example.com/m/a\"\n\nfunc B() int { return a.A() }\n")
+	write("c/c.gone", "package c\n\nfunc C() int { return 3 }\n")
+	setGoEnv(t)
+	t.Setenv("GOCACHE", t.TempDir())
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir()}
+	patterns := []string{"example.com/m/a", "example.com/m/b", "example.com/m/c"}
+
+	// dirs materializes the round and returns each package's cache entry
+	// and the mtime of its manifest, which a rebuild rewrites.
+	type entry struct {
+		dir   string
+		mtime time.Time
+	}
+	dirs := func() map[string]entry {
+		t.Helper()
+		mat, overlayName, err := d.materialize(patterns)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(overlayName); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]entry{}
+		for _, mp := range mat {
+			fi, err := os.Stat(filepath.Join(mp.dir, "materialize.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[mp.pkg.ImportPath] = entry{mp.dir, fi.ModTime()}
+		}
+		if len(out) != 3 {
+			t.Fatalf("materialized %v, want a, b and c", out)
+		}
+		return out
+	}
+	first := dirs()
+	if again := dirs(); !reflect.DeepEqual(again, first) {
+		t.Fatalf("second run = %v, want every entry reused: %v", again, first)
+	}
+
+	// A body edit in c: only c gets a new entry.
+	write("c/c.gone", "package c\n\nfunc C() int { return 4 }\n")
+	edited := dirs()
+	if edited["example.com/m/c"].dir == first["example.com/m/c"].dir {
+		t.Fatal("an edit to c kept its entry")
+	}
+	for _, p := range []string{"example.com/m/a", "example.com/m/b"} {
+		if edited[p] != first[p] {
+			t.Errorf("an edit to c rebuilt %s", p)
+		}
+	}
+	// Undone: c's old entry comes back, not rebuilt.
+	write("c/c.gone", "package c\n\nfunc C() int { return 3 }\n")
+	if undone := dirs(); !reflect.DeepEqual(undone, first) {
+		t.Fatalf("after the undo = %v, want the first entries %v", undone, first)
+	}
+
+	// An API change in a rebuilds b, which imports it.
+	write("a/a.gone", "package a\n\nfunc A() int { return 1 }\n\nfunc A2() int { return 2 }\n")
+	api := dirs()
+	if api["example.com/m/a"].dir == first["example.com/m/a"].dir || api["example.com/m/b"].dir == first["example.com/m/b"].dir {
+		t.Fatal("an API change in a did not rebuild a and b")
+	}
+	if api["example.com/m/c"] != first["example.com/m/c"] {
+		t.Fatal("an API change in a rebuilt c")
 	}
 }
 
@@ -923,5 +1082,101 @@ func TestSetFlagsBothQuotes(t *testing.T) {
 	}
 	if err := d.setFlags([]string{"-tags", "a b", "-modfile=it's.mod"}); err != nil {
 		t.Fatalf("err = %v, want none", err)
+	}
+}
+
+// The rounds take their export data and generator list from the run's list
+// (D92): what they take must be what their own go list would print.
+func TestRunListStandsIn(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, data string) {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	write("a/a.gone", "package a\n\nimport \"fmt\"\n\nfunc A() string { return fmt.Sprint(1) }\n")
+	write("b/b.gone", "package b\n\nimport \"example.com/m/a\"\n\nfunc B() string { return a.A() }\n")
+	setGoEnv(t)
+	t.Setenv("GOCACHE", t.TempDir())
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir()}
+	listed, err := d.listRunPackages([]string{"./..."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	round := []string{"example.com/m/b"}
+	own, ok := d.runListFor(round)
+	if ok {
+		t.Fatal("runListFor stood in without a run list")
+	}
+	d.runList, d.runPatterns = listed, []string{"./..."}
+	if own, ok = d.runListFor(round); !ok {
+		t.Fatal("runListFor did not stand in for an import path of the run")
+	}
+	var ownPkgs []*listPackage
+	for _, p := range own {
+		if !p.DepOnly {
+			ownPkgs = append(ownPkgs, p)
+		}
+	}
+
+	fromRun, err := d.depExports(ownPkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.runList = nil
+	listedExports, err := d.depExports(ownPkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(fromRun, listedExports) || len(fromRun) == 0 {
+		t.Fatalf("depExports from the run list = %q, from go list %q", fromRun, listedExports)
+	}
+
+	type entry struct {
+		ImportPath string
+		DepOnly    bool
+		Export     string
+		Match      []string
+	}
+	decode := func(data []byte) []entry {
+		t.Helper()
+		var out []entry
+		dec := json.NewDecoder(strings.NewReader(string(data)))
+		for dec.More() {
+			var e entry
+			if err := dec.Decode(&e); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, e)
+		}
+		return out
+	}
+	d.runList = listed
+	data, ok := d.generatorListFromRun(round)
+	if !ok {
+		t.Fatal("generatorListFromRun did not stand in")
+	}
+	d.runList = nil
+	name, err := d.generatorList(round)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listedData, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := decode(data), decode(listedData); !reflect.DeepEqual(got, want) {
+		t.Fatalf("generator list from the run list:\n%v\nfrom go list:\n%v", got, want)
+	}
+
+	// A generated file written in this run: the rounds list for themselves.
+	d.runList, d.runListStale = listed, true
+	if _, ok := d.generatorListFromRun(round); ok {
+		t.Fatal("generatorListFromRun stood in after a generated file changed")
 	}
 }
