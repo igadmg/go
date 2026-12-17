@@ -1141,7 +1141,13 @@ func writeInputGroup(g *inputGen, b *strings.Builder, indent string, item *input
 		return
 	}
 	fmt.Fprintf(b, "%s{\n%si := inEntity.%s\n", indent, indent, group.Field)
-	if !hasSelfTag(field.typ) {
+	if self := selfFieldName(field.typ); self != "" {
+		// A component may embed its dispatch interface with ecs:"self".
+		// Point it at the concrete component (the outermost one, so its
+		// DragSourceWithStart/Delta overrides still run); resetting the
+		// struct to zero would wipe that pointer again.
+		fmt.Fprintf(b, "%si.%s = i\n", indent, self)
+	} else {
 		fmt.Fprintf(b, "%s*i = %s{}\n", indent, g.p.typeString(ptr.Elem()))
 	}
 	if group.Layout == "" {
@@ -1181,29 +1187,31 @@ func matchFunc(funcs []*inputFunc, sig string) ([]*inputField, bool) {
 	return nil, false
 }
 
-func hasSelfTag(t types.Type) bool {
+// selfFieldName returns the name of the ecs:"self" field reachable through
+// embedded structs of t, or "" when it has none.
+func selfFieldName(t types.Type) string {
 	if ptr, ok := t.Underlying().(*types.Pointer); ok {
 		t = ptr.Elem()
 	}
 	named, ok := t.(*types.Named)
 	if !ok {
-		return false
+		return ""
 	}
 	st, ok := named.Underlying().(*types.Struct)
 	if !ok {
-		return false
+		return ""
 	}
 	for i := 0; i < st.NumFields(); i++ {
 		if strings.Contains(st.Tag(i), `ecs:"self"`) {
-			return true
+			return st.Field(i).Name()
 		}
 		if f := st.Field(i); f.Embedded() {
-			if hasSelfTag(f.Type()) {
-				return true
+			if name := selfFieldName(f.Type()); name != "" {
+				return name
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 func structField(named *types.Named, name string) (*field, bool) {
