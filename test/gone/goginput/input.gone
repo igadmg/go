@@ -2,6 +2,7 @@ package goginput
 
 import (
 	"ecs"
+	"iter"
 	rl "gone.test/goginput/rl"
 	"gone.test/goginput/rect2"
 )
@@ -187,3 +188,110 @@ func (s Screen) InputKeys() KeySet { return KeySet{rl.KeyRight} }
 var inputEnabled = true
 
 func (s Screen) Enabled() bool { return inputEnabled }
+
+// AdditionalInputEntites: children the cascade does not find (a slice of
+// refs here) get the parent's Select/Enable/DisableInputScheme through the
+// hook, as gogen-gog did.
+
+type ChildInput struct {
+	InputSchemeComponent
+}
+
+type Child entity {
+	Input *ChildInput
+}
+
+/*
+	gog:"input: {
+			d: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyRight ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Child) InputD() {}
+
+type PanelChildren struct {
+	list []ecs.Ref[Child]
+}
+
+type PanelInput struct {
+	InputSchemeComponent
+}
+
+type Panel entity {
+	Input    *PanelInput
+	Children *PanelChildren
+}
+
+/*
+	gog:"input: {
+			e: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyEscape ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Panel) InputE() {}
+
+func (s Panel) AdditionalInputEntites() iter.Seq[ecs.Ref[Child]] {
+	return func(yield func(ecs.Ref[Child]) bool) {
+		for _, c := range s.Children.list {
+			if !yield(c) {
+				return
+			}
+		}
+	}
+}
+
+// Switch has only the controller half of the input methods: the hook calls
+// Enable/Disable on it and leaves SelectInputScheme out.
+type Switch interface {
+	EnableInputScheme()
+	DisableInputScheme()
+}
+
+type HubInput struct {
+	InputSchemeComponent
+}
+
+type Hub entity {
+	Input *HubInput
+}
+
+var hubSwitches []Switch
+
+/*
+	gog:"input: {
+			f: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyEscape ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Hub) InputF() {}
+
+func (s Hub) AdditionalInputEntites() iter.Seq[Switch] {
+	return func(yield func(Switch) bool) {
+		for _, sw := range hubSwitches {
+			if !yield(sw) {
+				return
+			}
+		}
+	}
+}

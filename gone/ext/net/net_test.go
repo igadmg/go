@@ -2,6 +2,7 @@ package net
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -77,9 +78,34 @@ func TestCodecSchema(t *testing.T) {
 	}
 }
 
+// A proxy without a transport does not pretend the call went through.
 func TestRemoteNilCaller(t *testing.T) {
 	got, err := (Remote{}).Call(1, nil)
-	if got != nil || err != nil {
-		t.Fatalf("nil caller = %v, %v", got, err)
+	if got != nil || err != ErrNoCaller {
+		t.Fatalf("nil caller = %v, %v, want ErrNoCaller", got, err)
 	}
+}
+
+func TestMerge(t *testing.T) {
+	one := func(ecs.Id, any) (any, bool) { return 1, true }
+	two := func(ecs.Id, any) (any, bool) { return 2, true }
+	m := RpcTypeFuncsMap{1: {1: one}}
+	m.Merge(RpcTypeFuncsMap{1: {-1: two}, 2: {1: two}})
+	if len(m[1]) != 2 || m[1][-1] == nil || m[2][1] == nil {
+		t.Fatalf("merged = %v", m)
+	}
+}
+
+type params struct{ A int }
+
+func TestCodecTypes(t *testing.T) {
+	var c Codec
+	AddType[params](&c)
+	AddType[int](&c)
+	AddType[params](&c)
+	got := c.Types()
+	if len(got) != 2 || got[0] != reflect.TypeFor[params]() || got[1] != reflect.TypeFor[int]() {
+		t.Fatalf("Types = %v", got)
+	}
+	AddType[params](nil) // a nil codec records nothing
 }

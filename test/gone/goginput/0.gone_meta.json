@@ -20,6 +20,42 @@
       ]
     },
     {
+      "name": "gone.test/goginput.Child",
+      "local": "Child",
+      "storage": "ChildStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.ChildInput",
+          "type": "*ChildInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput.Hub",
+      "local": "Hub",
+      "storage": "HubStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.HubInput",
+          "type": "*HubInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "gone.test/goginput.KeyInputEntity",
       "local": "KeyInputEntity",
       "storage": "KeyInputEntityStorage",
@@ -28,6 +64,29 @@
           "field": "Input",
           "key": "gone.test/goginput.KeyInputComponent",
           "type": "*KeyInputComponent"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput.Panel",
+      "local": "Panel",
+      "storage": "PanelStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.PanelInput",
+          "type": "*PanelInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        },
+        {
+          "field": "Children",
+          "key": "gone.test/goginput.PanelChildren",
+          "type": "*PanelChildren"
         }
       ]
     },

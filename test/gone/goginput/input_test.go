@@ -73,3 +73,50 @@ func TestGeneratedEnabledIsPerItem(t *testing.T) {
 		t.Fatal("b was not deferred after its .enabled turned false")
 	}
 }
+
+// AdditionalInputEntites: a scheme selected, enabled or disabled on the
+// parent reaches the children the hook yields; invalid refs are skipped.
+func TestAdditionalInputEntites(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	child := ChildStorageInOrCreate(testWorld).Make()
+	panel := PanelStorageInOrCreate(testWorld).Make()
+	panel.Children.list = append(panel.Children.list, ecs.Ref[Child]{}, ecs.MakeRef[Child](child.Id))
+
+	panel.SelectInputScheme("desktop")
+	scheme, ok := child.Input.Scheme().(*ChildInputScheme_Desktop)
+	if !ok {
+		t.Fatalf("child scheme = %T, want the parent's scheme name", child.Input.Scheme())
+	}
+	if !scheme.D.IsValid() {
+		t.Fatal("the child's trigger was not made")
+	}
+	panel.DisableInputScheme()
+	if scheme.D.IsValid() {
+		t.Fatal("DisableInputScheme did not reach the child")
+	}
+	panel.EnableInputScheme()
+	if !scheme.D.IsValid() {
+		t.Fatal("EnableInputScheme did not reach the child")
+	}
+}
+
+type countSwitch struct{ enabled, disabled int }
+
+func (s *countSwitch) EnableInputScheme()  { s.enabled++ }
+func (s *countSwitch) DisableInputScheme() { s.disabled++ }
+
+// A hook value with only some of the input methods gets only those.
+func TestAdditionalInputEntitesController(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	sw := &countSwitch{}
+	hubSwitches = []Switch{sw}
+	defer func() { hubSwitches = nil }()
+	hub := HubStorageInOrCreate(testWorld).Make()
+
+	hub.SelectInputScheme("desktop")
+	hub.EnableInputScheme()
+	hub.DisableInputScheme()
+	if sw.enabled != 1 || sw.disabled != 1 {
+		t.Fatalf("enabled = %d, disabled = %d, want 1 and 1", sw.enabled, sw.disabled)
+	}
+}

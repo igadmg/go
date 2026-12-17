@@ -36,6 +36,7 @@ type RpcFuncsMap map[int]RpcFunc
 type RpcTypeFuncsMap map[ecs.TypeT]RpcFuncsMap
 type Codec struct{}
 func (c *Codec) AddSchema(pkg string, hash uint64) {}
+func AddType[T any](c *Codec) {}
 type RemoteCaller interface{ Call(id ecs.Id, epoch uint64, method int, params any) (any, error) }
 type Remote struct {
 	Id     ecs.Id
@@ -409,4 +410,91 @@ func (E) rpc_Move(v gecs.Vec, a gnet.Addr, at stdtime.Time) {}
 		"V  ecsx.Vec", "A  gonenetx.Addr", "At timex.Time",
 		"e, ok := ecs.MakeRef[E](id).Load()",
 	)
+}
+
+// rpc_remote_ methods are dispatched on the peer that receives them (D90):
+// their ids count down from -1, so they never meet the server ids, and a
+// derived entity continues its base's remote ids.
+func TestRemoteDispatch(t *testing.T) {
+	u := newUniverse(t)
+	out := u.gen("p", `package p
+import "ecs"
+`+ent("Root", "", false)+`
+func (Root) rpc_Ping() {}
+func (Root) rpc_remote_Hello(n int) int { return n }
+func (Root) rpc_remote_Bye() {}
+`+ent("Leaf", "\tRoot", true)+`
+func (Leaf) rpc_remote_Own() {}
+`)
+	contains(t, out,
+		"Rpc_id_Root_remote_Bye = -(iota + 1)\n",
+		"Rpc_id_Leaf_remote_Own = -(iota + 1) + Rpc_id_Root_remote_last",
+		"Rpc_id_Root_remote_Hello: func(",
+		"params, ok := data.(rpc_Root_remote_Hello_params)",
+		"return e.rpc_remote_Hello(params.N), true",
+		"Rpc_id_Leaf_remote_Own: func(",
+		"func Rpc_Dispatch_Root(e Root, method int, data any) (any, bool) {",
+		"case Rpc_id_Root_remote_Hello:",
+	)
+	for name, want := range map[string]int64{
+		"Rpc_id_Root_Ping": 1, "Rpc_id_Root_remote_Bye": -1, "Rpc_id_Root_remote_Hello": -2,
+		"Rpc_id_Root_remote_last": -2, "Rpc_id_Leaf_remote_Own": -3, "Rpc_id_Leaf_remote_last": -3,
+	} {
+		if got := u.constant("p", name); got != want {
+			t.Errorf("%s = %d, want %d", name, got, want)
+		}
+	}
+}
+
+// An entity with only rpc_remote_ methods in its chain still gets a table
+// entry, and a derived entity of another package reaches them through the
+// base's dispatch helper.
+func TestRemoteOnlyOtherPackage(t *testing.T) {
+	u := newUniverse(t)
+	u.gen("x/a", `package a
+import "ecs"
+`+ent("Link", "", true)+`
+func (Link) rpc_remote_Upload(types []string) {}
+`)
+	out := u.gen("x/b", `package b
+import (
+	"ecs"
+	"x/a"
+)
+`+ent("ProjectLink", "\ta.Link", true)+`
+func (ProjectLink) rpc_Info() int { return 0 }
+`)
+	contains(t, out,
+		"a.Rpc_id_Link_remote_Upload: func(",
+		"return a.Rpc_Dispatch_Link(e.Link, a.Rpc_id_Link_remote_Upload, data)",
+	)
+	if got := u.constant("x/a", "Rpc_id_Link_remote_Upload"); got != -1 {
+		t.Errorf("Rpc_id_Link_remote_Upload = %d, want -1", got)
+	}
+}
+
+// Rpc_Register records the parameter structs and the results of the
+// package's methods in the codec, once each; interface results are left to
+// the engine.
+func TestCodecTypes(t *testing.T) {
+	u := newUniverse(t)
+	out := u.gen("p", `package p
+import (
+	"ecs"
+	"time"
+)
+`+ent("E", "", true)+`
+func (E) rpc_At(at time.Time) time.Time { return at }
+func (E) rpc_Again() time.Time { return time.Time{} }
+func (E) rpc_Any() any { return nil }
+func (E) rpc_remote_Up(n int) {}
+`)
+	contains(t, out,
+		"gonenet.AddType[rpc_E_At_params](codec)",
+		"gonenet.AddType[time.Time](codec)",
+		"gonenet.AddType[rpc_E_remote_Up_params](codec)",
+	)
+	if strings.Count(out, "AddType[time.Time]") != 1 || strings.Contains(out, "AddType[any]") {
+		t.Errorf("result types registered wrongly:\n%s", out)
+	}
 }

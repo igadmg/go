@@ -1,6 +1,8 @@
 package gen
 
 import (
+	"go/token"
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -144,5 +146,82 @@ func TestStructTagValue(t *testing.T) {
 	}
 	if !strings.Contains(value, "Input:") || !strings.Contains(value, "${key}") {
 		t.Fatalf("value = %q", value)
+	}
+}
+
+// hookGen returns an input generator for an entity Box whose
+// AdditionalInputEntites returns result.
+func hookGen(result types.Type) *inputGen {
+	p := types.NewPackage("p", "p")
+	named := types.NewNamed(types.NewTypeName(token.NoPos, p, "Box", nil), types.NewStruct(nil, nil), nil)
+	sig := types.NewSignatureType(types.NewVar(token.NoPos, p, "s", named), nil, nil, nil,
+		types.NewTuple(types.NewVar(token.NoPos, p, "", result)), false)
+	named.AddMethod(types.NewFunc(token.NoPos, p, additionalInputHook, sig))
+	return &inputGen{e: &entity{pkg: p, name: "Box", typ: named}}
+}
+
+// seqOf is func(yield func(elem) bool), the underlying type of iter.Seq.
+func seqOf(elem types.Type) types.Type {
+	yield := types.NewSignatureType(nil, nil, nil,
+		types.NewTuple(types.NewVar(token.NoPos, nil, "", elem)),
+		types.NewTuple(types.NewVar(token.NoPos, nil, "", types.Typ[types.Bool])), false)
+	return types.NewSignatureType(nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "yield", yield)), nil, false)
+}
+
+// The hook of gogen-gog yielded ecs.Id; GONE cannot look an id up (D29), so
+// that form is an error, not a silently dropped cascade.
+func TestAdditionalInputRejects(t *testing.T) {
+	ecsPkg := types.NewPackage("ecs", "ecs")
+	id := types.NewNamed(types.NewTypeName(token.NoPos, ecsPkg, "Id", nil), types.Typ[types.Uint64], nil)
+	for _, c := range []struct {
+		name   string
+		result types.Type
+		want   string
+	}{
+		{"ecs.Id", seqOf(id), "D29"},
+		{"not a seq", types.Typ[types.Int], "must return iter.Seq"},
+		{"no input methods", seqOf(types.Typ[types.Int]), "has none of"},
+	} {
+		_, err := hookGen(c.result).additionalInput()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", c.name, err, c.want)
+		}
+	}
+}
+
+// A yielded interface with only Enable/Disable gets only those calls.
+func TestAdditionalInputController(t *testing.T) {
+	noArgs := types.NewSignatureType(nil, nil, nil, nil, nil, false)
+	iface := types.NewInterfaceType([]*types.Func{
+		types.NewFunc(token.NoPos, nil, "EnableInputScheme", noArgs),
+		types.NewFunc(token.NoPos, nil, "DisableInputScheme", noArgs),
+	}, nil).Complete()
+	h, err := hookGen(seqOf(iface)).additionalInput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	h.write(&b, "SelectInputScheme")
+	if b.Len() != 0 {
+		t.Fatalf("Select on a controller:\n%s", b.String())
+	}
+	h.write(&b, "EnableInputScheme")
+	if want := "\tfor c := range s.AdditionalInputEntites() {\n\t\tc.EnableInputScheme()\n\t}\n"; b.String() != want {
+		t.Fatalf("Enable =\n%s\nwant\n%s", b.String(), want)
+	}
+}
+
+// No hook, no loop.
+func TestAdditionalInputAbsent(t *testing.T) {
+	p := types.NewPackage("p", "p")
+	named := types.NewNamed(types.NewTypeName(token.NoPos, p, "Box", nil), types.NewStruct(nil, nil), nil)
+	h, err := (&inputGen{e: &entity{pkg: p, name: "Box", typ: named}}).additionalInput()
+	if err != nil || h != nil {
+		t.Fatalf("h = %v, err = %v", h, err)
+	}
+	var b strings.Builder
+	h.write(&b, "EnableInputScheme")
+	if b.Len() != 0 {
+		t.Fatal("a nil hook wrote code")
 	}
 }

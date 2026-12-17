@@ -35,6 +35,13 @@ func (p Player) rpc_Damage(n int) int {
 	return p.Toy.A
 }
 
+// Heal is called by the other peer through Remote_Player.Heal and runs
+// here: both peers are built from this code (D90).
+func (p Player) rpc_remote_Heal(n int) int {
+	p.Toy.A += n
+	return p.Toy.A
+}
+
 // MainWorld owns the storages.
 // Moving uses an overloaded operator in a body: the SDK checks declarations
 // only, so the operator does not have to be understood by go/types.

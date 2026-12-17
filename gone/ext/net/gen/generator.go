@@ -22,10 +22,18 @@
 // abstract and in another package) continues the numbering of its base, so
 // the ids of a chain never overlap, and the dispatch table of a concrete
 // entity contains the methods of its whole chain under their declaring
-// entity's ids: a call by a base id works on a derived entity. The remote
-// ids (Rpc_id_<E>_remote_<m>, Rpc_id_<E>_remote_last) follow the same scheme.
+// entity's ids: a call by a base id works on a derived entity.
 // Rpc_id_<E>_last exists for every entity whose chain has rpc methods; a base
 // chain without rpc methods is offset 0.
+//
+// The remote ids follow the same scheme below zero:
+//
+//	Rpc_id_<E>_remote_<m> = -(iota + 1) [+ Rpc_id_<Base>_remote_last]
+//
+// so server and remote ids never overlap, whatever the chains are, and one
+// table dispatches both (D90). A peer is built from the same code as the
+// other one: the rpc_remote_ method another peer calls through its
+// Remote_<E> proxy runs here.
 //
 // Ids shift when a method is added, removed or renamed anywhere in a chain:
 // peers must be built from the same rpc schema. Rpc_SchemaHash, a FNV-64a
@@ -166,13 +174,16 @@ func (l *loader) load(named *types.Named) (*entity, error) {
 	}
 	for i := 0; i < named.NumMethods(); i++ {
 		fn := named.Method(i)
-		switch {
-		case strings.HasPrefix(fn.Name(), "rpc_remote_"):
+		if !strings.HasPrefix(fn.Name(), "rpc_") {
+			continue
+		}
+		// Both kinds are dispatched (D90): one result at most.
+		if fn.Type().(*types.Signature).Results().Len() > 1 {
+			return nil, fmt.Errorf("%s.%s: rpc methods must return at most one value", e.name, fn.Name())
+		}
+		if strings.HasPrefix(fn.Name(), "rpc_remote_") {
 			e.remote = append(e.remote, fn)
-		case strings.HasPrefix(fn.Name(), "rpc_"):
-			if fn.Type().(*types.Signature).Results().Len() > 1 {
-				return nil, fmt.Errorf("%s.%s: rpc methods must return at most one value", e.name, fn.Name())
-			}
+		} else {
 			e.meth = append(e.meth, fn)
 		}
 	}
@@ -293,7 +304,7 @@ func remName(fn *types.Func) string { return strings.TrimPrefix(fn.Name(), "rpc_
 // derived entities of other packages call the methods they inherit from e
 // (an rpc method is unexported, so it cannot be called from there).
 func dispatchHelper(e *entity) bool {
-	return len(e.meth) > 0 && e.typ.Obj().Exported()
+	return (len(e.meth) > 0 || len(e.remote) > 0) && e.typ.Obj().Exported()
 }
 
 // names records the generated top-level names of a package.
@@ -453,7 +464,7 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 	// names; a user package of the same name gets another alias.
 	g.net = g.p.qualify(types.NewPackage(netPath, "gonenet"))
 	for _, e := range entities {
-		if e.concrete && e.hasRPC {
+		if e.concrete && e.listed() {
 			g.ecs = g.p.qualify(types.NewPackage(ecsPath, "ecs"))
 			break
 		}
@@ -467,6 +478,7 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 		if err := g.proxy(&body, e); err != nil {
 			return "", err
 		}
+		g.dispatch(&body, e)
 	}
 	var table strings.Builder
 	for _, e := range entities {
@@ -477,6 +489,10 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 			return "", err
 		}
 	}
+
+	// Before the imports: a result type may add one.
+	var reg strings.Builder
+	g.codecTypes(&reg, entities)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg.Name)
@@ -489,6 +505,7 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 	fmt.Fprintf(&b, "var Rpc_TypeFuncsMap %s.RpcTypeFuncsMap\n\n", g.net)
 	fmt.Fprintf(&b, "func Rpc_Register(codec *%s.Codec) %s.RpcTypeFuncsMap {\n", g.net, g.net)
 	fmt.Fprintf(&b, "\tcodec.AddSchema(%q, Rpc_SchemaHash)\n", pkg.Types.Path())
+	b.WriteString(reg.String())
 	fmt.Fprintf(&b, "\tRpc_TypeFuncsMap = %s.RpcTypeFuncsMap{\n", g.net)
 	b.WriteString(table.String())
 	fmt.Fprintf(&b, "\t}\n\treturn Rpc_TypeFuncsMap\n}\n")
@@ -499,6 +516,34 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 		return "", fmt.Errorf("formatting generated code: %v\n%s", err, b.String())
 	}
 	return string(src), nil
+}
+
+// codecTypes writes the AddType calls of Rpc_Register: the parameter struct
+// and the result type of every rpc method the package declares, so the
+// engine can register them with its wire codec. Interface results carry
+// their dynamic type, which the engine registers itself.
+func (g *pkgGen) codecTypes(b *strings.Builder, entities []*entity) {
+	seen := map[string]bool{}
+	add := func(t string) {
+		if !seen[t] {
+			seen[t] = true
+			fmt.Fprintf(b, "\t%s.AddType[%s](codec)\n", g.net, t)
+		}
+	}
+	for _, e := range entities {
+		if !e.local {
+			continue
+		}
+		for _, m := range e.methods() {
+			sig := m.fn.Type().(*types.Signature)
+			if sig.Params().Len() > 0 {
+				add(m.params(e))
+			}
+			if sig.Results().Len() == 1 && !types.IsInterface(sig.Results().At(0).Type()) {
+				add(g.p.typeString(sig.Results().At(0).Type()))
+			}
+		}
+	}
 }
 
 type pkgGen struct {
@@ -561,13 +606,17 @@ func (g *pkgGen) paramsStruct(b *strings.Builder, name string, sig *types.Signat
 }
 
 // ids writes the id constants of methods, continuing base (the base's
-// _last constant, or "" when the base chain has no such methods).
-func (g *pkgGen) ids(b *strings.Builder, prefix string, ms []string, base string) {
+// _last constant, or "" when the base chain has no such methods). Remote
+// ids (neg) count down from -1 (D90).
+func (g *pkgGen) ids(b *strings.Builder, prefix string, ms []string, base string, neg bool) {
 	if len(ms) == 0 {
 		fmt.Fprintf(b, "\nconst %slast = %s\n", prefix, base)
 		return
 	}
 	first := "iota + 1"
+	if neg {
+		first = "-(iota + 1)"
+	}
 	if base != "" {
 		first += " + " + base
 	}
@@ -582,7 +631,7 @@ func (g *pkgGen) ids(b *strings.Builder, prefix string, ms []string, base string
 	fmt.Fprintf(b, "\t%slast = %s%s\n)\n", prefix, prefix, ms[len(ms)-1])
 }
 
-// entity writes the parameter structs, ids and dispatch helper of e.
+// entity writes the server parameter structs and ids of e.
 func (g *pkgGen) entity(b *strings.Builder, e *entity) error {
 	if !e.hasRPC {
 		return nil
@@ -599,19 +648,56 @@ func (g *pkgGen) entity(b *strings.Builder, e *entity) error {
 	if e.base != nil && e.base.hasRPC {
 		base = g.qual(e.base) + "Rpc_id_" + e.base.name + "_last"
 	}
-	g.ids(b, "Rpc_id_"+e.name+"_", ms, base)
-
-	if dispatchHelper(e) {
-		fmt.Fprintf(b, "\n// Rpc_Dispatch_%s calls the rpc method of %s with the given id on e.\n", e.name, e.name)
-		fmt.Fprintf(b, "// Derived entities of other packages dispatch the methods they inherit\n// from %s through it.\n", e.name)
-		fmt.Fprintf(b, "func Rpc_Dispatch_%s(e %s, method int, data any) (any, bool) {\n\tswitch method {\n", e.name, e.name)
-		for _, fn := range e.meth {
-			fmt.Fprintf(b, "\tcase Rpc_id_%s_%s:\n", e.name, srvName(fn))
-			g.call(b, "e", "rpc_"+e.name+"_"+srvName(fn)+"_params", fn)
-		}
-		fmt.Fprintf(b, "\t}\n\treturn nil, false\n}\n")
-	}
+	g.ids(b, "Rpc_id_"+e.name+"_", ms, base, false)
 	return nil
+}
+
+// dispatch writes Rpc_Dispatch_<E>: the server and remote methods e declares,
+// by id, for derived entities of other packages.
+func (g *pkgGen) dispatch(b *strings.Builder, e *entity) {
+	if !dispatchHelper(e) {
+		return
+	}
+	fmt.Fprintf(b, "\n// Rpc_Dispatch_%s calls the rpc method of %s with the given id on e.\n", e.name, e.name)
+	fmt.Fprintf(b, "// Derived entities of other packages dispatch the methods they inherit\n// from %s through it.\n", e.name)
+	fmt.Fprintf(b, "func Rpc_Dispatch_%s(e %s, method int, data any) (any, bool) {\n\tswitch method {\n", e.name, e.name)
+	for _, m := range e.methods() {
+		fmt.Fprintf(b, "\tcase %s:\n", m.id(e))
+		g.call(b, "e", m.params(e), m.fn)
+	}
+	fmt.Fprintf(b, "\t}\n\treturn nil, false\n}\n")
+}
+
+// method is a server (rpc_) or remote (rpc_remote_) method of an entity.
+type method struct {
+	fn     *types.Func
+	remote bool
+}
+
+func (m method) name() string {
+	if m.remote {
+		return "remote_" + remName(m.fn)
+	}
+	return srvName(m.fn)
+}
+
+// id is the id constant of m declared by a, unqualified.
+func (m method) id(a *entity) string { return "Rpc_id_" + a.name + "_" + m.name() }
+
+// params is the parameter struct of m declared by a.
+func (m method) params(a *entity) string { return "rpc_" + a.name + "_" + m.name() + "_params" }
+
+// methods returns the server, then the remote methods e declares: every
+// one of them is dispatched (D90).
+func (e *entity) methods() []method {
+	var out []method
+	for _, fn := range e.meth {
+		out = append(out, method{fn: fn})
+	}
+	for _, fn := range e.remote {
+		out = append(out, method{fn: fn, remote: true})
+	}
+	return out
 }
 
 // call writes the body that checks data and calls fn on recv.
@@ -657,15 +743,15 @@ func pathString(vs []*types.Var) string {
 	return strings.Join(s, ".")
 }
 
-// entry writes the dispatch table entry of the concrete entity e: the rpc
-// methods of its whole chain under their declaring entity's ids.
+// entry writes the dispatch table entry of the concrete entity e: the server
+// and remote methods of its whole chain under their declaring entity's ids.
 func (g *pkgGen) entry(b *strings.Builder, e *entity) error {
 	fmt.Fprintf(b, "\t\t_%sType.Id: %s.RpcFuncsMap{\n", e.name, g.net)
 	for _, a := range e.chain() {
 		q := g.qual(a)
-		for _, fn := range a.meth {
-			m := srvName(fn)
-			fmt.Fprintf(b, "\t\t\t%sRpc_id_%s_%s: func(id %s.Id, data any) (any, bool) {\n", q, a.name, m, g.ecs)
+		for _, am := range a.methods() {
+			fn := am.fn
+			fmt.Fprintf(b, "\t\t\t%s%s: func(id %s.Id, data any) (any, bool) {\n", q, am.id(a), g.ecs)
 			fmt.Fprintf(b, "\t\t\t\te, ok := %s.MakeRef[%s](id).Load()\n", g.ecs, e.name)
 			fmt.Fprintf(b, "\t\t\t\tif !ok {\n\t\t\t\t\treturn nil, false\n\t\t\t\t}\n")
 			vs := path(e, a)
@@ -677,7 +763,7 @@ func (g *pkgGen) entry(b *strings.Builder, e *entity) error {
 					recv = "e." + pathString(vs)
 				}
 				var body strings.Builder
-				g.call(&body, recv, "rpc_"+a.name+"_"+m+"_params", fn)
+				g.call(&body, recv, am.params(a), fn)
 				b.WriteString(indent(body.String(), "\t\t"))
 			} else {
 				// An rpc method of another package is unexported: call it
@@ -690,7 +776,7 @@ func (g *pkgGen) entry(b *strings.Builder, e *entity) error {
 						return fmt.Errorf("%s.%s: the base %s is reached through the unexported field %s of another package", e.name, fn.Name(), a.name, v.Name())
 					}
 				}
-				fmt.Fprintf(b, "\t\t\t\treturn %sRpc_Dispatch_%s(e.%s, %sRpc_id_%s_%s, data)\n", q, a.name, pathString(vs), q, a.name, m)
+				fmt.Fprintf(b, "\t\t\t\treturn %sRpc_Dispatch_%s(e.%s, %s%s, data)\n", q, a.name, pathString(vs), q, am.id(a))
 			}
 			fmt.Fprintf(b, "\t\t\t},\n")
 		}
@@ -762,7 +848,7 @@ func (g *pkgGen) proxy(b *strings.Builder, e *entity) error {
 	if e.base != nil && e.base.hasRem {
 		base = g.qual(e.base) + "Rpc_id_" + e.base.name + "_remote_last"
 	}
-	g.ids(b, "Rpc_id_"+e.name+"_remote_", ms, base)
+	g.ids(b, "Rpc_id_"+e.name+"_remote_", ms, base, true)
 	return nil
 }
 
@@ -796,7 +882,7 @@ func schemaHash(entities []*entity) uint64 {
 		}
 		for _, a := range e.chain() {
 			for i, fn := range a.remote {
-				write("remote", e, a, fn, a.remFirst+i+1)
+				write("remote", e, a, fn, -(a.remFirst + i + 1))
 			}
 		}
 	}

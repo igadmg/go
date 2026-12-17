@@ -872,14 +872,21 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 	fmt.Fprintf(b, "\t}\n\treturn &%s{\n\t\tBaseInputScheme: %s(name, %s.MakeRef[%s](s.Id)),\n\t}\n}\n",
 		inputSchemeType(e, "default"), g.qn("MakeBaseInputScheme"), g.qEcs(), e.name)
 
+	extra, err := g.additionalInput()
+	if err != nil {
+		return err
+	}
 	fmt.Fprintf(b, "\nfunc (s %s) SelectInputScheme(name string) {\n\ts.%s.SelectInputScheme(s.CreateInputScheme(name))\n", e.name, field)
 	writeInputCascade(g, b, e, "SelectInputScheme")
+	extra.write(b, "SelectInputScheme")
 	b.WriteString("}\n")
 	fmt.Fprintf(b, "\nfunc (s %s) EnableInputScheme() {\n\ts.%s.EnableInputScheme()\n", e.name, field)
 	writeInputCascade(g, b, e, "EnableInputScheme")
+	extra.write(b, "EnableInputScheme")
 	b.WriteString("}\n")
 	fmt.Fprintf(b, "\nfunc (s %s) DisableInputScheme() {\n\ts.%s.DisableInputScheme()\n", e.name, field)
 	writeInputCascade(g, b, e, "DisableInputScheme")
+	extra.write(b, "DisableInputScheme")
 	b.WriteString("}\n")
 
 	for _, name := range names {
@@ -1281,6 +1288,106 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 			}
 		}
 	}
+}
+
+// additionalInputHook is the method an entity declares to add input children
+// the cascade cannot find: gogen-gog's AdditionalInputEntites.
+const additionalInputHook = "AdditionalInputEntites"
+
+// additionalInput is an entity's AdditionalInputEntites hook: the generated
+// Select/Enable/DisableInputScheme pass the same call to each value it yields.
+type additionalInput struct {
+	ref     bool            // the hook yields ecs.Ref[T]: skip invalid refs, call T
+	methods map[string]bool // the input methods the yielded value has
+}
+
+// additionalInput reads the entity's AdditionalInputEntites hook, if any.
+//
+// gogen-gog's hook yielded ecs.Id and looked each id up through
+// ecs.Interface. GONE has no lookup from a raw id to an entity (D29), so the
+// hook yields ecs.Ref[T] of an entity with an input scheme, or any value
+// with Select/Enable/DisableInputScheme methods (an interface such as the
+// engine's InputSchemeSelector/InputScehemeController). Only the methods the
+// value has are called, as the original called only the interfaces the
+// entity implemented.
+func (g *inputGen) additionalInput() (*additionalInput, error) {
+	fn := methodOf(g.e.typ, additionalInputHook)
+	if fn == nil {
+		return nil, nil
+	}
+	bad := func(format string, args ...any) error {
+		return fmt.Errorf("%s.%s: %s", g.e.name, additionalInputHook, fmt.Sprintf(format, args...))
+	}
+	sig := fn.Type().(*types.Signature)
+	if sig.Params().Len() != 0 || sig.Results().Len() != 1 {
+		return nil, bad("must be func() iter.Seq[T]")
+	}
+	elem, ok := seqElem(sig.Results().At(0).Type())
+	if !ok {
+		return nil, bad("must return iter.Seq[T], not %s", sig.Results().At(0).Type())
+	}
+	if named, ok := elem.(*types.Named); ok && named.Obj().Name() == "Id" &&
+		named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "ecs" {
+		return nil, bad("yields ecs.Id: GONE has no lookup from an id to an entity (D29); yield ecs.Ref[T] or a value with the input scheme methods")
+	}
+	h := &additionalInput{methods: map[string]bool{}}
+	if target, ref := refTarget(elem); target != nil && ref {
+		if !g.hasInput(target) {
+			return nil, bad("yields ecs.Ref[%s], which has no input scheme", target.Obj().Name())
+		}
+		h.ref = true
+		for _, m := range inputMethods {
+			h.methods[m] = true
+		}
+		return h, nil
+	}
+	// A same-package entity's input methods are generated in this run, so the
+	// materialized view does not have them yet.
+	named, _ := elem.(*types.Named)
+	sameEntity := named != nil && named.Obj().Pkg() == g.e.pkg && g.samePackage[named]
+	for _, m := range inputMethods {
+		h.methods[m] = sameEntity || hasMethod(elem, m)
+	}
+	if !h.methods["SelectInputScheme"] && !h.methods["EnableInputScheme"] && !h.methods["DisableInputScheme"] {
+		return nil, bad("yields %s, which has none of SelectInputScheme/EnableInputScheme/DisableInputScheme", elem)
+	}
+	return h, nil
+}
+
+var inputMethods = []string{"SelectInputScheme", "EnableInputScheme", "DisableInputScheme"}
+
+// write emits the loop over the hook for one of the input methods.
+func (h *additionalInput) write(b *strings.Builder, method string) {
+	if h == nil || !h.methods[method] {
+		return
+	}
+	arg := "()"
+	if method == "SelectInputScheme" {
+		arg = "(name)"
+	}
+	fmt.Fprintf(b, "\tfor c := range s.%s() {\n", additionalInputHook)
+	if h.ref {
+		fmt.Fprintf(b, "\t\tif c.IsValid() {\n\t\t\tc.Get().%s%s\n\t\t}\n", method, arg)
+	} else {
+		fmt.Fprintf(b, "\t\tc.%s%s\n", method, arg)
+	}
+	b.WriteString("\t}\n")
+}
+
+// seqElem returns T of iter.Seq[T] or of func(yield func(T) bool).
+func seqElem(t types.Type) (types.Type, bool) {
+	sig, ok := t.Underlying().(*types.Signature)
+	if !ok || sig.Params().Len() != 1 || sig.Results().Len() != 0 {
+		return nil, false
+	}
+	yield, ok := sig.Params().At(0).Type().Underlying().(*types.Signature)
+	if !ok || yield.Params().Len() != 1 || yield.Results().Len() != 1 {
+		return nil, false
+	}
+	if r, ok := yield.Results().At(0).Type().Underlying().(*types.Basic); !ok || r.Kind() != types.Bool {
+		return nil, false
+	}
+	return yield.Params().At(0).Type(), true
 }
 
 // refTarget returns the entity type behind ecs.Ref[T] or *T.

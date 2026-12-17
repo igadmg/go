@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"reflect"
 	"sort"
 
 	"ecs"
@@ -39,6 +40,10 @@ var ErrStaleIds = errors.New("net: the call carries ids of an older id epoch: th
 // ErrNoRpc is the answer to a call of an entity type or rpc method this
 // peer does not have, or of an entity it cannot find.
 var ErrNoRpc = errors.New("net: no such rpc or entity")
+
+// ErrNoCaller is the answer of a Remote proxy that has no transport: the
+// call went nowhere.
+var ErrNoCaller = errors.New("net: the remote proxy has no caller (RemoteCaller)")
 
 // CheckEpoch returns ErrStaleIds when epoch, sent with a call, is not the
 // current id epoch of this process (D80).
@@ -67,8 +72,28 @@ func (m RpcTypeFuncsMap) Dispatch(epoch uint64, id ecs.Id, method int, data any)
 	return res, nil
 }
 
-// Codec is the caller's codec. The generated code does not inspect it; it is
-// passed through so an engine can register parameter and result types.
+// Merge adds the tables of other packages' Rpc_Register to m, so one table
+// dispatches the calls of every package. The methods of an entity type that
+// both have are joined.
+func (m RpcTypeFuncsMap) Merge(others ...RpcTypeFuncsMap) {
+	for _, o := range others {
+		for typ, funcs := range o {
+			to := m[typ]
+			if to == nil {
+				to = RpcFuncsMap{}
+				m[typ] = to
+			}
+			for id, fn := range funcs {
+				to[id] = fn
+			}
+		}
+	}
+}
+
+// Codec is the caller's codec. The generated code does not encode with it:
+// Rpc_Register records the rpc schema hash of its package and the types
+// the calls carry (AddType), which the engine registers with its own wire
+// codec (Types).
 //
 // Rpc_Register records the rpc schema hash of its package (Rpc_SchemaHash)
 // in the codec. Rpc ids are numbered by method name and continue the ids of
@@ -77,6 +102,36 @@ func (m RpcTypeFuncsMap) Dispatch(epoch uint64, id ecs.Id, method int, data any)
 // and refuses a peer whose hash CheckSchema rejects.
 type Codec struct {
 	schemas map[string]uint64 // package path -> Rpc_SchemaHash
+	types   []reflect.Type
+	seen    map[reflect.Type]bool
+}
+
+// AddType records T, a parameter struct or a result type of an rpc method:
+// the value a call carries. The parameter structs are unexported, so only
+// the generated Rpc_Register of their package can name them. A nil codec
+// records nothing.
+func AddType[T any](c *Codec) {
+	if c == nil {
+		return
+	}
+	t := reflect.TypeFor[T]()
+	if c.seen[t] {
+		return
+	}
+	if c.seen == nil {
+		c.seen = map[reflect.Type]bool{}
+	}
+	c.seen[t] = true
+	c.types = append(c.types, t)
+}
+
+// Types returns the recorded types in the order Rpc_Register added them:
+// the order is the same on peers built from the same code.
+func (c *Codec) Types() []reflect.Type {
+	if c == nil {
+		return nil
+	}
+	return append([]reflect.Type(nil), c.types...)
 }
 
 // AddSchema records the rpc schema hash of the package pkg. A nil codec
@@ -159,9 +214,11 @@ func (r *Remote) EcsRemapIds(fn func(ecs.Id) ecs.Id) { r.Id = fn(r.Id) }
 // EcsCloneIds does nothing: a Remote is a value.
 func (r *Remote) EcsCloneIds() {}
 
+// Call sends one call through Caller; a proxy without one answers
+// ErrNoCaller.
 func (r Remote) Call(method int, params any) (any, error) {
 	if r.Caller == nil {
-		return nil, nil
+		return nil, ErrNoCaller
 	}
 	return r.Caller.Call(r.Id, r.Epoch, method, params)
 }

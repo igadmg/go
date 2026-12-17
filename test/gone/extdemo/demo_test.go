@@ -6,6 +6,7 @@ import (
 
 	"ecs"
 	"gamemath/vector2"
+	gonenet "gone.ext/net"
 )
 
 func TestGogLifecycle(t *testing.T) {
@@ -48,6 +49,43 @@ func TestNetDispatch(t *testing.T) {
 	}
 	if p.Toy.A != 2 {
 		t.Fatalf("rpc_Damage did not mutate the component: %d", p.Toy.A)
+	}
+}
+
+// loopback is a transport whose other peer is this process: a call goes
+// through the generated proxy, the RemoteCaller and Dispatch to the entity.
+type loopback struct{ table gonenet.RpcTypeFuncsMap }
+
+func (l loopback) Call(id ecs.Id, epoch uint64, method int, params any) (any, error) {
+	return l.table.Dispatch(epoch, id, method, params)
+}
+
+func TestNetRoundTrip(t *testing.T) {
+	w := NewMainWorld()
+	defer w.Destroy()
+
+	p := NewPlayer(&w.Player, 7, "toy", ecs.Ref[Player]{})
+	var codec gonenet.Codec
+	r := Remote_Player{gonenet.Remote{Id: p.Id, Epoch: ecs.IdEpoch(), Caller: loopback{Rpc_Register(&codec)}}}
+
+	if got, err := r.Damage(5); err != nil || got != 2 {
+		t.Fatalf("Damage = %v, %v, want 2", got, err)
+	}
+	// rpc_remote_ is dispatched on the receiving peer.
+	if got, err := r.Heal(3); err != nil || got != 5 {
+		t.Fatalf("Heal = %v, %v, want 5", got, err)
+	}
+	if len(codec.Types()) == 0 {
+		t.Fatal("Rpc_Register recorded no types")
+	}
+
+	stale := r
+	stale.Epoch++
+	if _, err := stale.Heal(1); err != gonenet.ErrStaleIds {
+		t.Fatalf("stale epoch: err = %v, want ErrStaleIds", err)
+	}
+	if _, err := (Remote_Player{}).Heal(1); err != gonenet.ErrNoCaller {
+		t.Fatalf("no caller: err = %v, want ErrNoCaller", err)
 	}
 }
 

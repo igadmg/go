@@ -118,6 +118,11 @@ func (e E) rpc_Two() (int, int) { return 1, 2 }
 	if err == nil {
 		t.Fatal("multi-result rpc method was accepted")
 	}
+	// A remote method is dispatched too (D90): the same limit.
+	pkg = check(t, strings.Replace(src, "rpc_Two", "rpc_remote_Two", 1))
+	if _, err := generatePackage(&packagesPackage{Name: pkg.Name(), Types: pkg}); err == nil {
+		t.Fatal("multi-result rpc_remote_ method was accepted")
+	}
 }
 
 // An abstract entity gets ids (a derived entity continues them), a proxy and
