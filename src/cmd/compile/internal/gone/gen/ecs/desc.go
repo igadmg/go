@@ -47,6 +47,24 @@ func fieldFlagsAt(st *syntax.StructType, i int) uint32 {
 	return flags
 }
 
+// optionalGroupAt returns the group name of an optional query field:
+// ecs:"optional: one" names the group "one", a bare ecs:"optional" none.
+// The group requires at least one of its fields to be present on the entity.
+func optionalGroupAt(st *syntax.StructType, i int) string {
+	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {
+		return ""
+	}
+	value, err := strconv.Unquote(st.TagList[i].Value)
+	if err != nil {
+		return ""
+	}
+	o, ok := gone.ParseECSTag(value).Lookup("optional")
+	if !ok || !o.HasValue {
+		return ""
+	}
+	return o.Value
+}
+
 // fieldTagAt returns the flags and the a:"Name" alias of field i.
 func fieldTagAt(st *syntax.StructType, i int) (flags uint32, alias string) {
 	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {

@@ -306,11 +306,16 @@ func queryFields(spec *gone.Spec, structs map[string]bool, sink gone.Sink) []que
 			sink.Errorf(f.Pos(), "ecs: query %s field %s is not a component", spec.Name(), f.Name.Value)
 			continue
 		}
-		if fieldFlagsAt(spec.Struct, i)&(flagVirtual|flagAbstract) != 0 {
+		flags := fieldFlagsAt(spec.Struct, i)
+		if flags&(flagVirtual|flagAbstract) != 0 {
 			sink.Errorf(f.Pos(), "ecs: query %s field %s: virtual and abstract apply to entity fields, not to queries (D35)", spec.Name(), f.Name.Value)
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: fieldFlagsAt(spec.Struct, i)})
+		if flags&flagOptional != 0 && !pointer {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s: optional requires a pointer field", spec.Name(), f.Name.Value)
+			continue
+		}
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: flags, optionalGroup: optionalGroupAt(spec.Struct, i)})
 	}
 	return fields
 }

@@ -61,14 +61,29 @@ type queryMatch struct {
 // entity column of the same component, or else the only column whose
 // component embeds it (D35): the row then points into the embedded part.
 // Two embedding columns and no exact one are ambiguous.
+// An optional field may be absent (the row gets nil); a named optional group
+// matches an entity only when at least one of its fields is there.
 func matchQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, supers map[string][]superRef, sink gone.Sink) []queryMatch {
 	var matches []queryMatch
+	groupIndex := map[string]int{}
+	for _, qf := range fields {
+		if qf.optionalGroup == "" {
+			continue
+		}
+		if _, ok := groupIndex[qf.optionalGroup]; !ok {
+			groupIndex[qf.optionalGroup] = len(groupIndex)
+		}
+	}
 	for _, em := range entities {
 		if em.abstract {
 			continue
 		}
 		m := queryMatch{entity: em, fields: make([]string, len(fields)), exprs: make([]string, len(fields))}
 		ok := true
+		var groupHits []int
+		if len(groupIndex) > 0 {
+			groupHits = make([]int, len(groupIndex))
+		}
 		for i, qf := range fields {
 			found, expr := "", ""
 			var sub []string
@@ -93,10 +108,26 @@ func matchQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, su
 				break
 			}
 			if found == "" {
+				if qf.flags&flagOptional != 0 {
+					// The entity has no such field: the query row gets nil.
+					continue
+				}
 				ok = false
 				break
 			}
 			m.fields[i], m.exprs[i] = found, expr
+			if qf.optionalGroup != "" {
+				groupHits[groupIndex[qf.optionalGroup]]++
+			}
+		}
+		if ok {
+			for _, hits := range groupHits {
+				if hits == 0 {
+					// A group is optional as a whole: one of its fields must exist.
+					ok = false
+					break
+				}
+			}
 		}
 		if ok {
 			matches = append(matches, m)
@@ -146,7 +177,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 
 		var conds []string
 		for j, qf := range fields {
-			if qf.pointer {
+			if qf.pointer && m.exprs[j] != "" {
 				conds = append(conds, fmt.Sprintf("e.%s == nil", m.fields[j]))
 			}
 		}
@@ -157,7 +188,11 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 		fmt.Fprintf(&b, "\t\t\t\t\tif !yield(%s{\n", name)
 		fmt.Fprintf(&b, "\t\t\t\t\t\tQuery: %s.Query{Id: e.Id},\n", alias)
 		for j, qf := range fields {
-			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: %s,\n", qf.name, m.exprs[j])
+			expr := m.exprs[j]
+			if expr == "" {
+				expr = "nil"
+			}
+			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: %s,\n", qf.name, expr)
 		}
 		b.WriteString("\t\t\t\t\t}) {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n")
 		if len(conds) > 0 {
