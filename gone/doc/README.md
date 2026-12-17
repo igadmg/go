@@ -18,6 +18,8 @@
 | [`13.save-format.md`](13.save-format.md) | формат сейва ECS: заголовок, storage-секции, Id, загрузка, версии |
 | [`14.external-generators.md`](14.external-generators.md) | внешние annotation-генераторы и драйвер `gone`: материализация, gog/net, протокол |
 | [`15.editor.md`](15.editor.md) | редактор: gonepls, манифест `.gone/overlay.json` (`GONE_OVERLAY`), расширение VS Code |
+| [`16.install.md`](16.install.md) | установка: `install.sh`/`install.ps1`, архивы и пакеты msi/pkg/deb/rpm, `gonedist` |
+| [`17.gonepls.md`](17.gonepls.md) | сборка gonepls: подмодуль `tools`, `install-gonepls.sh`, кросс-сборка, неполадки |
 
 Смежное:
 

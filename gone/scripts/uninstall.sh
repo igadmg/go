@@ -8,7 +8,8 @@
 # a typo in --prefix cannot remove an unrelated tree.
 #
 # Usage: gone/scripts/uninstall.sh [options]
-#   --prefix DIR   installed toolchain to remove (default: $HOME/.local/share/gone)
+#   --prefix DIR   installed toolchain to remove (default: the installation
+#                  this script belongs to, else $HOME/.local/share/gone)
 #   --rc FILE      remove the block from FILE instead of the recorded rc
 #   --no-shell     keep the shell init file unchanged
 #   -q, --quiet    hide progress
@@ -16,7 +17,13 @@
 
 set -eu
 
-prefix=${HOME:?}/.local/share/gone
+# Run from an installed tree (<prefix>/gone/scripts), remove that tree.
+self=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+if [ -f "$self/.gone-install" ]; then
+	prefix=$self
+else
+	prefix=${HOME:?}/.local/share/gone
+fi
 rc=
 no_shell=0
 quiet=0

@@ -6,8 +6,11 @@
 # Install GONE as a self-contained toolchain, so the checkout can be moved or
 # removed after the install. The distribution gets its own GOROOT with bin/,
 # pkg/, src/, lib/ and gone/ (querygen and gone.ext are runtime parts of the
-# toolchain). Building uses the regular rebuild.sh; --no-build installs what is
-# already in bin/ and pkg/.
+# toolchain). In a checkout, building uses the regular rebuild.sh (--no-build
+# installs what is already in bin/ and pkg/) and gone/tools/gonedist stages
+# the files a distribution has: the tracked tree, not the checkout's build
+# outputs. Run from an unpacked GONE archive (gonedist, see
+# gone/doc/16.install.md), it installs that tree as it is.
 #
 # The default prefix is $HOME/.local/share/gone. The installer also adds
 # GOROOT and the prefix's bin/ to the shell init file. No root is needed and
@@ -92,6 +95,12 @@ done
 
 [ -f "$root/src/make.bash" ] || die "not a GONE source tree: $root"
 [ -f "$root/VERSION" ] || die "not a GONE source tree (no VERSION): $root"
+# An unpacked archive carries the gonedist marker and is already built.
+from_dist=0
+if [ -f "$root/.gone-dist" ]; then
+	from_dist=1
+	no_build=1
+fi
 [ "$no_shell" -eq 0 ] || [ -z "$rc" ] ||
 	die "--rc and --no-shell cannot be used together"
 
@@ -233,7 +242,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [ "$no_build" -eq 1 ]; then
+if [ "$from_dist" -eq 1 ]; then
+	:
+elif [ "$no_build" -eq 1 ]; then
 	[ -f "$root/bin/go" ] || [ -f "$root/bin/go.exe" ] ||
 		die "the toolchain is not built; run gone/scripts/rebuild.sh or drop --no-build"
 else
@@ -254,7 +265,7 @@ for _cmd in gofmt gone gonefmt; do
 		die "the toolchain has no bin/$_cmd; run gone/scripts/rebuild.sh"
 done
 
-if [ "$no_gonepls" -eq 0 ]; then
+if [ "$no_gonepls" -eq 0 ] && [ "$from_dist" -eq 0 ]; then
 	if [ ! -e "$root/bin/gonepls" ] && [ ! -e "$root/bin/gonepls.exe" ]; then
 		if [ -f "$root/tools/gopls/gonepls/main.go" ]; then
 			"$root/gone/scripts/install-gonepls.sh" ||
@@ -271,25 +282,42 @@ stage=$(mktemp -d "$(dirname -- "$prefix")/.gone-install.XXXXXX") ||
 chmod 755 "$stage" || die "cannot set permissions on the staging directory"
 note "copying the toolchain to $stage"
 
-# The same tree a binary distribution of Go ships, plus gone/: querygen and
-# gone.ext are loaded from GOROOT at build time. The git checkout, test
-# tasks and tools/ submodule are not part of the installed toolchain.
-for _item in bin pkg src lib api doc misc test gone VERSION go.env LICENSE PATENTS codereview.cfg; do
-	[ -e "$root/$_item" ] || die "missing from the source tree: $root/$_item"
-	cp -R "$root/$_item" "$stage/$_item" ||
-		die "cannot copy $_item to the staging directory"
-done
-if [ "$no_gonepls" -eq 1 ]; then
-	rm -f "$stage/bin/gonepls" "$stage/bin/gonepls.exe"
+if [ "$from_dist" -eq 1 ]; then
+	# An archive is a distribution already: copy it whole.
+	cp -R "$root/." "$stage/" || die "cannot copy $root to the staging directory"
+	rm -f "$stage/.gone-install"
+	if [ "$no_gonepls" -eq 1 ]; then
+		rm -f "$stage/bin/gonepls" "$stage/bin/gonepls.exe"
+	fi
+else
+	# The same tree a binary distribution of Go ships, plus gone/: querygen
+	# and gone.ext are loaded from GOROOT at build time. gonedist copies the
+	# files git tracks (not the submodules), the files cmd/dist generates,
+	# and the binaries this checkout built; ignored outputs such as .gone/
+	# manifests or test binaries stay behind.
+	_gobin="$root/bin/go"
+	[ -x "$_gobin" ] || _gobin="$root/bin/go.exe"
+	# The options are parsed: the positional parameters carry gonedist's,
+	# so a prefix with spaces stays one argument.
+	set -- -reuse -stage "$stage"
+	[ "$quiet" -eq 1 ] && set -- "$@" -q
+	[ "$no_gonepls" -eq 1 ] && set -- "$@" -no-gonepls
+	(cd "$root" && env -u GOFLAGS -u GOOS -u GOARCH GOROOT="$root" GO111MODULE=off GOTOOLCHAIN=local \
+		"$_gobin" run ./gone/tools/gonedist "$@") ||
+		die "cannot stage the toolchain"
 fi
 
 # Check the staged tree before it replaces anything. At this point its go
 # command must find the staged GOROOT, not the checkout it was built in.
-_stage_goroot=$(env -u GOROOT "$stage/bin/go" env GOROOT 2>/dev/null || true)
-if [ "$_stage_goroot" != "$stage" ]; then
+_stage_go=$stage/bin/go
+[ -x "$_stage_go" ] || _stage_go=$stage/bin/go.exe
+_stage_goroot=$(env -u GOROOT "$_stage_go" env GOROOT 2>/dev/null || true)
+# -ef, not string equality: the go command may spell the same directory
+# differently (a resolved symlink, a Windows path under MSYS).
+if [ -z "$_stage_goroot" ] || ! [ "$_stage_goroot/VERSION" -ef "$stage/VERSION" ]; then
 	die "the staged go does not find its GOROOT at $stage (got: ${_stage_goroot:-nothing})"
 fi
-_version=$("$stage/bin/go" version 2>/dev/null || true)
+_version=$("$_stage_go" version 2>/dev/null || true)
 [ -n "$_version" ] || die "the staged go does not run"
 
 {

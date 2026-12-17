@@ -84,11 +84,21 @@ Pure-Go поведение не изменилось: `goneProcess` работа
 ## Установка
 
 ```sh
-gone/scripts/install.sh            # собрать и установить в ~/.local/share/gone
+gone/scripts/install.sh            # macOS, Linux: собрать и установить в ~/.local/share/gone
 ```
 
-Скрипт пересобирает тулчейн (`rebuild.sh`), копирует самодостаточный
-дистрибутив (`bin/`, `pkg/`, `src/`, `lib/`, `gone/`) в `--prefix`
+```powershell
+powershell -ExecutionPolicy Bypass -File gone\scripts\install.ps1   # Windows: в %LOCALAPPDATA%\Programs\Gone
+```
+
+Готовые дистрибутивы — архивы и пакеты msi (Windows), pkg (macOS), deb и
+rpm (Linux) — собирает `gone/scripts/dist.sh` (`gone/tools/gonedist`):
+[`doc/16.install.md`](doc/16.install.md). Ниже — про `install.sh`;
+`install.ps1` устроен так же.
+
+Скрипт пересобирает тулчейн (`rebuild.sh`), раскладывает самодостаточный
+дистрибутив (`bin/`, `pkg/`, `src/`, `lib/`, `gone/`; файлы, которые
+отслеживает git, без игнорируемых) в `--prefix`
 (по умолчанию `$HOME/.local/share/gone`) и добавляет в init-файл shell блок
 с `GOROOT` и `PATH`. В новом shell команды `go`, `gofmt`, `gone`, `gonefmt`,
 `gonepls` идут из установленного GONE; исходное дерево после установки можно
@@ -99,7 +109,8 @@ gone/scripts/install.sh            # собрать и установить в ~
 `GONE_TOOLCHAIN` не нужна. Уже открытый VS Code нужно полностью перезапустить.
 
 Опции: `--prefix DIR`, `--no-build` (взять уже собранное), `--no-gonepls`,
-`--no-shell`, `--rc FILE`, `--quiet`. Удалить установку вместе с блоком в
+`--no-shell`, `--rc FILE`, `--quiet`. Из распакованного архива скрипт
+ничего не собирает и ставит его как есть. Удалить установку вместе с блоком в
 init-файле:
 
 ```sh
@@ -149,9 +160,10 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 
 | Путь | Назначение |
 |---|---|
-| `gone/doc/` | документация `00`–`15`, см. ниже |
-| `gone/scripts/` | установка: `install.sh`, `uninstall.sh`; сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
+| `gone/doc/` | документация `00`–`17`, см. ниже |
+| `gone/scripts/` | установка: `install.sh`, `uninstall.sh`, `install.ps1`, `uninstall.ps1`, `install-gonepls.sh`; дистрибутивы: `dist.sh`; сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
 | `gone/tools/querygen/` | глобальная query-фаза (`zz_gone_queries.go`); её запускает драйвер `gone` и `ecs-querygen.sh` |
+| `gone/tools/gonedist/` | сборка дистрибутивов: кросс-сборка, архивы, msi/pkg/deb/rpm ([`doc/16.install.md`](doc/16.install.md)) |
 | `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net}-gen` |
 | `gone/patches/` | снимки `git format-patch` коммитов `gone` (`sync-upstream.sh --snapshot`) |
 | `gone/hooks.manifest` | список всех правок upstream-файлов |
@@ -300,5 +312,8 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
   генераторы и драйвер `gone`: материализация, gog/net, протокол.
 - [`doc/15.editor.md`](doc/15.editor.md) — редактор: gonepls, манифест
   `.gone/overlay.json`, расширение VS Code.
+- [`doc/16.install.md`](doc/16.install.md) — установка, архивы и пакеты
+  msi/pkg/deb/rpm, `gonedist`.
+- [`doc/17.gonepls.md`](doc/17.gonepls.md) — как собрать gonepls.
 
 Оглавление с краткими описаниями — [`doc/README.md`](doc/README.md).

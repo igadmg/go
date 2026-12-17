@@ -20,10 +20,16 @@ fi
 
 # node reads the path relative to its cwd: Git Bash rewrites /c/... only in
 # arguments, so run it from the extension folder.
-id=$(cd "$src" && node -e 'const d=require("./package.json");console.log(d.publisher+"."+d.name+"-"+d.version)')
+ext=$(cd "$src" && node -e 'const d=require("./package.json");console.log(d.publisher+"."+d.name)')
+id=$ext-$(cd "$src" && node -e 'console.log(require("./package.json").version)')
+
+# Drop earlier copies: older versions, and gone.gone-* from before the
+# publisher was igadmg. Two copies would both start gonepls.
+for old in "$HOME/.vscode/extensions/$ext"-* "$HOME/.vscode/extensions/gone.gone"-*; do
+	[ -d "$old" ] && rm -rf "$old"
+done
 
 dst="$HOME/.vscode/extensions/$id"
-rm -rf "$dst"
 mkdir -p "$dst"
 # Only what a VSIX would carry: the bundle has no runtime node_modules.
 for f in package.json language-configuration.json README.md NOTICE.md LICENSE images out syntaxes snippets; do
