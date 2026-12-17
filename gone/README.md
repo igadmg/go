@@ -285,6 +285,11 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
 Скрипт делает rebase, проверяет хуки и прогоняет тесты. Сеть он не трогает
 вообще: `git fetch upstream --tags` выполняется тобой отдельно и явно.
 
+Каждая версия GONE — отдельная ветка `gone-A.B.C` по версии upstream Go
+(сейчас `gone-1.27.5`); релизы — теги `goneA.B.C.N`, где `N` — внутренняя
+версия GONE (`gone1.27.5.0`). Скрипт запускают на ветке текущей версии: он
+создаёт ветку новой. Подробно — [`doc/03.upstream-sync.md`](doc/03.upstream-sync.md).
+
 ## Документация
 
 - [`doc/00.architecture.md`](doc/00.architecture.md) — устройство форка и
