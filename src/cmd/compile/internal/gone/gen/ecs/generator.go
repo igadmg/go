@@ -121,11 +121,12 @@ func (em *entityMeta) pos() syntax.Pos {
 }
 
 type queryField struct {
-	name    string
-	expr    string
-	key     string
-	pointer bool
-	flags   uint32
+	name          string
+	expr          string
+	key           string
+	pointer       bool
+	flags         uint32
+	optionalGroup string // ecs:"optional: <group>": at least one field of the group must be present
 }
 
 type queryMeta struct {

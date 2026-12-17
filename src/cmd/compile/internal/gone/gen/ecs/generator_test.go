@@ -223,3 +223,93 @@ type Empty entity {
 		}
 	}
 }
+
+// An optional query field does not make its component required: the row is
+// emitted with nil instead. Fields sharing an optional group are optional
+// together, but at least one of them must be present (the old gogen rule
+// the input module relies on).
+func TestQueryOptionalFields(t *testing.T) {
+	src := `package demo
+
+import "ecs"
+
+type Pos struct{ X int }
+type Name struct{ S string }
+type Extra struct{}
+
+type WithName entity {
+	Pos  *Pos
+	Name *Name
+}
+
+type Plain entity {
+	Pos *Pos
+}
+
+type WithExtra entity {
+	Pos   *Pos
+	Extra *Extra
+}
+
+type OptionalQuery query {
+	Pos  *Pos
+	Name *Name ` + "`ecs:\"optional\"`" + `
+}
+
+type AnyQuery query {
+	Pos   *Pos
+	Name  *Name  ` + "`ecs:\"optional: any\"`" + `
+	Extra *Extra ` + "`ecs:\"optional: any\"`" + `
+}
+`
+	f := parse(t, src)
+	plan := gone.NewPlan([]*syntax.File{f})
+	plan.Lower(new(testSink))
+	sink := new(testSink)
+	ctx := &gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}
+	p := collectPackage(ctx, sink)
+	if sink.err != "" {
+		t.Fatalf("collect: %s", sink.err)
+	}
+
+	find := func(name string) *queryMeta {
+		for _, q := range p.queries {
+			if q.spec.Name() == name {
+				return q
+			}
+		}
+		t.Fatalf("query %s not found", name)
+		return nil
+	}
+
+	matches := func(name string) map[string]queryMatch {
+		qm := find(name)
+		out := map[string]queryMatch{}
+		for _, m := range matchQuery(qm.spec, qm.fields, p.entities, p.supers, sink) {
+			out[m.entity.name] = m
+		}
+		return out
+	}
+
+	opt := matches("OptionalQuery")
+	if len(opt) != 3 {
+		t.Fatalf("OptionalQuery matched %d entities, want 3 (every entity with Pos)", len(opt))
+	}
+	if opt["WithName"].exprs[1] != "e.Name" {
+		t.Errorf("WithName.Name expr = %q", opt["WithName"].exprs[1])
+	}
+	if opt["Plain"].exprs[1] != "" || opt["Plain"].fields[1] != "" {
+		t.Errorf("Plain should have a nil Name: fields=%q exprs=%q", opt["Plain"].fields[1], opt["Plain"].exprs[1])
+	}
+
+	any := matches("AnyQuery")
+	if len(any) != 2 {
+		t.Fatalf("AnyQuery matched %d entities, want WithName+WithExtra", len(any))
+	}
+	if _, ok := any["Plain"]; ok {
+		t.Error("Plain has neither Name nor Extra and must not match the optional group")
+	}
+	if any["WithName"].exprs[1] == "" || any["WithExtra"].exprs[2] == "" {
+		t.Errorf("group fields were not filled: WithName=%q WithExtra=%q", any["WithName"].exprs[1], any["WithExtra"].exprs[2])
+	}
+}
