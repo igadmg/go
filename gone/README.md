@@ -65,7 +65,7 @@ MD5-схема, generation-манифест версий и save/load storage, q
 Быстрый запуск ECS-примера:
 
 ```sh
-gone/scripts/rebuild.sh     # после pull: пересобрать bin/go и pkg/tool
+gone/scripts/rebuild.sh     # после pull: пересобрать тулчейн
 gone/scripts/ecs-demo.sh
 gone/scripts/ecs-dump.sh    # сгенерированный код примера
 gone/scripts/ecs-bench.sh   # 10k entities: update + query
@@ -80,6 +80,31 @@ gone/scripts/ext-demo.sh    # materialize + gog/net + gone test
 Pure-Go поведение не изменилось: `goneProcess` работает только на пакетах,
 где есть GONE-декларации или аннотированные генераторы. Подробнее —
 [`doc/06.roadmap.md`](doc/06.roadmap.md).
+
+## Установка
+
+```sh
+gone/scripts/install.sh            # собрать и установить в ~/.local/share/gone
+```
+
+Скрипт пересобирает тулчейн (`rebuild.sh`), копирует самодостаточный
+дистрибутив (`bin/`, `pkg/`, `src/`, `lib/`, `gone/`) в `--prefix`
+(по умолчанию `$HOME/.local/share/gone`) и добавляет в init-файл shell блок
+с `GOROOT` и `PATH`. В новом shell команды `go`, `gofmt`, `gone`, `gonefmt`,
+`gonepls` идут из установленного GONE; исходное дерево после установки можно
+удалить. Root не нужен. Скрипт рассчитан на POSIX sh (macOS, Linux).
+
+На macOS блок также выставляет `GOROOT` через `launchctl`: его видит VS Code,
+запущенный из Dock, и находит по нему GONE и gonepls. Отдельная
+`GONE_TOOLCHAIN` не нужна. Уже открытый VS Code нужно полностью перезапустить.
+
+Опции: `--prefix DIR`, `--no-build` (взять уже собранное), `--no-gonepls`,
+`--no-shell`, `--rc FILE`, `--quiet`. Удалить установку вместе с блоком в
+init-файле:
+
+```sh
+$HOME/.local/share/gone/gone/scripts/uninstall.sh
+```
 
 ## Сборка и запуск
 
@@ -125,7 +150,7 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | Путь | Назначение |
 |---|---|
 | `gone/doc/` | документация `00`–`15`, см. ниже |
-| `gone/scripts/` | сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
+| `gone/scripts/` | установка: `install.sh`, `uninstall.sh`; сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
 | `gone/tools/querygen/` | глобальная query-фаза (`zz_gone_queries.go`); её запускает драйвер `gone` и `ecs-querygen.sh` |
 | `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net}-gen` |
 | `gone/patches/` | снимки `git format-patch` коммитов `gone` (`sync-upstream.sh --snapshot`) |
