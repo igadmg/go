@@ -82,6 +82,23 @@ type driver struct {
 	// It is empty when the query phase produced nothing.
 	queryOverlay string
 
+	// earlyQueries asks generate to make the query overlay before the
+	// run's go list (D94): build, test and run, whose final go command gets
+	// it, so that the final build finds the packages generate compiled.
+	earlyQueries bool
+
+	// genQueries reports that generate runs with a query overlay made
+	// before its go list (D94): genOverlay is its file ("" when the query
+	// phase produced nothing), genReplace its map keyed by normPath,
+	// genMeta the fingerprint of the ECS meta files it was made from and
+	// genDigest the digest of its files.
+	genQueries bool
+	genOverlay string
+	genReplace map[string]string
+	genFiles   map[string]string // genReplace with the keys as querygen wrote them
+	genMeta    string
+	genDigest  string
+
 	// overlayPaths are the per-round materialization overlays. They are merged
 	// into ide-overlay.json for the editor, which reads one manifest.
 	overlayPaths []string
@@ -482,6 +499,8 @@ func (d *driver) goList(dir string, patterns []string, deps, export bool) ([]*li
 	if export {
 		args = append(args, "-export")
 	}
+	// The query overlay of generate (D94); empty outside generate.
+	args = append(args, d.genOverlayArgs()...)
 	args = append(args, patterns...)
 	out, err := d.goOutputIn(dir, args...)
 	if err != nil {

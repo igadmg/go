@@ -1180,3 +1180,100 @@ func TestRunListStandsIn(t *testing.T) {
 		t.Fatal("generatorListFromRun stood in after a generated file changed")
 	}
 }
+
+// A build makes the query overlay before its go list (D94): generate
+// compiles the packages with their query files, and the final build finds
+// them in the go build cache.
+func TestEarlyQueries(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds querygen")
+	}
+	root := t.TempDir()
+	write := func(name, data string) {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	// The query is declared in lib, the world in app: querygen gives app a
+	// query file.
+	write("lib/lib.gone", "package lib\n\nimport \"ecs\"\n\ntype H struct{ HP int }\n\ntype LibQuery query {\n\tH *H\n}\n")
+	write("app/app.gone", "package app\n\nimport (\n\t\"ecs\"\n\n\t\"example.com/m/lib\"\n)\n\ntype E entity {\n\tH *lib.H\n}\n\ntype W world {\n\tE\n}\n")
+	setGoEnv(t)
+	t.Setenv("GOCACHE", t.TempDir())
+	cfg, err := loadConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir(), cfg: cfg, earlyQueries: true}
+
+	// No meta file is on disk yet: the go list writes them, and the run
+	// makes the overlay again and lists with it.
+	if err := d.generate([]string{"./..."}); err != nil {
+		t.Fatal(err)
+	}
+	if !d.genQueries || d.genOverlay == "" {
+		t.Fatal("generate ran without the query overlay")
+	}
+	if d.queryOverlay != d.genOverlay {
+		t.Fatalf("query overlay of the final build = %q, want generate's %q", d.queryOverlay, d.genOverlay)
+	}
+	queries := filepath.Join(root, "app", "zz_gone_queries.go")
+	if real := d.genFile(queries); real == queries {
+		t.Fatalf("no query file for app in %v", d.genFiles)
+	}
+
+	// The final build compiles nothing: generate compiled every package
+	// with its query file.
+	cmd := d.command("build", "-x", "-overlay="+d.queryOverlay, "./...")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	for line := range strings.Lines(string(out)) {
+		if strings.Contains(line, "compile") && strings.Contains(line, "example.com/m/") {
+			t.Fatalf("the final build compiled again:\n%s", out)
+		}
+	}
+
+	// A second build: the meta files are as they were, querygen is not
+	// run at the end.
+	d.queryOverlay = ""
+	if err := d.generate([]string{"./..."}); err != nil {
+		t.Fatal(err)
+	}
+	if d.queryOverlay == "" || d.queryOverlay != d.genOverlay {
+		t.Fatalf("second run: query overlay %q, generate's %q", d.queryOverlay, d.genOverlay)
+	}
+
+	// gone generate (no final build) does not make the overlay first.
+	d.earlyQueries = false
+	if err := d.generate([]string{"./..."}); err != nil {
+		t.Fatal(err)
+	}
+	if d.genQueries {
+		t.Fatal("gone generate made the query overlay before its go list")
+	}
+}
+
+// A package with a query file that does not compile makes generate go on
+// without the query overlay (D94).
+func TestQueryFileErrors(t *testing.T) {
+	dir := filepath.Join("C:", "m", "app")
+	replace := map[string]string{normPath(filepath.Join(dir, "zz_gone_queries.go")): "q.go"}
+	bad := &listPackage{Dir: dir, GoFiles: []string{"app.go", "zz_gone_queries.go"}, Error: &struct {
+		Err string `json:"Err"`
+	}{"compile error"}}
+	good := &listPackage{Dir: dir, GoFiles: []string{"app.go", "zz_gone_queries.go"}}
+	other := &listPackage{Dir: filepath.Join("C:", "m", "lib"), GoFiles: []string{"lib.go"}, Error: bad.Error}
+	if !queryFileErrors([]*listPackage{good, bad}, replace) {
+		t.Error("a package with a query file and an error was not reported")
+	}
+	if queryFileErrors([]*listPackage{good, other}, replace) {
+		t.Error("an error in a package without a query file was reported")
+	}
+}

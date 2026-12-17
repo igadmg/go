@@ -107,6 +107,8 @@ func goneProcess(m *posMap, noders []*noder) {
 			// keys materialized packages by their real import path.
 			if err := gone.WriteMaterialized(files, dir, materializePkgPath()); err != nil {
 				sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
+			} else {
+				materializeDone()
 			}
 		}
 		return
@@ -152,6 +154,8 @@ func goneProcess(m *posMap, noders []*noder) {
 		}
 		if err := gone.WriteMaterialized(plan.Files, dir, materializePkgPath()); err != nil {
 			sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
+		} else {
+			materializeDone()
 		}
 	}
 }
@@ -436,4 +440,19 @@ func goneCheckTypes(m *posMap) {
 			gone.CheckBitsType(spec, f, info, sink)
 		}
 	}
+}
+
+// materializeDone ends a -gone-materialize compile once the view is written
+// (D93). The driver reads only the view and its manifest; the type check and
+// the back end would build an object file nobody uses, and for a large
+// package they are nearly all of the time. The view comes before the type
+// check anyway, so a package that refers to what an external generator has
+// not produced yet is materialized just the same.
+//
+// The compile leaves no object file, so the go command reports the build
+// as failed. A -gone-materialize build is never a cache hit (DF14), and the
+// driver goes by the manifest, not by the exit status.
+var materializeDone = func() {
+	base.FlushErrors()
+	base.Exit(0)
 }

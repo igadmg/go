@@ -61,10 +61,11 @@ type overlay struct {
 // materialized ones. Imports are not materialized: a generator reads them
 // from export data.
 //
-// The materialize build may fail in the final type check (user code can
-// already refer to a symbol an external generator has not produced yet). That
-// is not an error here: the compiler writes the artifact before the type
-// check. A missing manifest is an error.
+// The materialize build always fails: the compiler stops as soon as the view
+// is written (D93), before the type check, and leaves no object file. That is
+// not an error here, and user code that already refers to a symbol an
+// external generator has not produced yet is materialized just the same. A
+// missing manifest is an error.
 //
 // Materialization is a dump build, so the go command never caches it (DF14).
 // The driver caches it per package instead: a package is materialized into
@@ -165,9 +166,9 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 // build that it imports, directly or not, are done: its materialize build
 // compiles them, and it may use what they declare.
 //
-// A package that already refers to a symbol from a generator cannot be
-// type-checked before that generator has run, but the compiler writes the
-// materialized artifact before the type check. A package that failed is
+// The compiler writes the view before the type check (D93), so a package
+// that refers to what a generator has not produced yet still materializes.
+// A package that failed (its build compiles what it imports) is
 // tried again after the others, in passes, while a pass makes progress. A
 // real syntax error makes no progress and is reported after the last pass.
 func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string]string, matRoot, objRoot, blank string) (map[string]*materializedPackage, error) {
@@ -296,8 +297,8 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked m
 }
 
 // materializePackage builds one package with -gone-materialize and reads
-// its manifest. A type-check error after the artifact was written is fine:
-// the compiler writes materialize.json before the full check.
+// its manifest. The build fails once the view is written (the compiler stops
+// there, D93): the manifest, not the exit status, says whether it worked.
 //
 // The build sees the generated files as they are: a package may use what a
 // generator made. When that fails, it is tried again with the generated
@@ -330,7 +331,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 		err := cmd.Run()
 		return out.String(), err
 	}
-	out, runErr := build("")
+	out, runErr := build(d.genOverlay)
 	data, err := os.ReadFile(manifestName)
 	if err != nil && blank != "" {
 		// Report the first failure if this one fails too: it is the
@@ -439,7 +440,7 @@ func (d *driver) depExports(own []*listPackage) ([]string, error) {
 	if lines, ok := d.depExportsFromRun(ownPaths, imports); ok {
 		return lines, nil
 	}
-	args := []string{"list", "-e", "-deps", "-export", "-f", "{{.ImportPath}} {{.BuildID}}"}
+	args := append([]string{"list", "-e", "-deps", "-export", "-f", "{{.ImportPath}} {{.BuildID}}"}, d.genOverlayArgs()...)
 	args = append(args, slices.Sorted(maps.Keys(imports))...)
 	out, err := d.goOutput(args...)
 	if err != nil && len(bytes.TrimSpace(out)) == 0 {
@@ -588,7 +589,7 @@ func (d *driver) packageKeys(pkgs, todo []*listPackage, exports []string) (map[s
 		sort.Strings(names)
 		var b strings.Builder
 		for _, name := range names {
-			data, err := os.ReadFile(name)
+			data, err := os.ReadFile(d.genFile(name))
 			if err != nil {
 				return "", err
 			}
@@ -723,6 +724,11 @@ func (d *driver) buildOverlay(mat []*materializedPackage, blanked map[string]str
 	if ov.Replace == nil {
 		ov.Replace = map[string]string{}
 	}
+	// The query files of generate (D94): the generators read the files of
+	// a target package through the overlay, and go list counts them.
+	for virtual, real := range d.genFiles {
+		ov.Replace[virtual] = real
+	}
 
 	for _, mp := range mat {
 		for i, f := range mp.manifest.Files {
@@ -752,7 +758,13 @@ func (d *driver) blankOverlay(blanked map[string]string) (string, error) {
 	if len(blanked) == 0 {
 		return "", nil
 	}
-	data, err := json.MarshalIndent(overlay{Replace: blanked}, "", "  ")
+	// With the query files of generate (D94): the blanked build must
+	// compile the imports as the first one did.
+	replace := maps.Clone(blanked)
+	for virtual, real := range d.genFiles {
+		replace[virtual] = real
+	}
+	data, err := json.MarshalIndent(overlay{Replace: replace}, "", "  ")
 	if err != nil {
 		return "", err
 	}

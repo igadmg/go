@@ -6,7 +6,10 @@ package main
 
 import (
 	"bytes"
+	"cmd/internal/objabi"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -55,7 +59,7 @@ func (d *driver) generate(patterns []string) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
-	listed, err := d.listRunPackages(patterns)
+	listed, err := d.listRunWithQueries(patterns)
 	if err != nil {
 		return err
 	}
@@ -285,22 +289,44 @@ func (d *driver) overlay(args []string) error {
 }
 
 // generateQueries runs the global query phase. The compiler wrote
-// 0.gone_meta.json while the packages were materialized, so the phase sees the
+// 0.gone_meta.json while the packages were compiled, so the phase sees the
 // current entities and queries of the module. querygen writes the generated
 // files below the driver cache, and the overlay makes them part of their
 // packages for the final go command: the source tree stays clean.
+//
+// A run that made the query overlay before its go list (genQueries, D94)
+// keeps it when the meta files are still those it was made from: querygen
+// would write the same files.
 func (d *driver) generateQueries() error {
-	out := filepath.Join(d.cache, "queries")
-	if err := os.RemoveAll(out); err != nil {
+	if d.genQueries {
+		if meta, err := d.metaFingerprint(); err == nil && meta == d.genMeta {
+			d.queryOverlay = d.genOverlay
+			return nil
+		}
+	}
+	name, _, err := d.runQuerygen()
+	if err != nil {
 		return err
 	}
+	d.queryOverlay = name
+	return nil
+}
+
+// runQuerygen runs querygen into the cache and writes the query overlay. It
+// returns the overlay's file and map, "" and nil when querygen generated
+// nothing.
+func (d *driver) runQuerygen() (string, map[string]string, error) {
+	out := filepath.Join(d.cache, "queries")
+	if err := os.RemoveAll(out); err != nil {
+		return "", nil, err
+	}
 	if err := os.MkdirAll(out, 0o777); err != nil {
-		return err
+		return "", nil, err
 	}
 
 	bin, err := d.buildQuerygen()
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 
 	cmd := exec.Command(bin, "-root", d.root, "-out", out)
@@ -313,10 +339,8 @@ func (d *driver) generateQueries() error {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return fmt.Errorf("querygen: %s", msg)
+		return "", nil, fmt.Errorf("querygen: %s", msg)
 	}
-
-	d.queryOverlay = ""
 
 	replace := map[string]string{}
 	err = filepath.WalkDir(out, func(path string, entry fs.DirEntry, err error) error {
@@ -335,23 +359,169 @@ func (d *driver) generateQueries() error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	if len(replace) == 0 {
-		return nil
+		return "", nil, nil
 	}
 
 	data, err := json.Marshal(overlay{Replace: replace})
 	if err != nil {
-		return err
+		return "", nil, err
 	}
 	name := filepath.Join(d.cache, "query-overlay.json")
 	if err := writeAtomic(name, data); err != nil {
-		return fmt.Errorf("writing %s: %v", name, err)
+		return "", nil, fmt.Errorf("writing %s: %v", name, err)
 	}
-	d.queryOverlay = name
+	return name, replace, nil
+}
 
-	return nil
+// listRunWithQueries lists the packages of the run (listRunPackages), with
+// the query overlay when the run asks for it (earlyQueries, D94).
+//
+// The final go command compiles every package with its query file, which
+// adds methods to its worlds: a compile without it is another compile. So
+// the go commands of generate get the overlay too, and the final build finds
+// what they compiled in the go build cache. querygen reads only the ECS meta
+// files, which are on disk before the run: the overlay is made from them
+// first. The go list compiles the packages and may rewrite a meta file (an
+// entity was added); the overlay is made again then, and the packages are
+// listed again if it changed. A package with a query file that does not
+// compile makes the run go on without the overlay, as before D94: its query
+// file may name what a generator has not produced yet, and the query phase
+// at the end makes the overlay from what generate wrote.
+func (d *driver) listRunWithQueries(patterns []string) ([]*listPackage, error) {
+	d.dropGenQueries()
+	if !d.earlyQueries || hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) || !d.makeGenQueries() {
+		return d.listRunPackages(patterns)
+	}
+	listed, err := d.listRunPackages(patterns)
+	if err != nil {
+		return nil, err
+	}
+	if meta, err := d.metaFingerprint(); err != nil || meta != d.genMeta {
+		digest := d.genDigest
+		if err != nil || !d.makeGenQueries() {
+			d.dropGenQueries()
+			return d.listRunPackages(patterns)
+		}
+		if d.genDigest != digest {
+			if listed, err = d.listRunPackages(patterns); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if queryFileErrors(listed, d.genReplace) {
+		d.dropGenQueries()
+		return d.listRunPackages(patterns)
+	}
+	return listed, nil
+}
+
+// makeGenQueries makes the query overlay of generate from the meta files on
+// disk (D94). It reports false if it could not.
+func (d *driver) makeGenQueries() bool {
+	meta, err := d.metaFingerprint()
+	if err != nil {
+		return false
+	}
+	name, replace, err := d.runQuerygen()
+	if err != nil {
+		return false
+	}
+	h := sha256.New()
+	norm := make(map[string]string, len(replace))
+	for _, virtual := range slices.Sorted(maps.Keys(replace)) {
+		data, err := os.ReadFile(replace[virtual])
+		if err != nil {
+			return false
+		}
+		fmt.Fprintf(h, "%s\x00%x\n", virtual, sha256.Sum256(data))
+		norm[normPath(virtual)] = replace[virtual]
+	}
+	d.genQueries, d.genOverlay, d.genReplace, d.genFiles = true, name, norm, replace
+	d.genMeta, d.genDigest = meta, hex.EncodeToString(h.Sum(nil))
+	return true
+}
+
+// dropGenQueries makes generate run without a query overlay.
+func (d *driver) dropGenQueries() {
+	d.genQueries, d.genOverlay, d.genReplace, d.genFiles, d.genMeta, d.genDigest = false, "", nil, nil, "", ""
+}
+
+// genOverlayArgs returns the -overlay flag of the go commands of generate:
+// the query overlay (D94), if there is one.
+func (d *driver) genOverlayArgs() []string {
+	if d.genOverlay == "" {
+		return nil
+	}
+	return []string{"-overlay=" + d.genOverlay}
+}
+
+// genFile returns the file to read for the package file name: the query
+// file the overlay maps it to (D94), or name itself.
+func (d *driver) genFile(name string) string {
+	if real, ok := d.genReplace[normPath(name)]; ok {
+		return real
+	}
+	return name
+}
+
+// queryFileErrors reports a package of pkgs that has a query file of
+// replace and does not compile.
+func queryFileErrors(pkgs []*listPackage, replace map[string]string) bool {
+	for _, p := range pkgs {
+		if p.Error == nil {
+			continue
+		}
+		for _, name := range p.GoFiles {
+			if _, ok := replace[normPath(filepath.Join(p.Dir, name))]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// metaFingerprint hashes the ECS meta files querygen reads: every
+// 0.gone_meta.json under the module root, walked as querygen walks.
+func (d *driver) metaFingerprint() (string, error) {
+	h := sha256.New()
+	err := filepath.WalkDir(d.root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			switch entry.Name() {
+			case ".git", "gen", "vendor":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.Name() != objabi.GoneMetaFile {
+			return nil
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%x\n", path, sha256.Sum256(data))
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// normPath is the key of a path in genReplace: the go command and the
+// driver may spell one file differently (the case of a Windows drive).
+func normPath(name string) string {
+	name = filepath.Clean(name)
+	if runtime.GOOS == "windows" {
+		name = strings.ToLower(name)
+	}
+	return name
 }
 
 // buildQuerygen builds the global query phase tool out of this toolchain. The
@@ -598,7 +768,7 @@ func (d *driver) generatorList(patterns []string) (string, error) {
 		d.genList, d.genListPatterns, d.genListChanges = name, slices.Clone(patterns), d.changes
 		return name, nil
 	}
-	args := append([]string{"list", "-e", "-json", "-export", "-deps"}, patterns...)
+	args := append(append([]string{"list", "-e", "-json", "-export", "-deps"}, d.genOverlayArgs()...), patterns...)
 	cmd := d.command(args...)
 	// As the SDK lists: without an overlay. GONE's go command compiles
 	// .gone files itself; their materialized copies would declare
@@ -913,6 +1083,7 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 	if err := d.setFlags(args); err != nil {
 		return err
 	}
+	d.earlyQueries = true
 	if err := d.generate(packagesOrCurrent(packageArgs(args, mode))); err != nil {
 		return err
 	}
@@ -925,6 +1096,7 @@ func (d *driver) run(args []string) error {
 	if err := d.setFlags(goArgs); err != nil {
 		return err
 	}
+	d.earlyQueries = true
 	if err := d.generate(packagesOrCurrent(targets)); err != nil {
 		return err
 	}

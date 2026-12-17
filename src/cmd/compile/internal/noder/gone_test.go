@@ -61,13 +61,17 @@ func f() { x := ; _ = x }
 // would read its unlowered GONE declarations as broken Go, and the driver
 // would show their parse error instead of the GONE diagnostics.
 func TestGoneMaterializeSkippedOnErrors(t *testing.T) {
-	oldCtxt, oldLang, oldMat, oldCount := base.Ctxt, base.Flag.Lang, base.Flag.GoneMaterialize, goneErrorCount
+	oldCtxt, oldLang, oldMat, oldCount, oldDone := base.Ctxt, base.Flag.Lang, base.Flag.GoneMaterialize, goneErrorCount, materializeDone
 	t.Cleanup(func() {
 		base.Ctxt = oldCtxt
 		base.Flag.Lang = oldLang
 		base.Flag.GoneMaterialize = oldMat
 		goneErrorCount = oldCount
+		materializeDone = oldDone
 	})
+	// The compile ends once the view is written (D93); record it instead.
+	done := false
+	materializeDone = func() { done = true }
 	base.Ctxt = new(obj.Link)
 	base.Ctxt.Pkgpath = "p"
 	base.Flag.Lang = "go1.27"
@@ -105,11 +109,17 @@ type E entity {
 			}
 			dir := t.TempDir()
 			base.Flag.GoneMaterialize = dir
+			done = false
 			goneProcess(new(posMap), []*noder{{file: f}})
 
 			_, err = os.Stat(filepath.Join(dir, "p", "materialize.json"))
 			if got := err == nil; got != tc.want {
 				t.Errorf("materialize.json written = %v, want %v", got, tc.want)
+			}
+			// A written view ends the compile; one with errors goes on, so
+			// the type check reports them.
+			if done != tc.want {
+				t.Errorf("compile ended after the view = %v, want %v", done, tc.want)
 			}
 		})
 	}
