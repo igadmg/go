@@ -174,12 +174,20 @@ type MaterializedFile struct {
 // preserved by the syntax printer; the file set is the one the compiler was
 // given, so a materialized package contains exactly the files selected for the
 // current GOOS/GOARCH/build tags.
-func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
+//
+// generated are the declarations the generators added (Plan.Generated):
+// they are written as generated code whatever their position (see
+// writeMaterializedFile).
+func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPath string) error {
 	pkgDir := filepath.Join(dir, sanitizePkgPath(pkgPath))
 	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
 		return err
 	}
 
+	gen := make(map[syntax.Decl]bool, len(generated))
+	for _, d := range generated {
+		gen[d] = true
+	}
 	names := dumpFileNames(files)
 	m := MaterializedManifest{
 		Format:  materializedFormat,
@@ -193,7 +201,7 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 		name := names[i]
 
 		var buf strings.Builder
-		if err := writeMaterializedFile(&buf, f); err != nil {
+		if err := writeMaterializedFile(&buf, f, gen); err != nil {
 			return err
 		}
 		if !strings.HasSuffix(buf.String(), "\n") {
@@ -220,7 +228,11 @@ func WriteMaterialized(files []*syntax.File, dir, pkgPath string) error {
 // comments of top-level declarations. The syntax printer itself drops all
 // comments, but external generators such as gog:"input" read annotations from
 // doc comments, so those must survive materialization.
-func writeMaterializedFile(w io.Writer, f *syntax.File) error {
+//
+// gen marks the declarations a generator added. Besides them, a declaration
+// at the position of one written before it is taken for generated code (the
+// declarations of lowering share the position of their entity).
+func writeMaterializedFile(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool) error {
 	if f == nil {
 		return nil
 	}
@@ -261,14 +273,29 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 		// are kept out of the source line map: their directive names
 		// <file>.gen.go, at the line and column of the entity they were
 		// generated for, so that tools can lead from generated code to it.
+		//
+		// A generator may place its declaration elsewhere than at the
+		// entity: the ecs:"a" accessors are at the field they read, which
+		// starts no declaration of the user. It is still generated code.
 		goneFile, goneLine, goneCol := "", 0, 0
+		generated := gen[d]
 		if g == nil {
-			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" {
+			// A generator that wrote no //line directive leaves its
+			// declaration in GeneratedFileName, at a line of its own text:
+			// no position of the source either.
+			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" && !(generated && pos.RelFilename() == GeneratedFileName) {
 				goneFile, goneLine = pos.RelFilename(), int(pos.RelLine())
 				key := fmt.Sprintf("%s:%d", goneFile, goneLine)
-				if seen[key] {
+				if generated || seen[key] {
 					goneFile = goneFile + ".gen.go"
 					goneCol = int(pos.RelCol())
+					// A declaration on the line of a //line directive with a
+					// column (LineCol) is at that column: the directive
+					// names the identifier it was generated for, while the
+					// declaration's own position is past "func".
+					if b := pos.Base(); goneCol > 0 && b != nil && !b.IsFileBase() && pos.Line() == b.Pos().Line() {
+						goneCol = int(b.Col())
+					}
 				} else {
 					seen[key] = true
 					if genFile == "" {
@@ -282,7 +309,11 @@ func writeMaterializedFile(w io.Writer, f *syntax.File) error {
 				goneLine = 1
 			}
 		}
-		if doc := DocText(f, d.Pos()); doc != "" {
+		// The doc comment is looked up by the line of the declaration in
+		// the file it was parsed from; a generated declaration was parsed
+		// from the generator's text, and its line there would pick up an
+		// unrelated comment of the user's file.
+		if doc := DocText(f, d.Pos()); doc != "" && !generated {
 			for _, line := range strings.Split(doc, "\n") {
 				if line == "" {
 					if _, err := fmt.Fprintln(w, "//"); err != nil {

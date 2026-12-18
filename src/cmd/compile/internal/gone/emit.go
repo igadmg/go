@@ -195,3 +195,18 @@ func Line(b *strings.Builder, pos syntax.Pos) {
 	}
 	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
 }
+
+// LineCol is Line with the column of pos: the generated declaration after it
+// starts at that column, so a tool that leads from generated code to its
+// source (gopls definition) lands on the identifier at pos, not at the start
+// of its line.
+func LineCol(b *strings.Builder, pos syntax.Pos) {
+	if !pos.IsKnown() || pos.Base() == nil {
+		return
+	}
+	name := pos.RelFilename()
+	if name == "" {
+		return
+	}
+	fmt.Fprintf(b, "//line %s:%d:%d\n", name, pos.RelLine(), pos.RelCol())
+}

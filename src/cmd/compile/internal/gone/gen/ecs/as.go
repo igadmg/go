@@ -137,7 +137,12 @@ func (*Generator) generateAs(
 					continue
 				}
 				t.generated[m.name] = field + "." + af.field
-				add(af.file, m.src)
+				// The accessor is positioned at the field it reads, so
+				// that definition of e.Field() leads to the field in the
+				// component (an imported one: to the entity).
+				var line strings.Builder
+				gone.LineCol(&line, af.pos)
+				add(af.file, line.String()+m.src)
 			}
 		}
 	}

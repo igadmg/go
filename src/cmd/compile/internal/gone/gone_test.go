@@ -757,7 +757,7 @@ func TestWriteMaterialized(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if err := WriteMaterialized(files, dir, "example.com/p"); err != nil {
+	if err := WriteMaterialized(files, nil, dir, "example.com/p"); err != nil {
 		t.Fatalf("WriteMaterialized: %v", err)
 	}
 
@@ -831,7 +831,7 @@ const Single = 3
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	if err := writeMaterializedFile(&b, f); err != nil {
+	if err := writeMaterializedFile(&b, f, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
@@ -869,7 +869,7 @@ func TestWriteMaterializedGeneratedLine(t *testing.T) {
 	f.DeclList = append(f.DeclList, d)
 
 	var b strings.Builder
-	if err := writeMaterializedFile(&b, f); err != nil {
+	if err := writeMaterializedFile(&b, f, nil); err != nil {
 		t.Fatal(err)
 	}
 	out := b.String()
@@ -882,6 +882,45 @@ func TestWriteMaterializedGeneratedLine(t *testing.T) {
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "g.gone", out, 0); err != nil {
 		t.Fatalf("materialized file is not valid Go: %v\n%s", err, out)
+	}
+}
+
+// TestWriteMaterializedFieldLine guards the directive of a generated
+// declaration placed at a field (the ecs:"a" accessors, gone.LineCol): it is
+// generated code although the field starts no declaration, at the column of
+// the field name, and takes no doc comment of the user's file.
+func TestWriteMaterializedFieldLine(t *testing.T) {
+	f, err := syntax.Parse(syntax.NewFileBase("g.gone"), strings.NewReader("package p\n\n// X is the component.\ntype X struct {\n\t// Player is a field.\n\tPlayer int\n}\n"), nil, nil, syntax.SaveComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := f.DeclList[0].(*syntax.TypeDecl).Type.(*syntax.StructType).FieldList[0]
+	var b strings.Builder
+	b.WriteString("package p\n\n")
+	LineCol(&b, field.Pos())
+	b.WriteString("func (x X) Player() int {\n\treturn x.Player\n}\n")
+	decls, err := ParseGenerated(b.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.DeclList = append(f.DeclList, decls...)
+
+	var out strings.Builder
+	if err := writeMaterializedFile(&out, f, map[syntax.Decl]bool{decls[0]: true}); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if want := "\n//line g.gone.gen.go:6:2\nfunc (x X) Player() int"; !strings.Contains(got, want) {
+		t.Errorf("materialized file lacks %q:\n%s", want, got)
+	}
+	if want := "//line g.gone:4\ntype X struct"; !strings.Contains(got, want) {
+		t.Errorf("the component's own directive changed:\n%s", got)
+	}
+	if strings.Count(got, "// X is the component.") != 1 || strings.Contains(got, "Player is a field") {
+		t.Errorf("doc comments copied onto the generated declaration:\n%s", got)
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "g.gone", got, 0); err != nil {
+		t.Fatalf("materialized file is not valid Go: %v\n%s", err, got)
 	}
 }
 
