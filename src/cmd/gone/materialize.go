@@ -36,7 +36,16 @@ type materializedManifest struct {
 type materializedFile struct {
 	Source string `json:"source"`
 	Output string `json:"output"`
+	// Generated is, for a plain .go source a generator added declarations
+	// to, the file of those declarations alone (relative to the package
+	// directory, slash-separated).
+	Generated string `json:"generated,omitempty"`
 }
+
+// generatedPartPrefix starts the virtual file that adds to a package the
+// declarations generated for the types of its plain .go source
+// zz_gone_generated_<base>.go.
+const generatedPartPrefix = "zz_gone_generated_"
 
 // materializedPackage is one package the compiler wrote for external tools.
 type materializedPackage struct {
@@ -391,6 +400,11 @@ func reuseMaterialized(p *listPackage, root string) (*materializedPackage, error
 	for _, f := range m.Files {
 		if _, err := os.Stat(filepath.Join(dir, f.Output)); err != nil {
 			return nil, err
+		}
+		if f.Generated != "" {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(f.Generated))); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &materializedPackage{pkg: p, dir: dir, manifest: m}, nil
@@ -758,6 +772,23 @@ func (d *driver) buildOverlay(mat []*materializedPackage, blanked map[string]str
 	for _, mp := range mat {
 		for i, f := range mp.manifest.Files {
 			if !strings.HasSuffix(f.Source, ".gone") {
+				// A plain .go source is read from disk, not as its
+				// materialized copy: what the generators declared for its
+				// types (EcsRemapIds of a struct of a .go file) is a file
+				// of its own. go list does not get this overlay, only the
+				// editor reads it (writeIdeOverlay).
+				if f.Generated == "" || !strings.HasSuffix(f.Source, ".go") {
+					continue
+				}
+				virtual := filepath.Join(mp.pkg.Dir, generatedPartPrefix+f.Source)
+				if _, err := os.Stat(virtual); err == nil {
+					return nil, fmt.Errorf("%s already exists; remove it before running gone generate", virtual)
+				}
+				real := filepath.Join(mp.dir, filepath.FromSlash(f.Generated))
+				if _, err := os.Stat(real); err != nil {
+					return nil, fmt.Errorf("materialized file %s: %v", real, err)
+				}
+				ov.Replace[virtual] = real
 				continue
 			}
 			base := strings.TrimSuffix(f.Source, ".gone")

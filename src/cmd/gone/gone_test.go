@@ -167,6 +167,68 @@ func TestBuildOverlay(t *testing.T) {
 	}
 }
 
+// The declarations generated for a type of a plain .go source are a virtual
+// file of the package: the editor reads the .go source from disk, and would
+// miss the methods its .gone files call (EcsCloneIds of a struct of a .go
+// file). The .go source itself is not replaced and gets no Gone entry.
+func TestBuildOverlayGeneratedPart(t *testing.T) {
+	cache := t.TempDir()
+	pkgDir := t.TempDir()
+	matDir := filepath.Join(cache, "mat")
+	if err := os.MkdirAll(filepath.Join(matDir, "_gen"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	writeFile := func(name, data string) {
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(filepath.Join(matDir, "view.go"), "package p\n")
+	writeFile(filepath.Join(matDir, "layout.go"), "package p\n")
+	writeFile(filepath.Join(matDir, "_gen", "layout.go"), "package p\n\nfunc (c *L) EcsCloneIds() {}\n")
+	writeFile(filepath.Join(pkgDir, "view.gone"), "package p\n")
+	writeFile(filepath.Join(pkgDir, "layout.go"), "package p\n\ntype L struct{}\n")
+	writeFile(filepath.Join(pkgDir, "plain.go"), "package p\n")
+
+	d := &driver{cache: cache}
+	mp := &materializedPackage{
+		pkg: &listPackage{Dir: pkgDir, ImportPath: "example.com/p", Name: "p"},
+		dir: matDir,
+		manifest: materializedManifest{
+			Format:  2,
+			Package: "example.com/p",
+			Files: []materializedFile{
+				{Source: "view.gone", Output: "view.go"},
+				{Source: "layout.go", Output: "layout.go", Generated: "_gen/layout.go"},
+				{Source: "plain.go", Output: "plain.go"},
+			},
+		},
+	}
+	ov, err := d.buildOverlay([]*materializedPackage{mp}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	virtual := filepath.Join(pkgDir, generatedPartPrefix+"layout.go")
+	if got, want := ov.Replace[virtual], filepath.Join(matDir, "_gen", "layout.go"); got != want {
+		t.Errorf("Replace[%s] = %q, want %q", virtual, got, want)
+	}
+	for _, name := range []string{"layout.go", "plain.go"} {
+		if real, ok := ov.Replace[filepath.Join(pkgDir, name)]; ok {
+			t.Errorf("the source %s is replaced by %s", name, real)
+		}
+	}
+	if len(ov.Replace) != 2 || len(ov.Gone) != 1 {
+		t.Errorf("overlay = %+v, want the .gone file and the generated part", ov)
+	}
+
+	// A file of the package with the virtual name is an error, as for the
+	// materialized .gone files.
+	writeFile(virtual, "package p\n")
+	if _, err := d.buildOverlay([]*materializedPackage{mp}, nil); err == nil {
+		t.Errorf("buildOverlay accepted an existing %s", virtual)
+	}
+}
+
 // A package's materialize key changes with its own sources and with the
 // sources and export data of what it imports, but not with generated files
 // or with a package of the round it does not import; an undone edit gives

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"cmd/compile/internal/syntax"
@@ -163,7 +164,18 @@ type MaterializedManifest struct {
 type MaterializedFile struct {
 	Source string `json:"source"`
 	Output string `json:"output"`
+	// Generated is set for a plain .go source a generator added
+	// declarations to: a file, relative to the package directory, with
+	// those declarations alone and the imports they use. Output has them
+	// too, so the directory stays the whole package; a tool that reads the
+	// .go source itself, not Output (the editor), adds Generated to it.
+	Generated string `json:"generated,omitempty"`
 }
+
+// materializedGenDir is the directory, below the package directory, of the
+// Generated files. The go command ignores a directory whose name starts
+// with "_", so the package directory stays one package.
+const materializedGenDir = "_gen"
 
 // WriteMaterialized writes the package after lowering and generation to
 // <dir>/<pkgPath>/ as plain Go, plus materialize.json describing the mapping
@@ -210,10 +222,26 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		if err := writeFileAtomic(filepath.Join(pkgDir, name), []byte(buf.String())); err != nil {
 			return err
 		}
-		m.Files = append(m.Files, MaterializedFile{
+		mf := MaterializedFile{
 			Source: materializedSourceName(f, i),
 			Output: name,
-		})
+		}
+		if !strings.HasSuffix(mf.Source, GoneFileExt) {
+			var gb strings.Builder
+			if ok, err := writeGeneratedPart(&gb, f, gen); err != nil {
+				return err
+			} else if ok {
+				genDir := filepath.Join(pkgDir, materializedGenDir)
+				if err := os.MkdirAll(genDir, 0o777); err != nil {
+					return err
+				}
+				if err := writeFileAtomic(filepath.Join(genDir, name), []byte(gb.String())); err != nil {
+					return err
+				}
+				mf.Generated = materializedGenDir + "/" + name
+			}
+		}
+		m.Files = append(m.Files, mf)
 	}
 
 	data, err := json.MarshalIndent(m, "", "  ")
@@ -358,6 +386,104 @@ func writeMaterializedFile(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool
 		}
 	}
 	return closeGroup()
+}
+
+// writeGeneratedPart writes the declarations the generators added to f, a
+// plain .go source, with the imports of f they name, and reports whether
+// there were any. The editor reads the .go source from disk, not its
+// materialized copy: the methods generated for a type declared there are
+// added to the package as a file of their own.
+func writeGeneratedPart(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool) (bool, error) {
+	if f == nil || f.PkgName == nil {
+		return false, nil
+	}
+	var decls []syntax.Decl
+	used := make(map[string]bool)
+	for _, d := range f.DeclList {
+		if !gen[d] {
+			continue
+		}
+		if _, ok := d.(*syntax.ImportDecl); ok {
+			continue
+		}
+		decls = append(decls, d)
+		syntax.Inspect(d, func(n syntax.Node) bool {
+			if name, ok := n.(*syntax.Name); ok {
+				used[name.Value] = true
+			}
+			return true
+		})
+	}
+	if len(decls) == 0 {
+		return false, nil
+	}
+	if _, err := fmt.Fprintf(w, "package %s\n\n", f.PkgName.Value); err != nil {
+		return false, err
+	}
+	for _, d := range f.DeclList {
+		imp, ok := d.(*syntax.ImportDecl)
+		if !ok || imp.Path == nil {
+			continue
+		}
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil {
+			continue
+		}
+		name := ""
+		if imp.LocalPkgName != nil {
+			name = imp.LocalPkgName.Value
+		}
+		local := name
+		if local == "" {
+			local = PackageName(path)
+		}
+		// Generated code names a package by the name the file imports it
+		// by, never through "." or "_".
+		if local == "_" || local == "." || !used[local] {
+			continue
+		}
+		if name != "" {
+			_, err = fmt.Fprintf(w, "import %s %s\n", name, imp.Path.Value)
+		} else {
+			_, err = fmt.Fprintf(w, "import %s\n", imp.Path.Value)
+		}
+		if err != nil {
+			return false, err
+		}
+		used[local] = false // once, if the file imports it twice
+	}
+	var open *syntax.Group
+	for _, d := range decls {
+		kw, g := materializedGroup(d)
+		if g != open {
+			if open != nil {
+				if _, err := fmt.Fprintln(w, ")"); err != nil {
+					return false, err
+				}
+			}
+			if g != nil {
+				if _, err := fmt.Fprintf(w, "%s (\n", kw); err != nil {
+					return false, err
+				}
+			}
+			open = g
+		}
+		if _, err := fmt.Fprintln(w); err != nil {
+			return false, err
+		}
+		if _, err := syntax.Fprint(w, d, 0); err != nil {
+			return false, err
+		}
+		if _, err := fmt.Fprintln(w); err != nil {
+			return false, err
+		}
+	}
+	if open != nil {
+		if _, err := fmt.Fprintln(w, ")"); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // materializedGroup returns the keyword and group of a grouped const, var or

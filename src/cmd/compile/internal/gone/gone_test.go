@@ -795,6 +795,81 @@ func TestWriteMaterialized(t *testing.T) {
 	}
 }
 
+// TestWriteMaterializedGeneratedPart guards the declarations generated for a
+// type of a plain .go source: the editor reads that source from disk, so they
+// are also written as a file of their own (Generated, below _gen, which the
+// go command skips), with the imports they name and no others. A .gone
+// source has none: its materialized copy is what the editor reads.
+func TestWriteMaterializedGeneratedPart(t *testing.T) {
+	parseAs := func(name, src string) *syntax.File {
+		f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		return f
+	}
+	plain := parseAs("layout.go", "package p\n\nimport (\n\tc \"ecs\"\n\t\"fmt\"\n\t_ \"embed\"\n)\n\ntype L struct{ r c.Ref[int] }\n\nfunc (l L) S() string { return fmt.Sprint(l.r) }\n")
+	view := parseAs("view.gone", "package p\n\ntype V struct{ L L }\n")
+	genL, err := ParseGenerated("package p\n\nfunc (x *L) EcsCloneIds() {}\n\nfunc (x *L) EcsRemapIds(fn func(c.Id) c.Id) { x.r.Id = fn(x.r.Id) }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	genV, err := ParseGenerated("package p\n\nfunc (x *V) EcsCloneIds() { x.L.EcsCloneIds() }\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain.DeclList = append(plain.DeclList, genL...)
+	view.DeclList = append(view.DeclList, genV...)
+
+	dir := t.TempDir()
+	if err := WriteMaterialized([]*syntax.File{plain, view}, append(genL, genV...), dir, "example.com/p"); err != nil {
+		t.Fatalf("WriteMaterialized: %v", err)
+	}
+	pkgDir := filepath.Join(dir, "example.com_p")
+	data, err := os.ReadFile(filepath.Join(pkgDir, "materialize.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m MaterializedManifest
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatalf("materialize.json: %v\n%s", err, data)
+	}
+	want := []MaterializedFile{
+		{Source: "layout.go", Output: "layout.go", Generated: "_gen/layout.go"},
+		{Source: "view.gone", Output: "view.go"},
+	}
+	if !slices.Equal(m.Files, want) {
+		t.Fatalf("manifest files = %+v, want %+v", m.Files, want)
+	}
+
+	src, err := os.ReadFile(filepath.Join(pkgDir, "_gen", "layout.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(src)
+	for _, want := range []string{"package p\n", "import c \"ecs\"\n", "func (x *L) EcsCloneIds()", "func (x *L) EcsRemapIds("} {
+		if !strings.Contains(got, want) {
+			t.Errorf("generated part lacks %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"fmt", "embed", "func (l L) S()", "type L"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("generated part has %q:\n%s", unwanted, got)
+		}
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), "layout.go", src, 0); err != nil {
+		t.Errorf("generated part is not valid Go: %v\n%s", err, src)
+	}
+	// The package directory keeps the whole package.
+	full, err := os.ReadFile(filepath.Join(pkgDir, "layout.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(full), "func (x *L) EcsCloneIds()") {
+		t.Errorf("materialized layout.go lost its generated methods:\n%s", full)
+	}
+}
+
 // A grouped declaration keeps its group when materialized: a const group's
 // iota and implicit repetition depend on it.
 func TestWriteMaterializedGroups(t *testing.T) {

@@ -234,6 +234,7 @@ func (d *driver) writeIdeOverlay() error {
 			maps.Copy(merged.Gone, old.Gone)
 		}
 	}
+	var rounds []overlay
 	for _, path := range d.overlayPaths {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -243,6 +244,25 @@ func (d *driver) writeIdeOverlay() error {
 		if err := json.Unmarshal(data, &ov); err != nil {
 			continue
 		}
+		rounds = append(rounds, ov)
+	}
+	// The generated part of a plain .go source (buildOverlay) of a package
+	// this run materialized is the one of this run: a source that lost its
+	// generated declarations must not keep the old part.
+	materialized := make(map[string]bool)
+	for _, ov := range rounds {
+		for virtual := range ov.Replace {
+			if strings.HasPrefix(filepath.Base(virtual), "zz_gone_materialized_") {
+				materialized[filepath.Dir(virtual)] = true
+			}
+		}
+	}
+	for virtual := range merged.Replace {
+		if strings.HasPrefix(filepath.Base(virtual), generatedPartPrefix) && materialized[filepath.Dir(virtual)] {
+			delete(merged.Replace, virtual)
+		}
+	}
+	for _, ov := range rounds {
 		maps.Copy(merged.Replace, ov.Replace)
 		maps.Copy(merged.Gone, ov.Gone)
 	}
@@ -250,6 +270,16 @@ func (d *driver) writeIdeOverlay() error {
 	for source := range merged.Gone {
 		if _, err := os.Stat(source); err != nil {
 			delete(merged.Gone, source)
+		}
+	}
+	// Nor a .go source that no longer exists.
+	for virtual := range merged.Replace {
+		base := filepath.Base(virtual)
+		if !strings.HasPrefix(base, generatedPartPrefix) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(filepath.Dir(virtual), strings.TrimPrefix(base, generatedPartPrefix))); err != nil {
+			delete(merged.Replace, virtual)
 		}
 	}
 	// A round numbers its virtual files anew. Older rounds left aliases for the
