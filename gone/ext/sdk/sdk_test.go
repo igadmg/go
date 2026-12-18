@@ -23,21 +23,21 @@ func TestSplitPatterns(t *testing.T) {
 func TestReadOverlay(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Join(dir, "overlay.json")
-	data := `{"Replace":{"/p/zz.go":"/cache/p.go"},"Gone":{"/p/p.gone":"/p/zz.go"}}`
+	data := `{"Replace":{"/p/zz.go":"/cache/p.go","/p/0.gen_x.go":"/cache/out/p/0.gen_x.go"},"Gone":{"/p/p.gone":"/p/zz.go"},"Build":{"/p/0.gen_x.go":"/cache/out/p/0.gen_x.go"}}`
 	if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	replace, gone, err := readOverlay(name)
+	ov, err := readOverlay(name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if replace["/p/zz.go"] != "/cache/p.go" || gone["/p/p.gone"] != "/p/zz.go" {
-		t.Fatalf("readOverlay = %v, %v", replace, gone)
+	if ov.Replace["/p/zz.go"] != "/cache/p.go" || ov.Gone["/p/p.gone"] != "/p/zz.go" || ov.Build["/p/0.gen_x.go"] != "/cache/out/p/0.gen_x.go" {
+		t.Fatalf("readOverlay = %+v", ov)
 	}
 
-	replace, gone, err = readOverlay("")
-	if err != nil || len(replace) != 0 || len(gone) != 0 {
-		t.Fatalf("empty overlay = %v, %v, %v", replace, gone, err)
+	ov, err = readOverlay("")
+	if err != nil || ov.Replace == nil || ov.Gone == nil || ov.Build == nil || len(ov.Replace)+len(ov.Gone)+len(ov.Build) != 0 {
+		t.Fatalf("empty overlay = %+v, %v", ov, err)
 	}
 }
 

@@ -54,6 +54,10 @@ const stateVersion = 1
 type generatorState struct {
 	Version int                          `json:"version"`
 	Files   map[string]map[string]string `json:"files"` // import path -> file -> sha256
+	// Cached maps the import path of a package whose files are in the
+	// cache (D98) to its directory: the files are added to it by the
+	// overlay, under that directory.
+	Cached map[string]string `json:"cached,omitempty"`
 }
 
 // generate materializes the packages of patterns (package patterns or .go
@@ -61,6 +65,16 @@ type generatorState struct {
 func (d *driver) generate(patterns []string) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
+	}
+	// The generator output in the cache is part of its packages from the
+	// first go list on (D98).
+	prev, err := d.loadState()
+	if err != nil {
+		return err
+	}
+	d.loadOut(prev)
+	if (d.cfg.cacheOutput() || len(d.outFiles) > 0) && hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) {
+		return fmt.Errorf("GOFLAGS has -overlay: the generator output in the cache (%s \"output\": %q) needs the driver's", configFile, outputCache)
 	}
 	listed, err := d.listRunWithQueries(patterns)
 	if err != nil {
@@ -76,10 +90,6 @@ func (d *driver) generate(patterns []string) error {
 		}
 	}
 
-	prev, err := d.loadState()
-	if err != nil {
-		return err
-	}
 	next := &generatorState{Version: stateVersion, Files: map[string]map[string]string{}}
 	produced := map[string]string{}
 
@@ -143,26 +153,20 @@ func (d *driver) generate(patterns []string) error {
 				if err := validateGenerated(gen, p, f); err != nil {
 					return err
 				}
-				name := filepath.Join(p.Dir, f.Name)
 				sum := hashBytes([]byte(f.Content))
-				old, err := os.ReadFile(name)
-				if err := checkWritable(name, old, err); err != nil {
+				if err := d.writeGenerated(p, f, sum); err != nil {
 					return err
-				}
-				if err == nil && hashBytes(old) == sum {
-					// Keep the file (and its mtime) so the go build cache stays
-					// warm; the content is already what the generator produced.
-				} else if err := writeAtomic(name, []byte(f.Content)); err != nil {
-					return fmt.Errorf("writing %s: %v", name, err)
-				} else {
-					d.runListStale = true
-					d.changes++
-					fmt.Fprintf(os.Stderr, "gone: %s: wrote %s\n", f.Package, f.Name)
 				}
 				if next.Files[f.Package] == nil {
 					next.Files[f.Package] = map[string]string{}
 				}
 				next.Files[f.Package][f.Name] = sum
+				if d.cfg.cacheOutput() {
+					if next.Cached == nil {
+						next.Cached = map[string]string{}
+					}
+					next.Cached[f.Package] = p.Dir
+				}
 			}
 		}
 		// Before the next round reads them: a file this round no longer
@@ -187,6 +191,12 @@ func (d *driver) generate(patterns []string) error {
 	for pkg, files := range prev.Files {
 		if _, ok := known[pkg]; !ok {
 			next.Files[pkg] = files
+			if dir := prev.Cached[pkg]; dir != "" {
+				if next.Cached == nil {
+					next.Cached = map[string]string{}
+				}
+				next.Cached[pkg] = dir
+			}
 		}
 	}
 	saved = true
@@ -199,11 +209,17 @@ func (d *driver) generate(patterns []string) error {
 			if p := known[pkg]; p != nil {
 				for name := range files {
 					d.fastGenerated = append(d.fastGenerated, filepath.Join(p.Dir, name))
+					if st.Cached[pkg] != "" {
+						d.fastGenerated = append(d.fastGenerated, d.outPath(pkg, name))
+					}
 				}
 			}
 		}
 	}
 	if err := d.generateQueries(); err != nil {
+		return err
+	}
+	if err := d.finalOverlay(); err != nil {
 		return err
 	}
 
@@ -306,12 +322,26 @@ func (d *driver) writeIdeOverlay() error {
 			delete(merged.Replace, virtual)
 		}
 	}
-	// The query phase output is part of the package the editor sees.
+	// The generator output in the cache (D98) is the one of this run: the
+	// files of every package with output there are in outFiles.
+	out := filepath.Join(d.cache, outDir) + string(filepath.Separator)
+	for virtual, real := range merged.Replace {
+		if strings.HasPrefix(real, out) {
+			delete(merged.Replace, virtual)
+		}
+	}
+	maps.Copy(merged.Replace, d.outFiles)
+	// The query phase output is part of the package the editor sees; the
+	// overlay of the final build has the generator output in the cache too.
+	// Both are what a generator run by hand lists with (Build).
 	if d.queryOverlay != "" {
 		if data, err := os.ReadFile(d.queryOverlay); err == nil {
 			var ov overlay
 			if err := json.Unmarshal(data, &ov); err == nil {
 				maps.Copy(merged.Replace, ov.Replace)
+				if len(ov.Replace) > 0 {
+					merged.Build = ov.Replace
+				}
 			}
 		}
 	}
@@ -497,27 +527,39 @@ func (d *driver) makeGenQueries() bool {
 	}
 	d.genQueries, d.genOverlay, d.genReplace, d.genFiles = true, name, norm, replace
 	d.genMeta, d.genDigest = meta, hex.EncodeToString(h.Sum(nil))
+	if err := d.updateRunOverlay(); err != nil {
+		d.dropGenQueries()
+		return false
+	}
 	return true
 }
 
 // dropGenQueries makes generate run without a query overlay.
 func (d *driver) dropGenQueries() {
 	d.genQueries, d.genOverlay, d.genReplace, d.genFiles, d.genMeta, d.genDigest = false, "", nil, nil, "", ""
+	if err := d.updateRunOverlay(); err != nil {
+		fmt.Fprintf(os.Stderr, "gone: %v\n", err)
+	}
 }
 
 // genOverlayArgs returns the -overlay flag of the go commands of generate:
-// the query overlay (D94), if there is one.
+// the query overlay (D94) and the generator output in the cache (D98), if
+// there are any.
 func (d *driver) genOverlayArgs() []string {
-	if d.genOverlay == "" {
+	if d.runOverlay == "" {
 		return nil
 	}
-	return []string{"-overlay=" + d.genOverlay}
+	return []string{"-overlay=" + d.runOverlay}
 }
 
 // genFile returns the file to read for the package file name: the query
-// file the overlay maps it to (D94), or name itself.
+// file (D94) or the generator output in the cache (D98) the overlay maps it
+// to, or name itself.
 func (d *driver) genFile(name string) string {
 	if real, ok := d.genReplace[normPath(name)]; ok {
+		return real
+	}
+	if real, ok := d.outNorm[normPath(name)]; ok {
 		return real
 	}
 	return name
@@ -629,6 +671,12 @@ func unionState(a, b *generatorState) *generatorState {
 				u.Files[pkg] = map[string]string{}
 			}
 			maps.Copy(u.Files[pkg], files)
+		}
+		for pkg, dir := range st.Cached {
+			if u.Cached == nil {
+				u.Cached = map[string]string{}
+			}
+			u.Cached[pkg] = dir
 		}
 	}
 	return u
@@ -1043,6 +1091,11 @@ func (d *driver) removeStale(prev, next *generatorState, scope map[string]*listP
 		if next.Files[pkg] != nil && next.Files[pkg][name] != "" {
 			continue
 		}
+		if cached := prev.Cached[pkg]; cached != "" {
+			if err := d.dropOut(pkg, name, filepath.Join(cached, name)); err != nil {
+				return err
+			}
+		}
 		dir := dirs[pkg]
 		if dir == "" {
 			continue
@@ -1091,6 +1144,9 @@ func (d *driver) clean() error {
 func (d *driver) list() error {
 	fmt.Printf("root:  %s\n", d.root)
 	fmt.Printf("cache: %s\n", d.cache)
+	if d.cfg.cacheOutput() {
+		fmt.Printf("output: %s\n", filepath.Join(d.cache, outDir))
+	}
 	if len(d.cfg.Generators) == 0 {
 		fmt.Println("generators: none")
 	} else {

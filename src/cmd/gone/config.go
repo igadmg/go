@@ -24,7 +24,22 @@ const configFile = "gone.ext"
 // root.
 type Config struct {
 	Generators []GeneratorConfig `json:"generators"`
+
+	// Output says where the files of the generators go (D98): "tree" (or
+	// empty), into the package directories; "cache", into the driver
+	// cache, from where an overlay adds them to their packages for the go
+	// commands of the driver, for the generators and for the editor.
+	Output string `json:"output,omitempty"`
 }
+
+// Values of Config.Output.
+const (
+	outputTree  = "tree"
+	outputCache = "cache"
+)
+
+// cacheOutput reports whether the generator output goes to the cache.
+func (c *Config) cacheOutput() bool { return c != nil && c.Output == outputCache }
 
 // GeneratorConfig is one entry of gone.ext.
 type GeneratorConfig struct {
@@ -64,6 +79,12 @@ func loadConfig(root string) (*Config, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&cfg); err != nil {
 		return nil, fmt.Errorf("%s: %v", name, err)
+	}
+
+	switch cfg.Output = strings.TrimSpace(cfg.Output); cfg.Output {
+	case "", outputTree, outputCache:
+	default:
+		return nil, fmt.Errorf("%s: output %q: want %q or %q", name, cfg.Output, outputTree, outputCache)
 	}
 
 	seen := make(map[string]bool, len(cfg.Generators))

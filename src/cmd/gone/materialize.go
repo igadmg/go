@@ -63,6 +63,13 @@ type overlay struct {
 	// represents it in Replace. The SDK uses it to parse materialized .gone
 	// files without asking the go command to compile a second copy.
 	Gone map[string]string `json:"Gone"`
+	// Build is the part of Replace that the go commands of the driver get
+	// too (D98): the query files and the generator output kept in the
+	// cache. A generator that lists packages itself passes it to go list,
+	// so that its dependencies are built as the driver builds them; the
+	// rest of Replace (materialized .gone files, blanked generated files)
+	// is only for reading sources.
+	Build map[string]string `json:"Build,omitempty"`
 }
 
 // materialize writes every package with .gone files that patterns match to
@@ -340,7 +347,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 		err := cmd.Run()
 		return out.String(), err
 	}
-	out, runErr := build(d.genOverlay)
+	out, runErr := build(d.runOverlay)
 	data, err := os.ReadFile(manifestName)
 	if err != nil && blank != "" {
 		// Report the first failure if this one fails too: it is the
@@ -759,15 +766,10 @@ func (d *driver) toolchainID() string {
 // analysis view with an empty package clause. This covers materialized
 // packages and plain .go packages that only carry annotations.
 func (d *driver) buildOverlay(mat []*materializedPackage, blanked map[string]string) (*overlay, error) {
-	ov := &overlay{Replace: maps.Clone(blanked), Gone: map[string]string{}}
-	if ov.Replace == nil {
-		ov.Replace = map[string]string{}
-	}
-	// The query files of generate (D94): the generators read the files of
+	// The query files of generate (D94) and the generator output in the
+	// cache (D98), blanked as in the tree: the generators read the files of
 	// a target package through the overlay, and go list counts them.
-	for virtual, real := range d.genFiles {
-		ov.Replace[virtual] = real
-	}
+	ov := &overlay{Replace: d.withBuildFiles(blanked), Gone: map[string]string{}, Build: d.buildFiles()}
 
 	for _, mp := range mat {
 		for i, f := range mp.manifest.Files {
@@ -814,12 +816,10 @@ func (d *driver) blankOverlay(blanked map[string]string) (string, error) {
 	if len(blanked) == 0 {
 		return "", nil
 	}
-	// With the query files of generate (D94): the blanked build must
-	// compile the imports as the first one did.
-	replace := maps.Clone(blanked)
-	for virtual, real := range d.genFiles {
-		replace[virtual] = real
-	}
+	// With the query files of generate (D94) and the generator output in
+	// the cache (D98): the blanked build must compile the imports as the
+	// first one did.
+	replace := d.withBuildFiles(blanked)
 	data, err := json.MarshalIndent(overlay{Replace: replace}, "", "  ")
 	if err != nil {
 		return "", err
@@ -842,7 +842,8 @@ func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) 
 		}
 		for _, name := range p.GoFiles {
 			real := filepath.Join(p.Dir, name)
-			data, err := os.ReadFile(real)
+			// Output in the cache (D98) is read where the overlay has it.
+			data, err := os.ReadFile(d.genFile(real))
 			if err != nil || !strings.HasPrefix(string(data), generatedHeader) {
 				continue
 			}

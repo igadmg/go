@@ -99,6 +99,15 @@ type driver struct {
 	genMeta    string
 	genDigest  string
 
+	// outFiles maps the package path of each generator output kept in the
+	// cache ("output": "cache" in gone.ext, D98) to its file there, and
+	// outNorm is outFiles keyed by normPath. runOverlay is the overlay of
+	// the go commands of generate: the query files (genOverlay) and
+	// outFiles; "" when there are none.
+	outFiles   map[string]string
+	outNorm    map[string]string
+	runOverlay string
+
 	// overlayPaths are the per-round materialization overlays. They are merged
 	// into ide-overlay.json for the editor, which reads one manifest.
 	overlayPaths []string

@@ -166,22 +166,26 @@ func Load(root, overlay string, patterns []string) (*Context, error) {
 // loadRun is Load that takes the go list output from the file listFile when
 // it is not empty.
 func loadRun(root, overlay string, patterns []string, listFile string) (*Context, error) {
-	replace, gone, err := readOverlay(overlay)
+	ov, err := readOverlay(overlay)
 	if err != nil {
 		return nil, err
 	}
+	replace, gone := ov.Replace, ov.Gone
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
 	// Do not pass the overlay to go list: GONE's go command already
 	// compiles .gone files, and adding a materialized .go copy of them would
 	// declare every method twice. The overlay is used only to read source
-	// files for the target packages below.
+	// files for the target packages below. Only its Build part goes to go
+	// list: the files the driver adds to packages for its own go commands
+	// (query files, generator output kept in the cache, D98), without which
+	// a dependency is not built as the driver builds it.
 	var list []*listPackage
 	if listFile != "" {
 		list, err = readList(listFile)
 	} else {
-		list, err = goList(root, patterns)
+		list, err = goList(root, patterns, ov.Build)
 	}
 	if err != nil {
 		return nil, err
@@ -263,12 +267,30 @@ func goCommand() string {
 	return "go"
 }
 
-func goList(root string, patterns []string) ([]*listPackage, error) {
+// goList runs go list -deps -export for patterns in root, with an overlay of
+// build if it is not empty.
+func goList(root string, patterns []string, build map[string]string) ([]*listPackage, error) {
+	overlay := ""
+	if len(build) > 0 {
+		dir, err := os.MkdirTemp("", "gone-sdk-")
+		if err != nil {
+			return nil, err
+		}
+		defer os.RemoveAll(dir)
+		data, err := json.Marshal(map[string]any{"Replace": build})
+		if err != nil {
+			return nil, err
+		}
+		overlay = filepath.Join(dir, "overlay.json")
+		if err := os.WriteFile(overlay, data, 0o644); err != nil {
+			return nil, err
+		}
+	}
 	args := []string{"list", "-e", "-json", "-export", "-deps"}
 	args = append(args, patterns...)
 	cmd := exec.Command(goCommand(), args...)
 	cmd.Dir = root
-	cmd.Env = envWithOverlay("")
+	cmd.Env = envWithOverlay(overlay)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -312,32 +334,36 @@ func decodeList(r io.Reader) ([]*listPackage, error) {
 	return out, nil
 }
 
-// readOverlay reads the driver's overlay JSON. A missing path is an empty
-// overlay: a generator can also be run by hand on a module with no .gone
-// files.
-func readOverlay(name string) (replace, gone map[string]string, err error) {
-	replace, gone = map[string]string{}, map[string]string{}
-	if name == "" {
-		return replace, gone, nil
+// overlayFile is the driver's overlay JSON.
+type overlayFile struct {
+	// Replace maps a package file to the file to read instead.
+	Replace map[string]string `json:"Replace"`
+	// Gone maps a .gone source to its virtual file in Replace.
+	Gone map[string]string `json:"Gone"`
+	// Build is the part of Replace the driver's go commands get too.
+	Build map[string]string `json:"Build"`
+}
+
+// readOverlay reads the driver's overlay JSON; its maps are never nil. A
+// missing path is an empty overlay: a generator can also be run by hand on
+// a module with no .gone files.
+func readOverlay(name string) (*overlayFile, error) {
+	ov := &overlayFile{}
+	if name != "" {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return nil, fmt.Errorf("reading overlay: %v", err)
+		}
+		if err := json.Unmarshal(data, ov); err != nil {
+			return nil, fmt.Errorf("%s: %v", name, err)
+		}
 	}
-	data, err := os.ReadFile(name)
-	if err != nil {
-		return nil, nil, fmt.Errorf("reading overlay: %v", err)
+	for _, m := range []*map[string]string{&ov.Replace, &ov.Gone, &ov.Build} {
+		if *m == nil {
+			*m = map[string]string{}
+		}
 	}
-	var ov struct {
-		Replace map[string]string `json:"Replace"`
-		Gone    map[string]string `json:"Gone"`
-	}
-	if err := json.Unmarshal(data, &ov); err != nil {
-		return nil, nil, fmt.Errorf("%s: %v", name, err)
-	}
-	for k, v := range ov.Replace {
-		replace[k] = v
-	}
-	for k, v := range ov.Gone {
-		gone[k] = v
-	}
-	return replace, gone, nil
+	return ov, nil
 }
 
 // checkPackage parses the selected files and type-checks the package.
