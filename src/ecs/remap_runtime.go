@@ -55,6 +55,10 @@ func (p *RefPool) EcsRemapIds(fn func(Id) Id) {
 				kept = append(kept, n)
 			}
 		}
+		if len(kept) == 0 {
+			delete(p.pool, t)
+			continue
+		}
 		p.pool[t] = kept
 	}
 }

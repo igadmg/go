@@ -62,11 +62,11 @@ func (v Of[T]) IsNan() bool {
 }
 
 func (v Of[T]) Width() T {
-	return v.A.X - v.B.X
+	return v.B.X - v.A.X
 }
 
 func (v Of[T]) Height() T {
-	return v.A.Y - v.B.Y
+	return v.B.Y - v.A.Y
 }
 
 func (v Of[T]) Size() vector2.Of[T] {

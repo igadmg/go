@@ -80,3 +80,23 @@ func TestEventsScheduleConcurrent(t *testing.T) {
 		t.Fatalf("handled %d events, %d left; want 800 and none", n, q.Len())
 	}
 }
+
+// A handler that panics loses its own event, not those after it (R85).
+func TestEventsDoPanicKeepsTheRest(t *testing.T) {
+	var q Events[int]
+	for i := range 4 {
+		q.Schedule(i + 1)
+	}
+	func() {
+		defer func() { recover() }()
+		for e := range q.Do() {
+			if e == 2 {
+				q.Schedule(5)
+				panic("handler")
+			}
+		}
+	}()
+	if got := slices.Collect(q.Do()); !slices.Equal(got, []int{3, 4, 5}) {
+		t.Fatalf("after a panic Do = %v, want [3 4 5]", got)
+	}
+}

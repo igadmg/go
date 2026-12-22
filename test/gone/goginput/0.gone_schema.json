@@ -33,12 +33,12 @@
       "hash": "07b43cdcc15f10b7b9636f9214dbf7ed"
     },
     "gone.test/goginput.Panel": {
-      "version": 1,
-      "hash": "4870f7f675b541ac52dc13e93bd2d256"
+      "version": 2,
+      "hash": "faaaea957a98fbdbbf968dbb905ba9c8"
     },
     "gone.test/goginput.PanelChildren": {
-      "version": 1,
-      "hash": "35e88292f3bf8aed086b865c6ef469cb"
+      "version": 2,
+      "hash": "7235ac8de37f2f8204cb51fe67cb4444"
     },
     "gone.test/goginput.PanelInput": {
       "version": 1,

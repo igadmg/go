@@ -60,7 +60,11 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 		}
 		set[named] = true
 		for _, f := range componentFields(st) {
-			if c := memberComponent(f); c != nil && c.TypeArgs().Len() == 0 {
+			c := memberComponent(f)
+			if f.reference {
+				c = component(f.typ) // not owned, but generated all the same
+			}
+			if c != nil && c.TypeArgs().Len() == 0 {
 				add(c)
 			}
 		}
@@ -99,7 +103,9 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 			fields: componentFields(named.Underlying().(*types.Struct)),
 		}
 	}
-	for _, ci := range infos {
+	// In a fixed order: components that own each other are planned from the
+	// one that comes first.
+	for _, ci := range sortedComponents(infos) {
 		planComponent(ci, infos)
 	}
 	return infos
@@ -136,7 +142,8 @@ func componentFields(st *types.Struct) []*field {
 		case "MetaTag", "Archetype":
 			continue
 		}
-		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), embedded: f.Embedded()})
+		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), embedded: f.Embedded(),
+			reference: !f.Embedded() && component(f.Type()) != nil && isReferenceTag(st.Tag(i))})
 	}
 	return out
 }
@@ -231,10 +238,7 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	}
 
 	// ConstructPersistent/ConstructTransient, Defer and Prepare.
-	cp.hasPrepare = ownMethod(ci.typ, "Prepare") != nil ||
-		ownMethod(ci.typ, "GeneratedPrepare") != nil ||
-		ownMethod(ci.typ, "BeforePrepare") != nil ||
-		ownMethod(ci.typ, "AfterPrepare") != nil
+	cp.hasPrepare = declaresPrepare(ci.typ)
 	for _, f := range ci.fields {
 		mode := memberModeOf(transient, f)
 		_, isPtr := f.typ.(*types.Pointer)
@@ -259,6 +263,9 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 		} else if c := memberComponent(f); c != nil && partsOf(c, infos).hasPrepare {
 			cp.hasPrepare = true
 		}
+	}
+	if fn := ownMethod(ci.typ, "Prepare"); fn != nil {
+		cp.hasPrepare = len(signatureParams(fn)) == 0
 	}
 	cp.consP = ownMethod(ci.typ, "ConstructPersistent") != nil || len(ci.consP) > 0
 	cp.consT = ownMethod(ci.typ, "ConstructTransient") != nil || len(ci.consT) > 0

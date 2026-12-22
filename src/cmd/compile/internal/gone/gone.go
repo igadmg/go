@@ -139,7 +139,7 @@ func isTestFile(f *syntax.File) bool {
 	if f == nil || f.Pos().Base() == nil {
 		return false
 	}
-	name := f.Pos().Base().Filename()
+	name := f.Pos().FileBase().Filename()
 	return strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_test"+GoneFileExt)
 }
 

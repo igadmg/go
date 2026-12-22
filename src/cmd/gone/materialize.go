@@ -687,8 +687,9 @@ func (d *driver) collectCache() {
 	}
 	matRoot := filepath.Join(d.cache, "mat")
 	if entries, err := os.ReadDir(matRoot); err == nil {
+		inUse := d.manifestEntries(matRoot)
 		for _, e := range entries {
-			if e.IsDir() && stale(e) {
+			if e.IsDir() && stale(e) && !inUse[normPath(e.Name())] {
 				os.RemoveAll(filepath.Join(matRoot, e.Name()))
 			}
 		}
@@ -702,6 +703,30 @@ func (d *driver) collectCache() {
 			}
 		}
 	}
+}
+
+// manifestEntries returns the names (normPath) of the entries of matRoot
+// that the editor manifest maps files to. It covers every package of the
+// module that a run ever materialized, and the editor reads the files of a
+// package nobody built for a week too (R59).
+func (d *driver) manifestEntries(matRoot string) map[string]bool {
+	data, err := os.ReadFile(filepath.Join(d.root, ".gone", "overlay.json"))
+	if err != nil {
+		return nil
+	}
+	var ov overlay
+	if err := json.Unmarshal(data, &ov); err != nil {
+		return nil
+	}
+	prefix := normPath(matRoot) + string(filepath.Separator)
+	inUse := map[string]bool{}
+	for _, real := range ov.Replace {
+		if rel, ok := strings.CutPrefix(normPath(real), prefix); ok {
+			key, _, _ := strings.Cut(rel, string(filepath.Separator))
+			inUse[key] = true
+		}
+	}
+	return inUse
 }
 
 // toolchainID identifies the compiler that materializes packages. A rebuilt

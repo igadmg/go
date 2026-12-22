@@ -152,7 +152,7 @@ func (r Of[T]) BA() vector2.Of[T] {
 func (r Of[T]) SetB(b vector2.Of[T]) Of[T] {
 	return Of[T]{
 		Position: r.Position,
-		Size:     b,
+		Size:     b.Sub(r.Position),
 	}
 }
 

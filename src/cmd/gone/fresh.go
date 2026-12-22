@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmd/internal/objabi"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -71,16 +72,50 @@ func readDirStamps(dir string) []dirEntryStamp {
 	return out
 }
 
+// sourceExts are the extensions of the files go/build takes into a package.
+var sourceExts = map[string]bool{
+	".go": true, ".gone": true, ".c": true, ".cc": true, ".cpp": true, ".cxx": true,
+	".m": true, ".h": true, ".hh": true, ".hpp": true, ".hxx": true,
+	".f": true, ".F": true, ".for": true, ".f90": true,
+	".s": true, ".S": true, ".sx": true, ".swig": true, ".swigcxx": true, ".syso": true,
+}
+
+// isSourceEntry reports an entry of a package directory that generation can
+// depend on beside the compiler's state files: a source, a go.mod (it ends
+// the module) or a directory a ... pattern can match. Anything else is not
+// an input: the program that go build puts there, a profile, a data file.
+func isSourceEntry(e dirEntryStamp) bool {
+	if e.Dir {
+		return !ignoredDirName(e.Name)
+	}
+	return sourceExts[filepath.Ext(e.Name)] || e.Name == "go.mod"
+}
+
+// isInputEntry is isSourceEntry with the state files, which the compiler
+// writes and reads.
+func isInputEntry(e dirEntryStamp) bool {
+	return isSourceEntry(e) || !e.Dir && slices.Contains(objabi.GoneStateFiles(), e.Name)
+}
+
+// ignoredDirName reports a directory name that the go command skips in a
+// ... pattern.
+func ignoredDirName(name string) bool {
+	return name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")
+}
+
 // hashDirStamps hashes the entries of dir as readDirStamps returned them,
-// without the files in skip (keyed by normPath). A new file, a removed one,
-// an edited one and a new subdirectory all change the hash; the files of a
-// subdirectory do not.
-func hashDirStamps(dir string, entries []dirEntryStamp, skip map[string]bool) string {
+// those that keep takes (nil: all), without the files in skip (keyed by
+// normPath). A new file, a removed one, an edited one and a new
+// subdirectory all change the hash; the files of a subdirectory do not.
+func hashDirStamps(dir string, entries []dirEntryStamp, skip map[string]bool, keep func(dirEntryStamp) bool) string {
 	if entries == nil {
 		return "unreadable"
 	}
 	h := sha256.New()
 	for _, e := range entries {
+		if keep != nil && !keep(e) {
+			continue
+		}
 		if e.Dir {
 			fmt.Fprintf(h, "d %s\n", e.Name)
 			continue
@@ -119,13 +154,12 @@ func readDirsStamps(dirs []string) map[string][]dirEntryStamp {
 	return out
 }
 
-// dirsFresh reports whether every directory of want still hashes as
-// recorded, without the files of skip.
-func dirsFresh(want map[string]string, skip map[string]bool) bool {
-	dirs := slices.Collect(mapKeys(want))
-	got := readDirsStamps(dirs)
-	for _, dir := range dirs {
-		if hashDirStamps(dir, got[dir], skip) != want[dir] {
+// stampsFresh reports whether every directory of want hashes as recorded,
+// given the entries got of now, without the files of skip and those that
+// keep leaves out.
+func stampsFresh(want map[string]string, got map[string][]dirEntryStamp, skip map[string]bool, keep func(dirEntryStamp) bool) bool {
+	for dir := range want {
+		if hashDirStamps(dir, got[dir], skip, keep) != want[dir] {
 			return false
 		}
 	}
@@ -210,7 +244,7 @@ func toolFresh(bin, key string) bool {
 	if err != nil || st.Key != key || statStamp(bin) != st.Bin {
 		return false
 	}
-	return filesFresh(st.Files) && dirsFresh(st.Dirs, nil)
+	return filesFresh(st.Files) && stampsFresh(st.Dirs, readDirsStamps(slices.Collect(mapKeys(st.Dirs))), nil, nil)
 }
 
 // buildTool builds pkg into bin with go build in dir, unless the stamp of
@@ -285,7 +319,7 @@ func (d *driver) toolInputs(key, dir string, env []string, pkg string) *toolStam
 	}
 	got := readDirsStamps(dirs)
 	for _, pdir := range dirs {
-		st.Dirs[pdir] = hashDirStamps(pdir, got[pdir], nil)
+		st.Dirs[pdir] = hashDirStamps(pdir, got[pdir], nil, nil)
 	}
 	return st
 }
@@ -396,19 +430,26 @@ func (d *driver) runGeneratorCached(g GeneratorConfig, bin, overlayPath string, 
 }
 
 // fastState is what a build records for the next one to skip generation
-// (D95): the run's key, the hashes of the directories of every package it
-// listed (without the generated files of the run, which Files stamps), the
-// files it depends on beside them and its query overlay.
+// (D95): the run's key, the hashes of the inputs (isInputEntry) in the
+// directories of every package it listed (without the generated files of
+// the run, which Files stamps), the hashes of everything in the directories
+// its tools were built from, the files it depends on beside them and its
+// query overlay.
 type fastState struct {
 	Key          string               `json:"key"`
 	Dirs         map[string]string    `json:"dirs"`
+	ToolDirs     map[string]string    `json:"toolDirs"`
 	Skip         []string             `json:"skip"`
 	Files        map[string]fileStamp `json:"files"`
 	QueryOverlay string               `json:"queryOverlay"`
 }
 
 func (d *driver) fastName(patterns []string) string {
-	return filepath.Join(d.cache, "fast-"+hashBytes([]byte(d.cwd + "\n" + strings.Join(patterns, "\n")))[:16]+".json")
+	what := d.cwd + "\n" + strings.Join(patterns, "\n")
+	if d.testDeps {
+		what = "test\n" + what // go test needs more packages (R55)
+	}
+	return filepath.Join(d.cache, "fast-"+hashBytes([]byte(what))[:16]+".json")
 }
 
 // fastKey hashes what a build depends on beside files: the patterns, the
@@ -416,7 +457,7 @@ func (d *driver) fastName(patterns []string) string {
 // configuration of generators.
 func (d *driver) fastKey(patterns []string) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "gone fast path 1\ncwd=%s\nroot=%s\npatterns=%s\n", d.cwd, d.root, strings.Join(patterns, "\n"))
+	fmt.Fprintf(h, "gone fast path 2\ncwd=%s\nroot=%s\npatterns=%s\n", d.cwd, d.root, strings.Join(patterns, "\n"))
 	fmt.Fprintf(h, "goflags=%s\nenv=%s\ngo=%s\n", d.goflags(), relevantEnv(d.env()), d.goCmd)
 	cfg, _ := json.Marshal(d.cfg)
 	fmt.Fprintf(h, "config=%s\n", cfg)
@@ -455,11 +496,8 @@ func walkDirs(root string) []string {
 		if err != nil || !e.IsDir() {
 			return nil
 		}
-		if path != root {
-			name := e.Name()
-			if name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
-				return filepath.SkipDir
-			}
+		if path != root && ignoredDirName(e.Name()) {
+			return filepath.SkipDir
 		}
 		dirs = append(dirs, path)
 		return nil
@@ -486,7 +524,14 @@ func (d *driver) fastPath(patterns []string) bool {
 	for _, name := range st.Skip {
 		skip[name] = true
 	}
-	if !filesFresh(st.Files) || !dirsFresh(st.Dirs, skip) {
+	if !filesFresh(st.Files) {
+		return false
+	}
+	// A directory of a tool may be one of a package too: read it once.
+	all := maps.Clone(st.Dirs)
+	maps.Copy(all, st.ToolDirs)
+	got := readDirsStamps(slices.Collect(mapKeys(all)))
+	if !stampsFresh(st.Dirs, got, skip, isInputEntry) || !stampsFresh(st.ToolDirs, got, nil, nil) {
 		return false
 	}
 	d.queryOverlay = st.QueryOverlay
@@ -509,10 +554,19 @@ func (d *driver) fastBefore(patterns []string) map[string][]dirEntryStamp {
 	return readDirsStamps(slices.Collect(mapKeys(st.Dirs)))
 }
 
-// saveFast records the build that generate just made for fastPath.
-func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp) {
+// saveFast records the build that generate just made, a run that began at
+// started, for fastPath. It records nothing when a source may have been
+// edited after the run read it: then the next build must not trust what
+// this one generated. For a directory of before the entries tell; for
+// another one (the first build of patterns has none in before) the mtimes
+// of its files do (R53).
+func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp, started time.Time) {
 	name := d.fastName(patterns)
 	os.Remove(name)
+	saving := time.Now()
+	edited := func(st fileStamp) bool {
+		return st.Mod >= started.UnixNano() && st.Mod <= saving.UnixNano()
+	}
 	roots, ok := d.fastWalkRoots(patterns)
 	if !ok || d.fastDirs == nil || hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) {
 		return
@@ -527,7 +581,7 @@ func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp) 
 		}
 	}
 
-	st := &fastState{Key: d.fastKey(patterns), Dirs: map[string]string{}, Files: map[string]fileStamp{}, QueryOverlay: d.queryOverlay}
+	st := &fastState{Key: d.fastKey(patterns), Dirs: map[string]string{}, ToolDirs: map[string]string{}, Files: map[string]fileStamp{}, QueryOverlay: d.queryOverlay}
 	skip := map[string]bool{}
 	for _, gen := range d.fastGenerated {
 		skip[normPath(gen)] = true
@@ -544,27 +598,27 @@ func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp) 
 		}
 		st.Files[bin] = ts.Bin
 		maps.Copy(st.Files, ts.Files)
-		for dir, sum := range ts.Dirs {
-			st.Dirs[dir] = sum
-		}
+		maps.Copy(st.ToolDirs, ts.Dirs)
 	}
-	for _, f := range []string{d.goenv("GOMOD"), d.goenv("GOWORK"), filepath.Join(d.root, configFile), d.goCmdPath()} {
-		if f != "" && f != os.DevNull && f != "off" {
-			st.Files[f] = statStamp(f)
-		}
-	}
+	inputs := []string{filepath.Join(d.root, configFile), d.goCmdPath()}
 	if gomod := d.goenv("GOMOD"); gomod != "" && gomod != os.DevNull {
-		sum := filepath.Join(filepath.Dir(gomod), "go.sum")
-		st.Files[sum] = statStamp(sum)
+		inputs = append(inputs, gomod, filepath.Join(filepath.Dir(gomod), "go.sum"))
 	}
 	if work := d.goenv("GOWORK"); work != "" && work != "off" {
-		st.Files[work+".sum"] = statStamp(work + ".sum")
+		inputs = append(inputs, work, work+".sum")
+	}
+	for _, f := range inputs {
+		stamp := statStamp(f)
+		if edited(stamp) {
+			return
+		}
+		st.Files[f] = stamp
 	}
 	if exe, err := os.Executable(); err == nil {
 		st.Files[exe] = statStamp(exe)
 	}
-	if tooldir := d.goenv("GOTOOLDIR"); tooldir != "" {
-		dirSet[tooldir] = true
+	if tooldir := d.goenv("GOTOOLDIR"); tooldir != "" && st.ToolDirs[tooldir] == "" {
+		st.ToolDirs[tooldir] = hashDirStamps(tooldir, readDirStamps(tooldir), nil, nil)
 	}
 	if d.queryOverlay != "" {
 		data, err := os.ReadFile(d.queryOverlay)
@@ -584,14 +638,19 @@ func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp) 
 	dirs := slices.Collect(mapKeys(dirSet))
 	now := readDirsStamps(dirs)
 	for _, dir := range dirs {
-		sum := hashDirStamps(dir, now[dir], skip)
-		if old, ok := before[dir]; ok && hashDirStamps(dir, old, skip) != sum {
-			return // edited while the run worked
+		// The state files are not compared: the run itself writes them.
+		if old, ok := before[dir]; ok {
+			if hashDirStamps(dir, old, skip, isSourceEntry) != hashDirStamps(dir, now[dir], skip, isSourceEntry) {
+				return
+			}
+		} else {
+			for _, e := range now[dir] {
+				if !e.Dir && isSourceEntry(e) && !skip[normPath(filepath.Join(dir, e.Name))] && edited(e.fileStamp) {
+					return
+				}
+			}
 		}
-		if prev, ok := st.Dirs[dir]; ok && prev != sum {
-			return // a tool's source changed since it was built
-		}
-		st.Dirs[dir] = sum
+		st.Dirs[dir] = hashDirStamps(dir, now[dir], skip, isInputEntry)
 	}
 	data, err := json.Marshal(st)
 	if err != nil {

@@ -36,7 +36,9 @@ func newStaleStorage(t *testing.T, typ TypeT, world WorldT) staleStorage {
 type staleThing struct{ n int }
 
 func (staleThing) EcsLoad(id Id) (staleThing, bool) {
-	if !isCurrentId(id) {
+	// As generated: no storage, no entity.
+	s, ok := StorageFor(id.GetWorld(), id.GetType()).(staleStorage)
+	if !ok || !s.IsCurrent(id) {
 		return staleThing{}, false
 	}
 	return staleThing{n: id.GetIndex() + 1}, true

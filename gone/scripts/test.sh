@@ -38,7 +38,7 @@ install"
 
 # The slowest tests of cmd/gone, in jobs of their own. The job driver runs
 # every other test, so a new test needs no change here.
-driver_fast='^TestFastPath$'
+driver_fast='^Test(FastPath|NoFastPath|GeneratedImport|TestOnlyImport|UserOverlay|QueryWarnings)'
 driver_cache='^(TestGeneratorCache|TestCacheOutput)$'
 
 usage() {

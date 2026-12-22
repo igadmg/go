@@ -1,0 +1,21 @@
+// Package enuminit uses an enum before its table is initialized.
+package enuminit
+
+import "fmt"
+
+// The compiler does not see that these reach the methods of Goods: they are
+// called through an interface, so the initialization order knows no table
+// (R92). Both printed %!v(PANIC=String method: nil pointer dereference).
+var (
+	early        = fmt.Sprint(Sugar)
+	earlyUnknown = fmt.Sprint(Goods(200))
+	earlyValid   = any(Sugar).(interface{ IsValid() bool }).IsValid()
+)
+
+type Goods uint8
+
+// enum:""
+const (
+	Food Goods = iota
+	Sugar
+)

@@ -107,6 +107,10 @@ type field struct {
 	// embedded: an embedded field of a component; a struct there is a
 	// base component (memberComponent).
 	embedded bool
+
+	// reference: a component's pointer to a component it does not own
+	// (ecs:"reference"): a plain field for every pass.
+	reference bool
 }
 
 func collectEntities(pkg *types.Package) []*entity {

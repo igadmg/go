@@ -507,7 +507,7 @@ func materializedGroup(d syntax.Decl) (string, *syntax.Group) {
 func materializedSourceName(f *syntax.File, i int) string {
 	if f != nil {
 		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
-			name := filepath.Base(pos.Base().Filename())
+			name := filepath.Base(pos.FileBase().Filename())
 			if name != "" && name != "." && name != string(filepath.Separator) {
 				return name
 			}
@@ -556,7 +556,7 @@ func dumpFileNames(files []*syntax.File) []string {
 		}
 		name := ""
 		if pos := f.Pos(); pos.IsKnown() && pos.Base() != nil {
-			name = filepath.Base(pos.Base().Filename())
+			name = filepath.Base(pos.FileBase().Filename())
 		}
 		if name == "" || name == "." || name == string(filepath.Separator) {
 			name = fmt.Sprintf("file%d.go", i)

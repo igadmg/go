@@ -6,6 +6,7 @@
 package rect2_test
 
 import (
+	"slices"
 	"testing"
 
 	"gamemath/rect2"
@@ -119,5 +120,28 @@ func TestContains(t *testing.T) {
 				t.Errorf("expected %v, got %v", tc.expected, result)
 			}
 		})
+	}
+}
+
+func TestEachUnitCell(t *testing.T) {
+	var got []vector2.Int
+	for c := range rect2.Make(vector2.Make(10, 20), vector2.Make(2, 2)).EachUnitCell() {
+		got = append(got, c)
+	}
+	want := []vector2.Int{{X: 10, Y: 20}, {X: 10, Y: 21}, {X: 11, Y: 20}, {X: 11, Y: 21}}
+	if !slices.Equal(got, want) {
+		t.Errorf("EachUnitCell = %v, want %v", got, want)
+	}
+}
+
+// SetA and SetB move one corner and keep the other.
+func TestSetCorner(t *testing.T) {
+	r := rect2.Make(vector2.Make(10, 20), vector2.Make(5, 6))
+	p := vector2.Make(12, 23)
+	if got := r.SetA(p); got.A() != p || got.B() != r.B() {
+		t.Errorf("SetA = %v, want the corners %v and %v", got, p, r.B())
+	}
+	if got := r.SetB(p); got.A() != r.A() || got.B() != p {
+		t.Errorf("SetB = %v, want the corners %v and %v", got, r.A(), p)
 	}
 }

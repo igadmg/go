@@ -797,11 +797,18 @@ func (v Of[T]) DivByVector(o Of[T]) Of[T] {
 }
 
 func (v Of[T]) DivByConstant(t float64) Of[T] {
-	return v.Scale(1.0 / t)
+	// Not Scale(1/t): the rounded reciprocal makes 49/49 = 0 of integers.
+	return Of[T]{
+		X: T(float64(v.X) / t),
+		Y: T(float64(v.Y) / t),
+	}
 }
 
 func (v Of[T]) DivByConstantF(t float32) Of[T] {
-	return v.ScaleF(1.0 / t)
+	return Of[T]{
+		X: T(float64(v.X) / float64(t)),
+		Y: T(float64(v.Y) / float64(t)),
+	}
 }
 
 // Rotate a vector

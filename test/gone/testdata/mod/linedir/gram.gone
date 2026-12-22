@@ -1,0 +1,23 @@
+//line gram.y:1
+// Package linedir is what a parser generator writes: a line directive
+// before the package clause names another file (R93). The file is GONE
+// source all the same.
+package linedir
+
+type Kind uint8
+
+// enum:"prefix: Kind"
+const (
+	KindA Kind = iota + 1
+	KindB
+)
+
+type Flags bits {
+	A uint8 : 7
+	B bool // the last field of a bits type needs no width: a bool is 1 bit (R94)
+}
+
+func Discard(k Kind) void {
+	_ = k
+	return none
+}

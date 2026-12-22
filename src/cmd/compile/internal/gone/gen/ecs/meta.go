@@ -101,7 +101,10 @@ func metaDir(file *syntax.File) string {
 	if file == nil {
 		return ""
 	}
-	name := file.Pos().RelFilename()
+	if file.Pos().Base() == nil {
+		return ""
+	}
+	name := file.Pos().FileBase().Filename()
 	if name == "" {
 		return ""
 	}

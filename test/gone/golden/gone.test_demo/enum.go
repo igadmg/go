@@ -165,52 +165,74 @@ func (_gone_enum_e *_gone_enum_error) Error() string {
 	return "invalid " + _gone_enum_e.typ + " value: \"" + _gone_enum_e.value + "\""
 }
 
-var _gone_enum_Flags = _gone_enum_make[Flags]("Flags", []Flags{FlagA, FlagB, FlagC, FlagD, FlagE, FlagF, FlagG, FlagH, FlagI, FlagJ, FlagK, FlagL}, []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"})
+func _gone_enum_new_Flags() *_gone_enum_table[Flags] {
+	return _gone_enum_make[Flags]("Flags", []Flags{FlagA, FlagB, FlagC, FlagD, FlagE, FlagF, FlagG, FlagH, FlagI, FlagJ, FlagK, FlagL}, []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"})
+}
+
+var _gone_enum_Flags = _gone_enum_new_Flags()
+
+func _gone_enum_table_Flags() *_gone_enum_table[Flags] {
+	if _gone_enum_t := _gone_enum_Flags; _gone_enum_t != nil {
+		return _gone_enum_t
+	}
+	return _gone_enum_new_Flags()
+}
 
 func (_gone_enum_v Flags) String() string {
-	return _gone_enum_Flags.name(_gone_enum_v)
+	return _gone_enum_table_Flags().name(_gone_enum_v)
 }
 
 func ParseFlags(_gone_enum_s string) (Flags, error) {
-	return _gone_enum_Flags.parse(_gone_enum_s)
+	return _gone_enum_table_Flags().parse(_gone_enum_s)
 }
 
 func (_gone_enum_v *Flags) Parse(_gone_enum_s string) error {
-	_gone_enum_p, _gone_enum_err := _gone_enum_Flags.parse(_gone_enum_s)
+	_gone_enum_p, _gone_enum_err := _gone_enum_table_Flags().parse(_gone_enum_s)
 	*_gone_enum_v = _gone_enum_p
 	return _gone_enum_err
 }
 
 func FlagsValues() []Flags {
-	return append([]Flags(nil), _gone_enum_Flags.values...)
+	return append([]Flags(nil), _gone_enum_table_Flags().values...)
 }
 
 func (_gone_enum_v Flags) IsValid() bool {
-	return _gone_enum_Flags.index(_gone_enum_v) >= 0
+	return _gone_enum_table_Flags().index(_gone_enum_v) >= 0
 }
 
-var _gone_enum_Goods = _gone_enum_make[Goods]("Goods", []Goods{GoodsFood, GoodsSugar, GoodsOre, GoodsLast}, []string{"Food", "Sugar", "Ore", "Last"})
+func _gone_enum_new_Goods() *_gone_enum_table[Goods] {
+	return _gone_enum_make[Goods]("Goods", []Goods{GoodsFood, GoodsSugar, GoodsOre, GoodsLast}, []string{"Food", "Sugar", "Ore", "Last"})
+}
+
+var _gone_enum_Goods = _gone_enum_new_Goods()
+
+func _gone_enum_table_Goods() *_gone_enum_table[Goods] {
+	if _gone_enum_t := _gone_enum_Goods; _gone_enum_t != nil {
+		return _gone_enum_t
+	}
+	return _gone_enum_new_Goods()
+}
 
 func (_gone_enum_v Goods) String() string {
-	return _gone_enum_Goods.name(_gone_enum_v)
+	return _gone_enum_table_Goods().name(_gone_enum_v)
 }
 
 func ParseGoods(_gone_enum_s string) (Goods, error) {
-	return _gone_enum_Goods.parse(_gone_enum_s)
+	return _gone_enum_table_Goods().parse(_gone_enum_s)
 }
 
 func (_gone_enum_v *Goods) Parse(_gone_enum_s string) error {
-	_gone_enum_p, _gone_enum_err := _gone_enum_Goods.parse(_gone_enum_s)
+	_gone_enum_p, _gone_enum_err := _gone_enum_table_Goods().parse(_gone_enum_s)
 	*_gone_enum_v = _gone_enum_p
 	return _gone_enum_err
 }
 
 func GoodsValues() []Goods {
-	return append([]Goods(nil), _gone_enum_Goods.values...)
+	return append([]Goods(nil), _gone_enum_table_Goods().values...)
 }
 
 func (_gone_enum_v Goods) IsValid() bool {
-	return _gone_enum_Goods.index(_gone_enum_v) >= 0
+	return _gone_enum_table_Goods().index(_gone_enum_v) >= 0
 }
 
 func (_gone_enum_v Goods) MarshalYAML() (any, error) {
@@ -225,50 +247,72 @@ func (_gone_enum_v *Goods) UnmarshalYAML(_gone_enum_construct func(any) error) e
 	return _gone_enum_v.Parse(_gone_enum_s)
 }
 
-var _gone_enum_Season = _gone_enum_make[Season]("Season", []Season{Winter, Spring, Summer}, []string{"Winter", "Spring", "Summer"})
+func _gone_enum_new_Season() *_gone_enum_table[Season] {
+	return _gone_enum_make[Season]("Season", []Season{Winter, Spring, Summer}, []string{"Winter", "Spring", "Summer"})
+}
+
+var _gone_enum_Season = _gone_enum_new_Season()
+
+func _gone_enum_table_Season() *_gone_enum_table[Season] {
+	if _gone_enum_t := _gone_enum_Season; _gone_enum_t != nil {
+		return _gone_enum_t
+	}
+	return _gone_enum_new_Season()
+}
 
 func (_gone_enum_v Season) String() string {
-	return _gone_enum_Season.name(_gone_enum_v)
+	return _gone_enum_table_Season().name(_gone_enum_v)
 }
 
 func ParseSeason(_gone_enum_s string) (Season, error) {
-	return _gone_enum_Season.parse(_gone_enum_s)
+	return _gone_enum_table_Season().parse(_gone_enum_s)
 }
 
 func (_gone_enum_v *Season) Parse(_gone_enum_s string) error {
-	_gone_enum_p, _gone_enum_err := _gone_enum_Season.parse(_gone_enum_s)
+	_gone_enum_p, _gone_enum_err := _gone_enum_table_Season().parse(_gone_enum_s)
 	*_gone_enum_v = _gone_enum_p
 	return _gone_enum_err
 }
 
 func SeasonValues() []Season {
-	return append([]Season(nil), _gone_enum_Season.values...)
+	return append([]Season(nil), _gone_enum_table_Season().values...)
 }
 
 func (_gone_enum_v Season) IsValid() bool {
-	return _gone_enum_Season.index(_gone_enum_v) >= 0
+	return _gone_enum_table_Season().index(_gone_enum_v) >= 0
 }
 
-var _gone_enum_Temperature = _gone_enum_make[Temperature]("Temperature", []Temperature{Freezing, Mild, Hot}, []string{"freezing", "mild", "hot"})
+func _gone_enum_new_Temperature() *_gone_enum_table[Temperature] {
+	return _gone_enum_make[Temperature]("Temperature", []Temperature{Freezing, Mild, Hot}, []string{"freezing", "mild", "hot"})
+}
+
+var _gone_enum_Temperature = _gone_enum_new_Temperature()
+
+func _gone_enum_table_Temperature() *_gone_enum_table[Temperature] {
+	if _gone_enum_t := _gone_enum_Temperature; _gone_enum_t != nil {
+		return _gone_enum_t
+	}
+	return _gone_enum_new_Temperature()
+}
 
 func (_gone_enum_v Temperature) String() string {
-	return _gone_enum_Temperature.name(_gone_enum_v)
+	return _gone_enum_table_Temperature().name(_gone_enum_v)
 }
 
 func ParseTemperature(_gone_enum_s string) (Temperature, error) {
-	return _gone_enum_Temperature.parse(_gone_enum_s)
+	return _gone_enum_table_Temperature().parse(_gone_enum_s)
 }
 
 func (_gone_enum_v *Temperature) Parse(_gone_enum_s string) error {
-	_gone_enum_p, _gone_enum_err := _gone_enum_Temperature.parse(_gone_enum_s)
+	_gone_enum_p, _gone_enum_err := _gone_enum_table_Temperature().parse(_gone_enum_s)
 	*_gone_enum_v = _gone_enum_p
 	return _gone_enum_err
 }
 
 func TemperatureValues() []Temperature {
-	return append([]Temperature(nil), _gone_enum_Temperature.values...)
+	return append([]Temperature(nil), _gone_enum_table_Temperature().values...)
 }
 
 func (_gone_enum_v Temperature) IsValid() bool {
-	return _gone_enum_Temperature.index(_gone_enum_v) >= 0
+	return _gone_enum_table_Temperature().index(_gone_enum_v) >= 0
 }

@@ -217,6 +217,16 @@ func forwardedFlags(args []string) []string {
 	return out
 }
 
+// hasFlag reports whether args have the flag name ("-overlay").
+func hasFlag(args []string, name string) bool {
+	for a := range scanArgs(args, buildArgs) {
+		if a.name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // chdirFlag removes a leading -C dir (or -C=dir, --C, --C=dir) from args.
 // Like the go command, the driver accepts -C only as the first flag: the
 // directory must be entered before anything else (the module root, the

@@ -119,13 +119,16 @@ const (
 		}
 	}
 
-	var table *syntax.VarDecl
+	var table *syntax.FuncDecl
 	for _, d := range outs[1].Decls {
-		if v, ok := d.(*syntax.VarDecl); ok {
-			table = v
+		if f, ok := d.(*syntax.FuncDecl); ok && f.Name.Value == "_gone_enum_new_GoodsId" {
+			table = f
 		}
 	}
-	got := full(table.Values)
+	if table == nil {
+		t.Fatalf("no function that builds the table:\n%s", names)
+	}
+	got := full(table.Body)
 	for _, want := range []string{"GoodsFood, GoodsSugar, GoodsOre, GoodsLast", `"Food", "Sugar", "Ore", "Last"`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("table %s does not contain %s", got, want)
@@ -249,7 +252,7 @@ const (
 	if len(s.errs) != 0 {
 		t.Fatalf("diagnostics: %v", s.errs)
 	}
-	got := full(outs[1].Decls[0].(*syntax.VarDecl).Values)
+	got := full(outs[1].Decls[0].(*syntax.FuncDecl).Body)
 	if want := `"placebo", "aspirin", "Ibuprofen"`; !strings.Contains(got, want) {
 		t.Errorf("table %s does not contain %s", got, want)
 	}

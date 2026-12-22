@@ -67,6 +67,13 @@ type driver struct {
 	runPatterns  []string
 	runListStale bool
 
+	// testDeps asks generate for the packages that only the tests of the
+	// patterns import (R55): go test.
+	testDeps bool
+
+	// queryWarnings is what the last querygen run printed (R62).
+	queryWarnings string
+
 	// changes counts the generated files this run wrote or removed.
 	changes int
 
@@ -404,6 +411,8 @@ type listPackage struct {
 	GoneFiles      []string    `json:"GoneFiles"`
 	IgnoredGoFiles []string    `json:"IgnoredGoFiles"`
 	Imports        []string    `json:"Imports"`
+	TestImports    []string    `json:"TestImports"`
+	XTestImports   []string    `json:"XTestImports"`
 	Error          *struct {
 		Err string `json:"Err"`
 	} `json:"Error"`

@@ -161,8 +161,18 @@ func importedParts(c *types.Named) compParts {
 	case hasD:
 		cp.deferPCall = "Defer"
 	}
-	cp.hasPrepare = ownMethod(c, "Prepare") != nil || ownMethod(c, "GeneratedPrepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil
+	cp.hasPrepare = declaresPrepare(c)
 	return cp
+}
+
+// declaresPrepare reports that c has a Prepare() for its container to call:
+// its own, or one generated around its hooks. A user's Prepare with
+// parameters takes the name and is called by hand or by a prepare override.
+func declaresPrepare(c *types.Named) bool {
+	if fn := ownMethod(c, "Prepare"); fn != nil {
+		return len(signatureParams(fn)) == 0
+	}
+	return ownMethod(c, "GeneratedPrepare") != nil || ownMethod(c, "BeforePrepare") != nil || ownMethod(c, "AfterPrepare") != nil
 }
 
 // noArgMethod reports a method of t (or *t) without parameters.
@@ -340,8 +350,12 @@ func findEcs(pkg *types.Package) *types.Package {
 // InitPersistent and InitTransient expose its parameters, ConstructPersistent,
 // ConstructTransient, Prepare and
 // the Defer methods call its own. Entity bases (embedded entities) are not
-// base components.
+// base components. A component of a component tagged ecs:"reference" is not
+// a member: nothing cascades through it (R101).
 func memberComponent(f *field) *types.Named {
+	if f.reference {
+		return nil
+	}
 	if c := component(f.typ); c != nil {
 		return c
 	}

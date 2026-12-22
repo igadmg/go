@@ -207,11 +207,15 @@ func bitsLayout(spec *Spec, types map[string]*syntax.TypeDecl, sink Sink) (field
 				fail(f.Pos(), "field %s: the width may be omitted only for a predeclared type or a type of this package", name)
 				continue
 			}
-			size = maxWidth
-			bf.Width = size - used
-			if bf.Width <= 0 {
-				fail(f.Pos(), "field %s: no bits left in a %d-bit word", name, size)
-				continue
+			if bf.Kind == BitsBool {
+				bf.Width = 1 // the word comes from the sum of the widths
+			} else {
+				size = maxWidth
+				bf.Width = size - used
+				if bf.Width <= 0 {
+					fail(f.Pos(), "field %s: no bits left in a %d-bit word", name, size)
+					continue
+				}
 			}
 		} else {
 			w, err := strconv.ParseUint(lit.Value, 0, 64)

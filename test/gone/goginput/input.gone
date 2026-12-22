@@ -218,6 +218,9 @@ func (s Child) InputD() {}
 
 type PanelChildren struct {
 	list []ecs.Ref[Child]
+
+	// The cascade finds this one by itself; it is null until the panel gets it.
+	Spare ecs.Ref[Child]
 }
 
 type PanelInput struct {

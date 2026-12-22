@@ -554,3 +554,86 @@ type DerivedStorage struct{}
 		t.Errorf("prepare override was not generated:\n%s", out)
 	}
 }
+
+// ecs:"reference" on a component pointer: the component does not own the
+// other one, so no pass goes through it. Two components that refer to each
+// other had a Prepare that called itself without end (R101).
+func TestReferenceComponentIsNotOwned(t *testing.T) {
+	src := `package p
+import "ecs"
+type View struct {
+	Panel *Panel ` + "`ecs:\"reference\"`" + `
+	Mark  ecs.Ref[Mark]
+}
+type Panel struct {
+	Owner *View ` + "`ecs:\"reference\"`" + `
+	Mark  ecs.Ref[Mark]
+}
+func (*View) Init()  {}
+func (*Panel) Init() {}
+` + ecsEntity("Mark", "") + ecsEntity("E", "\tView *View\n\tPanel *Panel")
+	out := generate(t, src)
+	for _, bad := range []string{"e.Panel.Prepare()", "e.Owner.Prepare()", "e.Panel.Defer()", "e.Owner.Defer()"} {
+		for _, c := range []string{"View", "Panel"} {
+			for _, m := range []string{"GeneratedPrepare", "Defer"} {
+				if body := declOf(out, "func (e *"+c+") "+m+"()"); strings.Contains(body, bad) {
+					t.Errorf("%s.%s goes through a reference:\n%s", c, m, body)
+				}
+			}
+		}
+	}
+	// The entity owns both and prepares each once.
+	wantAll(t, out, "e.View.Prepare()", "e.Panel.Prepare()")
+}
+
+// The plan of a component must not depend on the order of a map: components
+// that own each other are planned from the first by name (R101).
+func TestGenerateIsDeterministic(t *testing.T) {
+	src := `package p
+` + marker + `
+type A struct{ B *B; N int ` + "`gog:\"new\"`" + ` }
+type B struct{ C *C ` + "`gog:\"new\"`" + ` }
+type C struct{ A *A ` + "`gog:\"new\"`" + ` }
+func (*C) BeforePrepare() {}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	A *A
+	B *B
+	C *C
+}
+type EStorage struct{}
+`
+	first := generate(t, src)
+	for range 50 {
+		if out := generate(t, src); out != first {
+			t.Fatalf("two outputs for one source:\n%s\n-----\n%s", first, out)
+		}
+	}
+}
+
+// A user Prepare with parameters is called by a prepare override or by hand,
+// never by the generated Prepare of what holds the component (R104).
+func TestPrepareWithParams(t *testing.T) {
+	src := `package p
+` + marker + `
+type C struct{ Child *Child }
+func (*C) Prepare(layer int) {}
+type Child struct{ N int }
+func (*Child) Prepare() {}
+type Outer struct{ C *C }
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	C *C
+	Outer *Outer
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	if strings.Contains(out, "e.C.Prepare()") {
+		t.Errorf("Prepare(layer int) is called without arguments:\n%s", out)
+	}
+	// Its members are still prepared by the method it can call.
+	wantAll(t, out, "func (e *C) GeneratedPrepare() {")
+}

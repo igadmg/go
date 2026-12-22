@@ -37,6 +37,7 @@ const (
 // published value is never observed half-written.
 type OfFn[T any] struct {
 	done  atomic.Uint32
+	run   uint32 // guarded by m: the last run of New; Reset ends it too, so that its result is not published
 	m     sync.Mutex
 	New   func(ref ...any) T
 	value T
@@ -93,6 +94,8 @@ func (this *OfFn[T]) load(ref []any, published func()) *T {
 		return new(T)
 	}
 	this.done.Store(stateRunning)
+	this.run++
+	run := this.run
 	this.m.Unlock()
 
 	finished := false
@@ -100,7 +103,7 @@ func (this *OfFn[T]) load(ref []any, published func()) *T {
 		if !finished {
 			// New panicked: let a later call retry.
 			this.m.Lock()
-			if this.done.Load() == stateRunning {
+			if this.run == run && this.done.Load() == stateRunning {
 				this.done.Store(stateIdle)
 			}
 			this.m.Unlock()
@@ -111,8 +114,9 @@ func (this *OfFn[T]) load(ref []any, published func()) *T {
 
 	this.m.Lock()
 	defer this.m.Unlock()
-	if this.done.Load() == stateIdle {
-		// Reset was called while New was running; do not publish.
+	if this.run != run {
+		// Reset was called while New was running, and another New may have
+		// started or ended since (R88); do not publish.
 		return &v
 	}
 	this.value = v
@@ -142,6 +146,7 @@ func (this *OfFnCached[T]) rekey(ref []any) {
 	if this.done.Load() == stateDone && this.key != ref[0] {
 		var v T
 		this.done.Store(stateIdle)
+		this.run++
 		this.value = v
 	}
 }
@@ -177,5 +182,6 @@ func (this *OfFn[T]) Reset() {
 	this.m.Lock()
 	defer this.m.Unlock()
 	this.done.Store(stateIdle)
+	this.run++
 	this.value = v
 }

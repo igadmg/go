@@ -30,8 +30,19 @@ func Reuse[T interface {
 	return
 }
 
+// Store returns p with ids in it; null and freed ids are left out. The
+// result shares the pool with p, unless p is the zero RefPool: use it as
+// append, p = p.Store(id).
 func (p RefPool) Store(ids ...Id) RefPool {
-	for _, id := range ids {
+	return p.StoreSeq(slices.Values(ids))
+}
+
+// StoreSeq is Store of a sequence.
+func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
+	if p.pool == nil {
+		p = MakeRefPool()
+	}
+	for id := range ids {
 		if id.IsNull() || !id.IsAllocated() {
 			continue
 		}
@@ -43,20 +54,11 @@ func (p RefPool) Store(ids ...Id) RefPool {
 	return p
 }
 
-func (p RefPool) StoreSeq(ids iter.Seq[Id]) RefPool {
-	for id := range ids {
-		t := id.GetType()
-		p.pool = mapsex.AppendMultiMap(p.pool, t, id)
-	}
-
-	return p
-}
-
 // GetFromPoolOf takes an entity of type typ out of p. GONE entities have no
 // TypeId method: generated code passes its _XType.Id.
 func GetFromPoolOf[T Entity[T]](p *RefPool, typ TypeT) (r Ref[T], ok bool) {
-	a, ok := p.pool[typ]
-	if !ok {
+	a := p.pool[typ]
+	if len(a) == 0 {
 		return r, false
 	}
 	r = MakeRef[T](a[0])

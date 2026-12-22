@@ -105,6 +105,26 @@ type countSwitch struct{ enabled, disabled int }
 func (s *countSwitch) EnableInputScheme()  { s.enabled++ }
 func (s *countSwitch) DisableInputScheme() { s.disabled++ }
 
+// The cascade to a child ref skips a child that is not there: the panel's
+// Spare is null, then live, then released (R105: it was a nil dereference).
+func TestInputCascadeSkipsMissingChild(t *testing.T) {
+	panel := PanelStorageInOrCreate(testWorld).Make()
+	panel.SelectInputScheme("desktop")
+	panel.EnableInputScheme()
+	panel.DisableInputScheme()
+
+	child := ChildStorageInOrCreate(testWorld).Make()
+	panel.Children.Spare = child.Ref()
+	panel.SelectInputScheme("desktop")
+	if child.Input.Scheme() == nil {
+		t.Error("the cascade did not select the scheme of a live child")
+	}
+
+	child.Free()
+	panel.SelectInputScheme("desktop")
+	panel.EnableInputScheme()
+}
+
 // A hook value with only some of the input methods gets only those.
 func TestAdditionalInputEntitesController(t *testing.T) {
 	testWorld = ecs.RegisterWorld("gone.test/goginput")

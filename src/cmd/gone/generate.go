@@ -7,6 +7,7 @@ package main
 import (
 	"bytes"
 	"cmd/internal/objabi"
+	"cmd/internal/quoted"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -23,6 +24,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -62,23 +64,54 @@ type generatorState struct {
 
 // generate materializes the packages of patterns (package patterns or .go
 // files, no flags: see generateCmd) and runs the generators on them.
+//
+// The code a generator writes may be the first to import a package of the
+// module. That package was not in the list of the run, and may need
+// generation itself: then the run starts again with the new list (R54). It
+// repeats little, as what did not change comes from the caches.
 func (d *driver) generate(patterns []string) error {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
+	tried := map[string]bool{}
+	for {
+		again, err := d.generateOnce(patterns, tried)
+		if err != nil || !again {
+			return err
+		}
+	}
+}
+
+// generateOnce is generate for the packages the module has now. It returns
+// true, with the files written so far recorded, when a generated file
+// imports a package outside the run; tried holds those of earlier calls.
+func (d *driver) generateOnce(patterns []string, tried map[string]bool) (again bool, err error) {
+	d.overlayPaths, d.toolBins = nil, nil
 	// The generator output in the cache is part of its packages from the
 	// first go list on (D98).
 	prev, err := d.loadState()
 	if err != nil {
-		return err
+		return false, err
 	}
 	d.loadOut(prev)
 	if (d.cfg.cacheOutput() || len(d.outFiles) > 0) && hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) {
-		return fmt.Errorf("GOFLAGS has -overlay: the generator output in the cache (%s \"output\": %q) needs the driver's", configFile, outputCache)
+		return false, fmt.Errorf("GOFLAGS has -overlay: the generator output in the cache (%s \"output\": %q) needs the driver's", configFile, outputCache)
 	}
 	listed, err := d.listRunWithQueries(patterns)
 	if err != nil {
-		return err
+		return false, err
+	}
+	if d.testDeps {
+		extra, err := d.testOnlyImports(listed, patterns)
+		if err != nil {
+			return false, err
+		}
+		if len(extra) > 0 {
+			patterns = append(slices.Clone(patterns), extra...)
+			if listed, err = d.listRunWithQueries(patterns); err != nil {
+				return false, err
+			}
+		}
 	}
 	d.runList, d.runPatterns, d.runListStale = listed, patterns, false
 	defer func() { d.runList, d.runPatterns = nil, nil }()
@@ -112,7 +145,7 @@ func (d *driver) generate(patterns []string) error {
 	bins := make([]string, len(d.cfg.Generators))
 	for i, g := range d.cfg.Generators {
 		if bins[i], err = d.buildGenerator(g); err != nil {
-			return err
+			return false, err
 		}
 	}
 	// Materializing a package builds its imports, and a generator reads
@@ -121,17 +154,18 @@ func (d *driver) generate(patterns []string) error {
 	// package sees the output this run made for its imports, not a stale or
 	// missing one (an import may use its own generated code).
 	materialized := 0
+	written := map[string]string{} // the contents of the generated files
 	for _, round := range generationRounds(known, genPatterns) {
 		mat, overlayPath, err := d.materialize(round.patterns)
 		if err != nil {
-			return err
+			return false, err
 		}
 		d.overlayPaths = append(d.overlayPaths, overlayPath)
 		materialized += len(mat)
 		for i, g := range d.cfg.Generators {
 			files, err := d.runGeneratorCached(g, bins[i], overlayPath, round)
 			if err != nil {
-				return err
+				return false, err
 			}
 			for _, f := range files {
 				gen := f.Generator
@@ -139,23 +173,24 @@ func (d *driver) generate(patterns []string) error {
 					gen = g.Name
 				}
 				if !slices.Contains(g.produces(), gen) {
-					return fmt.Errorf("%s: tool %q produced a file of generator %q, which it does not list", configFile, g.Name, gen)
+					return false, fmt.Errorf("%s: tool %q produced a file of generator %q, which it does not list", configFile, g.Name, gen)
 				}
 				p := known[f.Package]
 				if p == nil {
-					return fmt.Errorf("%s: generator %q produced a file for unknown package %q", gen, gen, f.Package)
+					return false, fmt.Errorf("%s: generator %q produced a file for unknown package %q", gen, gen, f.Package)
 				}
 				key := f.Package + "/" + f.Name
 				if old, ok := produced[key]; ok {
-					return fmt.Errorf("generators %q and %q both produced %s", old, gen, key)
+					return false, fmt.Errorf("generators %q and %q both produced %s", old, gen, key)
 				}
 				produced[key] = gen
 				if err := validateGenerated(gen, p, f); err != nil {
-					return err
+					return false, err
 				}
+				written[key] = f.Content
 				sum := hashBytes([]byte(f.Content))
 				if err := d.writeGenerated(p, f, sum); err != nil {
-					return err
+					return false, err
 				}
 				if next.Files[f.Package] == nil {
 					next.Files[f.Package] = map[string]string{}
@@ -169,13 +204,17 @@ func (d *driver) generate(patterns []string) error {
 				}
 			}
 		}
+		// Before the next round, which may compile what imports them.
+		if d.newImports(written, listed, tried) && !fileMode(patterns) {
+			return true, nil
+		}
 		// Before the next round reads them: a file this round no longer
 		// produces must not stay in the export data of its importers.
 		if hasStale(prev, next, round.pkgs) {
 			d.runListStale = true
 			d.changes++
 			if err := d.removeStale(prev, next, round.pkgs); err != nil {
-				return err
+				return false, err
 			}
 		}
 	}
@@ -201,7 +240,7 @@ func (d *driver) generate(patterns []string) error {
 	}
 	saved = true
 	if err := d.saveState(next); err != nil {
-		return err
+		return false, err
 	}
 	d.fastGenerated = d.fastGenerated[:0]
 	for _, st := range []*generatorState{prev, next} {
@@ -217,13 +256,95 @@ func (d *driver) generate(patterns []string) error {
 		}
 	}
 	if err := d.generateQueries(); err != nil {
-		return err
+		return false, err
 	}
 	if err := d.finalOverlay(); err != nil {
-		return err
+		return false, err
 	}
 
-	return d.writeIdeOverlay()
+	return false, d.writeIdeOverlay()
+}
+
+// fileMode reports patterns that name .go files (go run main.go).
+func fileMode(patterns []string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return strings.HasSuffix(p, ".go") })
+}
+
+// newImports reports that a generated file of written imports a package
+// that is not in listed, and records it in tried: a package that a second
+// run does not list either (no such package, a file left out by its build
+// constraint) must not start a third one.
+func (d *driver) newImports(written map[string]string, listed []*listPackage, tried map[string]bool) bool {
+	have := make(map[string]bool, len(listed))
+	for _, p := range listed {
+		have[p.ImportPath] = true
+	}
+	found := false
+	for name, content := range written {
+		f, err := parser.ParseFile(token.NewFileSet(), name, content, parser.ImportsOnly)
+		if err != nil {
+			continue // validateGenerated reported it
+		}
+		for _, imp := range f.Imports {
+			path, err := strconv.Unquote(imp.Path.Value)
+			if err != nil || have[path] || tried[path] || d.isStd(path) {
+				continue
+			}
+			tried[path] = true
+			found = true
+		}
+	}
+	return found
+}
+
+// isStd reports a package of the standard library, which is never
+// generated.
+func (d *driver) isStd(path string) bool {
+	if path == "C" {
+		return true
+	}
+	fi, err := os.Stat(filepath.Join(d.goenv("GOROOT"), "src", filepath.FromSlash(path)))
+	return err == nil && fi.IsDir()
+}
+
+// testOnlyImports returns the packages of the main module that the tests of
+// the packages patterns match import and listed does not have: go list
+// -deps follows the imports of the packages only, and go test compiles
+// those of their tests too (R55).
+func (d *driver) testOnlyImports(listed []*listPackage, patterns []string) ([]string, error) {
+	if fileMode(patterns) {
+		return nil, nil // a list cannot mix files and packages
+	}
+	have := make(map[string]bool, len(listed))
+	for _, p := range listed {
+		have[p.ImportPath] = true
+	}
+	var missing []string
+	for _, p := range listed {
+		if p.DepOnly {
+			continue
+		}
+		for _, path := range slices.Concat(p.TestImports, p.XTestImports) {
+			if !have[path] && !d.isStd(path) {
+				have[path] = true
+				missing = append(missing, path)
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	pkgs, err := d.listPackages(missing, false)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range pkgs {
+		if p.Module != nil && p.Module.Main {
+			out = append(out, p.ImportPath)
+		}
+	}
+	return out, nil
 }
 
 // writeIdeOverlay merges the per-round materialization overlays into the one
@@ -318,8 +439,14 @@ func (d *driver) writeIdeOverlay() error {
 			delete(merged.Replace, virtual)
 			continue
 		}
-		if fi, err := os.Stat(real); err == nil && fi.Size() == 0 {
+		// Nor a file the cache lost (R59).
+		if fi, err := os.Stat(real); err != nil || fi.Size() == 0 {
 			delete(merged.Replace, virtual)
+		}
+	}
+	for source, virtual := range merged.Gone {
+		if merged.Replace[virtual] == "" {
+			delete(merged.Gone, source)
 		}
 	}
 	// The generator output in the cache (D98) is the one of this run: the
@@ -383,7 +510,12 @@ func (d *driver) overlay(args []string) error {
 // A run that made the query overlay before its go list (genQueries, D94)
 // keeps it when the meta files are still those it was made from: querygen
 // would write the same files.
+//
+// What querygen warned about (a query it left out) is printed here, once
+// per run: an earlier querygen of the run read the meta files of the last
+// one (R62).
 func (d *driver) generateQueries() error {
+	defer func() { fmt.Fprint(os.Stderr, d.queryWarnings) }()
 	if d.genQueries {
 		if meta, err := d.metaFingerprint(); err == nil && meta == d.genMeta {
 			d.queryOverlay = d.genOverlay
@@ -403,19 +535,24 @@ func (d *driver) generateQueries() error {
 // nothing.
 func (d *driver) runQuerygen() (string, map[string]string, error) {
 	out := filepath.Join(d.cache, "queries")
-	if err := os.RemoveAll(out); err != nil {
-		return "", nil, err
-	}
 	if err := os.MkdirAll(out, 0o777); err != nil {
 		return "", nil, err
 	}
+	// querygen writes into a new directory and only what changed goes to
+	// out: every run of the module shares these files, and the fast path of
+	// another one stamps them (R58).
+	fresh, err := os.MkdirTemp(d.cache, "queries-new-")
+	if err != nil {
+		return "", nil, err
+	}
+	defer os.RemoveAll(fresh)
 
 	bin, err := d.buildQuerygen()
 	if err != nil {
 		return "", nil, err
 	}
 
-	cmd := exec.Command(bin, "-root", d.root, "-out", out)
+	cmd := exec.Command(bin, "-root", d.root, "-out", fresh)
 	cmd.Dir = d.root
 	cmd.Env = d.env()
 	var stderr bytes.Buffer
@@ -428,23 +565,39 @@ func (d *driver) runQuerygen() (string, map[string]string, error) {
 		return "", nil, fmt.Errorf("querygen: %s", msg)
 	}
 
+	d.queryWarnings = stderr.String()
+
 	replace := map[string]string{}
-	err = filepath.WalkDir(out, func(path string, entry fs.DirEntry, err error) error {
+	err = filepath.WalkDir(fresh, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if entry.IsDir() || entry.Name() != "zz_gone_queries.go" {
 			return nil
 		}
-		rel, err := filepath.Rel(out, path)
+		rel, err := filepath.Rel(fresh, path)
 		if err != nil {
 			return err
 		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		real := filepath.Join(out, rel)
+		if err := os.MkdirAll(filepath.Dir(real), 0o777); err != nil {
+			return err
+		}
+		if err := writeIfChanged(real, data); err != nil {
+			return err
+		}
 		// The virtual path is the one the file would have in the package.
-		replace[filepath.Join(d.root, rel)] = path
+		replace[filepath.Join(d.root, rel)] = real
 		return nil
 	})
 	if err != nil {
+		return "", nil, err
+	}
+	if err := removeOthers(out, replace); err != nil {
 		return "", nil, err
 	}
 	if len(replace) == 0 {
@@ -456,10 +609,24 @@ func (d *driver) runQuerygen() (string, map[string]string, error) {
 		return "", nil, err
 	}
 	name := filepath.Join(d.cache, "query-overlay.json")
-	if err := writeAtomic(name, data); err != nil {
-		return "", nil, fmt.Errorf("writing %s: %v", name, err)
+	if err := writeIfChanged(name, data); err != nil {
+		return "", nil, err
 	}
 	return name, replace, nil
+}
+
+// removeOthers removes the files below dir that are no value of keep.
+func removeOthers(dir string, keep map[string]string) error {
+	kept := make(map[string]bool, len(keep))
+	for _, name := range keep {
+		kept[normPath(name)] = true
+	}
+	return filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || kept[normPath(path)] {
+			return err
+		}
+		return os.Remove(path)
+	})
 }
 
 // listRunWithQueries lists the packages of the run (listRunPackages), with
@@ -949,14 +1116,26 @@ func (d *driver) generatorListFromRun(patterns []string) ([]byte, bool) {
 	return buf.Bytes(), true
 }
 
+// splitFlags splits GOFLAGS as the go command does, quotes included (R60).
+func splitFlags(value string) []string {
+	flags, err := quoted.Split(value)
+	if err != nil {
+		return strings.Fields(value) // the go command reports it
+	}
+	return flags
+}
+
+func isOverlayFlag(f string) bool {
+	name, _, _ := strings.Cut(f, "=")
+	return normalizeFlag(name) == "-overlay"
+}
+
 // hasOverlayFlag reports whether GOFLAGS in env has -overlay.
 func hasOverlayFlag(env []string) bool {
 	for _, kv := range env {
 		if value, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
-			for _, f := range strings.Fields(value) {
-				if f == "-overlay" || strings.HasPrefix(f, "-overlay=") {
-					return true
-				}
+			if slices.ContainsFunc(splitFlags(value), isOverlayFlag) {
+				return true
 			}
 		}
 	}
@@ -970,13 +1149,13 @@ func withoutOverlayFlag(env []string) []string {
 		if !ok {
 			continue
 		}
-		var flags []string
-		for _, f := range strings.Fields(value) {
-			if f != "-overlay" && !strings.HasPrefix(f, "-overlay=") {
-				flags = append(flags, f)
+		flags := ""
+		for _, f := range splitFlags(value) {
+			if !isOverlayFlag(f) {
+				flags = appendFlag(flags, f)
 			}
 		}
-		env[i] = "GOFLAGS=" + strings.Join(flags, " ")
+		env[i] = "GOFLAGS=" + flags
 	}
 	return env
 }
@@ -1193,7 +1372,10 @@ func (d *driver) generateCmd(args []string) error {
 
 func (d *driver) build(args []string) error { return d.generateAndRun("build", args, buildArgs) }
 
-func (d *driver) test(args []string) error { return d.generateAndRun("test", args, testArgs) }
+func (d *driver) test(args []string) error {
+	d.testDeps = true
+	return d.generateAndRun("test", args, testArgs)
+}
 
 // generateAndRun generates the packages of args, then runs go verb args with
 // the query overlay. mode says how args of verb are read.
@@ -1201,10 +1383,27 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 	if err := d.setFlags(args); err != nil {
 		return err
 	}
-	if err := d.generateFast(packagesOrCurrent(packageArgs(args, mode))); err != nil {
+	patterns := packagesOrCurrent(packageArgs(args, mode))
+	if err := d.generateFast(patterns); err != nil {
 		return err
 	}
-	return d.runGo(d.withQueryOverlay(append([]string{verb}, args...))...)
+	return d.runFinal(patterns, args, append([]string{verb}, args...))
+}
+
+// runFinal runs the go command args that generateFast(patterns) prepared,
+// with the query overlay. goArgs are its flags and packages. When it fails,
+// the next run generates again rather than take the fast path: the failure
+// may be of what was generated (R53, R54).
+func (d *driver) runFinal(patterns, goArgs, args []string) error {
+	if d.queryOverlay != "" && hasFlag(goArgs, "-overlay") {
+		// The go command takes the last -overlay only.
+		return fmt.Errorf("-overlay on the command line would replace the overlay %s of the driver, with the query files and the generator output in the cache", d.queryOverlay)
+	}
+	err := d.runGo(d.withQueryOverlay(args)...)
+	if err != nil {
+		os.Remove(d.fastName(patterns))
+	}
+	return err
 }
 
 func (d *driver) run(args []string) error {
@@ -1213,10 +1412,11 @@ func (d *driver) run(args []string) error {
 	if err := d.setFlags(goArgs); err != nil {
 		return err
 	}
-	if err := d.generateFast(packagesOrCurrent(targets)); err != nil {
+	patterns := packagesOrCurrent(targets)
+	if err := d.generateFast(patterns); err != nil {
 		return err
 	}
-	return d.runGo(d.withQueryOverlay(append([]string{"run"}, args...))...)
+	return d.runFinal(patterns, goArgs, append([]string{"run"}, args...))
 }
 
 // generateFast generates for a go command that gets the query overlay:
@@ -1231,12 +1431,13 @@ func (d *driver) generateFast(patterns []string) error {
 	if d.fastPath(patterns) {
 		return nil
 	}
+	started := time.Now()
 	before := d.fastBefore(patterns)
 	if err := d.generate(patterns); err != nil {
 		os.Remove(d.fastName(patterns))
 		return err
 	}
-	d.saveFast(patterns, before)
+	d.saveFast(patterns, before, started)
 	return nil
 }
 

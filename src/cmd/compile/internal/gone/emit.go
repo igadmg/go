@@ -67,7 +67,7 @@ func IsGoneSource(f *syntax.File) bool {
 	if !pos.IsKnown() || pos.Base() == nil {
 		return false
 	}
-	name := pos.Base().Filename()
+	name := pos.FileBase().Filename() // not the name of a //line before package (R93)
 	if IsGoneFile(name) {
 		return true
 	}

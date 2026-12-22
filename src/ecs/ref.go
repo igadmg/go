@@ -223,19 +223,22 @@ func (r Ref[T]) Defer() Ref[T] {
 	return Ref[T]{}
 }
 
+// Store puts the referenced entity to sleep: the user's Store, then
+// DeferTransient. The ref keeps the entity and is marked stored until
+// Restore. A ref whose entity is gone becomes the null ref, as in Defer; a
+// remote ref is left alone: its entity lives elsewhere.
 func (r *Ref[T]) Store() {
-	// it looks like IsNull is checked to not call Store and Defer on null object.
-	// also Store flag is not set for null references, so they are not restored,
-	// only IsStored flag is checked in Restore() function.
-	if r.Id.IsNull() {
+	// Remote before IsStored: the link of a remote id takes that bit.
+	if r.Id.IsNull() || r.Id.IsRemote() || r.Id.IsStored() {
 		return
 	}
 
-	if r.Id.IsStored() {
+	e, ok := r.Load()
+	if !ok {
+		*r = Ref[T]{}
 		return
 	}
-
-	var t any = r.Get()
+	var t any = e
 	if si, ok := t.(IsStorable); ok {
 		si.Store()
 	}
@@ -253,12 +256,19 @@ func (r *Ref[T]) Store() {
 // after a popped screen's Restore), in scene order, and a pass that needs a
 // prepared part before then takes it itself (gfx's draw pass calls
 // LayerComponent.EnsureLayer).
+//
+// A ref whose entity was freed while it slept becomes the null ref.
 func (r *Ref[T]) Restore() {
-	if !r.Id.IsStored() {
+	if r.Id.IsRemote() || !r.Id.IsStored() {
 		return
 	}
 
-	var t any = r.Get()
+	e, ok := r.Load()
+	if !ok {
+		*r = Ref[T]{}
+		return
+	}
+	var t any = e
 	if si, ok := t.(IsTransientConstructable); ok {
 		si.ConstructTransient(ReentrySet{})
 	}
@@ -283,15 +293,12 @@ func Ids[A Entity[A]](s []Ref[A]) iter.Seq[Id] {
 	}
 }
 
-// Convert array of Ref[A] to sequence of A
+// Enum yields the entities of refs. A ref without an entity here is skipped:
+// a stale or a remote one, or one whose storage is not registered.
 func Enum[T Entity[T]](refs []Ref[T]) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		for _, ref := range refs {
-			if !ref.IsValid() {
-				continue
-			}
-
-			if !yield(ref.Get()) {
+			if t, ok := ref.Load(); ok && !yield(t) {
 				return
 			}
 		}

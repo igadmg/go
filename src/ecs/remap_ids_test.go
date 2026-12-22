@@ -139,3 +139,28 @@ func TestEventsRemapIds(t *testing.T) {
 		}
 	}
 }
+
+// A type whose pooled entities are all gone after a pack has no entry left
+// (R82): GetFromPoolOf took the first of none.
+func TestRefPoolEmptyAfterRemap(t *testing.T) {
+	id := MakeIdGenWorld(1, 7105, 3, 1, 0).Allocate()
+	p := MakeRefPool().Store(id)
+	p.EcsRemapIds(func(Id) Id { return InvalidId })
+	if r, ok := GetFromPoolOf[staleThing](&p, 7105); ok {
+		t.Fatalf("GetFromPoolOf = %v from an empty pool", r.Id)
+	}
+
+	// The zero pool is an empty one.
+	var zero RefPool
+	if _, ok := GetFromPoolOf[staleThing](&zero, 7105); ok {
+		t.Fatal("GetFromPoolOf of the zero pool found an entity")
+	}
+	zero = zero.Store(id)
+	if r, ok := GetFromPoolOf[staleThing](&zero, 7105); !ok || r.Id != id {
+		t.Fatalf("GetFromPoolOf after Store into the zero pool = %v, %v", r.Id, ok)
+	}
+	zero = RefPool{}.StoreSeq(func(yield func(Id) bool) { _ = yield(InvalidId) && yield(id) })
+	if r, ok := GetFromPoolOf[staleThing](&zero, 7105); !ok || r.Id != id {
+		t.Fatalf("GetFromPoolOf after StoreSeq into the zero pool = %v, %v", r.Id, ok)
+	}
+}

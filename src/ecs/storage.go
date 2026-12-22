@@ -30,6 +30,8 @@ type BaseStorage struct {
 
 	freeDelay time.Duration
 
+	loops blockLoops // the running loops over blocks
+
 	pack       []packEntry // the pack table while PackWorlds runs
 	packingGen uint8       // the generation that pack gives
 }
@@ -52,6 +54,8 @@ type idState struct {
 
 	States []Id    // wastefull Id section is recomputed from that index - so it can be used for internal data storage
 	blocks []block // sorted list of block allocations, they dont have ids
+
+	blockSerial uint32 // the number of blocks made: block.serial of the last one
 
 	freedBlockLen int // entities in freed blocks, not counted as live
 
@@ -275,7 +279,9 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 		s.panicIdOverflow(length)
 	}
 	s.id_last++
+	s.blockSerial++
 	b := block{
+		serial: s.blockSerial,
 		start:  s.id_last,
 		length: length,
 		shift: xiter.Reduce(slices.Values(s.blocks),
@@ -295,28 +301,80 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 	return
 }
 
+// EntityIds yields the live entities: the ordinary ones by number, then the
+// members of every block. The generated Enum, Each and the queries walk a
+// storage with it.
+//
+// The loop body may make and free entities of s:
+//   - an entity that lives from the start of the loop to its turn is yielded
+//     once;
+//   - an entity freed before its turn is not yielded;
+//   - the block whose member the body has now cannot be freed: Free, and
+//     Reset of the storage, panic. Free it after the loop. Any other block
+//     can be freed;
+//   - a block made in the loop does not change it: its members are not
+//     yielded. An ordinary entity made in the loop may be yielded, if it
+//     takes a freed number ahead of the loop, or not. The loop ends anyway:
+//     numbers that did not exist when it started are left out.
+//
+// Several loops over s may run at once, one in another or in goroutines, as
+// long as none of them changes s.
 func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 	return func(yield func(id Id) bool) {
-		for _, id := range s.States {
-			if id.IsAllocated() && !id.IsStored() {
+		serial := s.blockSerial // before the first body runs
+		// States is read again on every turn: the body may replace it by a
+		// longer slice (R80). The blocks are a nested iterator because this
+		// form of the function, unlike a second loop here, lets the compiler
+		// inline the body of a tight loop (MoverUpdateComponents,
+		// MoverIterate in test/gone/testdata/ecs-demo).
+		n := len(s.States)
+		for i := 0; i < n && i < len(s.States); i++ {
+			if id := s.States[i]; id.IsAllocated() && !id.IsStored() {
 				if !yield(id) {
 					return
 				}
 			}
 		}
 
-		for b := range s.liveBlocks() {
-			first_id := s.blockId(b, b.start)
-			for range b.length {
-				if !yield(first_id) {
-					return
-				}
-				first_id = first_id.Next()
+		for id := range s.blockMembers(serial) {
+			if !yield(id) {
+				return
 			}
 		}
+	}
+}
 
-		// Idea: here we can iterate retaken id list to include
-		// new object to the processing
+// blockMembers yields the members of the live blocks up to the one with the
+// given serial, under the rules of EntityIds. The block it is in stays whole
+// until the loop leaves it: the body cannot free it (blockLoops), so nothing
+// is checked per member.
+func (s *BaseStorage) blockMembers(serial uint32) iter.Seq[Id] {
+	return func(yield func(id Id) bool) {
+		if len(s.blocks) == 0 {
+			return
+		}
+		loop := s.loops.enter()
+		for i := 0; i < len(s.blocks); i++ {
+			b := s.blocks[i]
+			if b.free || int32(b.serial-serial) > 0 { // made by the body
+				continue
+			}
+			loop.start = b.start
+			id := s.blockId(&b, b.start)
+			for range b.length {
+				if !yield(id) {
+					s.loops.leave(loop)
+					return
+				}
+				id = id.Next()
+			}
+			// Other blocks the body made or freed cut and merge windows,
+			// which moves this one in the list (R79).
+			if i >= len(s.blocks) || s.blocks[i].start != b.start {
+				i = s.BlockIndex(b.start)
+			}
+		}
+		s.loops.leave(loop) // after a panic of the body: see blockLoops
 	}
 }
 
@@ -352,7 +410,8 @@ func (s *BaseStorage) SavedBlocks() []int {
 }
 
 // liveBlocks yields the live blocks (not free windows) in id order: the
-// order of EntityIds, SavedBlocks and the dense layout of a save.
+// order of EntityIds, SavedBlocks and the dense layout of a save. The body
+// must not make or free blocks; the body of EntityIds may (blockMembers).
 func (s *BaseStorage) liveBlocks() iter.Seq[*block] {
 	return func(yield func(*block) bool) {
 		for i := range s.blocks {
@@ -505,7 +564,12 @@ func (s *BaseStorage) CommitRestore(r *RestoredIds) {
 // the next generation, after the free delay. (Starting over from number 1
 // and generation 1 made every old id current again for the first entities
 // made after the reset.)
+//
+// Like Free, it panics inside a loop over the members of a block.
 func (s *BaseStorage) FreeAll() {
+	if start := s.loops.in(0); start != 0 {
+		s.panicFreeInLoop(start)
+	}
 	var now time.Time
 	if s.freeDelay > 0 {
 		now = time.Now()

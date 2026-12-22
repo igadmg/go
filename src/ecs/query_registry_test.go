@@ -111,3 +111,26 @@ func Test_QueryRegistryIsEmptyForUnregisteredQuery(t *testing.T) {
 		t.Fatal("QuerySources != 0 for an unregistered query")
 	}
 }
+
+// break in the first of several sources ends the loop; it went on with the
+// next source and panicked (R83).
+func Test_QueryRegistryStopsAcrossSources(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	for i := range 3 {
+		RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
+			yield(registryFirstQuery{N: i})
+		})
+	}
+	n := 0
+	for range QuerySeq[registryFirstQuery](0) {
+		n++
+		if n == 2 {
+			break
+		}
+	}
+	if n != 2 {
+		t.Fatalf("the loop ran %d times, want 2", n)
+	}
+}

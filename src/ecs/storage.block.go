@@ -5,8 +5,12 @@
 package ecs
 
 import (
+	"fmt"
+	"runtime"
 	"slices"
+	"sync"
 	"time"
+	"weak"
 )
 
 // block is a run of entities created by one Make(n) call. Its ids have no
@@ -27,6 +31,7 @@ type block struct {
 
 	gen     uint8     // generation of every id in the block (4 bits used)
 	free    bool      // freed through its first entity; ids are not current
+	serial  uint32    // idState.blockSerial when it was made: a loop leaves out the newer ones
 	freedAt time.Time // when it was freed, for SetFreeDelay; the latest one for a merged window
 	stale   uint16    // generations that stale ids into these numbers may have; only grows (16 set bits: wrap, as for ordinary ids)
 	page    int       // the components page of a live block in every column (1-based, D63); 0 for a free window
@@ -96,6 +101,8 @@ func (s *BaseStorage) reuseBlock(length int) *block {
 	}
 	b := &s.blocks[best]
 	b.free = false
+	s.blockSerial++
+	b.serial = s.blockSerial
 	b.page = s.allocPage()
 	// stale is kept: ids from every earlier generation of these numbers
 	// stay stale while the block is live and after it is freed again.
@@ -148,12 +155,16 @@ func (s *BaseStorage) absorb(i, j int) {
 
 // freeBlock frees the block that contains id. Only the first entity of a
 // block frees it; any other member, a stale id or an already freed block
-// frees nothing. It returns the number of entities freed.
+// frees nothing. It returns the number of entities freed. It panics when a
+// loop is in the block.
 func (s *BaseStorage) freeBlock(id Id) int {
 	n := int(id.GetId())
 	b := s.blockAt(n)
 	if b == nil || b.free || n != b.start || id != s.blockId(b, n) {
 		return 0
+	}
+	if s.loops.in(n) != 0 {
+		s.panicFreeInLoop(n)
 	}
 	length := b.length
 	b.free = true
@@ -165,4 +176,76 @@ func (s *BaseStorage) freeBlock(id Id) int {
 	s.freedBlockLen += length
 	s.mergeFree(s.BlockIndex(n))
 	return length
+}
+
+// blockLoops holds the running loops over the blocks of a storage
+// (blockMembers), so that the block a loop is in cannot be freed (D101).
+//
+// A loop whose body panics never calls leave: a defer would keep the
+// compiler from inlining the loop, which makes every loop over a storage up
+// to 3.6 times slower. So a running loop is held weakly, only its own frame
+// keeps it, and Free makes sure that the frame is still there before it
+// refuses.
+type blockLoops struct {
+	mu      sync.Mutex // loops may start and end in several goroutines
+	running []weak.Pointer[blockLoop]
+	idle    []*blockLoop // used again: a loop allocates nothing
+}
+
+type blockLoop struct {
+	self  weak.Pointer[blockLoop]
+	start int // the first number of the block the loop is in; 0: none yet
+}
+
+func (l *blockLoops) enter() *blockLoop {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var p *blockLoop
+	if n := len(l.idle); n > 0 {
+		p = l.idle[n-1]
+		l.idle = l.idle[:n-1]
+	} else {
+		p = new(blockLoop)
+		p.self = weak.Make(p)
+	}
+	l.running = append(l.running, p.self)
+	return p
+}
+
+func (l *blockLoops) leave(p *blockLoop) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p.start = 0
+	l.running = slices.DeleteFunc(l.running, func(w weak.Pointer[blockLoop]) bool { return w == p.self })
+	l.idle = append(l.idle, p)
+}
+
+// in returns the start of a block that a loop is in: of the one that starts
+// at the number start or, for 0, of any block. It returns 0 if there is none.
+func (l *blockLoops) in(start int) int {
+	found := l.find(start)
+	if found != 0 {
+		// Rare: a mistake of the program, or a loop that a panic ended.
+		// A collection tells them apart.
+		runtime.GC()
+		found = l.find(start)
+	}
+	return found
+}
+
+func (l *blockLoops) find(start int) (found int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.running = slices.DeleteFunc(l.running, func(w weak.Pointer[blockLoop]) bool {
+		p := w.Value()
+		if p != nil && p.start != 0 && (start == 0 || p.start == start) {
+			found = p.start
+		}
+		return p == nil
+	})
+	return found
+}
+
+func (s *BaseStorage) panicFreeInLoop(start int) {
+	panic(fmt.Sprintf("ecs: the block %v is freed inside a loop over its members: free it after the loop", s.blockId(s.blockAt(start), start)))
 }

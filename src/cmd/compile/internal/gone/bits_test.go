@@ -138,6 +138,8 @@ func TestLowerBitsErrors(t *testing.T) {
 		{"A uint16 : 12\n\t_ uint8", "no bits left in a 8-bit word"},
 		{"A uint8 : 4\n\tB Unknown", "the width may be omitted only for"},
 		{"A uint8 : 4\n\tA uint8 : 4\n\t_ uint64", "duplicate field A"},
+		{"F bool", "fields cover 1 bits; a bits type is 8, 16, 32 or 64 bits wide"},
+		{"A uint8 : 8\n\tF bool", "fields cover 9 bits"},
 		{"", "no fields"},
 	} {
 		src := "package p\n\ntype X bits {\n\t" + tc.body + "\n}\n"

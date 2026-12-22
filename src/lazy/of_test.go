@@ -234,3 +234,45 @@ func TestOf2Fn(t *testing.T) {
 		t.Fatalf("Value() after Reset = %d, %q", a, b)
 	}
 }
+
+// A New that Reset has overtaken publishes nothing, whether it ends before
+// or after the New of the next Value (R88).
+func TestResetDuringNew(t *testing.T) {
+	test := func(t *testing.T, value func() string, reset func(), step chan string) {
+		old := make(chan string)
+		go func() { old <- value() }() // runs the first New
+		<-step                         // it is running
+		reset()
+		if got := value(); got != "new" {
+			t.Fatalf("Value() after Reset = %q, want new", got)
+		}
+		step <- "old" // the first New ends last
+		if got := <-old; got != "old" {
+			t.Fatalf("the first Value() = %q, want its own result", got)
+		}
+		if got := value(); got != "new" {
+			t.Fatalf("finally Value() = %q, want new", got)
+		}
+	}
+	newFunc := func(step chan string) func() string {
+		var calls atomic.Int32
+		return func() string {
+			if calls.Add(1) > 1 {
+				return "new"
+			}
+			step <- ""
+			return <-step
+		}
+	}
+	t.Run("Of", func(t *testing.T) {
+		step := make(chan string)
+		of := NewFn(newFunc(step))
+		test(t, func() string { return of.Value() }, of.Reset, step)
+	})
+	t.Run("Of2", func(t *testing.T) {
+		step := make(chan string)
+		f := newFunc(step)
+		of := New2Fn(func() (string, int) { return f(), 0 })
+		test(t, func() string { s, _ := of.Value(); return s }, of.Reset, step)
+	})
+}

@@ -28,8 +28,9 @@
 //
 // The generator runs before the type check (D81), so it does not know the
 // values of the constants: the generated code builds its tables when the
-// package is initialized, from the constants themselves. The code needs no
-// import.
+// package is initialized, from the constants themselves. A call that comes
+// before that, from a package-level initializer through an interface, builds
+// a table for itself (R92). The code needs no import.
 package enum
 
 import (
@@ -516,11 +517,13 @@ func (e *_gone_enum_error) Error() string {
 func render(e *enum) string {
 	var b strings.Builder
 	t := e.typ
-	table := prefix + t
+	table := prefix + t               // the table, nil until the package is initialized
+	newTable := prefix + "new_" + t   // builds it
+	useTable := prefix + "table_" + t // the table for the methods
 	fmt.Fprintf(&b, "package %s\n\n", e.file.PkgName.Value)
 
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "var %s = _gone_enum_make[%s](%q, []%s{", table, t, t, t)
+	fmt.Fprintf(&b, "func %s() *_gone_enum_table[%s] {\n\treturn _gone_enum_make[%s](%q, []%s{", newTable, t, t, t, t)
 	for i, c := range e.consts {
 		if i > 0 {
 			b.WriteString(", ")
@@ -534,18 +537,24 @@ func render(e *enum) string {
 		}
 		b.WriteString(strconv.Quote(c.text))
 	}
-	b.WriteString("})\n\n")
+	b.WriteString("})\n}\n\n")
 
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "func (v %s) String() string { return %s.name(v) }\n\n", t, table)
+	fmt.Fprintf(&b, "var %s = %s()\n\n", table, newTable)
+	// The table is not stored here: it would race with other goroutines.
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "func Parse%s(s string) (%s, error) { return %s.parse(s) }\n\n", t, t, table)
+	fmt.Fprintf(&b, "func %s() *_gone_enum_table[%s] {\n\tif t := %s; t != nil {\n\t\treturn t\n\t}\n\treturn %s()\n}\n\n", useTable, t, table, newTable)
+
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "func (v *%s) Parse(s string) error {\n\tp, err := %s.parse(s)\n\t*v = p\n\treturn err\n}\n\n", t, table)
+	fmt.Fprintf(&b, "func (v %s) String() string { return %s().name(v) }\n\n", t, useTable)
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "func %sValues() []%s { return append([]%s(nil), %s.values...) }\n\n", t, t, t, table)
+	fmt.Fprintf(&b, "func Parse%s(s string) (%s, error) { return %s().parse(s) }\n\n", t, t, useTable)
 	gone.Line(&b, e.pos)
-	fmt.Fprintf(&b, "func (v %s) IsValid() bool { return %s.index(v) >= 0 }\n\n", t, table)
+	fmt.Fprintf(&b, "func (v *%s) Parse(s string) error {\n\tp, err := %s().parse(s)\n\t*v = p\n\treturn err\n}\n\n", t, useTable)
+	gone.Line(&b, e.pos)
+	fmt.Fprintf(&b, "func %sValues() []%s { return append([]%s(nil), %s().values...) }\n\n", t, t, t, useTable)
+	gone.Line(&b, e.pos)
+	fmt.Fprintf(&b, "func (v %s) IsValid() bool { return %s().index(v) >= 0 }\n\n", t, useTable)
 
 	if e.opts.yaml {
 		gone.Line(&b, e.pos)

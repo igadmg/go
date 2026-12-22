@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"iter"
+	"slices"
 	"sync"
 )
 
@@ -42,8 +43,8 @@ func (q *Events[T]) Schedule(e T) {
 }
 
 // Do yields the events scheduled so far, in order, and removes them. If the
-// loop stops early, the events it did not take stay queued, ahead of those
-// scheduled meanwhile.
+// loop stops early, by break or by a panic of its body, the events it did
+// not take stay queued, ahead of those scheduled meanwhile.
 func (q *Events[T]) Do() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		q.mu.Lock()
@@ -52,21 +53,24 @@ func (q *Events[T]) Do() iter.Seq[T] {
 		q.handle = nil
 		q.mu.Unlock()
 
+		next := 0 // the first event of taken that was not handed out
+		defer func() {
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			if next < len(taken) {
+				q.queue = append(slices.Clone(taken[next:]), q.queue...)
+			}
+			clear(taken)
+			if q.handle == nil {
+				q.handle = taken[:0]
+			}
+		}()
 		for i, e := range taken {
+			next = i + 1
 			if !yield(e) {
-				q.mu.Lock()
-				q.queue = append(append([]T(nil), taken[i+1:]...), q.queue...)
-				q.mu.Unlock()
 				return
 			}
 		}
-
-		clear(taken)
-		q.mu.Lock()
-		if q.handle == nil {
-			q.handle = taken[:0]
-		}
-		q.mu.Unlock()
 	}
 }
 

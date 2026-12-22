@@ -23,6 +23,7 @@ type Of2M[T1, T2 any] interface {
 // initialization rules as OfFn.
 type Of2Fn[T1, T2 any] struct {
 	done atomic.Uint32
+	run  uint32 // guarded by m, see OfFn
 	m    sync.Mutex
 	New  func(ref ...any) (T1, T2)
 	v1   T1
@@ -81,6 +82,8 @@ func (this *Of2Fn[T1, T2]) load(ref []any, published func()) (T1, T2) {
 		return v1, v2
 	}
 	this.done.Store(stateRunning)
+	this.run++
+	run := this.run
 	this.m.Unlock()
 
 	finished := false
@@ -88,7 +91,7 @@ func (this *Of2Fn[T1, T2]) load(ref []any, published func()) (T1, T2) {
 		if !finished {
 			// New panicked: let a later call retry.
 			this.m.Lock()
-			if this.done.Load() == stateRunning {
+			if this.run == run && this.done.Load() == stateRunning {
 				this.done.Store(stateIdle)
 			}
 			this.m.Unlock()
@@ -99,8 +102,9 @@ func (this *Of2Fn[T1, T2]) load(ref []any, published func()) (T1, T2) {
 
 	this.m.Lock()
 	defer this.m.Unlock()
-	if this.done.Load() == stateIdle {
-		// Reset was called while New was running; do not publish.
+	if this.run != run {
+		// Reset was called while New was running, and another New may have
+		// started or ended since (R88); do not publish.
 		return v1, v2
 	}
 	this.v1, this.v2 = v1, v2
@@ -122,6 +126,7 @@ func (this *Of2FnCached[T1, T2]) Value(ref ...any) (T1, T2) {
 			var v1 T1
 			var v2 T2
 			this.done.Store(stateIdle)
+			this.run++
 			this.v1, this.v2 = v1, v2
 		}
 		this.m.Unlock()
@@ -148,6 +153,7 @@ func (this *Of2Fn[T1, T2]) Reset() {
 	this.m.Lock()
 	defer this.m.Unlock()
 	this.done.Store(stateIdle)
+	this.run++
 	this.v1 = v1
 	this.v2 = v2
 }

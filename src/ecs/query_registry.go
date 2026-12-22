@@ -68,6 +68,9 @@ func QuerySeq[Q any](w WorldT) iter.Seq[Q] {
 		srcs := append([]querySource(nil), queryRegistryByType[reflect.TypeFor[Q]()]...)
 		queryRegistryMu.RUnlock()
 
+		// A source does not say whether it was stopped: remember it, not to
+		// go on with the next one.
+		stopped := false
 		for _, src := range srcs {
 			src(w, func(value any) bool {
 				q, ok := value.(Q)
@@ -75,8 +78,12 @@ func QuerySeq[Q any](w WorldT) iter.Seq[Q] {
 					return true
 				}
 
-				return yield(q)
+				stopped = !yield(q)
+				return !stopped
 			})
+			if stopped {
+				return
+			}
 		}
 	}
 }

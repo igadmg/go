@@ -75,3 +75,75 @@ func equalCalls(a, b []string) bool {
 	}
 	return true
 }
+
+// needsEntity panics in every hook on the zero value, as generated hooks do
+// on an entity without components.
+type needsEntity struct{ staleThing }
+
+func (needsEntity) EcsLoad(id Id) (needsEntity, bool) {
+	t, ok := staleThing{}.EcsLoad(id)
+	return needsEntity{t}, ok
+}
+
+func (e needsEntity) hook() {
+	if e.n == 0 {
+		panic("a lifecycle hook got no entity")
+	}
+}
+
+func (e needsEntity) Store()                        { e.hook() }
+func (e needsEntity) Restore()                      { e.hook() }
+func (e needsEntity) DeferTransient()               { e.hook() }
+func (e needsEntity) ConstructTransient(ReentrySet) { e.hook() }
+func (e needsEntity) InitTransient(ReentrySet)      { e.hook() }
+
+// Store and Restore of a ref whose entity is gone run no hook and leave the
+// null ref, as Defer does (R81).
+func TestStoreRestoreStaleRef(t *testing.T) {
+	s := newStaleStorage(t, 7102, 3)
+
+	r := MakeRef[needsEntity](s.ForgeId())
+	r.Store()
+	s.Free(r.Id.Restore())
+	r.Restore()
+	if !r.Id.IsNull() {
+		t.Errorf("Restore of a freed entity left %v, want the null ref", r.Id)
+	}
+
+	r = MakeRef[needsEntity](s.ForgeId())
+	s.Free(r.Id)
+	r.Store()
+	if !r.Id.IsNull() {
+		t.Errorf("Store of a freed entity left %v, want the null ref", r.Id)
+	}
+
+	// The entity of a remote ref lives elsewhere: nothing to put to sleep.
+	remote := MakeRef[needsEntity](MakeIdGenWorld(5, 7102, 3, 1, 0).Allocate().SetRemote(true))
+	want := remote
+	remote.Store()
+	if remote != want {
+		t.Errorf("Store changed the remote ref %v to %v", want.Id, remote.Id)
+	}
+}
+
+// Enum yields loaded entities only: a remote ref and a ref whose storage is
+// not registered are valid but have no entity here (R86).
+func TestEnumSkipsRefsWithoutEntity(t *testing.T) {
+	s := newStaleStorage(t, 7103, 3)
+	live := MakeRef[staleThing](s.ForgeId())
+	refs := []Ref[staleThing]{
+		MakeRef[staleThing](MakeIdGenWorld(5, 7103, 3, 1, 0).Allocate().SetRemote(true)),
+		live,
+		MakeRef[staleThing](MakeIdGenWorld(5, 7104, 3, 1, 0).Allocate()),
+	}
+	n := 0
+	for e := range Enum(refs) {
+		n++
+		if e != live.Get() {
+			t.Errorf("Enum yields %+v, want only the live entity", e)
+		}
+	}
+	if n != 1 {
+		t.Errorf("Enum yields %d entities, want 1", n)
+	}
+}

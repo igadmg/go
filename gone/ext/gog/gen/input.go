@@ -1281,10 +1281,11 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 			if method == "SelectInputScheme" {
 				arg = "(name)"
 			}
+			// The child may not be there: not made yet, or released.
 			if ref {
-				fmt.Fprintf(b, "\ts.%s.%s.Get().%s%s\n", f.name, sf.Name(), method, arg)
+				fmt.Fprintf(b, "\tif c := s.%s.%s; c.IsValid() {\n\t\tc.Get().%s%s\n\t}\n", f.name, sf.Name(), method, arg)
 			} else {
-				fmt.Fprintf(b, "\ts.%s.%s.%s%s\n", f.name, sf.Name(), method, arg)
+				fmt.Fprintf(b, "\tif c := s.%s.%s; c != nil {\n\t\tc.%s%s\n\t}\n", f.name, sf.Name(), method, arg)
 			}
 		}
 	}
