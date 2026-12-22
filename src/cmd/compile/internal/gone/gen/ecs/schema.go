@@ -28,8 +28,23 @@ const (
 )
 
 type schemaEntry struct {
-	Version int    `json:"version"`
-	Hash    string `json:"hash"`
+	Version int `json:"version"`
+	// Hash is the hash of the type in hex, after hashPrefix. Without the
+	// prefix it is one from before D102.
+	Hash string `json:"hash"`
+	// Old is the hash that saves of this version made before D102 hold.
+	Old string `json:"old,omitempty"`
+}
+
+// hashPrefix marks the hashes of D102 in the manifest: of the structure of
+// the saved data. Those before it were of the type names in the source.
+const hashPrefix = "2:"
+
+// typeHash is the structural hash of a type; old is its hash by the rules
+// before D102. A type whose old hash is the one in the manifest did not
+// change: it keeps its version and gets the new hash there.
+type typeHash struct {
+	sum, old [16]byte
 }
 
 type schemaManifest struct {
@@ -37,20 +52,16 @@ type schemaManifest struct {
 }
 
 type schemaState struct {
-	dir      string
-	loaded   map[string]schemaEntry
-	next     map[string]schemaEntry
-	versions map[string]int
-	hashes   map[string][16]byte
-	err      error // the manifest is there but cannot be read: write keeps it
+	dir    string
+	loaded map[string]schemaEntry
+	next   map[string]schemaEntry
+	err    error // the manifest is there but cannot be read: write keeps it
 }
 
 func newSchemaState(dir string, file *syntax.File) *schemaState {
 	s := &schemaState{
-		loaded:   map[string]schemaEntry{},
-		next:     map[string]schemaEntry{},
-		versions: map[string]int{},
-		hashes:   map[string][16]byte{},
+		loaded: map[string]schemaEntry{},
+		next:   map[string]schemaEntry{},
 	}
 	if dir == "" {
 		dir = metaDir(file)
@@ -106,8 +117,15 @@ func schemaFields(fields []descField) []descField {
 	return out
 }
 
-func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
+func descriptorHash(name string, kind uint8, fields []descField) typeHash {
 	fields = schemaFields(fields)
+	return typeHash{
+		sum: hashFields(name, kind, fields, descField.saved),
+		old: hashFields(name, kind, fields, func(f descField) string { return f.typ }),
+	}
+}
+
+func hashFields(name string, kind uint8, fields []descField, typ func(descField) string) [16]byte {
 	h := md5.New()
 	writeSchemaString(h, name)
 	var b [8]byte
@@ -117,7 +135,7 @@ func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
 	h.Write(b[:])
 	for _, f := range fields {
 		writeSchemaString(h, f.name)
-		writeSchemaString(h, f.typ)
+		writeSchemaString(h, typ(f))
 		binary.LittleEndian.PutUint32(b[:4], f.flags&^schemaCodegenFlags)
 		h.Write(b[:4])
 	}
@@ -126,10 +144,17 @@ func descriptorHash(name string, kind uint8, fields []descField) [16]byte {
 	return out
 }
 
-func combineHash(base [16]byte, refs map[string][16]byte) [16]byte {
+func combineHash(base typeHash, refs map[string]typeHash) typeHash {
 	if len(refs) == 0 {
 		return base
 	}
+	return typeHash{
+		sum: combineSums(base.sum, refs, func(h typeHash) [16]byte { return h.sum }),
+		old: combineSums(base.old, refs, func(h typeHash) [16]byte { return h.old }),
+	}
+}
+
+func combineSums(base [16]byte, refs map[string]typeHash, sum func(typeHash) [16]byte) [16]byte {
 	h := md5.New()
 	h.Write(base[:])
 	names := make([]string, 0, len(refs))
@@ -139,7 +164,7 @@ func combineHash(base [16]byte, refs map[string][16]byte) [16]byte {
 	slices.Sort(names)
 	for _, name := range names {
 		writeSchemaString(h, name)
-		ref := refs[name]
+		ref := sum(refs[name])
 		h.Write(ref[:])
 	}
 	var out [16]byte
@@ -149,22 +174,25 @@ func combineHash(base [16]byte, refs map[string][16]byte) [16]byte {
 
 // add assigns a schema version, bumping it only when the structural hash
 // (including referenced component hashes) changed since the manifest.
-func (s *schemaState) add(name string, kind uint8, fields []descField, refs map[string][16]byte) (int, [16]byte) {
-	h := combineHash(descriptorHash(name, kind, fields), refs)
-	hash := hex.EncodeToString(h[:])
+func (s *schemaState) add(name string, kind uint8, fields []descField, refs map[string]typeHash) (schemaEntry, typeHash) {
+	own := descriptorHash(name, kind, fields)
+	h := combineHash(own, refs)
 
-	version := 1
+	e := schemaEntry{Version: 1, Hash: hashPrefix + hex.EncodeToString(h.sum[:])}
 	if prev, ok := s.loaded[name]; ok {
-		if prev.Hash == hash {
-			version = prev.Version
-		} else {
-			version = prev.Version + 1
+		switch prev.Hash {
+		case e.Hash:
+			e = prev
+		case hex.EncodeToString(h.old[:]):
+			e.Version = prev.Version
+			// What ecs.TypeDesc.Fingerprint gave: the fields alone.
+			e.Old = hex.EncodeToString(own.old[:])
+		default:
+			e.Version = prev.Version + 1
 		}
 	}
-	s.next[name] = schemaEntry{Version: version, Hash: hash}
-	s.versions[name] = version
-	s.hashes[name] = h
-	return version, h
+	s.next[name] = e
+	return e, h
 }
 
 func (s *schemaState) write() {

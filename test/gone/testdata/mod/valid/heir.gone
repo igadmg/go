@@ -1,0 +1,15 @@
+package valid
+
+import "ecs"
+
+// The types of the inherited fields are of packages that this file does not
+// import (R70).
+type Heir entity { Middle }
+
+type Heir2 entity { Base }
+
+type Map world {
+	Middle
+	Heir
+	Heir2
+}

@@ -1,0 +1,25 @@
+// Package valid has correct programs that the compiler once rejected or
+// misread.
+package valid
+
+import (
+	"ecs"
+
+	"gone.test/demo/valid/kinds"
+	"gone.test/demo/valid/parts"
+)
+
+type Middle entity {
+	kinds.Thing
+	Flag *parts.Link `ecs:"save"`
+}
+
+type Own struct {
+	N int `ecs:"dto,a"`
+}
+
+type Base entity {
+	Own *Own `ecs:"save"`
+}
+
+func (b Base) N() int { return 100 + b.Own.N }

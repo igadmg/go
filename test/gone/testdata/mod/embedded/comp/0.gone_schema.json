@@ -2,11 +2,13 @@
   "types": {
     "gone.test/demo/embedded/comp.Holder": {
       "version": 1,
-      "hash": "d6b3410c8b4471787dafb742b183708b"
+      "hash": "2:0d79ca4c9b522e78b85aa85e217c0456",
+      "old": "651502939840b823782e5f7735a3cad2"
     },
     "gone.test/demo/embedded/comp.Mana": {
       "version": 1,
-      "hash": "83e32f445f3587622610ef2e33bddc06"
+      "hash": "2:83e32f445f3587622610ef2e33bddc06",
+      "old": "83e32f445f3587622610ef2e33bddc06"
     }
   }
 }

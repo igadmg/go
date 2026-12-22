@@ -27,8 +27,8 @@ func TestAccessorFlagNotInSchemaHash(t *testing.T) {
 	// flag generates accessors and says nothing about the stored data (D38).
 	s2 := newSchemaState("", f)
 	withAV, withAH := s2.add("x.Comp", kindComponent, withA, nil)
-	if withAV != plainV {
-		t.Fatalf("ecs:\"a\" bumped the version: %d -> %d", plainV, withAV)
+	if withAV.Version != plainV.Version {
+		t.Fatalf("ecs:\"a\" bumped the version: %d -> %d", plainV.Version, withAV.Version)
 	}
 	if withAH != plainH {
 		t.Fatalf("ecs:\"a\" changed the structural hash")
@@ -37,8 +37,8 @@ func TestAccessorFlagNotInSchemaHash(t *testing.T) {
 	// Persistence flags still take part.
 	withSave := []descField{{name: "X", typ: "int", flags: flagSave}}
 	saveV, saveH := s2.add("x.Comp", kindComponent, withSave, nil)
-	if saveV != plainV+1 || saveH == plainH {
-		t.Fatalf("ecs:\"save\" did not change the hash/version: version %d, same hash %v", saveV, saveH == plainH)
+	if saveV.Version != plainV.Version+1 || saveH == plainH {
+		t.Fatalf("ecs:\"save\" did not change the hash/version: version %d, same hash %v", saveV.Version, saveH == plainH)
 	}
 }
 
@@ -104,27 +104,27 @@ func TestSchemaVersionBump(t *testing.T) {
 	compFields := []descField{{name: "Gold", typ: "int"}}
 	compV, compH := s.add("x.Comp", kindComponent, compFields, nil)
 	entFields := []descField{{name: "Data", typ: "*Comp"}}
-	entV, _ := s.add("x.Ent", kindArchetype, entFields, map[string][16]byte{"Data": compH})
-	if compV != 1 || entV != 1 {
-		t.Fatalf("first versions = %d, %d; want 1, 1", compV, entV)
+	entV, _ := s.add("x.Ent", kindArchetype, entFields, map[string]typeHash{"Data": compH})
+	if compV.Version != 1 || entV.Version != 1 {
+		t.Fatalf("first versions = %d, %d; want 1, 1", compV.Version, entV.Version)
 	}
 	s.write()
 
 	s2 := newSchemaState("", f)
 	compV2, compH2 := s2.add("x.Comp", kindComponent, compFields, nil)
-	entV2, _ := s2.add("x.Ent", kindArchetype, entFields, map[string][16]byte{"Data": compH2})
-	if compV2 != 1 || entV2 != 1 {
-		t.Fatalf("unchanged versions = %d, %d; want 1, 1", compV2, entV2)
+	entV2, _ := s2.add("x.Ent", kindArchetype, entFields, map[string]typeHash{"Data": compH2})
+	if compV2.Version != 1 || entV2.Version != 1 {
+		t.Fatalf("unchanged versions = %d, %d; want 1, 1", compV2.Version, entV2.Version)
 	}
 
 	changedComp := []descField{{name: "Gold", typ: "int64"}}
 	compV3, compH3 := s2.add("x.Comp", kindComponent, changedComp, nil)
-	entV3, _ := s2.add("x.Ent", kindArchetype, entFields, map[string][16]byte{"Data": compH3})
-	if compV3 != 2 {
-		t.Fatalf("changed component version = %d, want 2", compV3)
+	entV3, _ := s2.add("x.Ent", kindArchetype, entFields, map[string]typeHash{"Data": compH3})
+	if compV3.Version != 2 {
+		t.Fatalf("changed component version = %d, want 2", compV3.Version)
 	}
-	if entV3 != 2 {
-		t.Fatalf("entity referencing changed component version = %d, want 2", entV3)
+	if entV3.Version != 2 {
+		t.Fatalf("entity referencing changed component version = %d, want 2", entV3.Version)
 	}
 }
 
@@ -158,8 +158,8 @@ func TestSchemaKeepsUnseenTypes(t *testing.T) {
 	s.write()
 	s = newSchemaState(dir, f)
 	s.add("x.Comp", kindComponent, []descField{{name: "A", typ: "int"}}, nil)
-	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Y", typ: "int"}}, nil); v != 2 {
-		t.Fatalf("changed x.Other version = %d, want 2", v)
+	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Y", typ: "int"}}, nil); v.Version != 2 {
+		t.Fatalf("changed x.Other version = %d, want 2", v.Version)
 	}
 	s.write()
 
@@ -170,8 +170,8 @@ func TestSchemaKeepsUnseenTypes(t *testing.T) {
 
 	// x.Other comes back changed once more: version 3, not 1.
 	s = newSchemaState(dir, f)
-	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Z", typ: "int"}}, nil); v != 3 {
-		t.Fatalf("x.Other after a build without it: version %d, want 3", v)
+	if v, _ := s.add("x.Other", kindComponent, []descField{{name: "Z", typ: "int"}}, nil); v.Version != 3 {
+		t.Fatalf("x.Other after a build without it: version %d, want 3", v.Version)
 	}
 }
 

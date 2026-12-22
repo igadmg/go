@@ -124,7 +124,7 @@ func goneProcess(m *posMap, noders []*noder) {
 		}
 	}
 
-	imports := &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}}
+	imports := &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}, files: plan.Files}
 	// Generated code names an unaliased import by the name its package
 	// declares, not by the last element of its path (O2).
 	gone.SetPackageNames(imports.PackageName)
@@ -214,7 +214,9 @@ func (s goneSink) Warnf(pos syntax.Pos, format string, args ...any) {
 // goneImports describes imported struct types for generators (gone.Imports)
 // from export data, without a type check of the package being compiled.
 type goneImports struct {
-	imp *goneImporter
+	imp   *goneImporter
+	files []*syntax.File  // of the package being compiled, lowered
+	local *types2.Package // its declarations (localPackage)
 }
 
 var _ gone.Imports = (*goneImports)(nil)

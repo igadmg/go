@@ -8,11 +8,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
-	"go/scanner"
-	"go/token"
 	"go/types"
+	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -22,9 +20,7 @@ type printer struct {
 	pkg     *types.Package
 	imports map[string]string // import path -> alias
 	aliases map[string]bool   // used aliases
-	// exprImports are what gog tag expressions copied into the output
-	// qualify: alias -> import path (importExprQualifiers).
-	exprImports map[string]string
+	files   []*ast.File       // the package's files, for the names in tag expressions
 }
 
 func newPrinter(pkg *types.Package) *printer {
@@ -39,7 +35,8 @@ func (p *printer) qualify(q *types.Package) string {
 		return alias
 	}
 	alias := q.Name()
-	for p.aliases[alias] {
+	// An import does not share its name with a declaration of the package.
+	for p.aliases[alias] || p.pkg != nil && p.pkg.Scope().Lookup(alias) != nil {
 		alias += "x"
 	}
 	p.aliases[alias] = true
@@ -55,9 +52,6 @@ func (p *printer) writeImports(b *strings.Builder) {
 	type spec struct{ alias, path string }
 	var specs []spec
 	for path, alias := range p.imports {
-		specs = append(specs, spec{alias, path})
-	}
-	for alias, path := range p.exprImports {
 		specs = append(specs, spec{alias, path})
 	}
 	if len(specs) == 0 {
@@ -76,86 +70,10 @@ func (p *printer) writeImports(b *strings.Builder) {
 	b.WriteString(")\n\n")
 }
 
-// importExprQualifiers imports the packages that gog tag expressions copied
-// into src qualify ('#gfx.LayerAuto' is gfx.LayerAuto): a qualifier that is
-// an import name in the package's own files gets that import under the same
-// name, unless the printer already uses the name for it. It runs once the
-// body is complete, so the printer's own aliases are all known.
-func (p *printer) importExprQualifiers(src string, files []*ast.File) error {
-	names := map[string]string{} // import name in the source -> path; "" when ambiguous
-	for _, f := range files {
-		for _, imp := range f.Imports {
-			path, err := strconv.Unquote(imp.Path.Value)
-			if err != nil {
-				continue
-			}
-			name := p.importedName(path)
-			if imp.Name != nil {
-				name = imp.Name.Name
-			}
-			if name == "" || name == "_" || name == "." {
-				continue
-			}
-			if prev, ok := names[name]; ok && prev != path {
-				names[name] = ""
-				continue
-			}
-			names[name] = path
-		}
-	}
-	own := map[string]string{} // the printer's aliases: alias -> path
-	for path, alias := range p.imports {
-		own[alias] = path
-	}
-
-	fset := token.NewFileSet()
-	var sc scanner.Scanner
-	sc.Init(fset.AddFile("", -1, len(src)), []byte(src), nil, 0)
-	prev := ""               // an identifier that may qualify the next selector
-	lastTok := token.ILLEGAL // x.gfx.Y: gfx after a period is a field, not a package
-	for {
-		_, tok, lit := sc.Scan()
-		if tok == token.EOF {
-			return nil
-		}
-		afterPeriod := lastTok == token.PERIOD
-		lastTok = tok
-		if tok == token.PERIOD && prev != "" {
-			if path, ok := names[prev]; ok {
-				if path == "" {
-					return fmt.Errorf("gog expression qualifier %s names different imports in the package's files", prev)
-				}
-				switch ownPath, ok := own[prev]; {
-				case ok && ownPath != path:
-					return fmt.Errorf("gog expression qualifier %s is %q in the source, but the generated file uses %s for %q", prev, path, prev, ownPath)
-				case !ok:
-					if p.exprImports == nil {
-						p.exprImports = map[string]string{}
-					}
-					p.exprImports[prev] = path
-				}
-			}
-		}
-		prev = ""
-		if tok == token.IDENT && !afterPeriod {
-			prev = lit
-		}
-	}
-}
-
-// importedName returns the package name of an import path of the package.
-func (p *printer) importedName(path string) string {
-	for _, imp := range p.pkg.Imports() {
-		if imp.Path() == path {
-			return imp.Name()
-		}
-	}
-	return ""
-}
-
 // generatePackage renders the gog file for one package.
 func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	p := newPrinter(pkg.Types)
+	p.files = pkg.Syntax
 	components := collectComponents(pkg.Types, entities)
 	var body strings.Builder
 	for _, ci := range sortedComponents(components) {
@@ -181,14 +99,15 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	if body.Len() == 0 {
 		return "", nil
 	}
-	if err := p.importExprQualifiers(body.String(), pkg.Syntax); err != nil {
+	text, err := p.resolveMarks(body.String())
+	if err != nil {
 		return "", err
 	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg.Name)
 	p.writeImports(&b)
-	b.WriteString(strings.TrimPrefix(body.String(), "\n"))
+	b.WriteString(strings.TrimPrefix(text, "\n"))
 	src, err := format.Source([]byte(b.String()))
 	if err != nil {
 		return "", fmt.Errorf("formatting generated code: %v\n%s", err, b.String())
@@ -262,7 +181,7 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 		prepares[k] = v
 	}
 	for _, f := range e.fields {
-		if m := prepareOverrides(f.tag); m != nil {
+		if m := prepareOverrides(f.tag, f.pos); m != nil {
 			for k, v := range m {
 				prepares[k] = v
 			}
@@ -748,17 +667,21 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	if _, ok := p.pkg.Scope().Lookup(typeVar).(*types.Var); !ok {
 		typeVar = ""
 	}
-	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil {
+	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil && !isConstructor(p.pkg, poolName) {
 		// A pooled entity is alive and constructed: it is only initialized
 		// again. A stale id or an empty pool makes a new one in s. _r and _ok
 		// do not hide parameters named r and ok (R50).
 		fmt.Fprintf(b, "\n// %s initializes a pooled %s again, or makes a new one in s.\n", poolName, e.name)
-		poolSig := "s *" + p.typeString(e.storage) + ", pool *" + q + ".RefPool"
+		pool := "pool"
+		for slices.ContainsFunc(params, func(prm param) bool { return prm.name == pool }) {
+			pool = "_" + pool
+		}
+		poolSig := "s *" + p.typeString(e.storage) + ", " + pool + " *" + q + ".RefPool"
 		if len(params) > 0 {
 			poolSig += ", " + paramList(p, params)
 		}
 		fmt.Fprintf(b, "func %s(%s) %s {\n", poolName, poolSig, e.name)
-		fmt.Fprintf(b, "\tif _r, _ok := %s.GetFromPoolOf[%s](pool, %s.Id); _ok {\n", q, e.name, typeVar)
+		fmt.Fprintf(b, "\tif _r, _ok := %s.GetFromPoolOf[%s](%s, %s.Id); _ok {\n", q, e.name, pool, typeVar)
 		b.WriteString("\t\tif e, _ok := _r.Load(); _ok {\n")
 		if initCall != "" {
 			b.WriteString("\t\t\t" + initCall)
@@ -766,7 +689,7 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		b.WriteString("\t\t\treturn e\n\t\t}\n\t}\n")
 		fmt.Fprintf(b, "%s\treturn e\n}\n", create("\t"))
 	}
-	if blockName := "New" + e.name + "Block"; p.pkg.Scope().Lookup(blockName) == nil {
+	if blockName := "New" + e.name + "Block"; p.pkg.Scope().Lookup(blockName) == nil && !isConstructor(p.pkg, blockName) {
 		// As in gogen-gog, the entities of a block are allocated, not
 		// constructed or initialized.
 		fmt.Fprintf(b, "\n// %s allocates length contiguous %s entities in s and returns the first.\n", blockName, e.name)
@@ -774,6 +697,18 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(length).Id)\n}\n", q, e.name)
 	}
 	return nil
+}
+
+// isConstructor reports that name is the constructor NewX of an entity X of
+// the package: with entities Tile and TileBlock, NewTileBlock makes a
+// TileBlock, and a block of tiles is made with TileStorage.Make(length).
+func isConstructor(pkg *types.Package, name string) bool {
+	tn, ok := pkg.Scope().Lookup(strings.TrimPrefix(name, "New")).(*types.TypeName)
+	if !ok || tn.IsAlias() {
+		return false
+	}
+	named, ok := tn.Type().(*types.Named)
+	return ok && isEntityType(named) && storageType(pkg, named) != nil
 }
 
 // entityInitHooks reports initialization hooks declared on an entity.

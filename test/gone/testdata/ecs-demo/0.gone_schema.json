@@ -2,27 +2,33 @@
   "types": {
     "main.Mover": {
       "version": 3,
-      "hash": "56bcdda0e47143a9086fe33fb0ab50cd"
+      "hash": "2:ae58882d826df0d4075df75b86e984f8",
+      "old": "00a4051de23c82471a888c1a1e3bc886"
     },
     "main.MoverQuery": {
       "version": 3,
-      "hash": "3841f31b87c4d7a56b0fadeccd1b8cd7"
+      "hash": "2:a086b7d223eb5e026177e3f2ac2bc8d7",
+      "old": "fee04472a12a991b0b6905ef0494857f"
     },
     "main.Name": {
       "version": 2,
-      "hash": "0cd51036d649f9a7324162dd088c443e"
+      "hash": "2:0cd51036d649f9a7324162dd088c443e",
+      "old": "0cd51036d649f9a7324162dd088c443e"
     },
     "main.Position": {
       "version": 2,
-      "hash": "0084661083fd6426fbaec34dc27fa40a"
+      "hash": "2:0084661083fd6426fbaec34dc27fa40a",
+      "old": "0084661083fd6426fbaec34dc27fa40a"
     },
     "main.Target": {
       "version": 3,
-      "hash": "c522bbac21101137419f900d13b56f21"
+      "hash": "2:5e40b19d08557fe78c356412e583d825",
+      "old": "c522bbac21101137419f900d13b56f21"
     },
     "main.Velocity": {
       "version": 2,
-      "hash": "93dfec78300e4d24fd5dccbe829461f2"
+      "hash": "2:93dfec78300e4d24fd5dccbe829461f2",
+      "old": "93dfec78300e4d24fd5dccbe829461f2"
     }
   }
 }

@@ -1,0 +1,19 @@
+{
+  "package": "gone.test/demo/aliased/orig",
+  "package_name": "orig",
+  "entities": null,
+  "queries": [
+    {
+      "name": "AnyPos",
+      "package": "gone.test/demo/aliased/orig",
+      "fields": [
+        {
+          "name": "Pos",
+          "key": "gone.test/demo/aliased/orig.Pos",
+          "type": "*Pos"
+        }
+      ]
+    }
+  ],
+  "worlds": null
+}

@@ -18,7 +18,8 @@ package ecs
 // whose key is a ref is dropped (D64).
 //
 // A component saved by any entity keeps its refs: Load replaced them with
-// the saved values. A user-declared ClearSaveRefs wins.
+// the saved values. A user-declared ClearSaveRefs wins. A component of
+// another package is cleared if its package gave it the method.
 
 import (
 	"fmt"
@@ -30,10 +31,13 @@ import (
 	"cmd/compile/internal/syntax"
 )
 
+const clearMethod = "ClearSaveRefs"
+
 func (*Generator) generateClearSaveRefs(
 	ctx *gone.Context,
 	entities []*entityMeta,
 	queries []*queryMeta,
+	ext *importedTypes,
 	structDecl map[string]*syntax.TypeDecl,
 	structFile map[string]*syntax.File,
 	holdsRefs func(name string) bool,
@@ -46,12 +50,14 @@ func (*Generator) generateClearSaveRefs(
 	components := make(map[string]bool)
 	for _, em := range entities {
 		for _, f := range em.fields {
-			if !f.component || strings.Contains(f.key, ".") {
+			if !f.component {
 				continue
 			}
-			components[f.key] = true
 			if f.save {
 				saved[f.key] = true
+			}
+			if !strings.Contains(f.key, ".") {
+				components[f.key] = true
 			}
 		}
 	}
@@ -124,6 +130,9 @@ func (*Generator) generateClearSaveRefs(
 		if user[key+".ClearSaveRefs"] {
 			return true
 		}
+		if strings.Contains(key, ".") {
+			return !saved[key] && ext.hasMethod(key, clearMethod)
+		}
 		return components[key] && !saved[key] && holdsRefs(key)
 	}
 
@@ -190,13 +199,11 @@ func (*Generator) generateClearSaveRefs(
 	}
 
 	// Entity and storage methods.
+	bodies := make(map[*entityMeta]string)
 	for _, em := range entities {
-		if em.spec == nil || em.spec.File == nil || em.abstract {
-			continue
-		}
 		var body strings.Builder
 		for _, f := range em.fields {
-			if !f.component || strings.Contains(f.key, ".") || !clears(f.key) {
+			if !f.component || !clears(f.key) {
 				continue
 			}
 			prefix := ""
@@ -210,12 +217,43 @@ func (*Generator) generateClearSaveRefs(
 				fmt.Fprintf(&body, "\t%s.ClearSaveRefs()\n", acc)
 			}
 		}
-		if body.Len() == 0 || user[em.name+".ClearSaveRefs"] {
+		bodies[em] = body.String()
+	}
+	// inherits reports that em, which has nothing to clear, would get from
+	// its base a generated method that clears the refs of a component em
+	// saves (R74). A method the user declared on the base is inherited.
+	inherits := func(em *entityMeta) bool {
+		for _, a := range em.chain {
+			if !a.meta.imported {
+				if user[a.meta.name+"."+clearMethod] {
+					return false
+				}
+				if bodies[a.meta] != "" && !a.meta.abstract {
+					return true
+				}
+				continue
+			}
+			if !ext.hasMethod(a.meta.pkgPath+"."+a.meta.name, clearMethod) {
+				continue
+			}
+			return slices.ContainsFunc(a.meta.fields, func(f entityField) bool { return ext.hasMethod(f.key, clearMethod) })
+		}
+		return false
+	}
+	for _, em := range entities {
+		if em.spec == nil || em.spec.File == nil || em.abstract {
 			continue
 		}
-		src := fmt.Sprintf("\nfunc (e %s) ClearSaveRefs() {\n%s}\n", em.name, body.String())
-		src += fmt.Sprintf("\nfunc (s *%s) ClearSaveRefs() {\n\tfor e := range s.Enum() {\n\t\te.ClearSaveRefs()\n\t}\n}\n", gone.StorageTypeName(em.name))
-		add(em.spec.File, src)
+		body, own := bodies[em], user[em.name+"."+clearMethod]
+		if !own && body != "" {
+			add(em.spec.File, fmt.Sprintf("\nfunc (e %s) ClearSaveRefs() {\n%s}\n", em.name, body))
+		} else if !own && inherits(em) {
+			add(em.spec.File, fmt.Sprintf("\n// ClearSaveRefs does nothing: Load restored the refs of %s.\nfunc (e %s) ClearSaveRefs() {}\n", em.name, em.name))
+		}
+		storage := gone.StorageTypeName(em.name)
+		if (own || body != "") && !user[storage+"."+clearMethod] {
+			add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) ClearSaveRefs() {\n\tfor e := range s.Enum() {\n\t\te.ClearSaveRefs()\n\t}\n}\n", storage))
+		}
 	}
 
 	var outputs []gone.Output

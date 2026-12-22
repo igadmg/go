@@ -116,6 +116,11 @@ func (d *driver) generateOnce(patterns []string, tried map[string]bool) (again b
 	d.runList, d.runPatterns, d.runListStale = listed, patterns, false
 	defer func() { d.runList, d.runPatterns = nil, nil }()
 	known, genPatterns := generationScope(listed, patterns)
+	if d.ownOnly {
+		if err := checkForeign(listed, known, patterns); err != nil {
+			return false, err
+		}
+	}
 	d.fastDirs = d.fastDirs[:0]
 	for _, p := range listed {
 		if p.Dir != "" {
@@ -494,6 +499,9 @@ func (d *driver) overlay(args []string) error {
 		return err
 	}
 	patterns := packageArgs(args, buildArgs)
+	if err := d.checkGoneFiles(patterns); err != nil {
+		return err
+	}
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
 	}
@@ -757,9 +765,14 @@ func (d *driver) metaFingerprint() (string, error) {
 			return err
 		}
 		if entry.IsDir() {
-			switch entry.Name() {
-			case ".git", "gen", "vendor":
+			if path == d.root {
+				return nil
+			}
+			if entry.Name() == "vendor" || strings.HasPrefix(entry.Name(), ".") {
 				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(path, "go.mod")); err == nil {
+				return filepath.SkipDir // another module
 			}
 			return nil
 		}
@@ -852,8 +865,8 @@ func unionState(a, b *generatorState) *generatorState {
 // generationScope returns the packages one generate run owns and the
 // patterns its generators get.
 //
-// The run owns the packages matched by patterns and their dependencies in the
-// main module: building ./cmd/app needs the generated files of the module
+// The run owns the packages of the main module (of a workspace: of its
+// modules) that patterns match or depend on: building ./cmd/app needs the generated files of the module
 // packages it imports, not only its own. Packages of other modules and of the
 // standard library are never generated: their sources are not ours to write.
 // The generator patterns are the original patterns (they may name files, as
@@ -865,11 +878,12 @@ func generationScope(pkgs []*listPackage, patterns []string) (map[string]*listPa
 		if p.Standard || p.Goroot {
 			continue
 		}
-		if !p.DepOnly {
+		// No module: files named on the command line, or GOPATH mode.
+		if !p.DepOnly && (p.Module == nil || p.Module.Main) {
 			known[p.ImportPath] = p
 			continue
 		}
-		if p.Module != nil && p.Module.Main {
+		if p.DepOnly && p.Module != nil && p.Module.Main {
 			known[p.ImportPath] = p
 			deps = append(deps, p.ImportPath)
 		}
@@ -887,6 +901,21 @@ func generationScope(pkgs []*listPackage, patterns []string) (map[string]*listPa
 	}
 	out := append(slices.Clone(patterns), deps...)
 	return known, out
+}
+
+// checkForeign returns an error if patterns, those of gone generate, name a
+// package of another module, or match nothing else (R61). A pattern like all
+// matches such packages too: they are left out.
+func checkForeign(listed []*listPackage, known map[string]*listPackage, patterns []string) error {
+	for _, p := range listed {
+		if p.DepOnly || p.Module == nil || p.Module.Main {
+			continue
+		}
+		if len(known) == 0 || slices.Contains(patterns, p.ImportPath) {
+			return fmt.Errorf("%s is a package of module %s, not of the main module: gone generate writes only to the main module; run it in that module", p.ImportPath, p.Module.Path)
+		}
+	}
+	return nil
 }
 
 // generationRound is a set of packages whose imports of the run are all
@@ -1367,7 +1396,42 @@ func (d *driver) generateCmd(args []string) error {
 	if err := d.setFlags(args); err != nil {
 		return err
 	}
-	return d.generate(packageArgs(args, buildArgs))
+	patterns := packageArgs(args, buildArgs)
+	if err := d.checkGoneFiles(patterns); err != nil {
+		return err
+	}
+	d.ownOnly = true
+	return d.generate(patterns)
+}
+
+// checkGoneFiles returns an error if patterns name a .gone file, as in gone
+// run main.gone. A package can be made of .go files on the command line, not
+// of .gone files: they need their directory, which has the state files and
+// the generated code (R63). The go command has the same check
+// (cmd/go/internal/load/gone.go).
+func (d *driver) checkGoneFiles(patterns []string) error {
+	for _, pat := range patterns {
+		if !strings.HasSuffix(pat, ".gone") {
+			continue
+		}
+		name := pat
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(d.cwd, name)
+		}
+		if fi, err := os.Stat(name); err == nil && !fi.IsDir() {
+			return fmt.Errorf("%s: a .gone file cannot be named on the command line; name its package (%s)", pat, packageOfFile(pat))
+		}
+	}
+	return nil
+}
+
+// packageOfFile returns the package argument for the directory of name.
+func packageOfFile(name string) string {
+	dir := filepath.ToSlash(filepath.Dir(name))
+	if dir == "." || filepath.IsAbs(name) || strings.HasPrefix(dir, "../") || dir == ".." {
+		return dir
+	}
+	return "./" + dir
 }
 
 func (d *driver) build(args []string) error { return d.generateAndRun("build", args, buildArgs) }
@@ -1384,6 +1448,9 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 		return err
 	}
 	patterns := packagesOrCurrent(packageArgs(args, mode))
+	if err := d.checkGoneFiles(patterns); err != nil {
+		return err
+	}
 	if err := d.generateFast(patterns); err != nil {
 		return err
 	}
@@ -1413,6 +1480,9 @@ func (d *driver) run(args []string) error {
 		return err
 	}
 	patterns := packagesOrCurrent(targets)
+	if err := d.checkGoneFiles(patterns); err != nil {
+		return err
+	}
 	if err := d.generateFast(patterns); err != nil {
 		return err
 	}

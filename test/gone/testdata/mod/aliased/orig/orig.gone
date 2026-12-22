@@ -1,0 +1,12 @@
+// Package orig declares the component itself.
+package orig
+
+import "ecs"
+
+type Pos struct {
+	X int `ecs:"dto"`
+}
+
+type AnyPos query {
+	Pos *Pos
+}

@@ -81,6 +81,25 @@ type NamedTypes interface {
 	Named(path, name string) (ImportedNamed, bool)
 }
 
+// Shapes is implemented by an Imports that knows what a save writes for a
+// value of a type, as the compiler's does (D102).
+type Shapes interface {
+	// FieldShapes describes the fields of the struct type name of the
+	// package being compiled, in order. It returns nil if there is no such
+	// type; a field whose type is not known yet is the zero FieldShape.
+	FieldShapes(name string) []FieldShape
+	// Shape describes the named type of an imported package.
+	Shape(path, name string) (string, bool)
+}
+
+// FieldShape is the type of a struct field: its name, the same however a
+// file spells it, and its shape, the same for every type whose saved data is
+// the same.
+type FieldShape struct {
+	Type  string
+	Shape string
+}
+
 // ImportedNamed is what a generator needs of an imported named type.
 type ImportedNamed struct {
 	// Methods are the names of the methods declared on the type, sorted.

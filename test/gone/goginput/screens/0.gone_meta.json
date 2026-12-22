@@ -1,0 +1,62 @@
+{
+  "package": "gone.test/goginput/screens",
+  "package_name": "screens",
+  "entities": [
+    {
+      "name": "gone.test/goginput/screens.MyKeyEntity",
+      "local": "MyKeyEntity",
+      "storage": "MyKeyEntityStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput/screens.MyKeyComponent",
+          "type": "*MyKeyComponent",
+          "supers": [
+            {
+              "key": "gone.test/goginput/screens.Handler",
+              "path": ".Handler"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput/screens.Own",
+      "local": "Own",
+      "storage": "OwnStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput/screens.ScreenInput",
+          "type": "*ScreenInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput/screens.Screen",
+      "local": "Screen",
+      "storage": "ScreenStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput/screens.ScreenInput",
+          "type": "*ScreenInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}

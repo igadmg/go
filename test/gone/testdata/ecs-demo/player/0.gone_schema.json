@@ -2,19 +2,23 @@
   "types": {
     "gone.test/ecsdemo/player.Player": {
       "version": 2,
-      "hash": "86e83a69cd0f02fcf655bfa62829874f"
+      "hash": "2:3b4dd9a454253f1d827c8493183dc960",
+      "old": "e69acbb5fc6b91a9333a0e6783bb7bf5"
     },
     "gone.test/ecsdemo/player.PlayerQuery": {
       "version": 2,
-      "hash": "67eac0b5027cea5afb5affdd252ea22f"
+      "hash": "2:e5f77656a1698092720756909a7db758",
+      "old": "8d2e5d743ec895e675fc9098f32ce3e4"
     },
     "gone.test/ecsdemo/player.Position": {
       "version": 2,
-      "hash": "13d81368fe313266a0fda9b95dda94d4"
+      "hash": "2:13d81368fe313266a0fda9b95dda94d4",
+      "old": "13d81368fe313266a0fda9b95dda94d4"
     },
     "gone.test/ecsdemo/player.Stats": {
       "version": 2,
-      "hash": "b349d517b8919f1e458966b6ba32fb9d"
+      "hash": "2:b349d517b8919f1e458966b6ba32fb9d",
+      "old": "b349d517b8919f1e458966b6ba32fb9d"
     }
   }
 }

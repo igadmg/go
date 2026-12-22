@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"go/token"
 	"reflect"
 	"testing"
 )
@@ -36,7 +37,7 @@ func TestNewSpecOf(t *testing.T) {
 		{`gog:"new: { a, b: '#X' }"`, true, []string{"a"}, map[string]string{"b": "#X"}},
 	}
 	for _, c := range cases {
-		spec, err := newSpecOf(c.tag)
+		spec, err := newSpecOf(c.tag, token.NoPos)
 		if err != nil {
 			t.Errorf("newSpecOf(%q): %v", c.tag, err)
 			continue
@@ -49,7 +50,7 @@ func TestNewSpecOf(t *testing.T) {
 			t.Errorf("newSpecOf(%q) = %v %q %v; want %v %q %v", c.tag, spec.present, spec.positional, keyed, c.present, c.positional, c.keyed)
 		}
 	}
-	if _, err := newSpecOf(`gog:"new: { a: 'x'"`); err == nil {
+	if _, err := newSpecOf(`gog:"new: { a: 'x'"`, token.NoPos); err == nil {
 		t.Error("unterminated map was accepted")
 	}
 }
@@ -74,7 +75,7 @@ func TestIsExprValue(t *testing.T) {
 }
 
 func TestPrepareOverrides(t *testing.T) {
-	got := prepareOverrides(`gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)', Other: Foo }"`)
+	got := prepareOverrides(`gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)', Other: Foo }"`, token.NoPos)
 	want := map[string]string{"Layer": "Named(LayerUI)", "Other": "Foo"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("prepareOverrides = %v, want %v", got, want)

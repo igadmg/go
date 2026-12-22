@@ -291,6 +291,47 @@ const (
 	B U = 2
 )
 `, "one type"},
+		// A constant shifted by a typed count is untyped (R95).
+		{`package demo
+
+type T int
+
+// enum:""
+const (
+	A T = iota
+	B
+	Mask = 1<<A | 1<<B
+)
+`, "Mask is untyped"},
+		{`package demo
+
+type T int
+
+// enum:""
+const (
+	A T = iota
+	N = len("ab") + 1
+)
+`, "N has type int"},
+		{`package demo
+
+type T int
+
+// enum:""
+const (
+	A, B = T(1), 2
+)
+`, "B is untyped"},
+		{`package demo
+
+type T int
+
+// enum:""
+const (
+	A T = iota
+	Less = A < 2
+)
+`, "Less is untyped"},
 		{`package demo
 
 // enum:""
@@ -335,6 +376,24 @@ const (
 		_, s := generate(t, tc.src)
 		if len(s.errs) == 0 || !strings.Contains(s.errs[0], tc.want) {
 			t.Errorf("diagnostics = %v, want one with %q for\n%s", s.errs, tc.want, tc.src)
+		}
+	}
+}
+
+// The type of a constant follows from its value by the rules of constant
+// expressions (R95).
+func TestValueTypes(t *testing.T) {
+	for _, values := range []string{
+		"A T = iota\n\tB = A + 1 + iota\n\tC\n\tD = 1 | B",
+		"A = T(1) << 2\n\tB = -A\n\tC = (A | 1)",
+		"A, B = T(1), min(3, A)",
+		"A = base + 1\n\tB = other",
+		"A = later\n\tlater T = 3",
+		"A = (T)(1)\n\t_ = A\n\t_",
+	} {
+		src := "package demo\n\ntype T int\n\nconst base T = 5\n\nconst (\n\tskip = iota\n\tother = base * 2\n)\n\n// enum:\"\"\nconst (\n\t" + values + "\n)\n"
+		if outs, s := generate(t, src); len(s.errs) != 0 || len(outs) != 2 {
+			t.Errorf("%d outputs, diagnostics %v for\n%s", len(outs), s.errs, src)
 		}
 	}
 }

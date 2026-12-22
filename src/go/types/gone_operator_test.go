@@ -165,6 +165,36 @@ func f() {
 	}
 }
 
+// The array length in a parameter type is any constant expression, as for
+// the compiler (R99).
+func TestGoneOperatorArrayLength(t *testing.T) {
+	src := `package p
+
+import "unsafe"
+
+type V struct{ X int32 }
+
+//gone:operator +
+func (v V) Add(o [len("ab")]V) V { return v }
+
+//gone:operator -
+func (v V) Sub(o [len([...]int{2: 1})]V) V { return v }
+
+//gone:operator *
+func (v V) Mul(o [unsafe.Sizeof(V{X: 1})]V) V { return v }
+
+var v V
+var (
+	_ = v + [2]V{}
+	_ = v - [3]V{}
+	_ = v * [4]V{}
+)
+`
+	if _, _, errs := goneOpCheck(t, token.NewFileSet(), importer.Default(), src); len(errs) != 0 {
+		t.Errorf("errors: %q", errs)
+	}
+}
+
 func TestGoneOperatorErrors(t *testing.T) {
 	tests := []struct{ body, want string }{
 		{"var _ = V{} / 2", "ambiguous //gone:operator methods DivF(V, float32), DivD(V, float64), div(V, int8)"},

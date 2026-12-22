@@ -1,0 +1,15 @@
+// Package kinds has a base entity for package valid.
+package kinds
+
+import (
+	"ecs"
+
+	"gone.test/demo/valid/parts"
+)
+
+type Thing entity {
+	Pos *parts.Pos `ecs:"save"`
+}
+
+// X hides the accessor of Pos.X.
+func (t Thing) X() int { return 100 + t.Pos.X }

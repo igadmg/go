@@ -174,6 +174,7 @@ type constant struct {
 
 func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
 	types := typeDecls(ctx.Files)
+	consts := newConstTypes(ctx.Files, types)
 	var enums []*enum
 	byType := make(map[string]*enum)
 
@@ -191,7 +192,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				errf(sink, b.pos, "enum: %v", err)
 				continue
 			}
-			e := collect(f, b, opts, sink)
+			e := collect(f, b, opts, consts, sink)
 			if e == nil {
 				continue
 			}
@@ -240,48 +241,35 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 
 // collect reads the constants of an annotated block. Its constants must all
 // have one named type: written on a spec, carried to the following specs
-// without type and value (implicit repetition), or given by a conversion
-// T(...) as the value.
-func collect(f *syntax.File, b *block, opts options, sink gone.Sink) *enum {
+// without type and value (implicit repetition), or that of the value (T(1),
+// A | B; see constTypes).
+func collect(f *syntax.File, b *block, opts options, consts constTypes, sink gone.Sink) *enum {
 	e := &enum{file: f, pos: b.pos, opts: opts}
 	texts := make(map[string]string)
-	declared := make(map[string]bool)
-	typ := ""
 	for _, cd := range b.specs {
-		switch {
-		case cd.Type != nil:
-			n, ok := cd.Type.(*syntax.Name)
-			if !ok {
+		if cd.Type != nil {
+			if _, ok := cd.Type.(*syntax.Name); !ok {
 				errf(sink, cd.Pos(), "enum: the type of %s must be a type of this package", cd.NameList[0].Value)
 				return nil
 			}
-			typ = n.Value
-		case cd.Values != nil:
-			typ = conversion(cd.Values)
-			if typ == "" && e.typ != "" && mentions(cd.Values, declared) {
-				// An expression of a constant of the block has its type.
-				typ = e.typ
-			}
+		}
+		for _, n := range cd.NameList {
+			typ := consts.of(n)
 			if typ == "" {
-				errf(sink, cd.Pos(), "enum: %s is untyped; give it the type of the enum", cd.NameList[0].Value)
+				errf(sink, n.Pos(), "enum: %s is untyped; give it the type of the enum", n.Value)
 				return nil
 			}
-		}
-		if typ == "" {
-			errf(sink, cd.Pos(), "enum: %s is untyped; give it the type of the enum", cd.NameList[0].Value)
-			return nil
-		}
-		if e.typ == "" {
-			e.typ = typ
-		} else if typ != e.typ {
-			errf(sink, cd.Pos(), "enum: %s has type %s, the enum is %s; an enum block has constants of one type", cd.NameList[0].Value, typ, e.typ)
-			return nil
+			if e.typ == "" {
+				e.typ = typ
+			} else if typ != e.typ {
+				errf(sink, n.Pos(), "enum: %s has type %s, the enum is %s; an enum block has constants of one type", n.Value, typ, e.typ)
+				return nil
+			}
 		}
 		for _, n := range cd.NameList {
 			if n.Value == "_" {
 				continue
 			}
-			declared[n.Value] = true
 			text := strings.TrimPrefix(n.Value, opts.prefix)
 			if opts.linecomment {
 				if c, ok := lineComment(f, n.Pos()); ok {
@@ -307,28 +295,116 @@ func collect(f *syntax.File, b *block, opts options, sink gone.Sink) *enum {
 	return e
 }
 
-// conversion returns T for a value T(x), or "".
-func conversion(x syntax.Expr) string {
-	call, ok := x.(*syntax.CallExpr)
-	if !ok || len(call.ArgList) != 1 || call.HasDots {
-		return ""
-	}
-	if n, ok := call.Fun.(*syntax.Name); ok {
-		return n.Value
-	}
-	return ""
+// constDecl is a constant of the package: its type or its value, own or of
+// the spec it repeats.
+type constDecl struct {
+	typ, value syntax.Expr
 }
 
-// mentions reports whether x refers to one of the names.
-func mentions(x syntax.Expr, names map[string]bool) bool {
-	found := false
-	syntax.Inspect(x, func(n syntax.Node) bool {
-		if name, ok := n.(*syntax.Name); ok && names[name.Value] {
-			found = true
+// constTypes finds the types of constants without a type check, by the
+// rules of constant expressions.
+type constTypes struct {
+	types  map[string]*syntax.TypeDecl
+	decls  map[*syntax.Name]constDecl // by the declaring name: there may be many "_"
+	byName map[string]constDecl
+}
+
+// newConstTypes collects the package-level constants of files.
+func newConstTypes(files []*syntax.File, types map[string]*syntax.TypeDecl) constTypes {
+	c := constTypes{types: types, decls: make(map[*syntax.Name]constDecl), byName: make(map[string]constDecl)}
+	for _, f := range files {
+		if f == nil {
+			continue
 		}
-		return !found
-	})
-	return found
+		for _, b := range constBlocks(f) {
+			var typ syntax.Expr
+			var values []syntax.Expr
+			for _, cd := range b.specs {
+				if cd.Type != nil || cd.Values != nil {
+					typ, values = cd.Type, nil
+					if list, ok := cd.Values.(*syntax.ListExpr); ok {
+						values = list.ElemList
+					} else if cd.Values != nil {
+						values = []syntax.Expr{cd.Values}
+					}
+				}
+				for i, n := range cd.NameList {
+					d := constDecl{typ: typ}
+					if i < len(values) {
+						d.value = values[i]
+					}
+					c.decls[n], c.byName[n.Value] = d, d
+				}
+			}
+		}
+	}
+	return c
+}
+
+// of returns the name of the type of the constant declared by n, or "" if
+// it is untyped or not known.
+func (c constTypes) of(n *syntax.Name) string {
+	return c.decl(c.decls[n], make(map[string]bool))
+}
+
+func (c constTypes) decl(d constDecl, busy map[string]bool) string {
+	if d.typ != nil {
+		return syntax.String(d.typ)
+	}
+	return c.expr(d.value, busy)
+}
+
+// expr returns the type of the constant expression x. busy are the constants
+// whose types are being found: a constant may not refer to itself.
+func (c constTypes) expr(x syntax.Expr, busy map[string]bool) string {
+	switch x := x.(type) {
+	case *syntax.ParenExpr:
+		return c.expr(x.X, busy)
+	case *syntax.Name:
+		if d, ok := c.byName[x.Value]; ok && !busy[x.Value] {
+			busy[x.Value] = true
+			defer delete(busy, x.Value)
+			return c.decl(d, busy)
+		}
+	case *syntax.Operation:
+		switch x.Op {
+		case syntax.Eql, syntax.Neq, syntax.Lss, syntax.Leq, syntax.Gtr, syntax.Geq:
+			return "" // an untyped bool
+		case syntax.Shl, syntax.Shr:
+			return c.expr(x.X, busy) // whatever the count is
+		}
+		if t := c.expr(x.X, busy); t != "" || x.Y == nil {
+			return t
+		}
+		return c.expr(x.Y, busy)
+	case *syntax.CallExpr:
+		// A conversion, or a builtin.
+		fun := syntax.Unparen(x.Fun)
+		if s, ok := fun.(*syntax.SelectorExpr); ok {
+			if pkg, ok := s.X.(*syntax.Name); ok && pkg.Value == "unsafe" {
+				return "uintptr"
+			}
+		}
+		n, ok := fun.(*syntax.Name)
+		if !ok || c.types[n.Value] != nil {
+			return syntax.String(fun)
+		}
+		switch n.Value {
+		case "min", "max":
+			for _, arg := range x.ArgList {
+				if t := c.expr(arg, busy); t != "" {
+					return t
+				}
+			}
+			return ""
+		case "len", "cap":
+			return "int"
+		case "real", "imag", "complex":
+			return ""
+		}
+		return n.Value
+	}
+	return "" // a literal, iota, or a constant of another package
 }
 
 // lineComment returns the trailing comment on the line of pos.

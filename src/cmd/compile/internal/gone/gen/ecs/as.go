@@ -29,6 +29,7 @@ package ecs
 
 import (
 	"fmt"
+	"go/token"
 	"sort"
 	"strconv"
 	"strings"
@@ -50,10 +51,9 @@ type asField struct {
 	file   *syntax.File
 	pos    syntax.Pos
 
-	slice    bool   // []T or []ecs.Ref[T]
-	ref      bool   // ecs.Ref[T]
-	elem     string // T of []T, ecs.Ref[T], []ecs.Ref[T]
-	readOnly bool   // query field held by value: a setter would write a copy
+	slice bool   // []T or []ecs.Ref[T]
+	ref   bool   // ecs.Ref[T]
+	elem  string // T of []T, ecs.Ref[T], []ecs.Ref[T]
 }
 
 // asTarget is an entity or a query row that gets the accessors: the receiver
@@ -64,6 +64,10 @@ type asTarget struct {
 	recv      string
 	reserved  map[string]bool
 	generated map[string]string // method -> "Component.Field" that produced it
+
+	// inherits reports that the entity has the accessor method of the field
+	// at path in component key from its base; nil for a query.
+	inherits func(method, key, path string) bool
 }
 
 // generateAs emits the ecs:"a" accessors for every entity and query of the
@@ -102,7 +106,7 @@ func (*Generator) generateAs(
 	// A local component places them in the file that declares its fields; an
 	// imported one has no syntax here, so they go in the entity's file and
 	// its field types must be nameable with that file's imports.
-	emit := func(t *asTarget, key, field, base string, readOnly bool, file *syntax.File, pos syntax.Pos) {
+	emit := func(t *asTarget, key, field, base string, file *syntax.File, pos syntax.Pos) {
 		var fields []asField
 		if strings.Contains(key, ".") {
 			fields = importedAsFields(ext, key, base, file, pos, sink)
@@ -118,7 +122,6 @@ func (*Generator) generateAs(
 			fields = asFieldsOf(st, structFile[key], structDecl, structFile, base)
 		}
 		for _, af := range fields {
-			af.readOnly = readOnly
 			classifyAsField(&af, aliases)
 			alias, ok := gone.CodeAlias(af.file, runtimePath, runtimeName)
 			if !ok {
@@ -129,7 +132,7 @@ func (*Generator) generateAs(
 					sink.Errorf(af.pos, "ecs: %s: method %s for %s.%s clashes with a field or method of the entity; rename it with ecs:\"a: Name\"", t.receiver, m.name, field, af.field)
 					continue
 				}
-				if user[t.receiver+"."+m.name] {
+				if user[t.receiver+"."+m.name] || t.inherits != nil && t.inherits(m.name, key, af.path[len(base):]) {
 					continue
 				}
 				if prev, ok := t.generated[m.name]; ok {
@@ -152,7 +155,7 @@ func (*Generator) generateAs(
 			continue
 		}
 		t := &asTarget{
-			receiver:  em.typeName(),
+			receiver:  em.name,
 			recv:      "e",
 			reserved:  asReserved(),
 			generated: make(map[string]string),
@@ -171,7 +174,10 @@ func (*Generator) generateAs(
 			if len(f.decls) > 0 {
 				prefix = f.decls[0].prefix
 			}
-			emit(t, f.key, f.name, prefix+"."+f.name, false, em.spec.File, em.spec.Pos())
+			t.inherits = func(method, key, path string) bool {
+				return ext.inheritsAccessor(em, user, f.name, method, key, path)
+			}
+			emit(t, f.key, f.name, prefix+"."+f.name, em.spec.File, em.spec.Pos())
 		}
 	}
 
@@ -190,7 +196,7 @@ func (*Generator) generateAs(
 			t.reserved[f.name] = true
 		}
 		for _, f := range qm.fields {
-			emit(t, f.key, f.name, "."+f.name, !f.pointer, qm.spec.File, qm.spec.Pos())
+			emit(t, f.key, f.name, "."+f.name, qm.spec.File, qm.spec.Pos())
 		}
 	}
 
@@ -204,6 +210,40 @@ func (*Generator) generateAs(
 		outputs = append(outputs, gone.Output{File: f, Decls: decls})
 	}
 	return outputs
+}
+
+// inheritsAccessor reports whether em has from a base entity the method that
+// reads the field at path of component key, which em keeps in field name: a
+// method the user declared on the base would be bypassed by one generated for
+// em (R75). Methods of a base in another package are known by name only, not
+// who wrote them: there the base's own one is taken whenever it is about the
+// same field, for a field of a component that em put in place of the base's
+// (D35) is not one of the base.
+func (t *importedTypes) inheritsAccessor(em *entityMeta, user map[string]bool, name, method, key, path string) bool {
+	for _, a := range em.chain {
+		if !a.meta.imported {
+			if user[a.meta.name+"."+method] {
+				return true
+			}
+			continue
+		}
+		if t.imports == nil {
+			continue
+		}
+		st, ok := t.imports.Struct(a.meta.pkgPath, a.meta.name)
+		if !ok || !st.HasMethod(method) {
+			continue
+		}
+		for _, f := range a.meta.fields {
+			if f.name != name {
+				continue
+			}
+			if sub, ok := superPath(t.supers, key, f.key); ok && strings.HasPrefix(path, sub+".") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // asReserved are the names every entity and query row already uses.
@@ -453,9 +493,8 @@ func userMethods(files []*syntax.File) map[string]bool {
 // asMethod is one generated accessor: the name the user may have overridden
 // and the method source.
 type asMethod struct {
-	name    string
-	src     string
-	mutates bool // writes through the field; dropped for read-only targets
+	name string
+	src  string
 }
 
 // asMethods renders the accessors of one component field. Every method is
@@ -463,59 +502,44 @@ type asMethod struct {
 // it (as in gogen).
 func asMethods(receiver, recv, alias string, af asField) []asMethod {
 	var out []asMethod
-	add := func(mutates bool, name, format string, args ...any) {
-		out = append(out, asMethod{
-			name:    name,
-			src:     fmt.Sprintf(format, args...),
-			mutates: mutates,
-		})
+	add := func(name, format string, args ...any) {
+		out = append(out, asMethod{name: name, src: fmt.Sprintf(format, args...)})
 	}
 	val := recv + af.path
 	refType := alias + ".Ref[" + af.elem + "]"
-	get := func(name, format string, args ...any) { add(false, name, format, args...) }
-	set := func(name, format string, args ...any) { add(true, name, format, args...) }
 
 	switch {
 	case af.ref && af.slice:
-		get(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
-		get(af.method+"Seq", "func (%s %s) %sSeq() %s.Seq[%s] {\n\treturn func(yield func(%s) bool) {\n\t\tfor _, u := range %s {\n\t\t\tif !yield(u.Get()) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n", recv, receiver, af.method, alias, af.elem, af.elem, val)
-		get("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i].Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
-		get("Get"+af.method+"Ref", "func (%s %s) Get%sRef(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, refType, val)
-		set("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, refType, val)
-		set("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, refType, val, val)
-		set("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i].Id == v.Id {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, refType, val, val)
-		set("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
+		add(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
+		add(af.method+"Seq", "func (%s %s) %sSeq() %s.Seq[%s] {\n\treturn func(yield func(%s) bool) {\n\t\tfor _, u := range %s {\n\t\t\tif !yield(u.Get()) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n", recv, receiver, af.method, alias, af.elem, af.elem, val)
+		add("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i].Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add("Get"+af.method+"Ref", "func (%s %s) Get%sRef(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, refType, val)
+		add("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, refType, val)
+		add("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, refType, val, val)
+		add("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i].Id == v.Id {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, refType, val, val)
+		add("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
 
 	case af.ref:
-		get(af.method, "func (%s %s) %s() %s {\n\treturn %s.Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
-		get(af.method+"Ref", "func (%s %s) %sRef() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
-		get("With"+af.method, "func (%s %s) With%s(fn func(%s)) bool {\n\treturn %s.With(fn)\n}\n\n", recv, receiver, af.method, af.elem, val)
-		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
-		set("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s = %s.Defer()\n}\n\n", recv, receiver, af.method, val, val)
-		set("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s.Id = %s.InvalidId\n}\n\n", recv, receiver, af.method, val, alias)
+		add(af.method, "func (%s %s) %s() %s {\n\treturn %s.Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add(af.method+"Ref", "func (%s %s) %sRef() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
+		add("With"+af.method, "func (%s %s) With%s(fn func(%s)) bool {\n\treturn %s.With(fn)\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
+		add("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s = %s.Defer()\n}\n\n", recv, receiver, af.method, val, val)
+		add("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s.Id = %s.InvalidId\n}\n\n", recv, receiver, af.method, val, alias)
 
 	case af.slice:
-		get(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.elem, val)
-		get("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, af.elem, val)
-		set("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, af.elem, val)
-		set("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, af.elem, val, val)
-		set("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i] == v {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, af.elem, val, val)
-		set("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, af.elem, val)
+		add("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, af.elem, val, val)
+		add("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i] == v {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, af.elem, val, val)
+		add("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.elem, val)
 
 	default:
-		get(af.method, "func (%s %s) %s() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.typ, val)
-		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.typ, val)
+		add(af.method, "func (%s %s) %s() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.typ, val)
+		add("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.typ, val)
 	}
 
-	if af.readOnly {
-		kept := out[:0]
-		for _, m := range out {
-			if !m.mutates {
-				kept = append(kept, m)
-			}
-		}
-		out = kept
-	}
 	return out
 }
 
@@ -545,6 +569,11 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 		visiting[key] = true
 		defer delete(visiting, key)
 		for _, f := range st.Fields {
+			if !f.Exported {
+				// Out of reach here: the component's own package has the
+				// accessor, or none (R70).
+				continue
+			}
 			if f.Embedded {
 				if f.Pointer || f.TypePath == "" || f.TypeName == "" {
 					continue
@@ -566,6 +595,9 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
 				continue
 			}
+			if namesUnexported(expr) {
+				continue
+			}
 			method := alias
 			if method == "" {
 				method = upperFirst(f.Name)
@@ -583,6 +615,19 @@ func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, p
 	}
 	walk(key, base)
 	return out
+}
+
+// namesUnexported reports a type of another package that t names and this
+// package cannot.
+func namesUnexported(t syntax.Expr) bool {
+	found := false
+	syntax.Inspect(t, func(n syntax.Node) bool {
+		if sel, ok := n.(*syntax.SelectorExpr); ok && !token.IsExported(sel.Sel.Value) {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // importedFieldType rewrites the package paths of an exported field type to

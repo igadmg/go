@@ -100,6 +100,20 @@ func (t *importedTypes) fill(key string) {
 	t.supers[key] = t.supersOf(key)
 }
 
+// hasMethod reports whether the imported struct type key declares the
+// method.
+func (t *importedTypes) hasMethod(key, method string) bool {
+	if t.imports == nil {
+		return false
+	}
+	path, name, ok := splitKey(key)
+	if !ok {
+		return false
+	}
+	st, ok := t.imports.Struct(path, name)
+	return ok && st.HasMethod(method)
+}
+
 // isEntityStruct reports a struct that GONE lowered from an entity: it
 // embeds ecs.MetaTag with the archetype tag.
 func isEntityStruct(st *gone.ImportedStruct) bool {
@@ -128,12 +142,8 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 	if !ok || !isEntityStruct(st) {
 		return nil
 	}
-	alias, ok := gone.ImportAlias(file, path, st.PkgName)
-	if !ok {
-		t.sink.Errorf(pos, "ecs: base entity %s: add import %q", key, path)
-		return nil
-	}
-	em := &entityMeta{name: name, qual: alias + ".", pkgPath: path, imported: true, at: pos}
+	full := st.PkgName + "." + name // for errors
+	em := &entityMeta{name: name, pkgPath: path, imported: true, at: pos}
 	var own ownEntity
 	for _, f := range st.Fields {
 		switch {
@@ -146,23 +156,19 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 			own.ext = t.entity(f.TypePath+"."+f.TypeName, file, pos)
 			continue
 		case !f.Exported:
-			t.sink.Errorf(pos, "ecs: base entity %s has unexported field %s; a base entity of another package must export its fields (D35)", alias+"."+name, f.Name)
+			t.sink.Errorf(pos, "ecs: base entity %s has unexported field %s; a base entity of another package must export its fields (D35)", full, f.Name)
 			continue
 		case !f.Pointer || f.TypeName == "":
-			t.sink.Errorf(pos, "ecs: base entity %s field %s: unsupported type (use *Struct or *pkg.Struct)", alias+"."+name, f.Name)
-			continue
-		}
-		typeAlias, ok := gone.ImportAlias(file, f.TypePath, f.TypePkgName)
-		if !ok {
-			t.sink.Errorf(pos, "ecs: base entity %s field %s: add import %q", alias+"."+name, f.Name, f.TypePath)
+			t.sink.Errorf(pos, "ecs: base entity %s field %s: unsupported type (use *Struct or *pkg.Struct)", full, f.Name)
 			continue
 		}
 		fkey := f.TypePath + "." + f.TypeName
 		t.fill(fkey)
 		own.fields = append(own.fields, entityField{
 			name:      f.Name,
-			expr:      typeAlias + "." + f.TypeName,
+			expr:      f.TypePkgName + "." + f.TypeName,
 			key:       fkey,
+			pkg:       f.TypePath,
 			pointer:   true,
 			component: true,
 			flags:     parseFieldFlags(strconv.Quote(f.Tag)),

@@ -51,7 +51,7 @@ func ownedRefOf(f *field) (ownedRef, bool) {
 	}
 	o := ownedRef{field: f, entity: x, slice: slice, ecsPkg: ecsPkg}
 	if !slice {
-		spec, err := newSpecOf(f.tag)
+		spec, err := newSpecOf(f.tag, f.pos)
 		if err == nil {
 			o.spec = spec
 		}

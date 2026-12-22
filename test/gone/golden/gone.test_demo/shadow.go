@@ -30,6 +30,8 @@ var _ShadowEntityDesc = &c.TypeDesc{
 		Type:  "*Shadowed",
 		Flags: 0,
 	}},
+	Hash:    "7d4cdecf1e1228f92501c06a426ff680",
+	OldHash: "489fb08744277ca66ff6e3b82f155653",
 }
 
 func (_gone_ecs_s *ShadowEntityStorage) EcsDesc() *c.TypeDesc {

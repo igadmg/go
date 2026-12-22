@@ -7,6 +7,7 @@ package ecs
 import (
 	"crypto/md5"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"hash"
 	"slices"
@@ -25,6 +26,13 @@ type TypeSchema struct {
 	Kind    TypeKind
 	Version int
 	Hash    [16]byte
+
+	old [16]byte // TypeDesc.OldHash: saves of this version may hold it too
+}
+
+// same reports whether the type of a save has the structure of s.
+func (s TypeSchema) same(saved TypeSchema) bool {
+	return saved.Hash == s.Hash || s.old != [16]byte{} && saved.Hash == s.old
 }
 
 // Schema is the structural fingerprint of all registered ECS types.
@@ -59,6 +67,9 @@ func writeString(h hash.Hash, s string) {
 // flags are excluded as well (codegenFlags), and so are transient fields,
 // which are never saved.
 func (d *TypeDesc) Fingerprint() [16]byte {
+	if h := parseHash(d.Hash); h != [16]byte{} {
+		return h
+	}
 	fields := make([]ecsschema.Field, 0, len(d.Fields))
 	for _, f := range d.Fields {
 		if f.Flags.Has(FlagTransient) {
@@ -69,6 +80,16 @@ func (d *TypeDesc) Fingerprint() [16]byte {
 		fields = append(fields, ecsschema.Field{Name: f.Name, Type: f.Type, Flags: uint32(f.Flags &^ codegenFlags)})
 	}
 	return ecsschema.Hash(d.Name, uint8(d.Kind), fields)
+}
+
+// parseHash reads a hash of a TypeDesc; zero if there is none.
+func parseHash(s string) (h [16]byte) {
+	if len(s) == hex.EncodedLen(len(h)) {
+		if _, err := hex.Decode(h[:], []byte(s)); err != nil {
+			return [16]byte{}
+		}
+	}
+	return h
 }
 
 // persisted reports whether values of this kind are written to save files.
@@ -93,6 +114,7 @@ func schemaOf(pkgs []PackageI) Schema {
 				Kind:    d.Kind,
 				Version: d.Version,
 				Hash:    d.Fingerprint(),
+				old:     parseHash(d.OldHash),
 			}
 		}
 	}
@@ -133,7 +155,7 @@ func (s Schema) Changed(prev Schema) []string {
 	var names []string
 	for name, cur := range s.Types {
 		old, ok := prev.Types[name]
-		if !ok || old.Hash != cur.Hash {
+		if !ok || !cur.same(old) {
 			names = append(names, name)
 		}
 	}
@@ -149,7 +171,7 @@ func (s *Schema) Reconcile(prev Schema) []string {
 	var changed []string
 	for name, ts := range s.Types {
 		if old, ok := prev.Types[name]; ok {
-			if old.Hash != ts.Hash {
+			if !ts.same(old) {
 				ts.Version = old.Version + 1
 				changed = append(changed, name)
 			} else {
@@ -220,7 +242,7 @@ func (s Schema) Check(saved Schema) error {
 			if !HasMigration(name) {
 				migrate = append(migrate, name)
 			}
-		case old.Hash != cur.Hash:
+		case !cur.same(old):
 			return fmt.Errorf("ecs: same version but different structure for %s", name)
 		}
 	}

@@ -55,6 +55,8 @@ var _SquaddieDesc = &ecs.TypeDesc{
 		Type:  "*Roster",
 		Flags: 0,
 	}},
+	Hash:    "712a6bc1ff1a5b010d0376d222bbcffa",
+	OldHash: "5f6c1d712f41ab6128fb02c7dcb9a468",
 }
 
 func (_gone_ecs_s *SquaddieStorage) EcsDesc() *ecs.TypeDesc {

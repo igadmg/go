@@ -48,6 +48,7 @@ applied|src/cmd/go/internal/modindex/read.go|GONE-HOOK: gone files|module index:
 applied|src/cmd/go/internal/modindex/scan.go|GONE-HOOK: gone files|module index: scan .gone file headers (D50)
 applied|src/cmd/go/internal/modindex/write.go|GONE-HOOK: gone files|module index version distinct from the stock toolchain's (D50)
 applied|src/cmd/go/internal/imports/scan.go|GONE-HOOK: gone files|ScanDir reads imports of .gone files (go mod tidy, vendor) (D50)
+applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone file arguments|a .gone file named as a package gets a clear error, see load/gone.go (D103)
 applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone files|Package.GoneFiles: copied from go/build, part of AllFiles, the test-only check, exe naming and the vendor directory check (D50)
 applied|src/cmd/go/internal/work/build.go|GONE-HOOK: gone files|a package of .gone files is not test-only (D50)
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone files|compile .gone files with the package's Go files; skip vet for packages with .gone files (D50)

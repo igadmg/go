@@ -1,0 +1,12 @@
+{
+  "types": {
+    "gone.test/demo/valid/parts.Link": {
+      "version": 1,
+      "hash": "2:cab39e789023f67092f8a20145f918c3"
+    },
+    "gone.test/demo/valid/parts.Pos": {
+      "version": 1,
+      "hash": "2:d9fc6f74560b8c3653a742f4a41b73ba"
+    }
+  }
+}

@@ -1,0 +1,104 @@
+// Package screens has input schemes over the input package of another
+// directory: item types of both packages, and names that the generated file
+// uses too.
+package screens
+
+import (
+	"ecs"
+	s "strings"
+
+	input "gone.test/goginput"
+	. "gone.test/goginput/rl"
+)
+
+// The expressions of the tags below call the screen s, as the generated
+// code does, not this import (R102).
+var Title, ExitKey = s.ToUpper("screens"), KeyEscape
+
+type Handler interface{ Press() }
+
+// MyKeyComponent dispatches through itself (ecs:"self"). A rebuild clears
+// what another branch of the trigger set (R108).
+type MyKeyComponent struct {
+	Handler `ecs:"self"`
+	Key     input.KeySet
+	Delay   float32
+	OnA     func()
+	OnB     func()
+}
+
+func (c *MyKeyComponent) Press() {}
+
+// MyKeyEntity is an item type of the screen's package (R106).
+type MyKeyEntity entity {
+	Input *MyKeyComponent `gog:"input: {
+	Input: {
+		Key: 'input.KeySet${key}',
+		Delay: '${delay}',
+		OnA: '${a}',
+		'func()': { OnB: 'func() { i_func() }' }
+	}
+}"`
+}
+
+type ScreenInput struct {
+	input.InputSchemeComponent
+}
+
+type Screen entity {
+	Input *ScreenInput
+}
+
+/*
+	gog:"input: {
+			.enabled: 's.First()',
+			mine: {
+				desktop: { MyKeyEntity: { key: [ KeyRight ], delay: 0.5, a: 's.OnA' } },
+				default: desktop
+			},
+			build: {
+				desktop: { MyKeyEntity: { key: [ KeyEscape ] } },
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputFirst() {}
+
+/*
+	gog:"input: {
+			.enabled: '!s.First()',
+			mine: {
+				desktop: { MyKeyEntity: { key: [ KeyEscape ] } },
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputSecond() {}
+
+func (s Screen) OnA() {}
+
+var first = true
+
+func (s Screen) First() bool { return first }
+
+// Own declares one of the input methods itself (R107).
+type Own entity {
+	Input *ScreenInput
+}
+
+/*
+	gog:"input: {
+			own: {
+				desktop: { MyKeyEntity: { key: [ KeyRight ] } },
+				default: desktop
+			}
+		}"
+*/
+func (s Own) InputOwn() {}
+
+var enabled int
+
+func (s Own) EnableInputScheme() {
+	enabled++
+	s.Input.EnableInputScheme()
+}

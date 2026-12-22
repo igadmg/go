@@ -58,15 +58,59 @@ func New() *Generator { return &Generator{} }
 func (*Generator) Name() string { return "ecs" }
 
 // Modes: syntax for entities, queries and worlds; annotation for event
-// types (ecs:"event"), which a package may declare without them.
+// types (ecs:"event") and components with a DTO (ecs:"dto"), which a package
+// may declare without them.
 func (*Generator) Modes() gone.Mode { return gone.ModeSyntax | gone.ModeAnnotation }
 
-func (*Generator) Applicable(files []*syntax.File) bool { return hasEventDecl(files) }
+func (*Generator) Applicable(files []*syntax.File) bool {
+	return hasEventDecl(files) || dtoSpec(files) != nil
+}
+
+// dtoSpec returns the place of the package-level declarations of a package
+// that has only components for the entities of others (R77): the first struct
+// of a .gone file with a field tagged ecs:"dto", when the package imports ecs. Without
+// the import generated code has no runtime to name; the tags then do nothing,
+// as in a .go file.
+func dtoSpec(files []*syntax.File) *gone.Spec {
+	var found *gone.Spec
+	runtime := false
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		if _, ok := gone.ImportsOf(f).ByPath(runtimePath); ok {
+			runtime = true
+		}
+		if found != nil || !gone.IsGoneSource(f) {
+			continue
+		}
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if !ok {
+				continue
+			}
+			st, ok := td.Type.(*syntax.StructType)
+			if !ok {
+				continue
+			}
+			for i := range st.FieldList {
+				if found == nil && fieldFlagsAt(st, i)&flagDto != 0 {
+					found = &gone.Spec{File: f, Decl: td}
+				}
+			}
+		}
+	}
+	if !runtime {
+		return nil
+	}
+	return found
+}
 
 type entityField struct {
 	name      string
 	expr      string // source type expression, e.g. Name or input.Component
 	key       string // canonical component identity
+	pkg       string // import path of the package expr names, "" for a local type
 	pointer   bool
 	component bool
 	storage   string // generated ComponentStorage field
@@ -102,15 +146,21 @@ type entityMeta struct {
 	chain    []ancestor // base entities, nearest first
 
 	// A base entity of another package (D35): read from export data,
-	// referred to as qual+name ("gfx.DrawCallEntity"), no spec.
+	// no spec.
 	imported bool
-	qual     string
 	pkgPath  string
 	at       syntax.Pos
 }
 
-// typeName is the entity type as generated code of this package names it.
-func (em *entityMeta) typeName() string { return em.qual + em.name }
+// qualifier returns what file writes before a name of the package of em:
+// "gfx." for a base entity of another package, or "" for a local one. An
+// heir may be declared in a file that does not import the package (R70).
+func (em *entityMeta) qualifier(file *syntax.File) string {
+	if !em.imported {
+		return ""
+	}
+	return importQualifier(nil, file, em.pkgPath) + "."
+}
 
 // pos is where errors about the entity are reported.
 func (em *entityMeta) pos() syntax.Pos {
@@ -166,7 +216,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	remapOut, holdsRefs := g.generateRemapIds(ctx, entities, structDecl, structFile, p.dtos, events, ext, sink)
 	// Refs to saved entities in components that are not saved are cleared
 	// after Load by the game (D55), through EcsRemapIds.
-	p.outputs = append(p.outputs, g.generateClearSaveRefs(ctx, entities, queries, structDecl, structFile, holdsRefs, sink)...)
+	p.outputs = append(p.outputs, g.generateClearSaveRefs(ctx, entities, queries, ext, structDecl, structFile, holdsRefs, sink)...)
 	p.outputs = append(p.outputs, remapOut...)
 
 	// A dump build must not touch the source tree: the schema manifest and
@@ -181,7 +231,9 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		if schema != nil {
 			schema.write()
 		}
-		writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
+		if len(entities)+len(queries)+len(worldSpecs) > 0 {
+			writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
+		}
 	}
 
 	return p.outputs, nil

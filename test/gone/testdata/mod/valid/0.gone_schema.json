@@ -1,0 +1,44 @@
+{
+  "types": {
+    "gone.test/demo/valid.Base": {
+      "version": 1,
+      "hash": "2:bc16e1eab4b8407011f47960ac1eea19"
+    },
+    "gone.test/demo/valid.Hand": {
+      "version": 1,
+      "hash": "2:a0cb0f088bf77566d9015f522ddd4cce"
+    },
+    "gone.test/demo/valid.Heir": {
+      "version": 1,
+      "hash": "2:6227500274945a0bc69ee008b045886f"
+    },
+    "gone.test/demo/valid.Heir2": {
+      "version": 1,
+      "hash": "2:afa897dd4a5add4a0166bce36f2a9433"
+    },
+    "gone.test/demo/valid.Kept": {
+      "version": 1,
+      "hash": "2:137e43eb4aeaeb99b5eb8c2a44412393"
+    },
+    "gone.test/demo/valid.Link": {
+      "version": 1,
+      "hash": "2:b453df5778cb5f5c4b48e19dc204195c"
+    },
+    "gone.test/demo/valid.Loose": {
+      "version": 1,
+      "hash": "2:edefa594a5e2c84036a50d17a263261a"
+    },
+    "gone.test/demo/valid.Middle": {
+      "version": 1,
+      "hash": "2:2fa6dc10e779b7fe7538027b2944d6af"
+    },
+    "gone.test/demo/valid.Own": {
+      "version": 1,
+      "hash": "2:bf7bd42c785b706ea100b649ba91ca33"
+    },
+    "gone.test/demo/valid.SavedLink": {
+      "version": 1,
+      "hash": "2:c48307241ac0b2d8ce4c278559556ac9"
+    }
+  }
+}

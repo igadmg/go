@@ -71,6 +71,10 @@ type driver struct {
 	// patterns import (R55): go test.
 	testDeps bool
 
+	// ownOnly makes a package of another module among the patterns an error
+	// (R61): gone generate. A build of one only generates nothing in it.
+	ownOnly bool
+
 	// queryWarnings is what the last querygen run printed (R62).
 	queryWarnings string
 

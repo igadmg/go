@@ -297,6 +297,9 @@ func goneCopyExpr(e ast.Expr, pos token.Pos) ast.Expr {
 	case *ast.StarExpr:
 		return goneNonNil(cp(e.X), func(x ast.Expr) ast.Expr { return &ast.StarExpr{Star: pos, X: x} })
 	case *ast.Ellipsis:
+		if e.Elt == nil { // [...]T
+			return &ast.Ellipsis{Ellipsis: pos}
+		}
 		return goneNonNil(cp(e.Elt), func(x ast.Expr) ast.Expr { return &ast.Ellipsis{Ellipsis: pos, Elt: x} })
 	case *ast.UnaryExpr:
 		return goneNonNil(cp(e.X), func(x ast.Expr) ast.Expr { return &ast.UnaryExpr{OpPos: pos, Op: e.Op, X: x} })
@@ -326,6 +329,38 @@ func goneCopyExpr(e ast.Expr, pos token.Pos) ast.Expr {
 			out.Indices = append(out.Indices, c)
 		}
 		return out
+	// An array length may be any constant expression: len([...]int{1, 2}),
+	// unsafe.Sizeof(T{}). The compiler prints and parses the types, so it
+	// takes them all.
+	case *ast.CallExpr:
+		fun := cp(e.Fun)
+		args, ok := goneCopyList(e.Args, pos)
+		if fun == nil || !ok {
+			return nil
+		}
+		out := &ast.CallExpr{Fun: fun, Lparen: pos, Args: args, Rparen: pos}
+		if e.Ellipsis.IsValid() {
+			out.Ellipsis = pos
+		}
+		return out
+	case *ast.CompositeLit:
+		var typ ast.Expr
+		if e.Type != nil {
+			if typ = cp(e.Type); typ == nil {
+				return nil
+			}
+		}
+		elts, ok := goneCopyList(e.Elts, pos)
+		if !ok {
+			return nil
+		}
+		return &ast.CompositeLit{Type: typ, Lbrace: pos, Elts: elts, Rbrace: pos}
+	case *ast.KeyValueExpr:
+		k, v := cp(e.Key), cp(e.Value)
+		if k == nil || v == nil {
+			return nil
+		}
+		return &ast.KeyValueExpr{Key: k, Colon: pos, Value: v}
 	case *ast.ArrayType:
 		elt := cp(e.Elt)
 		if elt == nil {
@@ -367,6 +402,20 @@ func goneCopyExpr(e ast.Expr, pos token.Pos) ast.Expr {
 		return &ast.InterfaceType{Interface: pos, Methods: methods}
 	}
 	return nil
+}
+
+// goneCopyList copies the expressions of list; false if goneCopyExpr does
+// not handle one.
+func goneCopyList(list []ast.Expr, pos token.Pos) ([]ast.Expr, bool) {
+	var out []ast.Expr
+	for _, e := range list {
+		c := goneCopyExpr(e, pos)
+		if c == nil {
+			return nil, false
+		}
+		out = append(out, c)
+	}
+	return out, true
 }
 
 func goneNonNil(x ast.Expr, f func(ast.Expr) ast.Expr) ast.Expr {

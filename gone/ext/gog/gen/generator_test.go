@@ -12,6 +12,8 @@ import (
 	"go/types"
 	"strings"
 	"testing"
+
+	"gone.ext/sdk"
 )
 
 // check parses and type-checks a materialized-like package. The test source
@@ -39,7 +41,7 @@ func generate(t *testing.T, src string) string {
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
-	return out
+	return strings.ReplaceAll(out, sdk.OuterPrefix, "")
 }
 
 const marker = `

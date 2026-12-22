@@ -1,0 +1,169 @@
+{
+  "package": "gone.test/demo/valid",
+  "package_name": "valid",
+  "entities": [
+    {
+      "name": "gone.test/demo/valid.Base",
+      "local": "Base",
+      "storage": "BaseStorage",
+      "components": [
+        {
+          "field": "Own",
+          "key": "gone.test/demo/valid.Own",
+          "type": "*Own",
+          "flags": 4
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Hand",
+      "local": "Hand",
+      "storage": "HandStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo/valid.Link",
+          "type": "*Link"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Heir",
+      "local": "Heir",
+      "storage": "HeirStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/valid/parts.Pos",
+          "type": "*_gone__parts.Pos",
+          "flags": 4
+        },
+        {
+          "field": "Flag",
+          "key": "gone.test/demo/valid/parts.Link",
+          "type": "*_gone__parts.Link",
+          "flags": 4
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Heir2",
+      "local": "Heir2",
+      "storage": "Heir2Storage",
+      "components": [
+        {
+          "field": "Own",
+          "key": "gone.test/demo/valid.Own",
+          "type": "*Own",
+          "flags": 4
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Kept",
+      "local": "Kept",
+      "storage": "KeptStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo/valid.SavedLink",
+          "type": "*SavedLink",
+          "flags": 4,
+          "supers": [
+            {
+              "key": "gone.test/demo/valid.Link",
+              "path": ".Link"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Loose",
+      "local": "Loose",
+      "storage": "LooseStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo/valid.Link",
+          "type": "*Link",
+          "flags": 8
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Middle",
+      "local": "Middle",
+      "storage": "MiddleStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/valid/parts.Pos",
+          "type": "*parts.Pos",
+          "flags": 4
+        },
+        {
+          "field": "Flag",
+          "key": "gone.test/demo/valid/parts.Link",
+          "type": "*parts.Link",
+          "flags": 4
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": [
+    {
+      "name": "Map",
+      "entities": [
+        {
+          "field": "Middle",
+          "name": "Middle",
+          "storage_pkg": "",
+          "storage_name": "MiddleStorage"
+        },
+        {
+          "field": "Heir",
+          "name": "Heir",
+          "storage_pkg": "",
+          "storage_name": "HeirStorage"
+        },
+        {
+          "field": "Heir2",
+          "name": "Heir2",
+          "storage_pkg": "",
+          "storage_name": "Heir2Storage"
+        }
+      ]
+    },
+    {
+      "name": "RefMap",
+      "entities": [
+        {
+          "field": "Heir2",
+          "name": "Heir2",
+          "storage_pkg": "",
+          "storage_name": "Heir2Storage"
+        },
+        {
+          "field": "Loose",
+          "name": "Loose",
+          "storage_pkg": "",
+          "storage_name": "LooseStorage"
+        },
+        {
+          "field": "Kept",
+          "name": "Kept",
+          "storage_pkg": "",
+          "storage_name": "KeptStorage"
+        },
+        {
+          "field": "Hand",
+          "name": "Hand",
+          "storage_pkg": "",
+          "storage_name": "HandStorage"
+        }
+      ]
+    }
+  ]
+}

@@ -38,7 +38,7 @@ func (p *pkgState) emitEntities() error {
 			p.outputs = append(p.outputs, gone.Output{File: em.spec.File, Decls: decls})
 			continue
 		}
-		refs := make(map[string][16]byte)
+		refs := make(map[string]typeHash)
 		for _, f := range em.fields {
 			if f.component && !strings.Contains(f.key, ".") {
 				if cd := p.componentByName[f.key]; cd != nil {
@@ -47,9 +47,9 @@ func (p *pkgState) emitEntities() error {
 			}
 		}
 		full := fullTypeName(ctx, em)
-		version, _ := schema.add(full, kindArchetype, entityDescFields(em), refs)
+		entry, _ := schema.add(full, kindArchetype, entityDescFields(ctx, em), refs)
 		p.descVars = append(p.descVars, "_"+em.name+"Desc")
-		decls, err := gone.ParseGenerated(renderStorage(em, alias, full, version, supers))
+		decls, err := gone.ParseGenerated(renderStorage(ctx, em, alias, full, entry, supers))
 		if err != nil {
 			return fmt.Errorf("ecs: generated storage for %s: %w", em.name, err)
 		}
@@ -72,7 +72,7 @@ func baseFullName(em *entityMeta, fullName string) string {
 	return strings.TrimSuffix(fullName, em.name) + em.chain[0].meta.name
 }
 
-func renderStorage(em *entityMeta, alias, fullName string, version int, supers map[string][]superRef) string {
+func renderStorage(ctx *gone.Context, em *entityMeta, alias, fullName string, entry schemaEntry, supers map[string][]superRef) string {
 	name := em.name
 	storage := gone.StorageTypeName(name)
 
@@ -80,11 +80,11 @@ func renderStorage(em *entityMeta, alias, fullName string, version int, supers m
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	gone.Line(&b, em.spec.Pos())
 
-	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, version)
+	fmt.Fprintf(&b, "var _%sType = %s.TypeId{Name: %q, Version: %d}\n\n", name, alias, fullName, entry.Version)
 	// The exported type id, for task barriers (D54): task.Read(X_Type.Id).
 	fmt.Fprintf(&b, "var %s_Type = &_%sType\n\n", name, name)
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", version, entityDescFields(em), baseFullName(em, fullName)))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entry, entityDescFields(ctx, em), baseFullName(em, fullName)))
 
 	fmt.Fprintf(&b, "func (s *%s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", storage, alias, name)
 

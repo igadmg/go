@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -202,6 +203,7 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		gen[d] = true
 	}
 	names := dumpFileNames(files)
+	embedded := embeddedInGo(files, gen)
 	m := MaterializedManifest{
 		Format:  materializedFormat,
 		Package: pkgPath,
@@ -213,6 +215,10 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		}
 		name := names[i]
 
+		f := f
+		if strings.HasSuffix(materializedSourceName(f, i), GoneFileExt) {
+			f = stubEmbedded(f, gen, embedded)
+		}
 		var buf strings.Builder
 		if err := writeMaterializedFile(&buf, f, gen); err != nil {
 			return err
@@ -229,7 +235,7 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		}
 		if !strings.HasSuffix(mf.Source, GoneFileExt) {
 			var gb strings.Builder
-			if ok, err := writeGeneratedPart(&gb, f, gen); err != nil {
+			if ok, err := writeGeneratedPart(&gb, stubEmbedded(f, gen, embedded), gen); err != nil {
 				return err
 			} else if ok {
 				genDir := filepath.Join(pkgDir, materializedGenDir)
@@ -499,6 +505,106 @@ func materializedGroup(d syntax.Decl) (string, *syntax.Group) {
 		return "type", d.Group
 	}
 	return "", nil
+}
+
+// embeddedInGo returns the structs of plain .go sources that a generator
+// embedded a struct of its own in (Context.Embed), with the names this adds:
+// of the field, and of the fields promoted from it.
+func embeddedInGo(files []*syntax.File, gen map[syntax.Decl]bool) map[string]map[string]bool {
+	structs := make(map[string]*syntax.StructType)
+	for d := range gen {
+		if td, ok := d.(*syntax.TypeDecl); ok {
+			if st, ok := td.Type.(*syntax.StructType); ok {
+				structs[td.Name.Value] = st
+			}
+		}
+	}
+	var out map[string]map[string]bool
+	for i, f := range files {
+		if f == nil || len(structs) == 0 || strings.HasSuffix(materializedSourceName(f, i), GoneFileExt) {
+			continue
+		}
+		for _, d := range f.DeclList {
+			td, ok := d.(*syntax.TypeDecl)
+			if !ok || gen[d] {
+				continue
+			}
+			st, ok := td.Type.(*syntax.StructType)
+			if !ok {
+				continue
+			}
+			for _, fld := range st.FieldList {
+				n, ok := fld.Type.(*syntax.Name)
+				// Embed puts the field at the type; one the user wrote is in
+				// the source.
+				if fld.Name != nil || !ok || structs[n.Value] == nil || fld.Pos() != td.Pos() {
+					continue
+				}
+				names := map[string]bool{n.Value: true}
+				for _, pf := range structs[n.Value].FieldList {
+					if pf.Name != nil {
+						names[pf.Name.Value] = true
+					}
+				}
+				if out == nil {
+					out = make(map[string]map[string]bool)
+				}
+				out[td.Name.Value] = names
+			}
+		}
+	}
+	return out
+}
+
+// stubEmbedded returns f with the bodies of the generated methods that use
+// an embedded field of embeddedInGo replaced. The editor reads the struct
+// from its .go source, where the field is not, and would show errors in
+// generated code that compiles (R96). Tools need only the signatures. The
+// new declarations are added to gen.
+func stubEmbedded(f *syntax.File, gen map[syntax.Decl]bool, embedded map[string]map[string]bool) *syntax.File {
+	if len(embedded) == 0 {
+		return f
+	}
+	out := *f
+	out.DeclList = slices.Clone(f.DeclList)
+	for i, d := range out.DeclList {
+		fd, ok := d.(*syntax.FuncDecl)
+		if !ok || !gen[d] || fd.Recv == nil || fd.Body == nil {
+			continue
+		}
+		recv := syntax.Unparen(fd.Recv.Type)
+		if p, ok := recv.(*syntax.Operation); ok && p.Op == syntax.Mul && p.Y == nil {
+			recv = syntax.Unparen(p.X)
+		}
+		n, ok := recv.(*syntax.Name)
+		if !ok || embedded[n.Value] == nil {
+			continue
+		}
+		uses := false
+		syntax.Inspect(fd.Body, func(x syntax.Node) bool {
+			if s, ok := x.(*syntax.SelectorExpr); ok && embedded[n.Value][s.Sel.Value] {
+				uses = true
+			}
+			return !uses
+		})
+		if !uses {
+			continue
+		}
+		stub := *fd
+		stub.Body = panicBody(fmt.Sprintf("the compiler embeds fields in %s that its source does not have", n.Value))
+		out.DeclList[i] = &stub
+		gen[&stub] = true
+	}
+	return &out
+}
+
+// panicBody returns the body { panic(msg) }.
+func panicBody(msg string) *syntax.BlockStmt {
+	decls, err := ParseGenerated(fmt.Sprintf("package p\n\nfunc _() { panic(%q) }\n", msg))
+	if err != nil {
+		panic(err)
+	}
+	return decls[0].(*syntax.FuncDecl).Body
 }
 
 // materializedSourceName is the base name of the source file, or a synthetic

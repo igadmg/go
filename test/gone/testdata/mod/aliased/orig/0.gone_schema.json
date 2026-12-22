@@ -1,0 +1,12 @@
+{
+  "types": {
+    "gone.test/demo/aliased/orig.AnyPos": {
+      "version": 1,
+      "hash": "2:8d9cf733632269a1c99db1e76669e731"
+    },
+    "gone.test/demo/aliased/orig.Pos": {
+      "version": 1,
+      "hash": "2:4ea7eea348d924a84f76ce317207c971"
+    }
+  }
+}

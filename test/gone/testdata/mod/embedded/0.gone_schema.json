@@ -1,12 +1,22 @@
 {
   "types": {
+    "gone.test/demo/embedded.Core": {
+      "version": 1,
+      "hash": "2:38f3d261260812083dd565bbcae028a4"
+    },
     "gone.test/demo/embedded.Monster": {
       "version": 1,
-      "hash": "7a3d91720dd9217654388553727fd8dc"
+      "hash": "2:62e2851f63c168eef2821ff6f926123c",
+      "old": "36093973aae4ee1c4d55ea539659fe29"
     },
     "gone.test/demo/embedded.Unit": {
       "version": 1,
-      "hash": "890f3de19b90fdd4e6dc63999687e6d6"
+      "hash": "2:63050b5e37396c4a88a10f94ae9cd96d",
+      "old": "f6e13a1aa535c723983bf95aa93e07b8"
+    },
+    "gone.test/demo/embedded.base": {
+      "version": 1,
+      "hash": "2:f9626d340931867fa9cc32426c1a8d71"
     }
   }
 }

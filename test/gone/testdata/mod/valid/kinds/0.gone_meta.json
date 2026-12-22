@@ -1,0 +1,21 @@
+{
+  "package": "gone.test/demo/valid/kinds",
+  "package_name": "kinds",
+  "entities": [
+    {
+      "name": "gone.test/demo/valid/kinds.Thing",
+      "local": "Thing",
+      "storage": "ThingStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/valid/parts.Pos",
+          "type": "*parts.Pos",
+          "flags": 4
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}

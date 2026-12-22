@@ -347,7 +347,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		where := name + "." + f.Name()
-		spec, err := newSpecOf(st.Tag(i))
+		spec, err := newSpecOf(st.Tag(i), f.Pos())
 		if err != nil {
 			return nil, nil, fmt.Errorf("%s: %v", where, err)
 		}
@@ -453,7 +453,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		case "MetaTag", "Archetype", "":
 			continue
 		}
-		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named}
+		fd := &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), owner: named}
 		if isAbstractField(fd) {
 			continue // the subclass's override has it
 		}

@@ -1,0 +1,37 @@
+package valid
+
+import "ecs"
+
+type Link struct {
+	To ecs.Ref[Heir2]
+}
+
+type SavedLink struct {
+	Link
+	Too ecs.Ref[Heir2] `ecs:"dto"`
+}
+
+type Loose entity {
+	Link *Link `ecs:"virtual"`
+}
+
+// Kept saves what its base does not: its refs are not cleared after Load
+// (R74).
+type Kept entity {
+	Loose
+	Link *SavedLink `ecs:"save"`
+}
+
+// Hand clears by hand; its storage still has the method.
+type Hand entity {
+	Link *Link
+}
+
+func (h Hand) ClearSaveRefs() { h.Link.To = ecs.Ref[Heir2]{} }
+
+type RefMap world {
+	Heir2
+	Loose
+	Kept
+	Hand
+}

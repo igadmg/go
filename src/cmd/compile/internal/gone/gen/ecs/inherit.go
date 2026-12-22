@@ -297,7 +297,7 @@ func renderStorageInterface(b *strings.Builder, em *entityMeta, alias string) {
 	fmt.Fprintf(b, "type %s interface {\n", gone.StorageInterfaceName(em.name))
 	if len(em.chain) > 0 {
 		base := em.chain[0].meta
-		fmt.Fprintf(b, "\t%s%s\n", base.qual, gone.StorageInterfaceName(base.name))
+		fmt.Fprintf(b, "\t%s%s\n", base.qualifier(em.spec.File), gone.StorageInterfaceName(base.name))
 	}
 	fmt.Fprintf(b, "\tAs%s(id %s.Id) (%s, bool)\n", em.name, alias, em.name)
 	fmt.Fprintf(b, "\tReleaseId(id %s.Id) bool\n", alias)
@@ -311,9 +311,10 @@ func renderStorageAs(b *strings.Builder, em *entityMeta, alias string) {
 	storage := gone.StorageTypeName(em.name)
 	fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n\treturn s.load(id)\n}\n\n", storage, em.name, alias, em.name)
 	for _, a := range em.chain {
-		fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n", storage, a.meta.name, alias, a.meta.typeName())
+		typ := a.meta.qualifier(em.spec.File) + a.meta.name
+		fmt.Fprintf(b, "func (s *%s) As%s(id %s.Id) (%s, bool) {\n", storage, a.meta.name, alias, typ)
 		b.WriteString("\te, ok := s.load(id)\n")
-		fmt.Fprintf(b, "\tif !ok {\n\t\treturn %s{}, false\n\t}\n", a.meta.typeName())
+		fmt.Fprintf(b, "\tif !ok {\n\t\treturn %s{}, false\n\t}\n", typ)
 		fmt.Fprintf(b, "\treturn e%s, true\n}\n\n", a.prefix)
 	}
 	fmt.Fprintf(b, "func (s *%s) ReleaseId(id %s.Id) bool {\n\treturn s.release(id)\n}\n\n", storage, alias)

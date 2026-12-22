@@ -14,7 +14,9 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -91,37 +93,11 @@ func main() {
 // into the package directories: the gone driver keeps them in its cache and
 // passes them to go build through an overlay.
 func run(root, out string) error {
-	var files []*meta
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			switch d.Name() {
-			case ".git", "gen", "vendor":
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if d.Name() != "0.gone_meta.json" {
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		var m meta
-		if err := json.Unmarshal(data, &m); err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		m.Dir = filepath.Dir(path)
-		separateMain(&m)
-		files = append(files, &m)
-		return nil
-	})
+	mod, err := scanModule(root)
 	if err != nil {
 		return err
 	}
+	files := mod.files
 
 	entities := map[string]metaEnt{}
 	for _, f := range files {
@@ -131,22 +107,17 @@ func run(root, out string) error {
 	}
 
 	byDir := map[string]*meta{}
-	pkgNames := map[string]string{}
 	for _, f := range files {
 		byDir[f.Dir] = f
-		pkgNames[f.Package] = f.PackageName
-	}
-	// A world's package cannot use a query of a package that imports it.
-	pkgImports := map[string]map[string]bool{}
-	for _, f := range files {
-		pkgImports[f.Package] = packageImports(f.Dir)
 	}
 
 	dirs := make([]string, 0, len(byDir))
 	for dir := range byDir {
 		dirs = append(dirs, dir)
 	}
-	sort.Strings(dirs)
+	// By package path, on every system alike: of two packages that would
+	// import each other for their queries the first one does (mod.use).
+	sort.Slice(dirs, func(i, j int) bool { return byDir[dirs[i]].Package < byDir[dirs[j]].Package })
 
 	for _, dir := range dirs {
 		f := byDir[dir]
@@ -168,20 +139,13 @@ func run(root, out string) error {
 		for _, w := range f.Worlds {
 			// Names a generated method must not take: the world's fields,
 			// its generated methods, and methods emitted earlier.
-			taken := map[string]string{"Save": "generated method", "Load": "generated method"}
+			taken := worldMethods(f.Dir, w.Name)
 			for _, we := range w.Entities {
 				taken[we.Field] = "world field"
 			}
 			for _, q := range allQueries(files) {
-				if q.Package != f.Package {
-					// Code in another package can only use exported
-					// queries, and a main package cannot be imported.
-					if !token.IsExported(q.Name) || pkgNames[q.Package] == "main" {
-						continue
-					}
-					if dependsOn(q.Package, f.Package, pkgImports) {
-						continue
-					}
+				if !mod.visible(q, f) {
+					continue
 				}
 				type use struct {
 					field string
@@ -200,10 +164,9 @@ func run(root, out string) error {
 					if !ok {
 						continue
 					}
-					imported := we.Package != "" && we.Package != f.Package
-					names, exprs, ok, ambiguous := matchEntity(ent, q, imported)
-					if ambiguous != "" {
-						fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s for %s: several fields embed the component of %s\n", dir, q.Package, q.Name, full, ambiguous)
+					names, exprs, ok, problem := matchEntity(ent, q, f.Package)
+					if problem != "" {
+						mod.warnf("%s: skipping query %s.%s for %s: %s", f.Dir, q.Package, q.Name, full, problem)
 					}
 					if ok {
 						uses = append(uses, use{field: we.Field, names: names, exprs: exprs})
@@ -214,6 +177,10 @@ func run(root, out string) error {
 				}
 				if what, ok := taken[q.Name]; ok {
 					fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s: world %s already has a %s named %s\n", dir, q.Package, q.Name, w.Name, what, q.Name)
+					continue
+				}
+				if why := mod.use(q, f); why != "" {
+					mod.warnf("%s: skipping query %s.%s: %s", f.Dir, q.Package, q.Name, why)
 					continue
 				}
 				taken[q.Name] = "query method"
@@ -240,7 +207,7 @@ func run(root, out string) error {
 				body.WriteString("\t}\n}\n\n")
 			}
 		}
-		generateRegistrations(&body, imports, f, files, pkgNames, pkgImports)
+		generateRegistrations(&body, imports, f, mod)
 
 		if body.Len() == 0 {
 			// Nothing to generate any more: drop a file left by an earlier
@@ -292,7 +259,7 @@ func run(root, out string) error {
 // that walks ecs.QuerySeq. Without them the entities of such a package were
 // invisible to the query owner: mengine drew none of the draw calls of a
 // game whose entities have their own storages.
-func generateRegistrations(body *strings.Builder, imports map[string]string, f *meta, files []*meta, pkgNames map[string]string, pkgImports map[string]map[string]bool) {
+func generateRegistrations(body *strings.Builder, imports map[string]string, f *meta, mod *module) {
 	type source struct {
 		name    string
 		qname   string
@@ -310,17 +277,12 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	}
 
 	var sources []source
-	for _, q := range allQueries(files) {
+	for _, q := range allQueries(mod.files) {
 		alias := ""
+		if !mod.visible(q, f) {
+			continue
+		}
 		if q.Package != f.Package {
-			// Code in another package can only use exported queries, a main
-			// package cannot be imported, and a cycle is not an import.
-			if !token.IsExported(q.Name) || pkgNames[q.Package] == "main" {
-				continue
-			}
-			if dependsOn(q.Package, f.Package, pkgImports) {
-				continue
-			}
 			var ok bool
 			alias, ok = imports[q.Package]
 			if !ok {
@@ -334,8 +296,15 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		}
 
 		for _, ent := range f.Entities {
-			names, exprs, ok, _ := matchEntity(ent, q, false)
+			names, exprs, ok, problem := matchEntity(ent, q, f.Package)
+			if problem != "" {
+				mod.warnf("%s: skipping query %s.%s for %s: %s", f.Dir, q.Package, q.Name, ent.Name, problem)
+			}
 			if !ok {
+				continue
+			}
+			if why := mod.use(q, f); why != "" {
+				mod.warnf("%s: skipping query %s.%s: %s", f.Dir, q.Package, q.Name, why)
 				continue
 			}
 			sources = append(sources, source{
@@ -421,18 +390,21 @@ func renderRow(b *strings.Builder, indent string, q metaQuery, qname string, nam
 // matchEntity matches the component fields of an entity to the fields of a
 // query: the same component, or the only column whose component embeds it
 // (D35). An optional field may have no column: its name and expr are "". A
-// named optional group needs one of its fields. ambiguous is the query field
-// that several columns embed.
+// named optional group needs one of its fields. problem says why an entity
+// with the components of the query is left out: several columns embed one of
+// them, or code of package pkg cannot name it.
 //
 // This is matchQuery of the compiler (cmd/compile/internal/gone/gen/ecs)
 // over the metadata: a change there belongs here too.
-func matchEntity(ent metaEnt, q metaQuery, imported bool) (names, exprs []string, ok bool, ambiguous string) {
+func matchEntity(ent metaEnt, q metaQuery, pkg string) (names, exprs []string, ok bool, problem string) {
+	imported := packageOf(ent.Name) != pkg
 	names = make([]string, len(q.Fields))
 	exprs = make([]string, len(q.Fields))
 	groups := map[string]bool{} // whether a field of the group is there
+	missing := false            // the entity has no such component
 
 	for i, qf := range q.Fields {
-		found, expr, subs := "", "", 0
+		found, expr, subs, hidden := "", "", 0, ""
 		for _, ec := range ent.Components {
 			// Same kind: a value query field cannot take a *T component.
 			if isPointer(ec.Type) != isPointer(qf.Type) {
@@ -452,6 +424,10 @@ func matchEntity(ent metaEnt, q metaQuery, imported bool) (names, exprs []string
 			}
 			for _, sup := range ec.Supers {
 				if sup.Key == qf.Key {
+					if name := hiddenField(ec, sup, pkg); name != "" {
+						hidden = "the component of " + qf.Name + " is embedded in " + ec.Field + " through the unexported " + name
+						break
+					}
 					subs++
 					if found == "" {
 						found, expr = ec.Field, "&e."+ec.Field+sup.Path
@@ -461,15 +437,25 @@ func matchEntity(ent metaEnt, q metaQuery, imported bool) (names, exprs []string
 			}
 		}
 		if subs > 1 {
-			return nil, nil, false, qf.Name
+			return nil, nil, false, "several fields embed the component of " + qf.Name
 		}
 		if found == "" && !qf.Optional {
-			return nil, nil, false, ""
+			if problem == "" {
+				problem = hidden
+			}
+			missing = missing || hidden == ""
+			continue
 		}
 		names[i], exprs[i] = found, expr
 		if qf.Group != "" {
 			groups[qf.Group] = groups[qf.Group] || found != ""
 		}
+	}
+	if missing {
+		return nil, nil, false, "" // hidden or not, no match
+	}
+	if problem != "" {
+		return nil, nil, false, problem
 	}
 	for _, there := range groups {
 		if !there {
@@ -568,8 +554,7 @@ func allQueries(files []*meta) []metaQuery {
 }
 
 // packageImports returns the import paths of the package in dir, from the
-// import clauses of its Go files. Tests and the file this tool writes are
-// left out: the latter may hold an import a previous run got wrong.
+// import clauses of its Go files.
 func packageImports(dir string) map[string]bool {
 	out := map[string]bool{}
 	entries, err := os.ReadDir(dir)
@@ -581,7 +566,7 @@ func packageImports(dir string) map[string]bool {
 		name := e.Name()
 		// .gone files have a plain Go package clause and imports, so
 		// ImportsOnly parses them too.
-		if e.IsDir() || !strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, ".gone") || strings.HasSuffix(name, "_test.go") || name == "zz_gone_queries.go" {
+		if e.IsDir() || !isSource(name) {
 			continue
 		}
 		f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, parser.ImportsOnly)
@@ -597,9 +582,170 @@ func packageImports(dir string) map[string]bool {
 	return out
 }
 
+// module is the module under the root of a run: the metadata of its
+// packages, and what every one of them imports.
+type module struct {
+	files   []*meta
+	names   map[string]string          // package path -> name
+	paths   map[string]string          // meta.Package -> import path; they differ for a main package
+	imports map[string]map[string]bool // of every package, from its sources
+	added   map[string]map[string]bool // by the files of this run
+	warned  map[string]bool
+}
+
+// warnf reports a query that is left out, once: world methods and query
+// sources leave it out for the same reasons.
+func (m *module) warnf(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	if !m.warned[msg] {
+		m.warned[msg] = true
+		fmt.Fprintln(os.Stderr, "querygen:", msg)
+	}
+}
+
+// goneDecl finds the names declared with an ECS keyword.
+var goneDecl = regexp.MustCompile(`(?m)^[ \t]*(?:type[ \t]+)?[\pL_][\pL\pN_]*[ \t]+(?:entity|query|world)\b`)
+
+// scanModule reads the module at root. A directory with a go.mod of its own
+// is another module, which the packages of this one do not see (R68).
+func scanModule(root string) (*module, error) {
+	m := &module{
+		names:   map[string]string{},
+		paths:   map[string]string{},
+		imports: map[string]map[string]bool{},
+		added:   map[string]map[string]bool{},
+		warned:  map[string]bool{},
+	}
+	modPath := modulePath(filepath.Join(root, "go.mod"))
+	err := filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		if dir != root {
+			if d.Name() == "vendor" || strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+				return filepath.SkipDir
+			}
+		}
+		pkg := ""
+		if rel, err := filepath.Rel(root, dir); err == nil && modPath != "" {
+			pkg = path.Join(modPath, filepath.ToSlash(rel))
+		}
+		imports := packageImports(dir)
+		if pkg != "" && len(imports) > 0 {
+			m.imports[pkg] = imports
+		}
+		name := filepath.Join(dir, "0.gone_meta.json")
+		data, err := os.ReadFile(name)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// The compiler writes the file for a package with ECS declarations.
+		// Once the last one is gone the file only stays behind (R69).
+		if !hasDeclarations(dir) {
+			return nil
+		}
+		f := &meta{}
+		if err := json.Unmarshal(data, f); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		f.Dir = dir
+		separateMain(f)
+		m.files = append(m.files, f)
+		m.names[f.Package] = f.PackageName
+		m.imports[f.Package] = imports
+		m.paths[f.Package] = f.Package
+		if pkg != "" {
+			m.paths[f.Package] = pkg
+		}
+		return nil
+	})
+	return m, err
+}
+
+// modulePath returns the path of the module line of a go.mod file, or "".
+func modulePath(name string) string {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(data)) {
+		line, _, _ = strings.Cut(line, "//")
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "module" {
+			if p, err := strconv.Unquote(fields[1]); err == nil {
+				return p
+			}
+			return fields[1]
+		}
+	}
+	return ""
+}
+
+func hasDeclarations(dir string) bool {
+	names, _ := filepath.Glob(filepath.Join(globEscape(dir), "*.gone"))
+	for _, name := range names {
+		if data, err := os.ReadFile(name); err == nil && goneDecl.Match(data) {
+			return true
+		}
+	}
+	return false
+}
+
+// globEscape makes the pattern of the directory dir itself.
+func globEscape(dir string) string {
+	if filepath.Separator == '\\' {
+		return strings.ReplaceAll(dir, "[", "[[]")
+	}
+	return strings.NewReplacer("\\", "\\\\", "[", "\\[", "*", "\\*", "?", "\\?").Replace(dir)
+}
+
+// visible reports whether code of the package f may name the query q and
+// make its rows: a query of another package is exported with all its fields,
+// is not in a main package or in the internal directory of another tree, and
+// its package does not import f.
+func (m *module) visible(q metaQuery, f *meta) bool {
+	if q.Package == f.Package {
+		return true
+	}
+	if !token.IsExported(q.Name) || m.names[q.Package] == "main" || !internalVisible(q.Package, m.paths[f.Package]) {
+		return false
+	}
+	for _, qf := range q.Fields {
+		if !token.IsExported(qf.Name) {
+			return false
+		}
+	}
+	return !m.dependsOn(q.Package, f.Package, false)
+}
+
+// use records that a generated file of f imports the package of q. It
+// returns why that cannot be: an earlier generated file already made the
+// package of q depend on f (R66).
+func (m *module) use(q metaQuery, f *meta) string {
+	if q.Package == f.Package {
+		return ""
+	}
+	if m.dependsOn(q.Package, f.Package, true) {
+		return q.Package + " imports this package for its own queries, and packages cannot import each other"
+	}
+	if m.added[f.Package] == nil {
+		m.added[f.Package] = map[string]bool{}
+	}
+	m.added[f.Package][q.Package] = true
+	return ""
+}
+
 // dependsOn reports whether package from imports to, directly or through
-// other scanned packages.
-func dependsOn(from, to string, imports map[string]map[string]bool) bool {
+// other packages of the module; with added, also by the generated files.
+func (m *module) dependsOn(from, to string, added bool) bool {
 	seen := map[string]bool{}
 	var visit func(p string) bool
 	visit = func(p string) bool {
@@ -607,12 +753,94 @@ func dependsOn(from, to string, imports map[string]map[string]bool) bool {
 			return false
 		}
 		seen[p] = true
-		for dep := range imports[p] {
+		for dep := range m.imports[p] {
 			if dep == to || visit(dep) {
 				return true
+			}
+		}
+		if added {
+			for dep := range m.added[p] {
+				if dep == to || visit(dep) {
+					return true
+				}
 			}
 		}
 		return false
 	}
 	return visit(from)
+}
+
+// internalVisible applies the rule of internal directories: only code below
+// the parent of the last one may import the package.
+func internalVisible(pkg, from string) bool {
+	elems := strings.Split(pkg, "/")
+	for i := len(elems) - 1; i >= 0; i-- {
+		if elems[i] == "internal" {
+			parent := strings.Join(elems[:i], "/")
+			return parent == "" || from == parent || strings.HasPrefix(from, parent+"/")
+		}
+	}
+	return true
+}
+
+// packageOf returns the package of a full name or key, "path.Name".
+func packageOf(name string) string {
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		return name[:i]
+	}
+	return ""
+}
+
+// hiddenField returns the first unexported field on the way from the
+// component of column ec to the one it embeds, sup, that code of package pkg
+// cannot name, or "". Every step of the path is a component of Supers.
+func hiddenField(ec metaComponent, sup metaSuper, pkg string) string {
+	owner, done := ec.Key, ""
+	for _, name := range strings.Split(strings.TrimPrefix(sup.Path, "."), ".") {
+		if !token.IsExported(name) && packageOf(owner) != pkg {
+			return name
+		}
+		done += "." + name
+		for _, s := range ec.Supers {
+			if s.Path == done {
+				owner = s.Key
+				break
+			}
+		}
+	}
+	return ""
+}
+
+// worldMethods returns the methods that world has without its queries: the
+// generated ones (gen/ecs save.go) and those the package declares (R76). A
+// query method with the name of a generated one would replace it: the
+// compiler takes the file of this tool for the user's.
+func worldMethods(dir, world string) map[string]string {
+	taken := map[string]string{}
+	for _, name := range []string{"Save", "Load", "Destroy", "EcsWorldId", "EcsStorages", "EcsRemapEvents", "EcsSave", "EcsLoadNamed"} {
+		taken[name] = "generated method"
+	}
+	method := regexp.MustCompile(`(?m)^func[ \t]*\([ \t]*(?:[\pL_][\pL\pN_]*[ \t]+)?\*?[ \t]*` + regexp.QuoteMeta(world) + `[ \t]*\)[ \t]*([\pL_][\pL\pN_]*)`)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !isSource(name) {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
+		for _, m := range method.FindAllSubmatch(data, -1) {
+			taken[string(m[1])] = "method"
+		}
+	}
+	return taken
+}
+
+// isSource reports whether name is a Go or GONE file of a package proper.
+// Tests and the file this tool writes are left out: the latter may hold an
+// import a previous run got wrong.
+func isSource(name string) bool {
+	return (strings.HasSuffix(name, ".go") || strings.HasSuffix(name, ".gone")) && !strings.HasSuffix(name, "_test.go") && name != "zz_gone_queries.go"
 }

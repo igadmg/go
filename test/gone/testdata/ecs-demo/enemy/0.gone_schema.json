@@ -2,19 +2,23 @@
   "types": {
     "gone.test/ecsdemo/enemy.Enemy": {
       "version": 2,
-      "hash": "bfb56dd4d2bc05362a8fba53a4b81fef"
+      "hash": "2:f0e85c7b1b323d57d9de6019c42d48e6",
+      "old": "62d04f80ce11d59fae2996984aec2d12"
     },
     "gone.test/ecsdemo/enemy.EnemyQuery": {
       "version": 2,
-      "hash": "f4d696726d3bedf1b2bd3cadf566c6e0"
+      "hash": "2:cb8c4edc5add39f94bffd5deea9f0d93",
+      "old": "d352fe90f9332fed10a39db4fb752985"
     },
     "gone.test/ecsdemo/enemy.Health": {
       "version": 2,
-      "hash": "0beda33f6827d53a89401926ff58f7a1"
+      "hash": "2:0beda33f6827d53a89401926ff58f7a1",
+      "old": "0beda33f6827d53a89401926ff58f7a1"
     },
     "gone.test/ecsdemo/enemy.Position": {
       "version": 2,
-      "hash": "949bb1106ade446289b9e81520658195"
+      "hash": "2:949bb1106ade446289b9e81520658195",
+      "old": "949bb1106ade446289b9e81520658195"
     }
   }
 }

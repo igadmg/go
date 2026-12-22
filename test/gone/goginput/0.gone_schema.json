@@ -2,55 +2,68 @@
   "types": {
     "gone.test/goginput.BoundComponent": {
       "version": 1,
-      "hash": "d65967f01a3c68dd1e6d3201e3330337"
+      "hash": "2:b6531f5b575ca1921328797c60cb7b91",
+      "old": "d65967f01a3c68dd1e6d3201e3330337"
     },
     "gone.test/goginput.BoundKeyInputEntity": {
       "version": 1,
-      "hash": "273f493f0bc3165488bbaafb95f2ddf0"
+      "hash": "2:203bb99311272d92519380245ffec5f1",
+      "old": "da5b15f43667af2429ad6bc89df680e3"
     },
     "gone.test/goginput.Child": {
       "version": 1,
-      "hash": "a649e4e9d30ccb88e5d0645e14a75f30"
+      "hash": "2:55767cdd543ffd5de960457049c0b75c",
+      "old": "7aaf35dec7742ad56d3ff0037304db6e"
     },
     "gone.test/goginput.ChildInput": {
       "version": 1,
-      "hash": "839aa590bdbfa403a858c31c50c6f41d"
+      "hash": "2:fffc6a9b450d1fe30188d7a6527c31f6",
+      "old": "129c57072a0b1cb02f91085ca0e86995"
     },
     "gone.test/goginput.Hub": {
       "version": 1,
-      "hash": "43a1506157cc9df8a6d61b661e5cfd65"
+      "hash": "2:152d4e50b53f31d4fb8e6414c8567e0b",
+      "old": "9f65dd8db7029d291d606815b3c67726"
     },
     "gone.test/goginput.HubInput": {
       "version": 1,
-      "hash": "bbf3dee7023cb4c9c5fe196728470024"
+      "hash": "2:799024bfaa580b965bf4016908108099",
+      "old": "65a52001cbf9d148c4a1035fee03883f"
     },
     "gone.test/goginput.KeyInputComponent": {
       "version": 1,
-      "hash": "9cd3d22fc0bbb5d40f09fb907582a075"
+      "hash": "2:e00aac65257cfc62f90ee867689068b1",
+      "old": "9cd3d22fc0bbb5d40f09fb907582a075"
     },
     "gone.test/goginput.KeyInputEntity": {
       "version": 1,
-      "hash": "07b43cdcc15f10b7b9636f9214dbf7ed"
+      "hash": "2:5aa9c6dd8e2053fce64f18fd8c5e72e6",
+      "old": "88eca294a9be36dc2b66a674c60ceda0"
     },
     "gone.test/goginput.Panel": {
       "version": 2,
-      "hash": "faaaea957a98fbdbbf968dbb905ba9c8"
+      "hash": "2:ea3862dd9d3d5f267b859678c4dafdc8",
+      "old": "4cb837a9dd1a43d3575d918d10fbb8d4"
     },
     "gone.test/goginput.PanelChildren": {
       "version": 2,
-      "hash": "7235ac8de37f2f8204cb51fe67cb4444"
+      "hash": "2:9700af7fbdde8c8de07223346f1d3d14",
+      "old": "7235ac8de37f2f8204cb51fe67cb4444"
     },
     "gone.test/goginput.PanelInput": {
       "version": 1,
-      "hash": "4025348400a515d8df13eac4f4080664"
+      "hash": "2:a252a17116a65df7351bc2a93087d07b",
+      "old": "a07c1d0d8b10ba8d1fc9c20dd272693e"
     },
     "gone.test/goginput.Screen": {
       "version": 1,
-      "hash": "f61177a562a2b385b62d2e77ae17007e"
+      "hash": "2:a7cf0211726c346ec1297d3a341f9dc7",
+      "old": "abb89befd20734c04fbf458ca18865ae"
     },
     "gone.test/goginput.ScreenInput": {
       "version": 1,
-      "hash": "9950b0e4a0e0bb81320baf9914deba43"
+      "hash": "2:d0ee2800b435f0e83adaa6f5e00b3cfc",
+      "old": "3d4fcb4fb8de028ebfa7dfb4e40c52bd"
     }
   }
 }

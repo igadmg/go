@@ -32,6 +32,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -76,7 +77,10 @@ type Package struct {
 	Types     *types.Package
 	TypesInfo *types.Info
 	Syntax    []*ast.File
-	Errors    []error
+
+	// Errors are the type errors of the declarations. Names that are not
+	// generated yet are among them; Main prints them when a generator fails.
+	Errors []error
 }
 
 // File is one generated output file.
@@ -120,13 +124,26 @@ func Main(gens ...Generator) {
 	if err != nil {
 		fatal(err)
 	}
-	// The packages are loaded once for all generators of the tool (D96):
-	// they read the same declarations.
+	files, err := run(ctx, gens)
+	if err != nil {
+		fatal(err)
+	}
+	out := struct {
+		Files []File `json:"files"`
+	}{Files: files}
+	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+		fatal(err)
+	}
+}
+
+// run runs the generators. The packages are loaded once for all of them
+// (D96): they read the same declarations.
+func run(ctx *Context, gens []Generator) ([]File, error) {
 	var files []File
 	for _, g := range gens {
 		gfiles, err := g.Generate(ctx)
 		if err != nil {
-			fatal(fmt.Errorf("%s: %v", g.Name(), err))
+			return nil, fmt.Errorf("%s: %v", g.Name(), withTypeErrors(err, ctx.Packages))
 		}
 		prefix := LocalPrefix(g.Name())
 		for i := range gfiles {
@@ -134,7 +151,11 @@ func Main(gens ...Generator) {
 			// package (D70).
 			src, err := PrefixFileLocals(gfiles[i].Content, prefix)
 			if err != nil {
-				fatal(fmt.Errorf("%s: %s: %v", g.Name(), gfiles[i].Name, err))
+				err = fmt.Errorf("%s: %s: %v", gfiles[i].Package, gfiles[i].Name, err)
+				if strings.Contains(gfiles[i].Content, invalidType) {
+					err = fmt.Errorf("%s: %s of a declaration", gfiles[i].Package, invalidType)
+				}
+				return nil, fmt.Errorf("%s: %v", g.Name(), withTypeErrors(err, ctx.Packages))
 			}
 			gfiles[i].Content = src
 			if !strings.HasPrefix(gfiles[i].Content, Header) {
@@ -144,12 +165,40 @@ func Main(gens ...Generator) {
 		}
 		files = append(files, gfiles...)
 	}
-	out := struct {
-		Files []File `json:"files"`
-	}{Files: files}
-	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
-		fatal(err)
+	return files, nil
+}
+
+// invalidType is how go/types prints a type it could not resolve.
+const invalidType = "invalid type"
+
+// withTypeErrors adds the type errors of the package that the generator
+// error err is about, or of all if it names none: a generator that meets a
+// declaration with a type error fails on what follows from it (R110). They
+// may be of names that are not generated yet, so alone they are no error.
+func withTypeErrors(err error, pkgs []*Package) error {
+	const limit = 10
+	msg := err.Error()
+	named := slices.ContainsFunc(pkgs, func(p *Package) bool { return strings.HasPrefix(msg, p.PkgPath+": ") })
+	var lines []string
+	for _, p := range pkgs {
+		if named && !strings.HasPrefix(msg, p.PkgPath+": ") {
+			continue
+		}
+		for _, e := range p.Errors {
+			lines = append(lines, "\t"+e.Error())
+		}
 	}
+	if len(lines) == 0 {
+		return err
+	}
+	if len(lines) > limit {
+		lines = append(lines[:limit], fmt.Sprintf("\tand %d more", len(lines)-limit))
+	}
+	// Source with an invalid type in it says less than the errors.
+	if strings.Contains(msg, invalidType) {
+		msg, _, _ = strings.Cut(msg, "\n")
+	}
+	return fmt.Errorf("%s\ntype errors in the declarations:\n%s", msg, strings.Join(lines, "\n"))
 }
 
 // ListEnv names the file in which the driver passes the output of

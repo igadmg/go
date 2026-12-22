@@ -2,11 +2,13 @@
   "types": {
     "gone.test/demo/events.Count": {
       "version": 1,
-      "hash": "d45be14f102890fb6491769cb0989e5b"
+      "hash": "2:d45be14f102890fb6491769cb0989e5b",
+      "old": "d45be14f102890fb6491769cb0989e5b"
     },
     "gone.test/demo/events.Counter": {
       "version": 1,
-      "hash": "3bdcbee293a4e2d45b27798d6b850c8d"
+      "hash": "2:2c295dedfd7df221fa9a97afd948aa6c",
+      "old": "cb31e89f36236f8404ee34ba58800b06"
     }
   }
 }

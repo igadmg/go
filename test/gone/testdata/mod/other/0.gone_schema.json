@@ -2,35 +2,43 @@
   "types": {
     "gone.test/demo/other.BigLabel": {
       "version": 2,
-      "hash": "10746fcb17a135ce0cc20f990fca93aa"
+      "hash": "2:263203f2364f6269f8bcaa134182f046",
+      "old": "ad11157647317930a5f359a19d6de1f2"
     },
     "gone.test/demo/other.Data": {
       "version": 2,
-      "hash": "c2482a163330a76266d0e3d3d0b4c567"
+      "hash": "2:c2482a163330a76266d0e3d3d0b4c567",
+      "old": "c2482a163330a76266d0e3d3d0b4c567"
     },
     "gone.test/demo/other.Gadget": {
       "version": 2,
-      "hash": "2da1a39223434308623e2d3116cfd2f3"
+      "hash": "2:3a1f445db3428cc0b6e3213eabccd700",
+      "old": "9ec7cd8172116ba5bbcce56741e323f8"
     },
     "gone.test/demo/other.Label": {
       "version": 2,
-      "hash": "72c5057736f534873ac083a63ed0a7ee"
+      "hash": "2:72c5057736f534873ac083a63ed0a7ee",
+      "old": "72c5057736f534873ac083a63ed0a7ee"
     },
     "gone.test/demo/other.Pos": {
       "version": 2,
-      "hash": "03d019f826ca7cca7af7838b7a14aebf"
+      "hash": "2:03d019f826ca7cca7af7838b7a14aebf",
+      "old": "03d019f826ca7cca7af7838b7a14aebf"
     },
     "gone.test/demo/other.Thing": {
       "version": 4,
-      "hash": "eeca0fe9983309f69d0c6e178fa53cf9"
+      "hash": "2:4d4a0a7efeac26e43b18589b88b01d42",
+      "old": "9732cde96c55e3c91201586e01c9b895"
     },
     "gone.test/demo/other.ThingQuery": {
       "version": 2,
-      "hash": "75931847240ab3c10a7504dff4941cb7"
+      "hash": "2:00cb2d89457a1c8660ead91d65e1cc0e",
+      "old": "22a06f6f74690eacad7c93562583395a"
     },
     "gone.test/demo/other.Widget": {
       "version": 2,
-      "hash": "aa093fa0ac430d8593611ed3eddb38aa"
+      "hash": "2:92ccaa679853a6989a0b125bc0655925",
+      "old": "9dbdfd773e3fc2cbd3c463486342e913"
     }
   }
 }

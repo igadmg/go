@@ -1,0 +1,24 @@
+// Package parts has only components, for the entities of other packages
+// (R77).
+package parts
+
+import "ecs"
+
+type Pos struct {
+	X, Y  int `ecs:"dto,a"`
+	cache int `ecs:"a"` // no accessor in another package (R70)
+}
+
+type Link struct {
+	To    ecs.Ref[Dummy] `ecs:"dto"`
+	Debug bool           `ecs:"dto"` // the name of a method of the DTO (R70)
+}
+
+// Dummy is what a Ref needs of an entity.
+type Dummy struct{}
+
+func (Dummy) EcsLoad(ecs.Id) (Dummy, bool) { return Dummy{}, false }
+func (Dummy) EcsRelease(ecs.Id) bool       { return false }
+func (Dummy) EcsHeldBy(any) bool           { return false }
+
+func (p *Pos) Cache() int { return p.cache }

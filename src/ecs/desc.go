@@ -125,6 +125,14 @@ type TypeDesc struct {
 	// Base is the qualified name of the base entity of an archetype, ""
 	// for an entity without one (D35).
 	Base string
+
+	// Hash identifies the structure of the saved data, in hex, with that of
+	// the types the fields hold (D102). The generator knows them, a
+	// descriptor does not: without Hash the fields alone are hashed.
+	Hash string
+	// OldHash is the hash that saves of this version made before D102 hold,
+	// or "".
+	OldHash string
 }
 
 // Field looks a field description up by name.

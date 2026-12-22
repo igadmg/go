@@ -2,147 +2,183 @@
   "types": {
     "gone.test/demo.Alpha": {
       "version": 4,
-      "hash": "4b04ab4fbec89504f17efa80bff74612"
+      "hash": "2:28640535a1a2fa7656f2caaee29af8cf",
+      "old": "394c40088e4747cba4558b33839433fc"
     },
     "gone.test/demo.Beta": {
       "version": 4,
-      "hash": "75ff51fceedc25a590fe79e91c32084d"
+      "hash": "2:ec76ce5f74aadcd7a789469c8a4bdef8",
+      "old": "99ff29e65fc8a3d5e59ab0ebce85ec94"
     },
     "gone.test/demo.Button": {
       "version": 4,
-      "hash": "4878093d5efc5c80248cd187e77b2200"
+      "hash": "2:a9e72c45a2bbbae7458056d0bd8c4f25",
+      "old": "d3ca3148eaee63e064a0afafa181f400"
     },
     "gone.test/demo.Clicks": {
       "version": 2,
-      "hash": "7a72c1efc896771f6aa97afb0d9bb85c"
+      "hash": "2:7a72c1efc896771f6aa97afb0d9bb85c",
+      "old": "7a72c1efc896771f6aa97afb0d9bb85c"
     },
     "gone.test/demo.DeepScreen": {
       "version": 2,
-      "hash": "a9b6053c8df8cee12d07701f51e08204"
+      "hash": "2:4d37000a631473537f10bca77621d7b1",
+      "old": "1989e9de7f6a8a24c2ea1cf73ab4a8d4"
     },
     "gone.test/demo.DeepView": {
       "version": 2,
-      "hash": "6102bdcb665a62da7e37cb14584e63fe"
+      "hash": "2:d6d2f61bfdd5042903549f16ffc39646",
+      "old": "e19ea81ade317b529af79c38ae5a6c0e"
     },
     "gone.test/demo.DemoComponent": {
       "version": 4,
-      "hash": "cdf2ba183603f3ea9d110cdba2abb9b2"
+      "hash": "2:cdf2ba183603f3ea9d110cdba2abb9b2",
+      "old": "cdf2ba183603f3ea9d110cdba2abb9b2"
     },
     "gone.test/demo.DemoEntity": {
       "version": 6,
-      "hash": "806d87f3e032637f8a30eb68eddbc079"
+      "hash": "2:c9a7a2539d6721803580ce8bf90bb270",
+      "old": "70efbcc4b7df3e730302e7aeef443782"
     },
     "gone.test/demo.DemoLink": {
       "version": 4,
-      "hash": "c025ed7aeff2224acaf01b7a8b8277fd"
+      "hash": "2:582659c17207e556a2d892df1484ecca",
+      "old": "c025ed7aeff2224acaf01b7a8b8277fd"
     },
     "gone.test/demo.DemoQuery": {
       "version": 5,
-      "hash": "02ae9242aeecbe3400327d54f94a53b0"
+      "hash": "2:39df090894efefce531cac1355ce25d8",
+      "old": "3a3b319408816a4aafd4f9bdaca3b9d1"
     },
     "gone.test/demo.FancyLabel": {
       "version": 2,
-      "hash": "fb83bbace7deab2ef91b324f0a8a5c65"
+      "hash": "2:2f66c477d30a89632085adf379f93f77",
+      "old": "fb83bbace7deab2ef91b324f0a8a5c65"
     },
     "gone.test/demo.ImportedData": {
       "version": 1,
-      "hash": "a79f891e04d9b3d46ec46e9fcf23d1c8"
+      "hash": "2:61fcad74959815affcc60ced998f0fa9",
+      "old": "a79f891e04d9b3d46ec46e9fcf23d1c8"
     },
     "gone.test/demo.Knob": {
       "version": 4,
-      "hash": "ab26e24abc6f1d24cb647fa86e18a56a"
+      "hash": "2:2829700fbd3f6de43299f74526742eea",
+      "old": "f94cfdde039b581fb73b0113652d0b21"
     },
     "gone.test/demo.LabelQuery": {
       "version": 1,
-      "hash": "13e5f6e63926853f1dd85458e2368577"
+      "hash": "2:e74ea1150466222eb92d6fb73375ac94",
+      "old": "13e5f6e63926853f1dd85458e2368577"
     },
     "gone.test/demo.Linker": {
       "version": 4,
-      "hash": "1afc9658fb4485eae00b9f5af8266bf3"
+      "hash": "2:f480dcbd63fa34492fa9d5d73126d8d6",
+      "old": "3638352c5a7ba93a3421ee03526d285f"
     },
     "gone.test/demo.Overlay": {
       "version": 1,
-      "hash": "3268d72c9dbc2d0bfb723eb254e093cb"
+      "hash": "2:e0f3a4352fd5d99564b3d81e15ec7caf",
+      "old": "32d9a6ed83866eeb053d47f46fc68ad2"
     },
     "gone.test/demo.PairA": {
       "version": 1,
-      "hash": "17e31329ba629430d03f7321232eb6ab"
+      "hash": "2:17e31329ba629430d03f7321232eb6ab",
+      "old": "17e31329ba629430d03f7321232eb6ab"
     },
     "gone.test/demo.PairB": {
       "version": 1,
-      "hash": "fe50d80351ab42ab743e1058e32b7c90"
+      "hash": "2:fe50d80351ab42ab743e1058e32b7c90",
+      "old": "fe50d80351ab42ab743e1058e32b7c90"
     },
     "gone.test/demo.PairEntity": {
       "version": 1,
-      "hash": "f52f1f5d5bd2cc220da4369b8a70b3b9"
+      "hash": "2:338759cbe6f5bea2e735d305dd9d68d1",
+      "old": "09e7fbcb7bace0111adcc0e293825097"
     },
     "gone.test/demo.PlainScreen": {
       "version": 2,
-      "hash": "18789c599ce644679bb033059e54eaac"
+      "hash": "2:55af518c3416fa1f6d65d16a9e082c0b",
+      "old": "301bccbe7b9c75f0f05192cfc66e69ac"
     },
     "gone.test/demo.Roster": {
       "version": 1,
-      "hash": "0d567995ad168425ba387efa5d3940cc"
+      "hash": "2:56ef97cb751c654babadad200d93fd9b",
+      "old": "0d567995ad168425ba387efa5d3940cc"
     },
     "gone.test/demo.ScreenLayout": {
       "version": 2,
-      "hash": "5a4900eeddd90e4dfe66f535d06b6494"
+      "hash": "2:5a4900eeddd90e4dfe66f535d06b6494",
+      "old": "5a4900eeddd90e4dfe66f535d06b6494"
     },
     "gone.test/demo.ScreenModel": {
       "version": 2,
-      "hash": "1e55af085184c325645cf243574ff6ba"
+      "hash": "2:1e55af085184c325645cf243574ff6ba",
+      "old": "1e55af085184c325645cf243574ff6ba"
     },
     "gone.test/demo.ScreenQuery": {
       "version": 2,
-      "hash": "7d2751edba666844297c3b739eb805ed"
+      "hash": "2:d04c406ad39528ccdfa9946dcdb500e3",
+      "old": "1fa09b9b9211f0a70a9767ad8554c1dd"
     },
     "gone.test/demo.ScreenView": {
       "version": 2,
-      "hash": "cbe94bf4fbaf8efe32f5a790feed070e"
+      "hash": "2:cbe94bf4fbaf8efe32f5a790feed070e",
+      "old": "cbe94bf4fbaf8efe32f5a790feed070e"
     },
     "gone.test/demo.ShadowEntity": {
       "version": 1,
-      "hash": "97345ebf9852880518989bb7d7808b1b"
+      "hash": "2:7d4cdecf1e1228f92501c06a426ff680",
+      "old": "489fb08744277ca66ff6e3b82f155653"
     },
     "gone.test/demo.Shadowed": {
       "version": 1,
-      "hash": "03958b2f7f851241616a02edce7b0a79"
+      "hash": "2:b1f8dc2e1ab39422240fa6e7ced27b11",
+      "old": "03958b2f7f851241616a02edce7b0a79"
     },
     "gone.test/demo.SharedPos": {
       "version": 2,
-      "hash": "cb04ac595a245ba29a7d83ee85222981"
+      "hash": "2:cb04ac595a245ba29a7d83ee85222981",
+      "old": "cb04ac595a245ba29a7d83ee85222981"
     },
     "gone.test/demo.SharedQuery": {
       "version": 2,
-      "hash": "5e27f75626c9e98fbbbf6b4542890e2b"
+      "hash": "2:d9b15b716d0d925f358b65a42a1cf31b",
+      "old": "1f4917b2ce185e95707efc1324a31c3a"
     },
     "gone.test/demo.Squad": {
       "version": 1,
-      "hash": "14fde3a34a1dbf95e2a8a868a4fd8ccb"
+      "hash": "2:6670dbe21cd8985e77cbaeba9d80fa31",
+      "old": "14fde3a34a1dbf95e2a8a868a4fd8ccb"
     },
     "gone.test/demo.Squaddie": {
       "version": 2,
-      "hash": "c394fcf589998d6e792b7005056ddd15"
+      "hash": "2:712a6bc1ff1a5b010d0376d222bbcffa",
+      "old": "5f6c1d712f41ab6128fb02c7dcb9a468"
     },
     "gone.test/demo.SubScreen": {
       "version": 2,
-      "hash": "214bfc7ca53aa3c5bac46754a907ce9c"
+      "hash": "2:590c5a5b560588fe990075ac0b9f28f6",
+      "old": "97b393925f29c12e45c375fc0d0468ff"
     },
     "gone.test/demo.SubScreenModel": {
       "version": 2,
-      "hash": "03c4fa9aa574f99cc3d32294ecc45a3e"
+      "hash": "2:c49442c7c8fa7d32724ab50055c1fd0a",
+      "old": "9a97e5b025b3158a9444d2e8b599b88c"
     },
     "gone.test/demo.SubScreenView": {
       "version": 2,
-      "hash": "ba17af5ef03a4458fe2f3767dba09390"
+      "hash": "2:c6ca7fea0d0f569329dad26b330b4da6",
+      "old": "78bf0317c08cf80bee76465349510acd"
     },
     "gone.test/demo.TempEntity": {
       "version": 2,
-      "hash": "31da051dc341122d6f7552da35511dca"
+      "hash": "2:83995b8e4240961d4fbcf511943b2c72",
+      "old": "26978895f29d04d7e588392b190265f4"
     },
     "gone.test/demo.TempLink": {
       "version": 1,
-      "hash": "8657cdd86c9af75959e079413b4b5ed1"
+      "hash": "2:fc784c4f9082acc99c336559cbd0e7dc",
+      "old": "8657cdd86c9af75959e079413b4b5ed1"
     },
     "gone.test/demo.TempRef": {
       "version": 1,
@@ -150,15 +186,18 @@
     },
     "gone.test/demo.Trail": {
       "version": 1,
-      "hash": "ab194aed8c2258406cc49132d42f5aff"
+      "hash": "2:fc2fa20aad280f61886aa4f7adfd0cba",
+      "old": "ab194aed8c2258406cc49132d42f5aff"
     },
     "gone.test/demo.Watched": {
       "version": 1,
-      "hash": "353a27320a628105d05446e8282989d2"
+      "hash": "2:33c75f4c994d9adc4e3773d84151c224",
+      "old": "353a27320a628105d05446e8282989d2"
     },
     "gone.test/demo.Watcher": {
       "version": 1,
-      "hash": "4667008cfba372bccb79231ee1e78ee7"
+      "hash": "2:3aac2023188d7ad4cb74ac21fc3c9561",
+      "old": "afc1fe6a9bcae157e1642cc709686815"
     }
   }
 }

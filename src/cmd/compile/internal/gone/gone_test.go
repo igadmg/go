@@ -7,8 +7,10 @@ package gone
 import (
 	"encoding/json"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"os"
 	"path/filepath"
 	"slices"
@@ -792,6 +794,74 @@ func TestWriteMaterialized(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(pkgDir, "materialize.json")); err != nil {
 		t.Errorf("materialize.json was not written: %v", err)
+	}
+}
+
+// A generated method that uses a field the compiler embedded in a struct of a
+// .go source has no body in the view of the .gone file: the editor reads the
+// struct from its source, which has no such field (R96).
+func TestWriteMaterializedEmbedded(t *testing.T) {
+	parseAs := func(name, src string) *syntax.File {
+		f, err := syntax.Parse(syntax.NewFileBase(name), strings.NewReader(src), nil, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", name, err)
+		}
+		return f
+	}
+	plain := parseAs("t.go", "package p\n\ntype T struct{ seed int }\n")
+	view := parseAs("v.gone", "package p\n\ntype V struct{ n int }\n\nfunc (t *T) lazy_Name() int { return t.seed }\n")
+	gen, err := ParseGenerated(`package p
+
+type lazy_data_T struct{ _name int }
+type lazy_data_V struct{ _name int }
+
+func (t *T) Name() int { return t._name }
+func (t T) Seed() int  { return t.seed }
+func (v *V) Name() int { return v._name }
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := []*syntax.File{plain, view}
+	ctx := &Context{Files: files}
+	if !ctx.Embed("T", "lazy_data_T") || !ctx.Embed("V", "lazy_data_V") {
+		t.Fatal("Embed failed")
+	}
+	view.DeclList = append(view.DeclList, gen...)
+	dir := t.TempDir()
+	if err := WriteMaterialized(files, gen, dir, "example.com/p"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "example.com_p", "v.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
+	for _, want := range []string{"func (t *T) Name() int {\n\tpanic(", "return t.seed", "return v._name", "type lazy_data_T struct"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "t._name") {
+		t.Errorf("a body uses the field the source of T does not have:\n%s", got)
+	}
+
+	// What the editor sees: the .go source and the view.
+	fset := token.NewFileSet()
+	var parsed []*ast.File
+	for name, src := range map[string]string{"t.go": "package p\n\ntype T struct{ seed int }\n", "v.go": got} {
+		f, err := parser.ParseFile(fset, name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed = append(parsed, f)
+	}
+	if _, err := new(types.Config).Check("p", fset, parsed, nil); err != nil {
+		t.Errorf("the editor's view: %v", err)
+	}
+	// The trees the compiler goes on with keep the bodies.
+	if d := view.DeclList[len(view.DeclList)-3].(*syntax.FuncDecl); !strings.Contains(syntax.String(d.Body.List[0].(*syntax.ReturnStmt).Results), "_name") {
+		t.Error("the compiled declaration changed")
 	}
 }
 

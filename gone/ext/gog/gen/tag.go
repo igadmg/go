@@ -6,6 +6,7 @@ package gen
 
 import (
 	"fmt"
+	"go/token"
 	"strings"
 	"unicode"
 )
@@ -302,8 +303,9 @@ type newSpec struct {
 	keyed      map[string]string
 }
 
-// newSpecOf returns the new spec of a struct tag.
-func newSpecOf(structTag string) (newSpec, error) {
+// newSpecOf returns the new spec of the struct tag of the field at pos. The
+// names in its expressions are marked with pos (markNames).
+func newSpecOf(structTag string, pos token.Pos) (newSpec, error) {
 	n, ok, err := parseGogTag(structTag)
 	if err != nil || !ok {
 		return newSpec{}, err
@@ -312,7 +314,18 @@ func newSpecOf(structTag string) (newSpec, error) {
 	if !ok {
 		return newSpec{}, nil
 	}
-	return newSpecFromNode(v)
+	spec, err := newSpecFromNode(v)
+	for i, v := range spec.positional {
+		if isExprValue(v) {
+			spec.positional[i] = markNames(v, pos)
+		}
+	}
+	for k, v := range spec.keyed {
+		if isExprValue(v) {
+			spec.keyed[k] = markNames(v, pos)
+		}
+	}
+	return spec, err
 }
 
 func newSpecFromNode(v *tagNode) (newSpec, error) {
@@ -398,8 +411,10 @@ func isIdent(s string) bool {
 	return true
 }
 
-// prepareOverrides returns `prepare: { Field: 'Expr', ... }` of a struct tag.
-func prepareOverrides(structTag string) map[string]string {
+// prepareOverrides returns `prepare: { Field: 'Expr', ... }` of the struct
+// tag of the field at pos. Expr is the end of a method name and its
+// arguments, whose names are marked (markNames).
+func prepareOverrides(structTag string, pos token.Pos) map[string]string {
 	n, ok, err := parseGogTag(structTag)
 	if err != nil || !ok {
 		return nil
@@ -411,7 +426,10 @@ func prepareOverrides(structTag string) map[string]string {
 	out := map[string]string{}
 	for i, k := range v.keys {
 		if val := v.vals[i]; val.kind == tagScalar && val.str != "" {
-			out[k] = val.str
+			method, args, _ := strings.Cut(val.str, "(")
+			if out[k] = method; args != "" {
+				out[k] += "(" + markNames(args, pos)
+			}
 		}
 	}
 	return out

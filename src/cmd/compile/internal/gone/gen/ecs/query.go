@@ -26,7 +26,7 @@ func (p *pkgState) emitQueries() error {
 			sink.Errorf(spec.Pos(), "ecs: query %s: add import %q", spec.Name(), runtimePath)
 			continue
 		}
-		refs := make(map[string][16]byte)
+		refs := make(map[string]typeHash)
 		for _, f := range fields {
 			if !strings.Contains(f.key, ".") {
 				if cd := p.componentByName[f.key]; cd != nil {
@@ -35,8 +35,8 @@ func (p *pkgState) emitQueries() error {
 			}
 		}
 		full := typeFullName(ctx, spec)
-		version, _ := schema.add(full, kindQuery, queryDescFields(fields), refs)
-		src, ok := renderQuery(spec, fields, entities, alias, full, version, supers, sink)
+		entry, _ := schema.add(full, kindQuery, queryDescFields(ctx, spec, fields), refs)
+		src, ok := renderQuery(spec, fields, entities, alias, full, entry, supers, sink)
 		if !ok {
 			continue
 		}
@@ -136,7 +136,7 @@ func matchQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, su
 	return matches
 }
 
-func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, version int, supers map[string][]superRef, sink gone.Sink) (string, bool) {
+func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, entry schemaEntry, supers map[string][]superRef, sink gone.Sink) (string, bool) {
 	name := spec.Name()
 	matches := matchQuery(spec, fields, entities, supers, sink)
 
@@ -144,7 +144,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	gone.Line(&b, spec.Pos())
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", version, queryDescFields(fields), ""))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", entry, queryDescFields(nil, spec, fields), ""))
 
 	fmt.Fprintf(&b, "func (q %s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", name, alias, name)
 

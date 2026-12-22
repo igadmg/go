@@ -5,80 +5,100 @@
 package gen
 
 import (
+	"fmt"
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"strings"
 	"testing"
+
+	"gone.ext/sdk"
 )
 
-func parseFiles(t *testing.T, srcs ...string) []*ast.File {
+// generateFiles generates the package p of the files srcs, whose first
+// comes with the entities, and type-checks nothing of the result.
+func generateFiles(t *testing.T, srcs ...string) (string, error) {
 	t.Helper()
 	fset := token.NewFileSet()
 	var files []*ast.File
-	for _, src := range srcs {
-		f, err := parser.ParseFile(fset, "", src, 0)
+	for i, src := range srcs {
+		f, err := parser.ParseFile(fset, fmt.Sprintf("p%d.go", i), src, parser.ParseComments)
 		if err != nil {
 			t.Fatal(err)
 		}
 		files = append(files, f)
 	}
-	return files
-}
-
-// An expression copied from a gog tag ('#g.LayerAuto') imports its package
-// under the source's name; the printer's own qualifiers and field selections
-// (x.g.F) import nothing.
-func TestImportExprQualifiers(t *testing.T) {
-	files := parseFiles(t, `package p
-import (
-	g "example.com/gfx"
-	"example.com/ui"
-)
-`)
-	p := newPrinter(types.NewPackage("example.com/p", "p"))
-	p.imports["example.com/ui"] = "ui"
-	body := "func f() {\n\tuse(g.LayerAuto, x.g.Field, ui.Y)\n}\n"
-	if err := p.importExprQualifiers(body, files); err != nil {
+	conf := types.Config{Importer: importer.Default()}
+	pkg, err := conf.Check("p", fset, files, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var b strings.Builder
-	p.writeImports(&b)
-	want := "import (\n\tg \"example.com/gfx\"\n\tui \"example.com/ui\"\n)\n\n"
-	if b.String() != want {
-		t.Fatalf("imports:\n%s\nwant:\n%s", b.String(), want)
+	out, err := generatePackage(&toolsPackage{Name: "p", Types: pkg, Syntax: files}, collectEntities(pkg))
+	return strings.ReplaceAll(out, sdk.OuterPrefix, ""), err
+}
+
+// A name in a tag means what it does in the file of the tag, whatever the
+// other files import by it (R103).
+func TestTagNames(t *testing.T) {
+	const comp = "package p\n\nimport \"time\"\n" + `
+type C struct{ D time.Duration }
+func (c *C) Init(d time.Duration, x int) { c.D = d }
+func (c *C) PrepareAt(d time.Duration) {}
+`
+	entity := func(imports, tag string) string {
+		return "package p\n\nimport \"ecs\"\n" + imports + ecsEntity("E", "\tC *C `gog:\""+tag+"\"`")
+	}
+	for _, tt := range []struct {
+		name, imports, tag string
+		others             []string
+		want               string
+	}{
+		{"other files disagree on another name", "import \"time\"\nvar _ time.Duration\n", "new: 'time.Second, #1'",
+			[]string{"package p\nimport \"text/template\"\nvar _ template.Template\n", "package p\nimport \"html/template\"\nvar _ template.Template\n"},
+			"e.C.Init(time.Second, 1)"},
+		{"other files disagree on this name", "import \"time\"\nvar _ time.Duration\n", "new: 'time.Second, #1'",
+			[]string{"package p\nimport time \"strings\"\nvar _ time.Builder\n"},
+			"e.C.Init(time.Second, 1)"},
+		{"import name", "import tm \"time\"\nvar _ tm.Duration\n", "new: 'tm.Second, #1'", nil, "e.C.Init(time.Second, 1)"},
+		{"dot import", "import . \"time\"\nvar _ Duration\n", "new: '#Second, #int(Second.Seconds())'", nil, "e.C.Init(time.Second, int(time.Second.Seconds()))"},
+		{"prepare", "import . \"time\"\nvar _ Duration\n", "new, prepare: { C: 'At(2*Second)' }", nil, "e.C.PrepareAt(2 * time.Second)"},
+		{"field, not a package", "import \"time\"\nvar x struct{ time struct{ N int } }\nvar _ time.Duration\n", "new: '#0, #x.time.N'", nil, "e.C.Init(0, x.time.N)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := generateFiles(t, append([]string{entity(tt.imports, tt.tag), comp}, tt.others...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantAll(t, out, tt.want)
+			if strings.Contains(out, "template") || strings.Contains(out, "strings") {
+				t.Errorf("imports of other files:\n%s", out)
+			}
+		})
 	}
 }
 
-// The source's name for a package wins even when the printer qualifies the
-// same package by another name: both imports are written.
-func TestImportExprQualifiersSecondName(t *testing.T) {
-	files := parseFiles(t, `package p
-import gfx "example.com/gogtest"
-`)
-	p := newPrinter(types.NewPackage("example.com/p", "p"))
-	p.imports["example.com/gogtest"] = "gogtest"
-	if err := p.importExprQualifiers("var _ = gfx.X\n", files); err != nil {
+// Names of the generated file do not meet those of the package (R102).
+func TestNameCollisions(t *testing.T) {
+	src := "package p\n\nimport (\n\t\"ecs\"\n\tclock \"time\"\n)\n" + `
+type time struct{}
+type C struct{ D clock.Duration }
+func (c *C) Init(pool int, d clock.Duration) {}
+` + ecsEntity("Tile", "\tC *C `gog:\"new\"`") + ecsEntity("TileBlock", "\tC *C `gog:\"new\"`")
+	out, err := generateFiles(t, src)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var b strings.Builder
-	p.writeImports(&b)
-	if !strings.Contains(b.String(), "\tgfx \"example.com/gogtest\"\n") || !strings.Contains(b.String(), "\tgogtest \"example.com/gogtest\"\n") {
-		t.Fatalf("imports:\n%s", b.String())
-	}
-}
-
-// A qualifier whose name the printer uses for another package is an error,
-// not a silently wrong import.
-func TestImportExprQualifiersConflict(t *testing.T) {
-	files := parseFiles(t, `package p
-import gfx "example.com/a"
-`)
-	p := newPrinter(types.NewPackage("example.com/p", "p"))
-	p.imports["example.com/b"] = "gfx"
-	err := p.importExprQualifiers("var _ = gfx.X\n", files)
-	if err == nil || !strings.Contains(err.Error(), "gfx") {
-		t.Fatalf("err = %v, want a qualifier conflict", err)
+	wantAll(t, out,
+		"timex \"time\"",
+		"pool int, d timex.Duration) Tile {",
+		"func NewFromPoolTile(s *TileStorage, _pool *ecs.RefPool, pool int, d timex.Duration) Tile {",
+		"GetFromPoolOf[Tile](_pool, _TileType.Id)",
+		"func NewTileBlock(s *TileBlockStorage, pool int,",
+		"func NewTileBlockBlock(",
+	)
+	if n := strings.Count(out, "func NewTileBlock("); n != 1 {
+		t.Errorf("NewTileBlock is declared %d times", n)
 	}
 }

@@ -8,10 +8,10 @@
 
 | # | Что сейчас | Что сделать | Закрывает |
 |---|---|---|---|
-| S1 | Сопоставление «сущность — запрос» написано дважды: `matchQuery` компилятора и `matchEntity` querygen (в нём теперь одна копия, D100). Компилятор и querygen расходились в `optional` и группах | Один пакет сопоставления над метаданными, общий для компилятора и querygen. Тест: одна таблица случаев на оба пути | R67, R72 |
-| S5 | Обход компонентов сущности написан шесть раз (DTO, схема, remap, ClearSaveRefs, аксессоры, наследование) с разными правилами для алиасов и неэкспортируемых имён. Помощников имени типа — три | Один обходчик с явными опциями и одно каноническое имя типа «путь.Имя» | R45, R70, R71, R73 |
+| S1 | Сопоставление «сущность — запрос» написано дважды: `matchQuery` компилятора и `matchEntity` querygen (в нём теперь одна копия, D100). Компилятор и querygen расходились в `optional` и группах | Один пакет сопоставления над метаданными, общий для компилятора и querygen. Тест: одна таблица случаев на оба пути | — |
+| S5 | Обход компонентов сущности написан шесть раз (DTO, схема, remap, ClearSaveRefs, аксессоры, наследование) с разными правилами для алиасов и неэкспортируемых имён. Помощников имени типа — три | Один обходчик с явными опциями и одно каноническое имя типа «путь.Имя» | — |
 | S10 | В `noder/gone.hook.go` две ветки (пустой план и обычная) завершаются по-разному; `writeMaterializedFile` и `writeGeneratedPart` почти совпадают | Общий хвост `goneProcess` и один писатель | R97 |
-| S11 | `go/types/gone_operator.go` (723 строки) и `types2/gone_operator.go` (477) поддерживаются вручную (бывший H7). На 154 сниппетах нашлось одно расхождение | Генерировать вариант `go/types` механизмом `generate_test.go` с явными исключениями; до этого — общий корпус сниппетов в тесте | R99 |
+| S11 | `go/types/gone_operator.go` (723 строки) и `types2/gone_operator.go` (477) поддерживаются вручную (бывший H7). На 154 сниппетах нашлось одно расхождение, исправлено (D103) | Генерировать вариант `go/types` механизмом `generate_test.go` с явными исключениями; до этого — общий корпус сниппетов в тесте | — |
 
 Мельче:
 - `lazy.Of2` — отдельная реализация; выразить через `Of` над парой: сейчас правка R88 (D101) повторена в двух местах.
@@ -43,6 +43,6 @@
 
 **Генератор ECS:** `componentMeta.typeName` (`generator.go:86`); `schemaState.versions` и `hashes` (`schema.go:42–43`, только запись); результат `bool` у `renderQuery`; ветки `entityField.pointer`/`component`; `metaWorldEntity.StoragePkg`/`StorageName`; запасной путь `foreignHas` с `runtimeRefRe` и `qualifiedNames` (`remap_ids.go:866–921`) работает только в тестах. `metaField.Flags` не удалять: он нужен S1.
 
-**Фронтенд:** `Generated`, `Add`, `AppendTo` (`emit.go:16–32`); `firstSpecPos` (`gone.go:453`); `FileImport.LocalName` и `Decl` (`fileimports.go:23`); `syntax.NewImportDecl` и `NewPointerType` (`syntax/gone.go:249, 347`); `Warner`, `Warnf` и `goneSink.Warnf` (`gone.go:33–42`, никто не предупреждает — либо удалить, либо использовать для R72); `gone.Outer` (`locals.go:77`); `Enabled()` (`gone.go:18`); недостижимые ветки `goneCheckTypes` (`gone.hook.go:427–438`); параметр `resultTypes` в `lazy.go:340`. Только из тестов: `Generators`, `ResolveOutputs`, `DumpGenerated`, `Spec.IsGone`.
+**Фронтенд:** `Generated`, `Add`, `AppendTo` (`emit.go:16–32`); `firstSpecPos` (`gone.go:453`); `FileImport.LocalName` и `Decl` (`fileimports.go:23`); `syntax.NewImportDecl` и `NewPointerType` (`syntax/gone.go:249, 347`); `Warner`, `Warnf` и `goneSink.Warnf` (`gone.go:33–42`, никто не предупреждает); `gone.Outer` (`locals.go:77`); `Enabled()` (`gone.go:18`); недостижимые ветки `goneCheckTypes` (`gone.hook.go:427–438`); параметр `resultTypes` в `lazy.go:340`. Только из тестов: `Generators`, `ResolveOutputs`, `DumpGenerated`, `Spec.IsGone`.
 
 Открытые TODO по дизайну (оставить): `ref.go:188` (Defer → Dispose?), `world.go:66` (AddSystem).

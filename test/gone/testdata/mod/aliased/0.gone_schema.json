@@ -1,0 +1,20 @@
+{
+  "types": {
+    "gone.test/demo/aliased.ByComp": {
+      "version": 1,
+      "hash": "2:c44b65678f5083dea50f58ae2bc21d3d"
+    },
+    "gone.test/demo/aliased.ByLocal": {
+      "version": 1,
+      "hash": "2:416f3adc27ee7af11591d5bcd6a31388"
+    },
+    "gone.test/demo/aliased.HP": {
+      "version": 1,
+      "hash": "2:06b781cd174000dc38a202feb9f3351f"
+    },
+    "gone.test/demo/aliased.Q": {
+      "version": 1,
+      "hash": "2:8176c23cb8b4412f8ded43b1c2a44ae7"
+    }
+  }
+}

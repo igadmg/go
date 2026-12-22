@@ -1,0 +1,33 @@
+// Package aliased names one component by its own name and through aliases of
+// this and another package (R71).
+package aliased
+
+import (
+	"ecs"
+
+	"gone.test/demo/aliased/comp"
+)
+
+type HP struct {
+	N int `ecs:"dto"`
+}
+
+type (
+	Place  = comp.Pos
+	Health = HP
+)
+
+type ByComp entity {
+	Pos *comp.Pos `ecs:"save"`
+	HP  *Health   `ecs:"save"`
+}
+
+type ByLocal entity {
+	Pos *Place `ecs:"save"`
+	HP  *HP    `ecs:"save"`
+}
+
+type Map world {
+	ByComp
+	ByLocal
+}

@@ -28,6 +28,7 @@ package gen
 
 import (
 	"fmt"
+	"go/token"
 	"go/types"
 	"sort"
 	"strings"
@@ -98,6 +99,7 @@ type field struct {
 	name  string
 	typ   types.Type
 	tag   string
+	pos   token.Pos    // of the declaration: its file gives the names in tag
 	owner *types.Named // entity that declared the field
 
 	// viaTransient: inherited from a transient base entity, so transient in
@@ -142,7 +144,7 @@ func collectEntities(pkg *types.Package) []*entity {
 			}
 			if b, ok := f.Type().(*types.Named); ok {
 				if bst, ok := b.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
-					e.prepare = prepareOverrides(st.Tag(i))
+					e.prepare = prepareOverrides(st.Tag(i), f.Pos())
 					break
 				}
 			}
@@ -249,7 +251,7 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 				}
 			}
 		}
-		add(&field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), owner: named})
+		add(&field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), owner: named})
 	}
 	return out, base, baseField
 }

@@ -1,0 +1,81 @@
+{
+  "package": "gone.test/demo/aliased",
+  "package_name": "aliased",
+  "entities": [
+    {
+      "name": "gone.test/demo/aliased.ByComp",
+      "local": "ByComp",
+      "storage": "ByCompStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/aliased/orig.Pos",
+          "type": "*comp.Pos",
+          "flags": 4
+        },
+        {
+          "field": "HP",
+          "key": "gone.test/demo/aliased.HP",
+          "type": "*Health",
+          "flags": 4
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/aliased.ByLocal",
+      "local": "ByLocal",
+      "storage": "ByLocalStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/aliased/orig.Pos",
+          "type": "*Place",
+          "flags": 4
+        },
+        {
+          "field": "HP",
+          "key": "gone.test/demo/aliased.HP",
+          "type": "*HP",
+          "flags": 4
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "Q",
+      "package": "gone.test/demo/aliased",
+      "fields": [
+        {
+          "name": "Pos",
+          "key": "gone.test/demo/aliased/orig.Pos",
+          "type": "*orig.Pos"
+        },
+        {
+          "name": "HP",
+          "key": "gone.test/demo/aliased.HP",
+          "type": "*HP"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "Map",
+      "entities": [
+        {
+          "field": "ByComp",
+          "name": "ByComp",
+          "storage_pkg": "",
+          "storage_name": "ByCompStorage"
+        },
+        {
+          "field": "ByLocal",
+          "name": "ByLocal",
+          "storage_pkg": "",
+          "storage_name": "ByLocalStorage"
+        }
+      ]
+    }
+  ]
+}

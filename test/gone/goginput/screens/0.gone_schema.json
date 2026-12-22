@@ -1,0 +1,24 @@
+{
+  "types": {
+    "gone.test/goginput/screens.MyKeyComponent": {
+      "version": 1,
+      "hash": "2:49f7a690899a3d45557826523d883889"
+    },
+    "gone.test/goginput/screens.MyKeyEntity": {
+      "version": 1,
+      "hash": "2:01443b9e20092dc5988db0f3324682f0"
+    },
+    "gone.test/goginput/screens.Own": {
+      "version": 1,
+      "hash": "2:d9ab83e7fb54deca401b88c077ffeb70"
+    },
+    "gone.test/goginput/screens.Screen": {
+      "version": 1,
+      "hash": "2:354be668f3649cd4e53c4fead25afc8b"
+    },
+    "gone.test/goginput/screens.ScreenInput": {
+      "version": 1,
+      "hash": "2:cea6a915a81daf871525b15a946fc095"
+    }
+  }
+}

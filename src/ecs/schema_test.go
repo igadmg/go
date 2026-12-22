@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"bytes"
+	"encoding/hex"
 	"testing"
 
 	"goex/gobex"
@@ -144,5 +145,30 @@ func TestSchemaCheckDirection(t *testing.T) {
 	changedSameVersion := schemaOf([]PackageI{testPackage("int", 1)})
 	if err := changedSameVersion.Check(old); err == nil {
 		t.Fatal("same-version structure change was accepted")
+	}
+}
+
+// The generator's hash is the fingerprint of a type (D102). A save from
+// before it has the hash of the fields alone, which OldHash still accepts at
+// the same version; anything else is a different structure.
+func TestSchemaOldHash(t *testing.T) {
+	desc := &TypeDesc{Name: "example.test/game.Pos", Kind: KindComponent, Version: 3, Fields: []FieldDesc{{Name: "K", Type: "Kind"}}}
+	fields := desc.Fingerprint()
+	old := schemaOf([]PackageI{&Package{Path: "example.test/game", Descs: []*TypeDesc{desc}}})
+
+	desc.Hash = "000102030405060708090a0b0c0d0e0f"
+	if h := desc.Fingerprint(); h == fields || h[15] != 15 {
+		t.Fatalf("Fingerprint = %x, want the hash of the generator", h)
+	}
+	if err := schemaOf([]PackageI{&Package{Path: "example.test/game", Descs: []*TypeDesc{desc}}}).Check(old); err == nil {
+		t.Error("a save with another hash of the same version loads")
+	}
+	desc.OldHash = hex.EncodeToString(fields[:])
+	if err := schemaOf([]PackageI{&Package{Path: "example.test/game", Descs: []*TypeDesc{desc}}}).Check(old); err != nil {
+		t.Errorf("a save from before the new hashes: %v", err)
+	}
+	desc.Version++
+	if err := schemaOf([]PackageI{&Package{Path: "example.test/game", Descs: []*TypeDesc{desc}}}).Check(old); err == nil {
+		t.Error("an old save of an older version loads without a migration")
 	}
 }

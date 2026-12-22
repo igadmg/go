@@ -292,10 +292,14 @@ func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField, 
 
 	// The DTO is also the external debug/json view of the saved data (D58):
 	// Debug prints the Go value, JSON uses the exported DTO fields.
-	if jsonAlias != "" {
+	// A field of that name takes the place of the method (R70).
+	has := func(field string) bool {
+		return slices.ContainsFunc(fields, func(f dtoField) bool { return f.dto == field })
+	}
+	if jsonAlias != "" && !has("JSON") {
 		fmt.Fprintf(&b, "\nfunc (d %sDto) JSON() ([]byte, error) {\n\treturn %s.Marshal(d)\n}\n", name, jsonAlias)
 	}
-	if fmtAlias != "" {
+	if fmtAlias != "" && !has("Debug") {
 		fmt.Fprintf(&b, "\nfunc (d %sDto) Debug() string {\n\treturn %s.Sprintf(\"%%+v\", d)\n}\n", name, fmtAlias)
 	}
 	return b.String()
@@ -358,10 +362,22 @@ func resolveSaved(em *entityMeta, dtos map[string][]dtoField, ext *importedTypes
 			ok = len(dtos[key]) > 0
 		}
 		if !ok {
-			sink.Errorf(em.pos(), "ecs: entity %s saves component %s (ecs:\"save\"), but it has no DTO: tag the fields to save ecs:\"dto\" (D39)", em.name, c.expr)
+			hint := ""
+			if path, _, imported := splitKey(key); imported {
+				hint = fmt.Sprintf("; DTOs of package %s are generated if one of its .gone files has such a tag and imports %q", path, runtimePath)
+			}
+			sink.Errorf(em.pos(), "ecs: entity %s saves component %s (ecs:\"save\"), but it has no DTO: tag the fields to save ecs:\"dto\" (D39)%s", em.name, c.expr, hint)
 			c.save = false
 			continue
 		}
 		c.dto = c.expr + "Dto"
+		// The DTO belongs to the type itself, not to an alias of it.
+		if path, name, imported := splitKey(key); imported {
+			if lastTypeName(c.expr) != name || importKey(em.spec.File, strings.TrimSuffix(c.expr, "."+name), name) != key {
+				c.dto = importQualifier(nil, em.spec.File, path) + "." + name + "Dto"
+			}
+		} else {
+			c.dto = key + "Dto"
+		}
 	}
 }

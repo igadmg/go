@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strconv"
@@ -19,13 +20,26 @@ type componentDesc struct {
 	fullName string
 	fields   []descField
 	version  int
-	hash     [16]byte
+	hash     typeHash
 }
 
 type descField struct {
 	name  string
-	typ   string
+	typ   string // as declared
 	flags uint32
+
+	// data identifies the type in the schema hash (D102): what a save
+	// writes for a saved field, the canonical type name for another one.
+	// "" stands for typ.
+	data string
+}
+
+// saved returns what the schema hash holds of the type of f.
+func (f descField) saved() string {
+	if f.data != "" {
+		return f.data
+	}
+	return f.typ
 }
 
 const (
@@ -124,34 +138,50 @@ func fieldTypeString(expr string, pointer bool) string {
 	return expr
 }
 
-func entityDescFields(em *entityMeta) []descField {
+// componentData returns descField.data of a field of entity or query type
+// expr that holds the component key: its full name, the same under every
+// import name.
+func componentData(ctx *gone.Context, spec *gone.Spec, key string, pointer bool) string {
+	if !strings.Contains(key, ".") {
+		key = packageFullName(ctx, spec) + "." + key
+	}
+	return fieldTypeString(key, pointer)
+}
+
+func entityDescFields(ctx *gone.Context, em *entityMeta) []descField {
 	fields := make([]descField, 0, len(em.fields))
 	for _, f := range em.fields {
-		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags})
+		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags, data: componentData(ctx, em.spec, f.key, f.pointer)})
 	}
 	return fields
 }
 
-func queryDescFields(fields []queryField) []descField {
+func queryDescFields(ctx *gone.Context, spec *gone.Spec, fields []queryField) []descField {
 	out := make([]descField, 0, len(fields))
 	for _, f := range fields {
-		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags})
+		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags, data: componentData(ctx, spec, f.key, f.pointer)})
 	}
 	return out
 }
 
-func renderDesc(alias, varName, fullName, kind string, version int, fields []descField, base string) string {
+func renderDesc(alias, varName, fullName, kind string, entry schemaEntry, fields []descField, base string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "var %s = &%s.TypeDesc{\n", varName, alias)
 	fmt.Fprintf(&b, "\tName: %q,\n", fullName)
 	fmt.Fprintf(&b, "\tKind: %s.%s,\n", alias, kind)
-	fmt.Fprintf(&b, "\tVersion: %d,\n\tFields: []%s.FieldDesc{\n", version, alias)
+	fmt.Fprintf(&b, "\tVersion: %d,\n\tFields: []%s.FieldDesc{\n", entry.Version, alias)
 	for _, f := range fields {
 		fmt.Fprintf(&b, "\t\t{Name: %q, Type: %q, Flags: %d},\n", f.name, f.typ, f.flags)
 	}
 	b.WriteString("\t},\n")
 	if base != "" {
 		fmt.Fprintf(&b, "\tBase: %q,\n", base)
+	}
+	if kind != "KindQuery" { // a query is not saved
+		fmt.Fprintf(&b, "\tHash: %q,\n", strings.TrimPrefix(entry.Hash, hashPrefix))
+		if entry.Old != "" {
+			fmt.Fprintf(&b, "\tOldHash: %q,\n", entry.Old)
+		}
 	}
 	b.WriteString("}\n\n")
 	return b.String()
@@ -213,45 +243,85 @@ func isEcsRef(t syntax.Expr, file *syntax.File) bool {
 	return ok && x.Value == alias
 }
 
+// superHashes returns the hashes of the local components that the component
+// name embeds: a change in a base component bumps its subclasses (D35).
+func (p *pkgState) superHashes(name string, visiting map[string]bool) map[string]typeHash {
+	var refs map[string]typeHash
+	for _, r := range p.supers[name] {
+		if p.structDecl[r.key] == nil || strings.Count(r.path, ".") != 1 {
+			continue // imported, or not a direct embedding
+		}
+		if refs == nil {
+			refs = make(map[string]typeHash)
+		}
+		refs[r.key] = p.componentHash(r.key, visiting)
+	}
+	return refs
+}
+
+func (p *pkgState) componentHash(name string, visiting map[string]bool) typeHash {
+	if h, ok := p.hashMemo[name]; ok || visiting[name] {
+		return h
+	}
+	visiting[name] = true
+	defer delete(visiting, name)
+	full := packageFullName(p.ctx, p.firstSpec) + "." + name
+	h := combineHash(descriptorHash(full, kindComponent, p.componentFields(name, visiting)), p.superHashes(name, visiting))
+	p.hashMemo[name] = h
+	return h
+}
+
+// componentFields returns the fields of the local component name with their
+// data for the schema hash (D102).
+func (p *pkgState) componentFields(name string, visiting map[string]bool) []descField {
+	td, file := p.structDecl[name], p.structFile[name]
+	fields := componentDescFields(td, file)
+	types, ok := p.ctx.Imports.(gone.Shapes)
+	if !ok {
+		return fields // a unit test
+	}
+	shapes := types.FieldShapes(name)
+	n := 0
+	for i, f := range td.Type.(*syntax.StructType).FieldList {
+		if f == nil || f.Name == nil && isMetaTag(f.Type) {
+			continue // as in componentDescFields
+		}
+		d := &fields[n]
+		n++
+		if i < len(shapes) {
+			d.data = shapes[i].Type
+			if d.flags&flagDto != 0 {
+				d.data = shapes[i].Shape
+			}
+		}
+		if f.Name != nil {
+			continue
+		}
+		// An embedded component is saved as its DTO.
+		if local, key := embeddedComponent(f.Type, file, p.structDecl, p.aliases, p.ext); local != "" {
+			h := p.componentHash(local, visiting)
+			d.data = hex.EncodeToString(h.sum[:])
+		} else if p.ext.hasDto(key) {
+			if shape, ok := types.Shape(cutKey(key + "Dto")); ok {
+				d.data = shape
+			}
+		}
+	}
+	return fields
+}
+
+// cutKey splits an imported key as splitKey, for a key known to be one.
+func cutKey(key string) (path, name string) {
+	path, name, _ = splitKey(key)
+	return path, name
+}
+
 // emitComponents emits the descriptors and type ids of the local
 // components.
 func (p *pkgState) emitComponents() error {
 	ctx, sink := p.ctx, p.sink
-	structDecl, structFile, supers := p.structDecl, p.structFile, p.supers
+	structDecl := p.structDecl
 	componentNames, firstSpec, schema := p.componentNames, p.firstSpec, p.schema
-	// A component that embeds local components includes their structural
-	// hashes, so a change in a base component bumps its subclasses (D35).
-	hashMemo := p.hashMemo
-	var componentHash func(name string, visiting map[string]bool) [16]byte
-	var superHashes func(name string) map[string][16]byte
-	superHashesV := func(name string, visiting map[string]bool) map[string][16]byte {
-		var refs map[string][16]byte
-		for _, r := range supers[name] {
-			if structDecl[r.key] == nil || strings.Count(r.path, ".") != 1 {
-				continue // imported, or not a direct embedding
-			}
-			if refs == nil {
-				refs = make(map[string][16]byte)
-			}
-			refs[r.key] = componentHash(r.key, visiting)
-		}
-		return refs
-	}
-	componentHash = func(name string, visiting map[string]bool) [16]byte {
-		if h, ok := hashMemo[name]; ok || visiting[name] {
-			return h
-		}
-		visiting[name] = true
-		defer delete(visiting, name)
-		full := packageFullName(ctx, firstSpec) + "." + name
-		h := combineHash(descriptorHash(full, kindComponent, componentDescFields(structDecl[name], structFile[name])), superHashesV(name, visiting))
-		hashMemo[name] = h
-		return h
-	}
-	superHashes = func(name string) map[string][16]byte {
-		return superHashesV(name, map[string]bool{})
-	}
-
 	if len(componentNames) > 0 {
 		names := make([]string, 0, len(componentNames))
 		for name := range componentNames {
@@ -273,15 +343,15 @@ func (p *pkgState) emitComponents() error {
 					continue
 				}
 				full := packageFullName(ctx, outSpec) + "." + name
-				fields := componentDescFields(td, structFile[name])
-				version, hash := schema.add(full, kindComponent, fields, superHashes(name))
-				cd := &componentDesc{name: name, fullName: full, fields: fields, version: version, hash: hash}
+				fields := p.componentFields(name, map[string]bool{})
+				entry, hash := schema.add(full, kindComponent, fields, p.superHashes(name, map[string]bool{}))
+				cd := &componentDesc{name: name, fullName: full, fields: fields, version: entry.Version, hash: hash}
 				p.componentByName[name] = cd
-				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", version, fields, ""))
+				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", entry, fields, ""))
 				p.descVars = append(p.descVars, "_"+name+"Desc")
 				// The component's type id for task barriers (D54):
 				// task.Read(X_Type.Id), task.ReadType(X_Type).
-				fmt.Fprintf(&b, "var %s_Type = &%s.TypeId{Name: %q, Version: %d}\n\n", name, alias, full, version)
+				fmt.Fprintf(&b, "var %s_Type = &%s.TypeId{Name: %q, Version: %d}\n\n", name, alias, full, entry.Version)
 				p.componentTypeVars = append(p.componentTypeVars, name+"_Type")
 			}
 			decls, err := gone.ParseGenerated(b.String())

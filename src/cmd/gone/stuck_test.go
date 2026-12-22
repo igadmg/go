@@ -317,7 +317,8 @@ func TestUserOverlayIsAnError(t *testing.T) {
 // the build must show it (R62).
 func TestQueryWarningsAreShown(t *testing.T) {
 	_, driver := stuckModule(t, map[string]string{
-		"main.gone": strings.Replace(queryModuleGone, "Units Unit\n", "Units Unit\n\tMove  Unit\n", 1),
+		"main.gone": strings.Replace(queryModuleGone, "Units Unit\n", "Units Unit\n\tMove  Other\n", 1) +
+			"\ntype Other entity {\n\tPosition *Position\n}\n",
 	})
 	var err error
 	out := captureStderr(t, func() { err = driver().generateFast([]string{"."}) })

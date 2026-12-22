@@ -142,7 +142,7 @@ func componentFields(st *types.Struct) []*field {
 		case "MetaTag", "Archetype":
 			continue
 		}
-		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), embedded: f.Embedded(),
+		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), embedded: f.Embedded(),
 			reference: !f.Embedded() && component(f.Type()) != nil && isReferenceTag(st.Tag(i))})
 	}
 	return out
@@ -187,7 +187,7 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 		p := newPrinter(ci.typ.Obj().Pkg())
 		for _, f := range ci.fields {
 			where := ci.name + "." + f.name
-			spec, err := newSpecOf(f.tag)
+			spec, err := newSpecOf(f.tag, f.pos)
 			if err != nil {
 				fail(fmt.Errorf("%s: %v", where, err))
 				return

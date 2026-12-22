@@ -1,0 +1,12 @@
+package aliased
+
+import (
+	"ecs"
+
+	"gone.test/demo/aliased/orig"
+)
+
+type Q query {
+	Pos *orig.Pos
+	HP  *HP
+}

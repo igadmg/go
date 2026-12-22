@@ -283,6 +283,8 @@ var _ClicksDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "7a72c1efc896771f6aa97afb0d9bb85c",
+	OldHash: "7a72c1efc896771f6aa97afb0d9bb85c",
 }
 var Clicks_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Clicks",
@@ -301,6 +303,8 @@ var _DeepViewDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "d6d2f61bfdd5042903549f16ffc39646",
+	OldHash: "e19ea81ade317b529af79c38ae5a6c0e",
 }
 var DeepView_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.DeepView",
@@ -319,6 +323,8 @@ var _DemoComponentDesc = &ecs.TypeDesc{
 		Type:  "string",
 		Flags: 0,
 	}},
+	Hash:    "cdf2ba183603f3ea9d110cdba2abb9b2",
+	OldHash: "cdf2ba183603f3ea9d110cdba2abb9b2",
 }
 var DemoComponent_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.DemoComponent",
@@ -341,6 +347,8 @@ var _DemoLinkDesc = &ecs.TypeDesc{
 		Type:  "[]ecs.Ref[DemoEntity]",
 		Flags: 1,
 	}},
+	Hash:    "582659c17207e556a2d892df1484ecca",
+	OldHash: "c025ed7aeff2224acaf01b7a8b8277fd",
 }
 var DemoLink_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.DemoLink",
@@ -359,6 +367,8 @@ var _FancyLabelDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "2f66c477d30a89632085adf379f93f77",
+	OldHash: "fb83bbace7deab2ef91b324f0a8a5c65",
 }
 var FancyLabel_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.FancyLabel",
@@ -373,6 +383,8 @@ var _PairADesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "17e31329ba629430d03f7321232eb6ab",
+	OldHash: "17e31329ba629430d03f7321232eb6ab",
 }
 var PairA_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.PairA",
@@ -387,6 +399,8 @@ var _PairBDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "fe50d80351ab42ab743e1058e32b7c90",
+	OldHash: "fe50d80351ab42ab743e1058e32b7c90",
 }
 var PairB_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.PairB",
@@ -405,6 +419,8 @@ var _RosterDesc = &ecs.TypeDesc{
 		Type:  "other.ThingPair",
 		Flags: 0,
 	}},
+	Hash:    "56ef97cb751c654babadad200d93fd9b",
+	OldHash: "0d567995ad168425ba387efa5d3940cc",
 }
 var Roster_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Roster",
@@ -419,6 +435,8 @@ var _ScreenLayoutDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "5a4900eeddd90e4dfe66f535d06b6494",
+	OldHash: "5a4900eeddd90e4dfe66f535d06b6494",
 }
 var ScreenLayout_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.ScreenLayout",
@@ -433,6 +451,8 @@ var _ScreenModelDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "1e55af085184c325645cf243574ff6ba",
+	OldHash: "1e55af085184c325645cf243574ff6ba",
 }
 var ScreenModel_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.ScreenModel",
@@ -447,6 +467,8 @@ var _ScreenViewDesc = &ecs.TypeDesc{
 		Type:  "string",
 		Flags: 2,
 	}},
+	Hash:    "cbe94bf4fbaf8efe32f5a790feed070e",
+	OldHash: "cbe94bf4fbaf8efe32f5a790feed070e",
 }
 var ScreenView_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.ScreenView",
@@ -469,6 +491,8 @@ var _ShadowedDesc = &ecs.TypeDesc{
 		Type:  "c.Ref[DemoEntity]",
 		Flags: 1024,
 	}},
+	Hash:    "b1f8dc2e1ab39422240fa6e7ced27b11",
+	OldHash: "03958b2f7f851241616a02edce7b0a79",
 }
 var Shadowed_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Shadowed",
@@ -483,6 +507,8 @@ var _SharedPosDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "cb04ac595a245ba29a7d83ee85222981",
+	OldHash: "cb04ac595a245ba29a7d83ee85222981",
 }
 var SharedPos_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.SharedPos",
@@ -497,6 +523,8 @@ var _SquadDesc = &ecs.TypeDesc{
 		Type:  "[]ecs.Ref[DemoEntity]",
 		Flags: 0,
 	}},
+	Hash:    "6670dbe21cd8985e77cbaeba9d80fa31",
+	OldHash: "14fde3a34a1dbf95e2a8a868a4fd8ccb",
 }
 var Squad_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Squad",
@@ -515,6 +543,8 @@ var _SubScreenModelDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "c49442c7c8fa7d32724ab50055c1fd0a",
+	OldHash: "9a97e5b025b3158a9444d2e8b599b88c",
 }
 var SubScreenModel_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.SubScreenModel",
@@ -533,6 +563,8 @@ var _SubScreenViewDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 2,
 	}},
+	Hash:    "c6ca7fea0d0f569329dad26b330b4da6",
+	OldHash: "78bf0317c08cf80bee76465349510acd",
 }
 var SubScreenView_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.SubScreenView",
@@ -547,6 +579,8 @@ var _TempLinkDesc = &ecs.TypeDesc{
 		Type:  "ecs.Ref[DemoEntity]",
 		Flags: 1088,
 	}},
+	Hash:    "fc784c4f9082acc99c336559cbd0e7dc",
+	OldHash: "8657cdd86c9af75959e079413b4b5ed1",
 }
 var TempLink_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.TempLink",
@@ -569,6 +603,8 @@ var _TrailDesc = &ecs.TypeDesc{
 		Type:  "int",
 		Flags: 0,
 	}},
+	Hash:    "fc2fa20aad280f61886aa4f7adfd0cba",
+	OldHash: "ab194aed8c2258406cc49132d42f5aff",
 }
 var Trail_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Trail",
@@ -587,6 +623,8 @@ var _WatchedDesc = &ecs.TypeDesc{
 		Type:  "other.ThingFunc",
 		Flags: 0,
 	}},
+	Hash:    "33c75f4c994d9adc4e3773d84151c224",
+	OldHash: "353a27320a628105d05446e8282989d2",
 }
 var Watched_Type = &ecs.TypeId{
 	Name:    "gone.test/demo.Watched",
@@ -908,6 +946,8 @@ var _AlphaDesc = &ecs.TypeDesc{
 		Type:  "*SharedPos",
 		Flags: 4,
 	}},
+	Hash:    "28640535a1a2fa7656f2caaee29af8cf",
+	OldHash: "394c40088e4747cba4558b33839433fc",
 }
 
 func (_gone_ecs_s *AlphaStorage) EcsDesc() *ecs.TypeDesc {
@@ -1208,6 +1248,8 @@ var _BetaDesc = &ecs.TypeDesc{
 		Type:  "*SharedPos",
 		Flags: 0,
 	}},
+	Hash:    "ec76ce5f74aadcd7a789469c8a4bdef8",
+	OldHash: "99ff29e65fc8a3d5e59ab0ebce85ec94",
 }
 
 func (_gone_ecs_s *BetaStorage) EcsDesc() *ecs.TypeDesc {
@@ -1493,7 +1535,9 @@ var _ButtonDesc = &ecs.TypeDesc{
 		Type:  "*Clicks",
 		Flags: 4,
 	}},
-	Base: "gone.test/demo/other.Widget",
+	Base:    "gone.test/demo/other.Widget",
+	Hash:    "a9e72c45a2bbbae7458056d0bd8c4f25",
+	OldHash: "d3ca3148eaee63e064a0afafa181f400",
 }
 
 func (_gone_ecs_s *ButtonStorage) EcsDesc() *ecs.TypeDesc {
@@ -1874,7 +1918,9 @@ var _DeepScreenDesc = &ecs.TypeDesc{
 		Type:  "*SubScreenModel",
 		Flags: 0,
 	}},
-	Base: "gone.test/demo.SubScreen",
+	Base:    "gone.test/demo.SubScreen",
+	Hash:    "4d37000a631473537f10bca77621d7b1",
+	OldHash: "1989e9de7f6a8a24c2ea1cf73ab4a8d4",
 }
 
 func (_gone_ecs_s *DeepScreenStorage) EcsDesc() *ecs.TypeDesc {
@@ -2261,6 +2307,8 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 		Type:  "*time.Time",
 		Flags: 128,
 	}},
+	Hash:    "c9a7a2539d6721803580ce8bf90bb270",
+	OldHash: "70efbcc4b7df3e730302e7aeef443782",
 }
 
 func (_gone_ecs_s *DemoEntityStorage) EcsDesc() *ecs.TypeDesc {
@@ -2570,6 +2618,8 @@ var _ImportedDataDesc = &ecs.TypeDesc{
 		Type:  "*other.AccessComponent",
 		Flags: 0,
 	}},
+	Hash:    "61fcad74959815affcc60ced998f0fa9",
+	OldHash: "a79f891e04d9b3d46ec46e9fcf23d1c8",
 }
 
 func (_gone_ecs_s *ImportedDataStorage) EcsDesc() *ecs.TypeDesc {
@@ -2855,7 +2905,9 @@ var _KnobDesc = &ecs.TypeDesc{
 		Type:  "*other.Data",
 		Flags: 4,
 	}},
-	Base: "gone.test/demo/other.Gadget",
+	Base:    "gone.test/demo/other.Gadget",
+	Hash:    "2829700fbd3f6de43299f74526742eea",
+	OldHash: "f94cfdde039b581fb73b0113652d0b21",
 }
 
 func (_gone_ecs_s *KnobStorage) EcsDesc() *ecs.TypeDesc {
@@ -3237,6 +3289,8 @@ var _LinkerDesc = &ecs.TypeDesc{
 		Type:  "*DemoLink",
 		Flags: 4,
 	}},
+	Hash:    "f480dcbd63fa34492fa9d5d73126d8d6",
+	OldHash: "3638352c5a7ba93a3421ee03526d285f",
 }
 
 func (_gone_ecs_s *LinkerStorage) EcsDesc() *ecs.TypeDesc {
@@ -3537,6 +3591,8 @@ var _OverlayDesc = &ecs.TypeDesc{
 		Type:  "*DemoComponent",
 		Flags: 4,
 	}},
+	Hash:    "e0f3a4352fd5d99564b3d81e15ec7caf",
+	OldHash: "32d9a6ed83866eeb053d47f46fc68ad2",
 }
 
 func (_gone_ecs_s *OverlayStorage) EcsDesc() *ecs.TypeDesc {
@@ -3842,6 +3898,8 @@ var _PairEntityDesc = &ecs.TypeDesc{
 		Type:  "*PairB",
 		Flags: 4,
 	}},
+	Hash:    "338759cbe6f5bea2e735d305dd9d68d1",
+	OldHash: "09e7fbcb7bace0111adcc0e293825097",
 }
 
 func (_gone_ecs_s *PairEntityStorage) EcsDesc() *ecs.TypeDesc {
@@ -4182,7 +4240,9 @@ var _PlainScreenDesc = &ecs.TypeDesc{
 		Type:  "*ScreenModel",
 		Flags: 0,
 	}},
-	Base: "gone.test/demo.Screen",
+	Base:    "gone.test/demo.Screen",
+	Hash:    "55af518c3416fa1f6d65d16a9e082c0b",
+	OldHash: "301bccbe7b9c75f0f05192cfc66e69ac",
 }
 
 func (_gone_ecs_s *PlainScreenStorage) EcsDesc() *ecs.TypeDesc {
@@ -4597,7 +4657,9 @@ var _SubScreenDesc = &ecs.TypeDesc{
 		Type:  "*SubScreenModel",
 		Flags: 0,
 	}},
-	Base: "gone.test/demo.Screen",
+	Base:    "gone.test/demo.Screen",
+	Hash:    "590c5a5b560588fe990075ac0b9f28f6",
+	OldHash: "97b393925f29c12e45c375fc0d0468ff",
 }
 
 func (_gone_ecs_s *SubScreenStorage) EcsDesc() *ecs.TypeDesc {
@@ -4967,6 +5029,8 @@ var _TempEntityDesc = &ecs.TypeDesc{
 		Type:  "*TempLink",
 		Flags: 0,
 	}},
+	Hash:    "83995b8e4240961d4fbcf511943b2c72",
+	OldHash: "26978895f29d04d7e588392b190265f4",
 }
 
 func (_gone_ecs_s *TempEntityStorage) EcsDesc() *ecs.TypeDesc {
@@ -5244,6 +5308,8 @@ var _WatcherDesc = &ecs.TypeDesc{
 		Type:  "*Watched",
 		Flags: 0,
 	}},
+	Hash:    "3aac2023188d7ad4cb74ac21fc3c9561",
+	OldHash: "afc1fe6a9bcae157e1642cc709686815",
 }
 
 func (_gone_ecs_s *WatcherStorage) EcsDesc() *ecs.TypeDesc {
