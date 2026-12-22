@@ -12,6 +12,7 @@ import (
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonetest"
 )
 
 type testSink struct {
@@ -32,7 +33,7 @@ func parse(t *testing.T, src string) *syntax.File {
 	t.Helper()
 	var firstErr error
 	f, err := syntax.Parse(
-		syntax.NewFileBase(filepath.Join(t.TempDir(), "demo.gone")),
+		syntax.NewFileBase(filepath.Join(gonetest.TempDir(t), "demo.gone")),
 		strings.NewReader(src),
 		func(err error) {
 			if firstErr == nil {

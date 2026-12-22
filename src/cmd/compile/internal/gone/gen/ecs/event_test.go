@@ -11,6 +11,7 @@ import (
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonetest"
 )
 
 // eventSource generates src with imports and dumps the generated code.
@@ -176,7 +177,7 @@ type PreUpdate struct {
 // struct, and the generator adds nothing to it (D50, O10).
 func TestEventInGoFileIgnored(t *testing.T) {
 	f, err := syntax.Parse(
-		syntax.NewFileBase(filepath.Join(t.TempDir(), "hit.go")),
+		syntax.NewFileBase(filepath.Join(gonetest.TempDir(t), "hit.go")),
 		strings.NewReader("package demo\n\nimport \"ecs\"\n\ntype Hit struct {\n\tecs.MetaTag `ecs:\"event\"`\n\tN int\n}\n"),
 		nil, nil, syntax.SaveComments,
 	)

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"cmd/internal/gonemeta"
+	"cmd/internal/gonetest"
 )
 
 func generate(root, out string) error {
@@ -84,7 +85,7 @@ func readGenerated(t *testing.T, dir string) string {
 // its own program's query: AWorld got BQuery() too, and the build failed
 // with "undefined: BQuery".
 func TestSeveralMainPackages(t *testing.T) {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	a, b := filepath.Join(root, "cmd", "a"), filepath.Join(root, "cmd", "b")
 	writeMeta(t, a, "main", "main", "A")
 	writeMeta(t, b, "main", "main", "B")
@@ -109,7 +110,7 @@ func TestSeveralMainPackages(t *testing.T) {
 // A main package still gets the exported queries of a library package it
 // can use, and a library never gets a main package's query.
 func TestMainAndLibrary(t *testing.T) {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
 	writeMeta(t, lib, "example.test/lib", "lib", "L")
 	// The program's entity has the library's component, so the library
@@ -172,7 +173,7 @@ func writeMetaWithoutWorld(t *testing.T, dir, pkg, name, entity, storage, posKey
 // A package with an entity and no world registers a source for every query
 // the entity satisfies: its own and the imported ones.
 func TestRegistrationsWithoutWorld(t *testing.T) {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
 
 	// lib declares the query over its own component, no entity.
@@ -241,7 +242,7 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 // have storages of their own (a world package) drew none of them. The world
 // query methods keep their imports next to the sources.
 func TestRegistrationsWithWorld(t *testing.T) {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
 
 	libMeta := gonemeta.Package{
@@ -299,7 +300,7 @@ func TestRegistrationsWithWorld(t *testing.T) {
 // The generated files go to the output directory only: the driver keeps them
 // in its cache and adds them to the build through an overlay.
 func TestOutDirectory(t *testing.T) {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	dir := filepath.Join(root, "pkg")
 	writeMetaWithoutWorld(t, dir, "example.test/pkg", "pkg", "PEnt", "PEntStorage", "example.test/pkg.Pos")
 	var m gonemeta.Package
@@ -376,7 +377,7 @@ func writePackage(t *testing.T, root, name string, edit func(*gonemeta.Package),
 }
 
 func newModule(t *testing.T) string {
-	root := t.TempDir()
+	root := gonetest.TempDir(t)
 	writeSource(t, root, "go.mod", "module m // the module\n")
 	return root
 }

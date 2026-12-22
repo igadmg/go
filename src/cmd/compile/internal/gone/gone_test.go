@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonetest"
 )
 
 func mustParse(t *testing.T, src string) *syntax.File {
@@ -606,7 +607,7 @@ type X entity {
 	p := NewPlan([]*syntax.File{f})
 	p.Lower(testSink{t: t})
 
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	if err := WritePackage(p.Files, dir, "example.com/p"); err != nil {
 		t.Fatalf("WritePackage: %v", err)
 	}
@@ -742,7 +743,7 @@ func TestWritePackageUniqueNames(t *testing.T) {
 		t.Fatalf("dumpFileNames = %q, want %q", got, want)
 	}
 
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	if err := WritePackage(files, dir, "p"); err != nil {
 		t.Fatalf("WritePackage: %v", err)
 	}
@@ -775,7 +776,7 @@ func TestWriteMaterialized(t *testing.T) {
 		parseAs("a.go", "package p\n\nvar FromPlain = 1\n"),
 	}
 
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	if err := WriteMaterialized(files, nil, dir, "example.com/p"); err != nil {
 		t.Fatalf("WriteMaterialized: %v", err)
 	}
@@ -845,7 +846,7 @@ func (v *V) Name() int { return v._name }
 		t.Fatal("Embed failed")
 	}
 	view.DeclList = append(view.DeclList, gen...)
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	if err := WriteMaterialized(files, gen, dir, "example.com/p"); err != nil {
 		t.Fatal(err)
 	}
@@ -908,7 +909,7 @@ func TestWriteMaterializedGeneratedPart(t *testing.T) {
 	plain.DeclList = append(plain.DeclList, genL...)
 	view.DeclList = append(view.DeclList, genV...)
 
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	if err := WriteMaterialized([]*syntax.File{plain, view}, append(genL, genV...), dir, "example.com/p"); err != nil {
 		t.Fatalf("WriteMaterialized: %v", err)
 	}

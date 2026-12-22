@@ -861,7 +861,7 @@ func TestBlankGeneratedUnique(t *testing.T) {
 
 // The go command wants a tool directory relative to the directory it runs in:
 // an absolute path fails when the module root is reached through a symlink
-// (t.TempDir() on darwin is /var/... while getcwd() says /private/var/...).
+// (tempDir(t) on darwin is /var/... while getcwd() says /private/var/...).
 func TestBuildArg(t *testing.T) {
 	root := tempDir(t)
 	sub := filepath.Join(root, "sub")

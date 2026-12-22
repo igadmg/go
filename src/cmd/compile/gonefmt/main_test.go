@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"cmd/internal/gonetest"
 )
 
 // The syntax printer drops comments, so -w and -o must refuse to write a file
@@ -20,7 +22,7 @@ func TestWriteRefusesToDropComments(t *testing.T) {
 		"package x\n\nvar  a = 1 /* trailing */\n",
 	} {
 		for _, mode := range []string{"w", "o"} {
-			dir := t.TempDir()
+			dir := gonetest.TempDir(t)
 			name := filepath.Join(dir, "x.go")
 			if err := os.WriteFile(name, []byte(src), 0o644); err != nil {
 				t.Fatal(err)
@@ -49,7 +51,7 @@ func TestWriteRefusesToDropComments(t *testing.T) {
 }
 
 func TestWriteWithoutComments(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "x.go")
+	name := filepath.Join(gonetest.TempDir(t), "x.go")
 	if err := os.WriteFile(name, []byte("package x\n\nvar  a = 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

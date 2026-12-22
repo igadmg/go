@@ -442,13 +442,13 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	}
 	passes := map[string][]call{}
 	for _, cl := range calls {
-		if i := slices.IndexFunc(cl.args, func(a arg) bool { return a.param != "" }); cl.transient && i >= 0 {
+		if a := cl.paramArg(); cl.transient && a != nil {
 			// InitTransient has no parameters: Restore calls it too.
 			if e.storage != nil && !hasOwnMethod(e.typ, "InitTransient") {
 				return codegen.Errorf(cl.pos, "%s: gog new: %s is a parameter, but the member is transient: Restore initializes it again and has no parameters. Use an expression (@.Method, #Name), or write %s.InitTransient",
-					cl.where, cl.args[i].param, e.name)
+					cl.where, a.localName(), e.name)
 			}
-			continue // an abstract entity: its subclasses bind the parameter
+			continue // an abstract entity: its subclasses bind the parameter (entityPlan)
 		}
 		passes[passOf(cl)] = append(passes[passOf(cl)], cl)
 	}

@@ -656,9 +656,9 @@ func (b *Builder) CompileAction(mode, depMode BuildMode, p *load.Package) *Actio
 			// GONE-HOOK: gone imports
 			// A .gone generator may add an import of a package that is only
 			// a transitive dependency of this package (for example a field
-			// type of an imported component). Build those dependencies too,
-			// so the compiler import config can name their package files
-			// (exec.go: gone imports).
+			// type of an imported component). Depend on those packages too:
+			// the compiler import config names the package file of every
+			// dependency of the action.
 			seenDeps := map[*load.Package]bool{p: true}
 			var addDeps func(*load.Package)
 			addDeps = func(parent *load.Package) {

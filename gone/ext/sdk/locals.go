@@ -13,9 +13,9 @@ import (
 	"strings"
 )
 
-// localPrefix is the prefix of every name a generator's function declares:
+// LocalPrefix is the prefix of every name a generator's function declares:
 // "_gone_" + generator name + "_", as the compiler's generators do (D70).
-func localPrefix(generator string) string {
+func LocalPrefix(generator string) string {
 	return "_gone_" + generator + "_"
 }
 

@@ -146,7 +146,7 @@ func run(ctx *Context, gens []Generator) ([]File, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", g.Name(), withTypeErrors(err, ctx.Packages))
 		}
-		prefix := localPrefix(g.Name())
+		prefix := LocalPrefix(g.Name())
 		for i := range gfiles {
 			// The locals of generated functions shadow no name of the
 			// package (D70).

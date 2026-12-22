@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"gone.ext/internal/codegen"
+	"gone.ext/sdk"
 )
 
 // arg is one argument of a generated call: a parameter of the generated
@@ -34,6 +36,10 @@ func (a arg) String() string {
 	}
 	return a.param
 }
+
+// localName returns the parameter as the user knows it: one of a generated
+// method of another package has the prefix of the generator.
+func (a arg) localName() string { return strings.TrimPrefix(a.param, sdk.LocalPrefix(Name)) }
 
 func joinArgs(args []arg) string {
 	parts := make([]string, len(args))
@@ -136,6 +142,15 @@ func mergeParams(pos token.Pos, where string, dst *[]param, params []param) erro
 	return nil
 }
 
+// isGenerated reports whether gog wrote the lifecycle pass fn, of a package
+// it is imported from: the names of its parameters have the prefix of the
+// generator (D70). The generated methods of the package itself are not in
+// the materialized view.
+func isGenerated(fn *types.Func) bool {
+	params := fn.Signature().Params()
+	return params.Len() != 0 && strings.HasPrefix(params.At(0).Name(), sdk.LocalPrefix(Name))
+}
+
 // signatureParams returns the parameters of a method. A parameter's target
 // field is its own name: the map form of `new` can bind it by name.
 func signatureParams(fn *types.Func) []param {
@@ -201,6 +216,14 @@ type call struct {
 
 	transient bool // a step of the transient part
 	cons      bool // the construction pass (ConstructPersistent, ConstructTransient)
+}
+
+// paramArg returns the first argument that is a parameter, or nil.
+func (c call) paramArg() *arg {
+	if i := slices.IndexFunc(c.args, func(a arg) bool { return a.param != "" }); i >= 0 {
+		return &c.args[i]
+	}
+	return nil
 }
 
 func (c call) render(p *printer, b *strings.Builder) {
@@ -371,6 +394,11 @@ func entityPlan(pkg *types.Package, named *types.Named, components map[*types.Na
 	}
 
 	entTransient := isTransientType(named)
+	// An InitTransient of the user binds what the base leaves unbound.
+	userInitT := false
+	if fn := ownMethod(named, "InitTransient"); fn != nil {
+		userInitT = !isGenerated(fn)
+	}
 	var calls []call       // the base
 	var cons, inits []call // own fields
 	var params []param
@@ -403,10 +431,25 @@ func entityPlan(pkg *types.Package, named *types.Named, components map[*types.Na
 			if err != nil {
 				return nil, nil, err
 			}
-			var bcalls []call
+			var bcalls, unbound []call
 			for _, bc := range inline {
-				if declared[passOf(bc)] == nil && !own[bc.field] { // an own field overrides the base's
+				if own[bc.field] {
+					continue // an own field overrides the base's
+				}
+				if base.Obj().Pkg() != pkg && bc.where != "" {
+					// An error is about the tag here, not about the base.
+					bc.where, bc.pos = fmt.Sprintf("%s (%s)", where, bc.where), f.Pos()
+				}
+				switch fn := declared[passOf(bc)]; {
+				case fn == nil:
 					bcalls = append(bcalls, bc)
+				case fn.Name() == "InitTransient" && bc.paramArg() != nil && isGenerated(fn) && !userInitT:
+					// The generated pass left it out (generateConstructor).
+					if !token.IsExported(bc.field) {
+						return nil, nil, codegen.Errorf(bc.pos, "%s: gog new: %s is a parameter, but the member is transient and not exported: only package %s can initialize it. Use an expression there",
+							bc.where, bc.paramArg().localName(), base.Obj().Pkg().Name())
+					}
+					unbound = append(unbound, bc)
 				}
 			}
 			target := bparams
@@ -434,8 +477,10 @@ func entityPlan(pkg *types.Package, named *types.Named, components map[*types.Na
 				}
 				bcalls = append(bcalls, cl)
 			}
+			bcalls = append(bcalls, unbound...)
 			sub := map[string]arg{}
-			if declared["InitPersistent"] == nil {
+			// A generated InitPersistent has all the parameters of the plan.
+			if fn := declared["InitPersistent"]; fn == nil || isGenerated(fn) && len(args) == len(bparams) {
 				for j, bp := range bparams {
 					sub[bp.name] = args[j]
 				}

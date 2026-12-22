@@ -12,13 +12,14 @@ import (
 
 	"cmd/go/internal/load"
 	"cmd/go/internal/modinfo"
+	"cmd/internal/gonetest"
 )
 
 // DF3: one go command compiles p and then p [p.test], and the first
 // compile may rewrite the state files; the second action ID must hash
 // what is on disk then, not a hash remembered from the first.
 func TestGoneActionInputsRehash(t *testing.T) {
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	p := &load.Package{}
 	p.Dir = dir
 	b := new(Builder)
@@ -85,7 +86,7 @@ func TestGoneStateWritable(t *testing.T) {
 	}
 	for _, tc := range tests {
 		p := &load.Package{}
-		p.Dir = filepath.Join(t.TempDir(), "src", "app")
+		p.Dir = filepath.Join(gonetest.TempDir(t), "src", "app")
 		tc.p(p)
 		if got := goneStateWritable(p); got != tc.want {
 			t.Errorf("%s: goneStateWritable = %v, want %v", tc.name, got, tc.want)

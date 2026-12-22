@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,13 @@ func TestWorldUndeclaredCreated(t *testing.T) {
 	if !strings.Contains(err.Error(), want) {
 		t.Fatalf("error %q, want %q", err, want)
 	}
+}
+
+// The error is at the world, as every other one is at what it is about.
+func TestWorldErrorPosition(t *testing.T) {
+	src := worldSrc("\tUnit UnitStorage")
+	line := 1 + strings.Count(src[:strings.Index(src, "type Game struct")], "\n")
+	wantError(t, src, fmt.Sprintf("p: p.go:%d:6: world Game: Unit creates Draw", line))
 }
 
 func TestWorldDeclaresCreated(t *testing.T) {

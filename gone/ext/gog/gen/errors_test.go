@@ -39,6 +39,31 @@ func runGog(t *testing.T, src string) (string, error) {
 	return strings.ReplaceAll(files[0].Content, sdk.OuterPrefix, ""), nil
 }
 
+// runGogOver is runGog for a package p that imports base, a package with the
+// source baseSrc.
+func runGogOver(t *testing.T, baseSrc, src string) (string, error) {
+	t.Helper()
+	fset := token.NewFileSet()
+	imp := pkgs{std: importer.Default(), by: map[string]*types.Package{}}
+	var pkg *types.Package
+	for _, p := range []struct{ path, src string }{{"base", baseSrc}, {"p", src}} {
+		f, err := parser.ParseFile(fset, p.path+".go", p.src, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, p.src)
+		}
+		conf := types.Config{Importer: imp}
+		if pkg, err = conf.Check(p.path, fset, []*ast.File{f}, nil); err != nil {
+			t.Fatalf("%v\n%s", err, p.src)
+		}
+		imp.by[p.path] = pkg
+	}
+	files, err := New().Generate(&sdk.Context{Packages: []*sdk.Package{{PkgPath: "p", Name: "p", Types: pkg, Fset: fset}}})
+	if err != nil || len(files) == 0 {
+		return "", err
+	}
+	return strings.ReplaceAll(files[0].Content, sdk.OuterPrefix, ""), nil
+}
+
 // wantError checks that gog fails on src with an error that says want.
 func wantError(t *testing.T, src, want string) {
 	t.Helper()

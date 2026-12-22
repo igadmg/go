@@ -98,7 +98,7 @@ func TestWithoutOverlayFlag(t *testing.T) {
 // TestGeneratorListReused checks that the generators of a round share one
 // go list (GONE_LIST) until a generated file changes.
 func TestGeneratorListReused(t *testing.T) {
-	d := &driver{cache: tempDir(t), goCmd: filepath.Join(t.TempDir(), "no-go")}
+	d := &driver{cache: tempDir(t), goCmd: filepath.Join(tempDir(t), "no-go")}
 	d.genList, d.genListPatterns, d.genListChanges = "list.json", []string{"p"}, 0
 	if got, err := d.generatorList([]string{"p"}); err != nil || got != "list.json" {
 		t.Fatalf("generatorList = %q, %v; want the saved list", got, err)

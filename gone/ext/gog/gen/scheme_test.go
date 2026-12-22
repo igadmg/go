@@ -191,6 +191,10 @@ func TestInputErrors(t *testing.T) {
 		{"scheme type declared", handler("InputA", "", "{ a: { default: "+key+" } }") + "type ScreenInputScheme_Default struct{}\n",
 			"ScreenInputScheme_Default clashes with a declaration of the package"},
 		{"item type without the component", handler("InputA", "", "{ a: { default: { BadInputEntity: {} } } }"), "BadInputEntity has no component Inptu"},
+		{"unknown item type", handler("InputA", "", "{ a: { default: { KeyInputEntty: { key: [ rl.A ] } } } }"),
+			"Screen.InputA: gog input: a: no input item type KeyInputEntty in the package or its imports; to switch the item off, write _KeyInputEntty"},
+		{"unknown item type has a position", handler("InputA", "", "{ a: { default: { KeyInputEntty: {} } } }"), "p: p.go:"},
+		{"not an item type", handler("InputA", "", "{ a: { default: { Screen: {} } } }"), "Screen.InputA: gog input: a: Screen is not an input item type"},
 		{"bound of the second branch", handler("InputA", "", "{ .enabled: 's.On()', a: { default: { BoundKeyInputEntity: { bound: rect } } } }") +
 			handler("InputB", "", "{ .enabled: '!s.On()', a: { default: { BoundKeyInputEntity: { bound: 's.Other()' } } } }"),
 			"Screen.InputB: gog input: a: bound: InputA has the trigger with bound rect, not s.Other()"},
@@ -223,7 +227,6 @@ func TestInputAccepted(t *testing.T) {
 		{"switched off", good + strings.Replace(handler("InputB", "x string", "{ a: b }"), "input:", "no_input:", 1), ""},
 		{"item switched off", handler("InputA", "x string", "{ a: { phone: { _KeyInputEntity: {} }, default: {} } }"), ""},
 		{"another item switched off", handler("InputA", "", "{ a: { default: { _BoundKeyInputEntity: {}, KeyInputEntity: { key: [ rl.A ] } } } }"), "A ecs.Ref[input.KeyInputEntity]"},
-		{"unknown item", handler("InputA", "x string", "{ a: { default: { KeyInputEntityv: { key: 1 } } } }"), ""},
 		{"unused property", handler("InputA", "", "{ a: { default: { KeyInputEntity: { key: [ rl.A ], gesture: rl.B } } } }"), "input.KeySet{raylib.A}"},
 		{"never", handler("InputA", "", "{ .enabled: false, a: { default: "+key+" } }"), "if false {"},
 		{"always", handler("InputA", "", "{ .enabled: true, a: { default: "+key+" } }"), "_ = used\n\t{\n"},

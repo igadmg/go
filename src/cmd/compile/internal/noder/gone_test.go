@@ -12,6 +12,7 @@ import (
 
 	"cmd/compile/internal/base"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonetest"
 	"cmd/internal/obj"
 )
 
@@ -110,7 +111,7 @@ type E entity {
 				}
 				return tc.errors
 			}
-			dir := t.TempDir()
+			dir := gonetest.TempDir(t)
 			base.Flag.GoneMaterialize = dir
 			done = false
 			goneProcess(new(posMap), []*noder{{file: f}})
@@ -127,7 +128,7 @@ type E entity {
 
 			// A plain package is dumped like any other (R97).
 			base.Flag.GoneMaterialize = ""
-			dump := t.TempDir()
+			dump := gonetest.TempDir(t)
 			base.Flag.GoneDumpGen = dump
 			f, err = syntax.Parse(syntax.NewFileBase("p.gone"), strings.NewReader(tc.src), nil, nil, syntax.CheckBranches|syntax.Gone)
 			if err != nil {

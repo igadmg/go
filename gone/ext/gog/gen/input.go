@@ -589,7 +589,7 @@ func resolveInputType(pkg *types.Package, name string) (*types.Named, *types.Pac
 		if foundPkg.Name() == "input" {
 			continue
 		}
-		return nil, nil, false
+		return nil, imp, false
 	}
 	return found, foundPkg, found != nil
 }
@@ -715,21 +715,24 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 		scheme := spec.Schemes[name]
 		for i := range scheme.Items {
 			item := &scheme.Items[i]
-			if _, ok := g.types[item.Kind]; ok {
-				continue
+			if _, ok := g.types[item.Kind]; ok || strings.HasPrefix(item.Kind, "_") {
+				continue // known, or switched off
 			}
 			named, pkg, found := resolveInputType(e.pkg, item.Kind)
+			if !found && pkg != nil {
+				return codegen.Errorf(item.pos, "%s.%s: gog input: %s: more than one import has a type %s", e.name, item.Fn, item.Name, item.Kind)
+			}
 			if !found {
-				// gogen-gog skipped unknown types; the typo in the DSL was a
-				// way to leave a trigger documented but disabled.
-				continue
+				return codegen.Errorf(item.pos, "%s.%s: gog input: %s: no input item type %s in the package or its imports; to switch the item off, write _%s",
+					e.name, item.Fn, item.Name, item.Kind, item.Kind)
 			}
 			tmpl, err := readInputTemplate(named)
 			if err != nil {
 				return codegen.Errorf(item.pos, "%s.%s: %s: %v", e.name, item.Fn, item.Kind, err)
 			}
 			if tmpl == nil {
-				continue
+				return codegen.Errorf(item.pos, "%s.%s: gog input: %s: %s is not an input item type: none of its fields has a gog:\"input: {...}\" tag",
+					e.name, item.Fn, item.Name, item.Kind)
 			}
 			if err := checkTemplate(named, tmpl); err != nil {
 				return err

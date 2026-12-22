@@ -39,7 +39,7 @@ func (c *Box[T]) M(fn func(ecs.Id) ecs.Id, n int) (out []T) {
 	return pkgLevel(c)
 }
 `
-	out, err := prefixFileLocals(src, localPrefix("gog"))
+	out, err := prefixFileLocals(src, LocalPrefix("gog"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestLocalsCorpus(t *testing.T) {
 				t.Fatal(err)
 			}
 			src, want := splitCase(t, path, string(data))
-			out, err := prefixFileLocals(src, localPrefix("x"))
+			out, err := prefixFileLocals(src, LocalPrefix("x"))
 			if err != nil {
 				t.Fatal(err)
 			}

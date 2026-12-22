@@ -220,3 +220,73 @@ type View struct {
 		t.Errorf("the transient entity is made with the persistent part:\n%s", out)
 	}
 }
+
+// The generated InitTransient of an abstract base in another package leaves
+// out a member whose value is a parameter: a subclass binds it, or the
+// member would stay zero without a word.
+func TestTransientOfImportedAbstractBase(t *testing.T) {
+	abstract := func(field string) string {
+		src := strings.Replace(ecsEntity("Base", "\t"+field+" *View `gog:\"new\"`\n\tMark *Mark `gog:\"new: '#7'\"`\n\tModel *Model `ecs:\"abstract\"`"), "BaseStorage", "other", -1)
+		return `package base
+import "ecs"
+type View struct{ Draw func() ` + "`ecs:\"transient\" gog:\"new\"`" + ` }
+func (v *View) InitTransient(_gone_gog_rs ecs.ReentrySet, _gone_gog_draw func()) {}
+type Mark struct{ K int ` + "`ecs:\"transient\" gog:\"new\"`" + ` }
+func (m *Mark) InitTransient(_gone_gog_rs ecs.ReentrySet, _gone_gog_k int) {}
+type Model struct{}
+` + src
+	}
+	const generated = `
+func (e Base) InitTransient(_gone_gog_rs ecs.ReentrySet) { e.Mark.InitTransient(_gone_gog_rs, 7) }
+func (e Base) Init(_gone_gog_rs ecs.ReentrySet, _gone_gog_draw func()) { e.InitTransient(_gone_gog_rs) }
+`
+	const persistent = "func (e Base) InitPersistent(_gone_gog_rs ecs.ReentrySet, _gone_gog_draw func()) {}\n"
+	sub := func(tag string) string {
+		return "package p\nimport (\"base\"; \"ecs\")\n" + ecsEntity("Sub", "\tbase.Base"+tag+"\n\tModel *base.Model") + "func (Sub) Render() {}\n"
+	}
+	const bound = " `gog:\"new: '@.Render'\"`"
+	const missing = "Sub.Base (Base.View): gog new: draw is a parameter, but the member is transient"
+
+	for _, tt := range []struct{ name, base string }{
+		{"InitTransient", generated},
+		{"InitPersistent too", generated + persistent},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := runGogOver(t, abstract("View")+tt.base, sub(bound))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{"e.Base.InitTransient(rs)\n\te.View.InitTransient(rs, e.Render)\n", "func NewSub(s *SubStorage) Sub"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("no %q in\n%s", want, out)
+				}
+			}
+			_, err = runGogOver(t, abstract("View")+tt.base, sub(""))
+			if err == nil || !strings.Contains(err.Error(), missing) {
+				t.Errorf("error %v\nwant %q", err, missing)
+			} else if !strings.Contains(err.Error(), "p: p.go:") {
+				t.Errorf("error %q is not at the field of p", err)
+			}
+			// The subclass's own pass binds it.
+			out, err = runGogOver(t, abstract("View")+tt.base, sub("")+"func (Sub) InitTransient(rs ecs.ReentrySet) {}\n")
+			if err != nil {
+				t.Error(err)
+			} else if strings.Contains(out, "View.InitTransient") {
+				t.Errorf("the member is initialized beside the user's pass:\n%s", out)
+			}
+		})
+	}
+
+	// A pass the user wrote in base handles the member.
+	out, err := runGogOver(t, abstract("View")+"func (e Base) InitTransient(rs ecs.ReentrySet) {}\n", sub(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "View.InitTransient") {
+		t.Errorf("the member is initialized again:\n%s", out)
+	}
+	_, err = runGogOver(t, abstract("view")+generated, sub(bound))
+	if want := "only package base can initialize it"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error %v\nwant %q", err, want)
+	}
+}

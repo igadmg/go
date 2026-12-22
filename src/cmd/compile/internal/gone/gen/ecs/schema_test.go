@@ -12,6 +12,7 @@ import (
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonetest"
 )
 
 func TestAccessorFlagNotInSchemaHash(t *testing.T) {
@@ -131,7 +132,7 @@ func TestSchemaVersionBump(t *testing.T) {
 // DF14: with the package directory from cmd/go (-gone-pkgdir) the manifest
 // lives there, not next to a file cmd/go copied to its work directory.
 func TestSchemaStatePkgDir(t *testing.T) {
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	f := parse(t, "package x\n")
 	s := newSchemaState(stateDir(&gone.Context{PkgDir: dir}, f), f)
 	s.add("x.Comp", kindComponent, []descField{{name: "X", typ: "int"}}, nil)
@@ -148,7 +149,7 @@ func TestSchemaStatePkgDir(t *testing.T) {
 // removed for a while) keeps its manifest entry: when it comes back, it
 // gets its next version, not version 1 with another hash.
 func TestSchemaKeepsUnseenTypes(t *testing.T) {
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	f := parse(t, "package x\n")
 	other := []descField{{name: "X", typ: "int"}}
 
@@ -179,7 +180,7 @@ func TestSchemaKeepsUnseenTypes(t *testing.T) {
 // stays as it is. It was taken for an empty one, and every type started over
 // at version 1.
 func TestSchemaKeepsBrokenManifest(t *testing.T) {
-	dir := t.TempDir()
+	dir := gonetest.TempDir(t)
 	name := filepath.Join(dir, schemaManifestName)
 	for _, broken := range []string{"<<<<<<< HEAD\n{\"types\": {}}\n=======\n", ""} {
 		if err := os.WriteFile(name, []byte(broken), 0o644); err != nil {

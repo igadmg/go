@@ -6,9 +6,12 @@ package gen
 
 import (
 	"fmt"
+	"go/token"
 	"go/types"
 	"sort"
 	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // A world declares every entity that lives in it (D65). An owned ref with
@@ -30,6 +33,7 @@ func checkWorlds(pkg *types.Package) error {
 	names := scope.Names()
 	sort.Strings(names)
 	var errs []string
+	var pos token.Pos // of the first world with an error
 	for _, name := range names {
 		tn, ok := scope.Lookup(name).(*types.TypeName)
 		if !ok || tn.IsAlias() {
@@ -54,6 +58,9 @@ func checkWorlds(pkg *types.Package) error {
 		for _, x := range declared {
 			for _, c := range createdEntities(x) {
 				if !has[typeKey(c.entity)] {
+					if len(errs) == 0 {
+						pos = tn.Pos()
+					}
 					errs = append(errs, fmt.Sprintf("world %s: %s creates %s (%s gog:\"new\"); declare %s in %s (D65)",
 						name, shortName(pkg, x), shortName(pkg, c.entity), c.via, shortName(pkg, c.entity), name))
 				}
@@ -63,7 +70,7 @@ func checkWorlds(pkg *types.Package) error {
 	if len(errs) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%s", strings.Join(errs, "\n"))
+	return codegen.Errorf(pos, "%s", strings.Join(errs, "\n"))
 }
 
 // storageEntity returns the entity X of an XStorage type, or nil.
