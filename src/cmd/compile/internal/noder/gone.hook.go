@@ -304,7 +304,7 @@ func (g *goneImports) Named(path, name string) (gone.ImportedNamed, bool) {
 		slices.Sort(out.Methods)
 	}
 	out.HoldsRefs = goneHoldsRefs(tn.Type(), make(map[*types2.Named]bool))
-	if a, ok := tn.Type().(*types2.Alias); ok && a.TypeParams().Len() == 0 && out.HoldsRefs && goneAliasWalkable(a.Rhs()) {
+	if a, ok := tn.Type().(*types2.Alias); ok && a.TypeParams().Len() == 0 && goneAliasWalkable(a.Rhs()) {
 		out.AliasImports = make(map[string]string)
 		quals := make(map[*types2.Package]string)
 		out.Alias = types2.TypeString(types2.Unalias(a), func(p *types2.Package) string {

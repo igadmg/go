@@ -70,8 +70,8 @@ type Sprite struct {
 		// the persistent Keep sleeps with its owner (D89),
 		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n\te.Keep.Store()\n}",
 		// initialized in its own pass, each owned entity with a set of its own,
-		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Keep.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
-		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Keep.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
+		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
 		// and released in its own part; Defer releases both.
 		"func (e *Sprite) DeferPersistent() {\n\te.Keep = e.Keep.Defer()\n",
 		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n",
@@ -211,7 +211,7 @@ type View struct {
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e *View) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Back.Id.IsNull() {",
-		"func (e *View) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Back.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
+		"func (e *View) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Back.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
 		"func (e *View) DeferTransient() {\n\te.Back = e.Back.Defer()\n}",
 		"func (e Unit) DeferTransient() {\n\tif e.View != nil {\n\t\te.View.DeferTransient()\n\t}\n}",
 	)

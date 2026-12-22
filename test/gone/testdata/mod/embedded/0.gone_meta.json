@@ -1,0 +1,47 @@
+{
+  "package": "gone.test/demo/embedded",
+  "package_name": "embedded",
+  "entities": [
+    {
+      "name": "gone.test/demo/embedded.Monster",
+      "local": "Monster",
+      "storage": "MonsterStorage",
+      "components": [
+        {
+          "field": "Unit",
+          "key": "gone.test/demo/embedded.Unit",
+          "type": "*Unit",
+          "flags": 4,
+          "supers": [
+            {
+              "key": "gone.test/demo/embedded.base",
+              "path": ".base"
+            },
+            {
+              "key": "gone.test/demo/embedded.CoreAl",
+              "path": ".CoreAl"
+            },
+            {
+              "key": "gone.test/demo/embedded.manaAl",
+              "path": ".manaAl"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": [
+    {
+      "name": "Field",
+      "entities": [
+        {
+          "field": "Monster",
+          "name": "Monster",
+          "storage_pkg": "",
+          "storage_name": "MonsterStorage"
+        }
+      ]
+    }
+  ]
+}

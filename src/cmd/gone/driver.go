@@ -563,19 +563,3 @@ func hashFile(name string) (string, error) {
 	}
 	return hashBytes(data), nil
 }
-
-// sanitize turns an import path into one directory name. It mirrors
-// gone.sanitizePkgPath; the compiler writes materialized packages there.
-func sanitize(path string) string {
-	if path == "" {
-		return "pkg"
-	}
-	r := strings.NewReplacer(
-		"/", "_",
-		"\\", "_",
-		":", "_",
-		" ", "_",
-		"@", "_",
-	)
-	return r.Replace(path)
-}

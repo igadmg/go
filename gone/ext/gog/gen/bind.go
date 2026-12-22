@@ -148,7 +148,7 @@ type callKind int
 const (
 	callInit         callKind = iota // e.F.Init(args): a user Init of a component
 	callAssign                       // e.F = arg
-	callOwnedInit                    // x, ok := e.F.<expr>(); x.Init(ecs.ReentrySet{}, args)
+	callOwnedInit                    // _x, _ok := e.F.<expr>(); _x.Init(ecs.ReentrySet{}, args)
 	callMethod                       // e.F.<method>(args): a lifecycle method of a member
 	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
@@ -184,12 +184,13 @@ func (c call) render(p *printer, b *strings.Builder) {
 	case callAssign:
 		fmt.Fprintf(b, "\te.%s = %s\n", c.field, joinArgs(c.args))
 	case callOwnedInit:
-		// An owned entity starts a pass of its own, as in gogen-gog.
+		// An owned entity starts a pass of its own, as in gogen-gog. The
+		// arguments may be parameters named x and ok: the locals are not (R50).
 		args := c.owned.ecsName(p, "ReentrySet") + "{}"
 		if len(c.args) != 0 {
 			args += ", " + joinArgs(c.args)
 		}
-		fmt.Fprintf(b, "\tif x, ok := e.%s.%s(); ok {\n\t\tx.Init(%s)\n\t}\n", c.field, c.expr, args)
+		fmt.Fprintf(b, "\tif _x, _ok := e.%s.%s(); _ok {\n\t\t_x.Init(%s)\n\t}\n", c.field, c.expr, args)
 	case callMethod:
 		if c.nilCheck {
 			fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t}\n", c.field, c.field, c.method, joinArgs(c.args))

@@ -816,6 +816,49 @@ func TestToolNameExe(t *testing.T) {
 	}
 }
 
+// R56: generators x/gen and y/gen are different programs.
+func TestToolNameUnique(t *testing.T) {
+	seen := map[string]string{}
+	for _, name := range []string{"gen", "x/gen", "y/gen", `y\gen`, "x_gen"} {
+		file := GeneratorConfig{Name: name}.toolName()
+		if other, ok := seen[file]; ok {
+			t.Errorf("generators %q and %q are both built as %s", other, name, file)
+		}
+		if strings.ContainsAny(file, `/\`) {
+			t.Errorf("generator %q is built as %s, not a file name", name, file)
+		}
+		seen[file] = name
+	}
+}
+
+// The blank files of two generated files must not be one file: a/b_c.go and
+// a_b/c.go have different package clauses.
+func TestBlankGeneratedUnique(t *testing.T) {
+	root := tempDir(t)
+	d := &driver{cache: tempDir(t)}
+	var pkgs []*listPackage
+	for _, p := range []struct{ path, name, file string }{{"m/a", "a", "b_c.go"}, {"m/a_b", "b", "c.go"}, {"m/a/b", "b2", "c.go"}} {
+		dir := filepath.Join(root, filepath.FromSlash(p.path))
+		if err := os.MkdirAll(dir, 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p.file), []byte(generatedHeader+"x; DO NOT EDIT.\n\npackage "+p.name+"\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		pkgs = append(pkgs, &listPackage{Dir: dir, ImportPath: p.path, Name: p.name, GoFiles: []string{p.file}})
+	}
+	replace, err := d.blankGenerated(pkgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pkgs {
+		data, err := os.ReadFile(replace[filepath.Join(p.Dir, p.GoFiles[0])])
+		if err != nil || string(data) != "package "+p.Name+"\n" {
+			t.Errorf("the blank file of %s = %q, %v", p.ImportPath, data, err)
+		}
+	}
+}
+
 // The go command wants a tool directory relative to the directory it runs in:
 // an absolute path fails when the module root is reached through a symlink
 // (t.TempDir() on darwin is /var/... while getcwd() says /private/var/...).

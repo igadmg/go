@@ -100,8 +100,9 @@ while IFS='|' read -r pkg dir name; do
 		dest="$out/$rel"
 	fi
 
-	# A private dump directory per package: the compiler appends the
-	# sanitized import path to it, and the result is moved into place.
+	# A private dump directory per package: the compiler makes one directory
+	# in it, named after the import path (objabi.GonePathName), and that is
+	# moved into place.
 	tmpdump="$work/dump/$count"
 	mkdir -p "$tmpdump"
 	count=$((count + 1))
@@ -115,11 +116,12 @@ while IFS='|' read -r pkg dir name; do
 		fi
 	)
 
-	if [ "$name" = main ]; then
-		raw="$tmpdump/main"
-	else
-		raw="$tmpdump/$(printf '%s' "$pkg" | sed 's|[/\\: @]|_|g')"
+	set -- "$tmpdump"/*/
+	if [ $# -ne 1 ] || [ ! -d "$1" ]; then
+		echo "ecs-dump: $pkg: want one package in $tmpdump" >&2
+		exit 1
 	fi
+	raw=${1%/}
 	rm -rf "$dest"
 	mkdir -p "$(dirname "$dest")"
 	mv "$raw" "$dest"

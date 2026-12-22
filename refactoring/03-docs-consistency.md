@@ -18,7 +18,7 @@
 
 ## Комментарии в коде
 - `goex/gobex/encoder.go:14`: «safe for concurrent use», а мьютекс закомментирован — опасное обещание. `gobex/doc.go` описывает формат upstream; комментарии `DecodeJson` и `DecodeType` скопированы.
-- `ecs/pack.go:37–48` и D87: инвариант о generation нарушает R42. `ecs/events.go`: обещание про невзятые события нарушает R85.
+- `ecs/events.go`: обещание про невзятые события нарушает R85.
 - `ecs/remap.go:71`, `ecs/ref_pool.go`, `lazy/of.go:34`: сверить при правке R91, R82, R88.
 - `gen/ecs/doc.go:11` (про `ModeSyntax`), `inherit.go:261` (комментарий не на своём месте), `clear_refs.go:17` и `as.go:221–223`, вводный комментарий querygen.
 - `gone/doc.go:7`: «strict superset» неверно: `query`, `entity`, `world`, `bits` не всегда проходят как имена (R100). `imports.go:88–94`: `HoldsRefs` проходит по указателям, D76 говорит обратное.

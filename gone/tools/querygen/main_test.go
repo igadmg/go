@@ -314,3 +314,42 @@ func TestOutDirectory(t *testing.T) {
 		t.Errorf("generated file has no RegisterQueries:\n%s", src)
 	}
 }
+
+// R48: an optional field may be missing, a named group needs one of its
+// fields, as in matchQuery of the compiler.
+func TestMatchEntityOptional(t *testing.T) {
+	pos := metaField{Name: "Pos", Key: "m.Pos", Type: "*Pos"}
+	vel := metaField{Name: "Vel", Key: "m.Vel", Type: "*Vel", Optional: true}
+	velMove := metaField{Name: "Vel", Key: "m.Vel", Type: "*Vel", Optional: true, Group: "move"}
+	accMove := metaField{Name: "Acc", Key: "m.Acc", Type: "*Acc", Optional: true, Group: "move"}
+	column := func(name string, supers ...metaSuper) metaComponent {
+		return metaComponent{Field: name, Key: "m." + name, Type: "*" + name, Supers: supers}
+	}
+	embedsPos := metaSuper{Key: "m.Pos", Path: ".Pos"}
+	for _, tt := range []struct {
+		name       string
+		components []metaComponent
+		fields     []metaField
+		exprs      string // "" for no match
+		ambiguous  string
+	}{
+		{"required", []metaComponent{column("Vel")}, []metaField{pos}, "", ""},
+		{"optional missing", []metaComponent{column("Pos")}, []metaField{pos, vel}, "e.Pos,", ""},
+		{"optional there", []metaComponent{column("Pos"), column("Vel")}, []metaField{pos, vel}, "e.Pos,e.Vel", ""},
+		{"group missing", []metaComponent{column("Pos")}, []metaField{pos, velMove, accMove}, "", ""},
+		{"group there", []metaComponent{column("Pos"), column("Acc")}, []metaField{pos, velMove, accMove}, "e.Pos,,e.Acc", ""},
+		{"embedded", []metaComponent{column("A", embedsPos)}, []metaField{pos}, "&e.A.Pos", ""},
+		{"ambiguous", []metaComponent{column("A", embedsPos), column("B", embedsPos)}, []metaField{pos}, "", "Pos"},
+	} {
+		_, exprs, ok, ambiguous := matchEntity(metaEnt{Components: tt.components}, metaQuery{Fields: tt.fields}, false)
+		if got := strings.Join(exprs, ","); ok != (tt.exprs != "") || got != tt.exprs || ambiguous != tt.ambiguous {
+			t.Errorf("%s: matchEntity = %q, %v, ambiguous %q; want %q, ambiguous %q", tt.name, got, ok, ambiguous, tt.exprs, tt.ambiguous)
+		}
+	}
+
+	var b strings.Builder
+	renderRow(&b, "", metaQuery{Fields: []metaField{pos, vel}}, "Q", []string{"Pos", ""}, []string{"e.Pos", ""})
+	if src := b.String(); !strings.Contains(src, "Vel: nil") || strings.Contains(src, "e.Vel") || strings.Contains(src, "e. ") {
+		t.Errorf("the row of a missing optional field:\n%s", src)
+	}
+}

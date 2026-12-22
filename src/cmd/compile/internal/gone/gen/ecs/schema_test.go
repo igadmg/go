@@ -174,3 +174,25 @@ func TestSchemaKeepsUnseenTypes(t *testing.T) {
 		t.Fatalf("x.Other after a build without it: version %d, want 3", v)
 	}
 }
+
+// R47: a manifest that cannot be read (a merge conflict) is an error and
+// stays as it is. It was taken for an empty one, and every type started over
+// at version 1.
+func TestSchemaKeepsBrokenManifest(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, schemaManifestName)
+	for _, broken := range []string{"<<<<<<< HEAD\n{\"types\": {}}\n=======\n", ""} {
+		if err := os.WriteFile(name, []byte(broken), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s := newSchemaState(dir, parse(t, "package x\n"))
+		if s.err == nil {
+			t.Errorf("no error for the manifest %q", broken)
+		}
+		s.add("x.Comp", kindComponent, []descField{{name: "X", typ: "int"}}, nil)
+		s.write()
+		if data, err := os.ReadFile(name); err != nil || string(data) != broken {
+			t.Errorf("the manifest %q was rewritten: %q, %v", broken, data, err)
+		}
+	}
+}

@@ -64,7 +64,7 @@ function Invoke-Native([string]$Dir, [string]$File, [string[]]$Arguments) {
 	# Windows PowerShell turns redirected stderr lines of a native program
 	# into errors; with Stop the first one would end the script.
 	$ErrorActionPreference = 'Continue'
-	Push-Location $Dir
+	Push-Location -LiteralPath $Dir
 	try {
 		if ($Quiet) {
 			$out = & $File @Arguments 2>&1
@@ -78,11 +78,13 @@ function Invoke-Native([string]$Dir, [string]$File, [string[]]$Arguments) {
 	}
 }
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-if (-not (Test-Path (Join-Path $root 'src\make.bat')) -or -not (Test-Path (Join-Path $root 'VERSION'))) {
+# -LiteralPath everywhere: a path with [ or ] is a pattern to -Path, and
+# would name another directory (R51).
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if (-not (Test-Path -LiteralPath (Join-Path $root 'src\make.bat')) -or -not (Test-Path -LiteralPath (Join-Path $root 'VERSION'))) {
 	Stop-Install "not a GONE source tree: $root"
 }
-$fromDist = Test-Path (Join-Path $root '.gone-dist')
+$fromDist = Test-Path -LiteralPath (Join-Path $root '.gone-dist')
 
 $Prefix = [IO.Path]::GetFullPath($Prefix).TrimEnd('\')
 $home_ = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\')
@@ -95,10 +97,10 @@ if (($Prefix + '\').StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCas
 if (($root + '\').StartsWith($Prefix + '\', [StringComparison]::OrdinalIgnoreCase)) {
 	Stop-Install "the prefix must not contain the source tree: $root"
 }
-if (Test-Path $Prefix) {
-	if (-not (Test-Path $Prefix -PathType Container)) { Stop-Install "$Prefix exists and is not a directory" }
-	$isEmpty = -not (Get-ChildItem -Force $Prefix | Select-Object -First 1)
-	if (-not $isEmpty -and -not (Test-Path (Join-Path $Prefix '.gone-install'))) {
+if (Test-Path -LiteralPath $Prefix) {
+	if (-not (Test-Path -LiteralPath $Prefix -PathType Container)) { Stop-Install "$Prefix exists and is not a directory" }
+	$isEmpty = -not (Get-ChildItem -Force -LiteralPath $Prefix | Select-Object -First 1)
+	if (-not $isEmpty -and -not (Test-Path -LiteralPath (Join-Path $Prefix '.gone-install'))) {
 		Stop-Install "$Prefix is not empty and was not installed by this script; use -Prefix to choose another directory"
 	}
 }
@@ -126,7 +128,7 @@ if (-not $fromDist) {
 		}
 		if (-not $NoGonepls) {
 			$gopls = Join-Path $root 'tools\gopls'
-			if (Test-Path (Join-Path $gopls 'gonepls\main.go')) {
+			if (Test-Path -LiteralPath (Join-Path $gopls 'gonepls\main.go')) {
 				# install-gonepls.sh: a local go install, dependencies through GOPROXY.
 				$env:GOBIN = Join-Path $root 'bin'
 				$env:GO111MODULE = 'on'
@@ -141,7 +143,7 @@ if (-not $fromDist) {
 		}
 	}
 	foreach ($cmd in 'go', 'gofmt', 'gone', 'gonefmt') {
-		if (-not (Test-Path (Join-Path $root "bin\$cmd.exe"))) {
+		if (-not (Test-Path -LiteralPath (Join-Path $root "bin\$cmd.exe"))) {
 			Stop-Install "the toolchain has no bin\$cmd.exe; run without -NoBuild"
 		}
 	}
@@ -155,9 +157,9 @@ $installed = $false
 try {
 	Write-Note "copying the toolchain to $stage"
 	if ($fromDist) {
-		Copy-Item -Recurse -Force $root $stage
-		Remove-Item -Force (Join-Path $stage '.gone-install') -ErrorAction SilentlyContinue
-		if ($NoGonepls) { Remove-Item -Force (Join-Path $stage 'bin\gonepls.exe') -ErrorAction SilentlyContinue }
+		Copy-Item -Recurse -Force -LiteralPath $root -Destination $stage
+		Remove-Item -Force -LiteralPath (Join-Path $stage '.gone-install') -ErrorAction SilentlyContinue
+		if ($NoGonepls) { Remove-Item -Force -LiteralPath (Join-Path $stage 'bin\gonepls.exe') -ErrorAction SilentlyContinue }
 	} else {
 		New-Item -ItemType Directory $stage | Out-Null
 		$env:GOROOT = $root
@@ -183,23 +185,23 @@ try {
 	if (-not $NoEnv) { $marker += 'env=user' }
 	[IO.File]::WriteAllText((Join-Path $stage '.gone-install'), (($marker -join "`n") + "`n"))
 
-	if (Test-Path $Prefix) {
+	if (Test-Path -LiteralPath $Prefix) {
 		$backup = Join-Path $parent ('.gone-backup.' + [IO.Path]::GetRandomFileName())
 		try {
-			Move-Item $Prefix $backup
+			Move-Item -LiteralPath $Prefix -Destination $backup
 		} catch {
 			Stop-Install "cannot move the old install aside (is gonepls or go running from it? close VS Code): $($_.Exception.Message)"
 		}
 	}
-	Move-Item $stage $Prefix
+	Move-Item -LiteralPath $stage -Destination $Prefix
 	$installed = $true
 } finally {
-	if (-not $installed -and $backup -and (Test-Path $backup) -and -not (Test-Path $Prefix)) {
-		Move-Item $backup $Prefix -ErrorAction SilentlyContinue
+	if (-not $installed -and $backup -and (Test-Path -LiteralPath $backup) -and -not (Test-Path -LiteralPath $Prefix)) {
+		Move-Item -LiteralPath $backup -Destination $Prefix -ErrorAction SilentlyContinue
 	}
-	if (Test-Path $stage) { Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue }
-	if ($installed -and $backup -and (Test-Path $backup)) {
-		Remove-Item -Recurse -Force $backup -ErrorAction SilentlyContinue
+	if (Test-Path -LiteralPath $stage) { Remove-Item -Recurse -Force -LiteralPath $stage -ErrorAction SilentlyContinue }
+	if ($installed -and $backup -and (Test-Path -LiteralPath $backup)) {
+		Remove-Item -Recurse -Force -LiteralPath $backup -ErrorAction SilentlyContinue
 	}
 }
 
@@ -221,7 +223,7 @@ if (-not $NoEnv) {
 	# would still win.
 	$machine = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';'
 	foreach ($dir in $machine) {
-		if ($dir -and (Test-Path (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'go.exe'))) {
+		if ($dir -and (Test-Path -LiteralPath (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'go.exe'))) {
 			Write-Note "warning: the system PATH has go.exe in $dir, which comes before the user PATH; remove it there or use the msi"
 			break
 		}

@@ -33,7 +33,8 @@ self="$root/gone/scripts/test.sh"
 
 # The longest jobs come first, so that none of them is left to run alone.
 all="types driver-fast gonepls api driver-cache driver ext extdemo hooks std
-frontend cmdgo gogtest goginput lang state-files gogen-diff ecs-demo tools"
+frontend cmdgo gogtest goginput lang state-files gogen-diff ecs-demo tools
+install"
 
 # The slowest tests of cmd/gone, in jobs of their own. The job driver runs
 # every other test, so a new test needs no change here.
@@ -174,6 +175,11 @@ job_state_files() {
 
 job_ecs_demo() {
 	"$root/gone/scripts/ecs-demo.sh" --quiet
+}
+
+# The install and uninstall scripts, in a temporary directory.
+job_install() {
+	sh "$root/test/gone/install/check.sh"
 }
 
 # Accessors of game/np/ui, then the full API.

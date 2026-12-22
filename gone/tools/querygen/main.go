@@ -56,9 +56,11 @@ type metaQuery struct {
 }
 
 type metaField struct {
-	Name string `json:"name"`
-	Key  string `json:"key"`
-	Type string `json:"type"`
+	Name     string `json:"name"`
+	Key      string `json:"key"`
+	Type     string `json:"type"`
+	Optional bool   `json:"optional"`
+	Group    string `json:"group"` // the named optional group, or ""
 }
 
 type metaWorld struct {
@@ -199,51 +201,9 @@ func run(root, out string) error {
 						continue
 					}
 					imported := we.Package != "" && we.Package != f.Package
-					names := make([]string, len(q.Fields))
-					exprs := make([]string, len(q.Fields))
-					ok = true
-					for i, qf := range q.Fields {
-						// The same component, or else the only column
-						// whose component embeds it (D35).
-						found, expr, subs := "", "", 0
-						for _, ec := range ent.Components {
-							// Same kind: a value query field cannot take a
-							// *T component.
-							if isPointer(ec.Type) != isPointer(qf.Type) {
-								continue
-							}
-							// Unexported fields of an imported entity are
-							// not accessible from this package.
-							if imported && !token.IsExported(ec.Field) {
-								continue
-							}
-							if ec.Key == qf.Key {
-								found, expr = ec.Field, "e."+ec.Field
-								subs = 0
-								break
-							}
-							if !isPointer(qf.Type) {
-								continue
-							}
-							for _, sup := range ec.Supers {
-								if sup.Key == qf.Key {
-									subs++
-									if found == "" {
-										found, expr = ec.Field, "&e."+ec.Field+sup.Path
-									}
-									break
-								}
-							}
-						}
-						if subs > 1 {
-							fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s for %s: several fields embed the component of %s\n", dir, q.Package, q.Name, full, qf.Name)
-							found = ""
-						}
-						if found == "" {
-							ok = false
-							break
-						}
-						names[i], exprs[i] = found, expr
+					names, exprs, ok, ambiguous := matchEntity(ent, q, imported)
+					if ambiguous != "" {
+						fmt.Fprintf(os.Stderr, "querygen: %s: skipping query %s.%s for %s: several fields embed the component of %s\n", dir, q.Package, q.Name, full, ambiguous)
 					}
 					if ok {
 						uses = append(uses, use{field: we.Field, names: names, exprs: exprs})
@@ -274,24 +234,7 @@ func run(root, out string) error {
 				fmt.Fprintf(&body, "\treturn func(yield func(%s) bool) {\n", qname)
 				for _, u := range uses {
 					fmt.Fprintf(&body, "\t\tfor e := range w.%s.Enum() {\n", u.field)
-					var conds []string
-					for i, qf := range q.Fields {
-						if strings.HasPrefix(qf.Type, "*") {
-							conds = append(conds, "e."+u.names[i]+" == nil")
-						}
-					}
-					if len(conds) > 0 {
-						fmt.Fprintf(&body, "\t\t\tif !(%s) {\n", strings.Join(conds, " || "))
-					}
-					fmt.Fprintf(&body, "\t\t\t\tif !yield(%s{\n", qname)
-					fmt.Fprintf(&body, "\t\t\t\t\tQuery: ecs.Query{Id: e.Id},\n")
-					for i, qf := range q.Fields {
-						fmt.Fprintf(&body, "\t\t\t\t\t%s: %s,\n", qf.Name, u.exprs[i])
-					}
-					body.WriteString("\t\t\t\t}) {\n\t\t\t\t\treturn\n\t\t\t\t}\n")
-					if len(conds) > 0 {
-						body.WriteString("\t\t\t}\n")
-					}
+					renderRow(&body, "\t\t\t", q, qname, u.names, u.exprs)
 					body.WriteString("\t\t}\n")
 				}
 				body.WriteString("\t}\n}\n\n")
@@ -391,7 +334,7 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		}
 
 		for _, ent := range f.Entities {
-			names, exprs, ok := matchLocalEntity(ent, q)
+			names, exprs, ok, _ := matchEntity(ent, q, false)
 			if !ok {
 				continue
 			}
@@ -433,29 +376,7 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		body.WriteString("\tif !ok {\n\t\treturn\n\t}\n\n")
 		body.WriteString("\tfor e := range s.Enum() {\n")
 
-		var conds []string
-		for i, qf := range s.query.Fields {
-			if isPointer(qf.Type) {
-				conds = append(conds, "e."+s.names[i]+" == nil")
-			}
-		}
-
-		indent := "\t\t"
-		if len(conds) > 0 {
-			fmt.Fprintf(body, "\t\tif !(%s) {\n", strings.Join(conds, " || "))
-			indent = "\t\t\t"
-		}
-
-		fmt.Fprintf(body, "%sif !yield(%s{\n", indent, s.qname)
-		fmt.Fprintf(body, "%s\tQuery: ecs.Query{Id: e.Id},\n", indent)
-		for i, qf := range s.query.Fields {
-			fmt.Fprintf(body, "%s\t%s: %s,\n", indent, qf.Name, s.exprs[i])
-		}
-		fmt.Fprintf(body, "%s}) {\n%s\treturn\n%s}\n", indent, indent, indent)
-
-		if len(conds) > 0 {
-			body.WriteString("\t\t}\n")
-		}
+		renderRow(body, "\t\t", s.query, s.qname, s.names, s.exprs)
 		body.WriteString("\t}\n}\n\n")
 	}
 
@@ -469,18 +390,57 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	body.WriteString("func init() {\n\tecs.RegisterQueryPackage(RegisterQueries)\n}\n")
 }
 
-// matchLocalEntity matches the component fields of a local entity to the
-// fields of a query: the same component, or the only column whose component
-// embeds it (D35).
-func matchLocalEntity(ent metaEnt, q metaQuery) (names, exprs []string, ok bool) {
+// renderRow writes the statements that yield the row of entity e to q: the
+// entity field and the row value of every query field are names and exprs,
+// "" for an optional field the entity does not have.
+func renderRow(b *strings.Builder, indent string, q metaQuery, qname string, names, exprs []string) {
+	var conds []string
+	for i, qf := range q.Fields {
+		if isPointer(qf.Type) && exprs[i] != "" {
+			conds = append(conds, "e."+names[i]+" == nil")
+		}
+	}
+	if len(conds) > 0 {
+		fmt.Fprintf(b, "%sif !(%s) {\n", indent, strings.Join(conds, " || "))
+	}
+	fmt.Fprintf(b, "%s\tif !yield(%s{\n", indent, qname)
+	fmt.Fprintf(b, "%s\t\tQuery: ecs.Query{Id: e.Id},\n", indent)
+	for i, qf := range q.Fields {
+		expr := exprs[i]
+		if expr == "" {
+			expr = "nil"
+		}
+		fmt.Fprintf(b, "%s\t\t%s: %s,\n", indent, qf.Name, expr)
+	}
+	fmt.Fprintf(b, "%s\t}) {\n%s\t\treturn\n%s\t}\n", indent, indent, indent)
+	if len(conds) > 0 {
+		fmt.Fprintf(b, "%s}\n", indent)
+	}
+}
+
+// matchEntity matches the component fields of an entity to the fields of a
+// query: the same component, or the only column whose component embeds it
+// (D35). An optional field may have no column: its name and expr are "". A
+// named optional group needs one of its fields. ambiguous is the query field
+// that several columns embed.
+//
+// This is matchQuery of the compiler (cmd/compile/internal/gone/gen/ecs)
+// over the metadata: a change there belongs here too.
+func matchEntity(ent metaEnt, q metaQuery, imported bool) (names, exprs []string, ok bool, ambiguous string) {
 	names = make([]string, len(q.Fields))
 	exprs = make([]string, len(q.Fields))
+	groups := map[string]bool{} // whether a field of the group is there
 
 	for i, qf := range q.Fields {
 		found, expr, subs := "", "", 0
 		for _, ec := range ent.Components {
 			// Same kind: a value query field cannot take a *T component.
 			if isPointer(ec.Type) != isPointer(qf.Type) {
+				continue
+			}
+			// Unexported fields of an imported entity are not accessible
+			// from this package.
+			if imported && !token.IsExported(ec.Field) {
 				continue
 			}
 			if ec.Key == qf.Key {
@@ -500,13 +460,24 @@ func matchLocalEntity(ent metaEnt, q metaQuery) (names, exprs []string, ok bool)
 				}
 			}
 		}
-		if found == "" || subs > 1 {
-			return nil, nil, false
+		if subs > 1 {
+			return nil, nil, false, qf.Name
+		}
+		if found == "" && !qf.Optional {
+			return nil, nil, false, ""
 		}
 		names[i], exprs[i] = found, expr
+		if qf.Group != "" {
+			groups[qf.Group] = groups[qf.Group] || found != ""
+		}
+	}
+	for _, there := range groups {
+		if !there {
+			return nil, nil, false, ""
+		}
 	}
 
-	return names, exprs, true
+	return names, exprs, true, ""
 }
 
 // querySourceName is the generated function name of one entity/query pair.

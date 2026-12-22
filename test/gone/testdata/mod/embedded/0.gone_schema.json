@@ -1,0 +1,12 @@
+{
+  "types": {
+    "gone.test/demo/embedded.Monster": {
+      "version": 1,
+      "hash": "7a3d91720dd9217654388553727fd8dc"
+    },
+    "gone.test/demo/embedded.Unit": {
+      "version": 1,
+      "hash": "890f3de19b90fdd4e6dc63999687e6d6"
+    }
+  }
+}

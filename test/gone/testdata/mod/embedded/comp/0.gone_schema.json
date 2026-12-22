@@ -1,0 +1,12 @@
+{
+  "types": {
+    "gone.test/demo/embedded/comp.Holder": {
+      "version": 1,
+      "hash": "d6b3410c8b4471787dafb742b183708b"
+    },
+    "gone.test/demo/embedded/comp.Mana": {
+      "version": 1,
+      "hash": "83e32f445f3587622610ef2e33bddc06"
+    }
+  }
+}

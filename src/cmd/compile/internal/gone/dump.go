@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"cmd/compile/internal/syntax"
+	"cmd/internal/objabi"
 )
 
 // DumpGenerated prints declarations in Go syntax.
@@ -104,7 +105,7 @@ func WriteSchema(p *Plan, dir, pkgPath string) error {
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
 	}
-	name := filepath.Join(dir, sanitizePkgPath(pkgPath)+".schema")
+	name := filepath.Join(dir, objabi.GonePathName(pkgPath)+".schema")
 	return os.WriteFile(name, []byte(buf.String()), 0o644)
 }
 
@@ -115,7 +116,7 @@ func WriteSchema(p *Plan, dir, pkgPath string) error {
 // by the syntax printer), suitable for inspection and for an independent
 // `go/parser` check with the stock toolchain.
 func WritePackage(files []*syntax.File, dir, pkgPath string) error {
-	pkgDir := filepath.Join(dir, sanitizePkgPath(pkgPath))
+	pkgDir := filepath.Join(dir, objabi.GonePathName(pkgPath))
 	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
 		return err
 	}
@@ -191,7 +192,7 @@ const materializedGenDir = "_gen"
 // they are written as generated code whatever their position (see
 // writeMaterializedFile).
 func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPath string) error {
-	pkgDir := filepath.Join(dir, sanitizePkgPath(pkgPath))
+	pkgDir := filepath.Join(dir, objabi.GonePathName(pkgPath))
 	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
 		return err
 	}
@@ -588,18 +589,4 @@ func dumpFileNames(files []*syntax.File) []string {
 		}
 	}
 	return names
-}
-
-func sanitizePkgPath(p string) string {
-	if p == "" {
-		return "pkg"
-	}
-	r := strings.NewReplacer(
-		"/", "_",
-		"\\", "_",
-		":", "_",
-		" ", "_",
-		"@", "_",
-	)
-	return r.Replace(p)
 }

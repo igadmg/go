@@ -1,0 +1,42 @@
+// Package embedded saves components that embed others under every kind of
+// name: an unexported type, aliases of this and another package, a type
+// without a DTO of its own (R43, R44).
+package embedded
+
+import (
+	"ecs"
+
+	"gamemath/vector2"
+	"gone.test/demo/embedded/comp"
+)
+
+type base struct {
+	HP   int              `ecs:"dto"`
+	Boss ecs.Ref[Monster] `ecs:"dto"`
+}
+
+type Core struct {
+	Level int `ecs:"dto"`
+}
+
+type (
+	CoreAl = Core
+	manaAl = comp.ManaAl
+)
+
+type Unit struct {
+	base
+	CoreAl
+	manaAl
+	vector2.Of[float64] `ecs:"dto"`
+
+	Name string `ecs:"dto"`
+}
+
+type Monster entity {
+	Unit *Unit `ecs:"save"`
+}
+
+type Field world {
+	Monster
+}

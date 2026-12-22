@@ -42,10 +42,12 @@ function Stop-Uninstall([string]$Message) {
 	exit 1
 }
 
+# -LiteralPath everywhere: a prefix with [ or ] is a pattern to -Path, and
+# would name another directory (R51).
 if (-not $Prefix) {
 	# Run from an installed tree (<prefix>\gone\scripts), remove that tree.
 	$self = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
-	if (Test-Path (Join-Path $self '.gone-install')) {
+	if (Test-Path -LiteralPath (Join-Path $self '.gone-install')) {
 		$Prefix = $self
 	} else {
 		$Prefix = Join-Path $env:LOCALAPPDATA 'Programs\Gone'
@@ -56,15 +58,15 @@ $home_ = [IO.Path]::GetFullPath($env:USERPROFILE).TrimEnd('\')
 if ($Prefix.Length -le 3 -or $Prefix -eq $home_ -or ($home_ + '\').StartsWith($Prefix + '\', [StringComparison]::OrdinalIgnoreCase)) {
 	Stop-Uninstall "refusing to remove $Prefix"
 }
-if (-not (Test-Path $Prefix -PathType Container)) {
+if (-not (Test-Path -LiteralPath $Prefix -PathType Container)) {
 	Stop-Uninstall "no GONE installation at $Prefix"
 }
-$item = Get-Item -Force $Prefix
+$item = Get-Item -Force -LiteralPath $Prefix
 if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
 	Stop-Uninstall "$Prefix is a link; pass the real installation directory"
 }
 $marker = Join-Path $Prefix '.gone-install'
-if (-not (Test-Path $marker) -or -not ((Get-Content $marker) -contains 'gone-install=1')) {
+if (-not (Test-Path -LiteralPath $marker) -or -not ((Get-Content -LiteralPath $marker) -contains 'gone-install=1')) {
 	Stop-Uninstall "$Prefix has no .gone-install marker; refusing to remove it"
 }
 
@@ -91,9 +93,9 @@ if (-not $NoEnv) {
 
 # The script runs from inside the tree it deletes: PowerShell has read it
 # already, and the working directory must not be in there.
-Set-Location $env:TEMP
+Set-Location -LiteralPath $env:TEMP
 try {
-	Remove-Item -Recurse -Force $Prefix
+	Remove-Item -Recurse -Force -LiteralPath $Prefix
 } catch {
 	Stop-Uninstall "cannot remove $Prefix (is gonepls or go running from it? close VS Code): $($_.Exception.Message)"
 }

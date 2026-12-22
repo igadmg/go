@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -64,8 +65,8 @@ type C struct{ N int ` + "`gog:\"new\"`" + ` }
 	out := generate(t, src)
 	wantAll(t, out,
 		"func NewFromPoolUnit(s *UnitStorage, pool *ecs.RefPool, n int) Unit {\n"+
-			"\tif r, ok := ecs.GetFromPoolOf[Unit](pool, _UnitType.Id); ok {\n"+
-			"\t\tif e, ok := r.Load(); ok {\n"+
+			"\tif _r, _ok := ecs.GetFromPoolOf[Unit](pool, _UnitType.Id); _ok {\n"+
+			"\t\tif e, _ok := _r.Load(); _ok {\n"+
 			"\t\t\te.Init(ecs.ReentrySet{}, n)\n"+
 			"\t\t\treturn e\n\t\t}\n\t}\n"+
 			"\te := s.Make()\n\te.Init(ecs.ReentrySet{}, n)\n\treturn e\n}",
@@ -76,6 +77,31 @@ type C struct{ N int ` + "`gog:\"new\"`" + ` }
 	out = generate(t, src+"func NewFromPoolUnit() {}\nfunc NewUnitBlock() {}\n")
 	if strings.Contains(out, "func NewFromPoolUnit") || strings.Contains(out, "func NewUnitBlock") {
 		t.Errorf("a declared constructor was generated again:\n%s", out)
+	}
+}
+
+// Parameters named like the locals of the generated code are not hidden by
+// them (R50): an owned entity was initialized with itself and with the ok of
+// its own Load, a pooled one with the ok of the pool.
+func TestLocalsDoNotHideParameters(t *testing.T) {
+	out := generate(t, `package p
+import "ecs"
+type C struct{}
+func (c *C) InitPersistent(rs ecs.ReentrySet, ok bool, r, x int) {}
+`+ecsEntity("Unit", "\tC *C `gog:\"new\"`"))
+	wantAll(t, out,
+		"func NewFromPoolUnit(s *UnitStorage, pool *ecs.RefPool, ok bool, r int, x int) Unit {\n"+
+			"\tif _r, _ok := ecs.GetFromPoolOf[Unit](pool, _UnitType.Id); _ok {\n"+
+			"\t\tif e, _ok := _r.Load(); _ok {\n"+
+			"\t\t\te.Init(ecs.ReentrySet{}, ok, r, x)\n",
+	)
+
+	c := call{kind: callOwnedInit, field: "F", expr: "Load", args: []arg{{param: "x"}, {param: "ok"}}}
+	c.owned.ecsPkg = types.NewPackage("ecs", "ecs")
+	var b strings.Builder
+	c.render(newPrinter(types.NewPackage("example.com/p", "p")), &b)
+	if want := "\tif _x, _ok := e.F.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, x, ok)\n\t}\n"; b.String() != want {
+		t.Errorf("owned Init = %q, want %q", b.String(), want)
 	}
 }
 

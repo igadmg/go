@@ -22,11 +22,26 @@ import (
 )
 
 type BaseStorage struct {
-	mu      sync.Mutex
+	mu     sync.Mutex
+	typeId TypeT
+	world  WorldT
+
+	idState
+
+	freeDelay time.Duration
+
+	pack       []packEntry // the pack table while PackWorlds runs
+	packingGen uint8       // the generation that pack gives
+}
+
+// idState is which ids of a storage are live, which are free, and what a
+// freed one gets next. It moves as a whole: into a new instance of a
+// destroyed world (freedCopy, inheritIds) and out of a Load
+// (CommitRestore). A field left behind brings stale refs back to life
+// (R42), so new state of the ids belongs here, not in BaseStorage.
+type idState struct {
 	id_last int
 	id_pool []Id
-	typeId  TypeT
-	world   WorldT
 
 	// Idea: Implement list of retaken ids, fill it if we are iterating over storage (??abstract storage iteration??)
 	// if we are iterating further then taken id put it to retaken list
@@ -43,12 +58,20 @@ type BaseStorage struct {
 	pages     int   // block pages handed out so far (D63)
 	freePages []int // block pages of freed blocks, for the next live block
 
-	freeDelay time.Duration
-	delayed   []delayedId
+	delayed []delayedId
 
-	pack       []packEntry // the pack table while PackWorlds runs
-	packingGen uint8       // the generation that pack gives
-	packedGen  uint8       // the generation of the last pack or Load, 0: none (packGen)
+	packedGen uint8 // the generation of the last pack or Load, 0: none (packGen)
+}
+
+// clone returns a copy of st that shares nothing with it.
+func (st *idState) clone() idState {
+	c := *st
+	c.id_pool = slices.Clone(st.id_pool)
+	c.States = slices.Clone(st.States)
+	c.blocks = slices.Clone(st.blocks)
+	c.freePages = slices.Clone(st.freePages)
+	c.delayed = slices.Clone(st.delayed)
+	return c
 }
 
 type delayedId struct {
@@ -473,16 +496,7 @@ func (s *BaseStorage) PrepareRestore(ids []Id, blocks []int, remap *IdRemap) (*R
 // CommitRestore replaces the ids of s, live and free, with r. The free
 // delay and the type and world of s are kept.
 func (s *BaseStorage) CommitRestore(r *RestoredIds) {
-	t := &r.tmp
-	s.id_last = t.id_last
-	s.id_pool = t.id_pool
-	s.delayed = t.delayed
-	s.States = t.States
-	s.blocks = t.blocks
-	s.freedBlockLen = t.freedBlockLen
-	s.pages = t.pages
-	s.freePages = t.freePages
-	s.packedGen = t.packedGen
+	s.idState = r.tmp.idState
 }
 
 // FreeAll frees every live entity, as Free of each ordinary id and of the
@@ -545,19 +559,12 @@ func (s *BaseStorage) EcsBase() *BaseStorage { return s }
 // stays as dense as the old one. (Honouring the delay would give the new
 // instance fresh numbers after the old id_last for its first entities.)
 func (s *BaseStorage) freedCopy() *BaseStorage {
-	c := &BaseStorage{
-		id_last:       s.id_last,
-		id_pool:       slices.Clone(s.id_pool),
-		typeId:        s.typeId,
-		world:         s.world,
-		States:        slices.Clone(s.States),
-		blocks:        slices.Clone(s.blocks),
-		freedBlockLen: s.freedBlockLen,
-	}
+	c := &BaseStorage{typeId: s.typeId, world: s.world, idState: s.idState.clone()}
 	c.FreeAll() // freeDelay 0: straight to the pool
-	for _, d := range s.delayed {
+	for _, d := range c.delayed {
 		c.id_pool = append(c.id_pool, d.id)
 	}
+	c.delayed = nil
 	// PopId takes from the end: highest numbers first.
 	slices.SortFunc(c.id_pool, func(a, b Id) int { return cmp.Compare(b.GetId(), a.GetId()) })
 	for i := range c.blocks {
@@ -574,12 +581,7 @@ func (s *BaseStorage) inheritIds(old *BaseStorage) {
 	if s.id_last != 0 || len(s.blocks) != 0 || old == nil {
 		return
 	}
-	s.id_last = old.id_last
-	s.id_pool = slices.Clone(old.id_pool)
-	s.delayed = slices.Clone(old.delayed)
-	s.States = slices.Clone(old.States)
-	s.blocks = slices.Clone(old.blocks)
-	s.freedBlockLen = old.freedBlockLen
+	s.idState = old.idState.clone()
 }
 
 // IsCurrent reports whether id, including its generation, is still the id

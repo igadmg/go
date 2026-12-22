@@ -750,15 +750,16 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 	}
 	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil {
 		// A pooled entity is alive and constructed: it is only initialized
-		// again. A stale id or an empty pool makes a new one in s.
+		// again. A stale id or an empty pool makes a new one in s. _r and _ok
+		// do not hide parameters named r and ok (R50).
 		fmt.Fprintf(b, "\n// %s initializes a pooled %s again, or makes a new one in s.\n", poolName, e.name)
 		poolSig := "s *" + p.typeString(e.storage) + ", pool *" + q + ".RefPool"
 		if len(params) > 0 {
 			poolSig += ", " + paramList(p, params)
 		}
 		fmt.Fprintf(b, "func %s(%s) %s {\n", poolName, poolSig, e.name)
-		fmt.Fprintf(b, "\tif r, ok := %s.GetFromPoolOf[%s](pool, %s.Id); ok {\n", q, e.name, typeVar)
-		b.WriteString("\t\tif e, ok := r.Load(); ok {\n")
+		fmt.Fprintf(b, "\tif _r, _ok := %s.GetFromPoolOf[%s](pool, %s.Id); _ok {\n", q, e.name, typeVar)
+		b.WriteString("\t\tif e, _ok := _r.Load(); _ok {\n")
 		if initCall != "" {
 			b.WriteString("\t\t\t" + initCall)
 		}

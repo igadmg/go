@@ -58,6 +58,11 @@ type metaField struct {
 	Key   string `json:"key"`
 	Type  string `json:"type"`
 	Flags uint32 `json:"flags,omitempty"`
+
+	// Optional and Group are ecs:"optional" and the name of its group, for
+	// querygen, which matches queries as matchQuery does (R48).
+	Optional bool   `json:"optional,omitempty"`
+	Group    string `json:"group,omitempty"`
 }
 
 type metaWorld struct {
@@ -157,6 +162,9 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 				Key:   canonicalMetaKey(pkg, f.key),
 				Type:  fieldTypeString(f.expr, f.pointer),
 				Flags: f.flags,
+
+				Optional: f.flags&flagOptional != 0,
+				Group:    f.optionalGroup,
 			})
 		}
 		m.Queries = append(m.Queries, mq)

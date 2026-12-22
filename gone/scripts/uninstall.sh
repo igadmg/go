@@ -129,12 +129,15 @@ if [ -n "$rc" ] && [ "$no_shell" -eq 0 ] && [ -f "$rc" ]; then
 	tmp=$(mktemp "${TMPDIR:-/tmp}/gone-rc.XXXXXX") ||
 		die "cannot create a temporary file"
 	if ! awk -v b='# >>> gone >>>' -v e='# <<< gone <<<' '
-		$0 == b { skip = 1; next }
-		$0 == e { skip = 0; next }
+		$0 == b { if (skip) bad = 1; skip = 1; next }
+		$0 == e { if (!skip) bad = 1; skip = 0; next }
 		!skip { print }
+		END { exit skip || bad ? 3 : 0 }
 	' "$rc" >"$tmp"; then
 		rm -f "$tmp"
-		die "cannot read $rc"
+		# Without the end marker the rest of the file would go with the
+		# block (R52): nothing is removed.
+		die "$rc: cannot read it, or its GONE block lacks one of its markers ('# >>> gone >>>', '# <<< gone <<<'); repair or remove the block, or use --no-shell"
 	fi
 	# cat into the original keeps its ownership, mode and a symlinked rc.
 	cat "$tmp" >"$rc" || {

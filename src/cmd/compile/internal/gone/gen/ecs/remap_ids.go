@@ -182,7 +182,7 @@ func (g *Generator) generateRemapIds(
 		}
 		st := syntax.NewStructType(td.Pos())
 		for _, f := range fields {
-			st.FieldList = append(st.FieldList, syntax.NewField(td.Pos(), syntax.NewName(td.Pos(), f.name), f.expr))
+			st.FieldList = append(st.FieldList, syntax.NewField(td.Pos(), syntax.NewName(td.Pos(), f.dto), f.expr))
 		}
 		dto := &syntax.TypeDecl{Name: syntax.NewName(td.Pos(), name+"Dto"), Type: st}
 		dto.SetPos(td.Pos())
@@ -377,7 +377,15 @@ func (g *Generator) generateRemapIds(
 			var calls []string
 			switch {
 			case !strings.Contains(c.key, "."):
-				if rg.has[c.key] {
+				if td := rg.named[c.key]; td != nil {
+					// An alias of a struct type: it has no methods, so
+					// neither pack nor ClearSaveRefs reaches its refs (R46).
+					var scratch strings.Builder
+					if rg.emit(&scratch, "", "c", td.Type, rg.files[c.key], 0) && !rg.missing[c.key] {
+						rg.missing[c.key] = true
+						sink.Errorf(td.Pos(), "ecs: component %s holds refs but is an alias of a struct type, which has no methods to rewrite them: declare it as a type, without = (D62)", c.key)
+					}
+				} else if rg.has[c.key] {
 					calls = append(calls, fmt.Sprintf("c.%s(fn)", remapMethod))
 				}
 			case rg.foreignHas(c.key):
@@ -443,21 +451,32 @@ func (g *remapGen) foreignAlias(key string) *foreignAlias {
 	if g.aliases == nil {
 		g.aliases = make(map[string]*foreignAlias)
 	}
-	g.aliases[key] = nil
-	if g.ext == nil || g.ext.imports == nil {
-		return nil
+	a, err := g.ext.aliasOf(key)
+	if err != nil {
+		g.sink.Errorf(g.pos, "ecs: %v", err)
 	}
-	nt, ok := g.ext.imports.(gone.NamedTypes)
+	g.aliases[key] = a
+	return a
+}
+
+// aliasOf returns the type the imported alias key ("path.Name") stands for,
+// or nil for a defined type or an alias the compiler's imports do not
+// expand.
+func (t *importedTypes) aliasOf(key string) (*foreignAlias, error) {
+	if t == nil || t.imports == nil {
+		return nil, nil
+	}
+	nt, ok := t.imports.(gone.NamedTypes)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	path, name, ok := splitKey(key)
 	if !ok {
-		return nil
+		return nil, nil
 	}
 	n, ok := nt.Named(path, name)
 	if !ok || n.Alias == "" {
-		return nil
+		return nil, nil
 	}
 	var src strings.Builder
 	src.WriteString("package _gone_alias\n")
@@ -472,15 +491,13 @@ func (g *remapGen) foreignAlias(key string) *foreignAlias {
 	fmt.Fprintf(&src, "type _ = %s\n", n.Alias)
 	f, err := syntax.Parse(syntax.NewFileBase(key), strings.NewReader(src.String()), nil, nil, 0)
 	if err != nil {
-		g.sink.Errorf(g.pos, "ecs: alias %s = %s: %v", key, n.Alias, err)
-		return nil
+		return nil, fmt.Errorf("alias %s = %s: %v", key, n.Alias, err)
 	}
 	td, ok := f.DeclList[len(f.DeclList)-1].(*syntax.TypeDecl)
 	if !ok {
-		return nil
+		return nil, nil
 	}
-	g.aliases[key] = &foreignAlias{typ: td.Type, file: f}
-	return g.aliases[key]
+	return &foreignAlias{typ: td.Type, file: f}, nil
 }
 
 // requireMethods reports, once per type, a type of another package that

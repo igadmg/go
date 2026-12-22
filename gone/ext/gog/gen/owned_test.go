@@ -67,7 +67,7 @@ type Sprite struct {
 		// Sprite creates its Draw in the world of the unit.
 		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n}",
 		// and initializes it with the field-prefixed parameter.
-		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
 		// releases what it owns, not the reference.
 		"\te.Call = e.Call.Defer()\n",
 		"if x, ok := e.Call.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
@@ -113,7 +113,7 @@ type Sprite struct {
 	out = generate(t, src)
 	for _, want := range []string{
 		"e.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)",
-		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, px int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif x, ok := e.Call.Load(); ok {\n\t\tx.Init(ecs.ReentrySet{}, px)\n\t}\n}",
+		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, px int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, px)\n\t}\n}",
 		"\te.Call = e.Call.Defer()\n",
 		"\tfor _, r := range e.All {\n\t\tr.Defer()\n\t}\n\te.All = nil\n",
 	} {

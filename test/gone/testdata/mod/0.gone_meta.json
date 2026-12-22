@@ -344,7 +344,8 @@
           "name": "When",
           "key": "time.Time",
           "type": "*time.Time",
-          "flags": 128
+          "flags": 128,
+          "optional": true
         }
       ]
     },

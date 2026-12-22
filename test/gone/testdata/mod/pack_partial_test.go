@@ -64,3 +64,41 @@ func TestSavePacksOnlySavedWorlds(t *testing.T) {
 		t.Fatalf("%d linkers, want 1", n)
 	}
 }
+
+// A new instance of a destroyed world goes on with the pack generations of
+// the old one (R42, D76). It started over, so its first pack gave the
+// generation the last pack of the old instance had given: a ref of another
+// world into the destroyed instance looked rewritten already and named an
+// entity of the new one.
+func TestPackAfterDestroyKeepsRefsStale(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	for packs := range 4 { // each parity of the packs before and after
+		save := func(w *DemoWorld) {
+			t.Helper()
+			var buf bytes.Buffer
+			if err := ecs.Save(gobex.NewEncoder(&buf), w); err != nil {
+				t.Fatalf("Save: %v", err)
+			}
+		}
+		d := NewDemoWorld()
+		old := d.DemoEntity.Make()
+		old.Data.Gold = 111
+		l := NewLinkWorld()
+		link := l.Linker.Make()
+		link.Link.To = old.Ref()
+		for range packs {
+			save(d)
+		}
+		d.Destroy()
+
+		d = NewDemoWorld()
+		d.DemoEntity.Make().Data.Gold = 999
+		for round := range 3 {
+			if to, ok := link.Link.To.Load(); ok {
+				t.Fatalf("%d packs, destroy, %d packs: the ref resolves to gold %d", packs, round, to.Data.Gold)
+			}
+			save(d)
+		}
+		ecs.DestroyAllWorlds()
+	}
+}

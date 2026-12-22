@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"hash"
 	"os"
 	"path/filepath"
@@ -41,6 +42,7 @@ type schemaState struct {
 	next     map[string]schemaEntry
 	versions map[string]int
 	hashes   map[string][16]byte
+	err      error // the manifest is there but cannot be read: write keeps it
 }
 
 func newSchemaState(dir string, file *syntax.File) *schemaState {
@@ -57,13 +59,22 @@ func newSchemaState(dir string, file *syntax.File) *schemaState {
 		return s
 	}
 	s.dir = dir
-	var m schemaManifest
-	data, err := os.ReadFile(filepath.Join(s.dir, schemaManifestName))
-	if err == nil {
-		if json.Unmarshal(data, &m) == nil {
-			s.loaded = m.Types
-		}
+	name := filepath.Join(s.dir, schemaManifestName)
+	data, err := os.ReadFile(name)
+	if os.IsNotExist(err) {
+		return s
 	}
+	var m schemaManifest
+	if err == nil {
+		err = json.Unmarshal(data, &m)
+	}
+	if err != nil {
+		// Not an empty history: every type would start over at version 1,
+		// and write would lose the versions of the saves out there (R47).
+		s.err = fmt.Errorf("%s: %v", name, err)
+		return s
+	}
+	s.loaded = m.Types
 	return s
 }
 
@@ -157,7 +168,7 @@ func (s *schemaState) add(name string, kind uint8, fields []descField, refs map[
 }
 
 func (s *schemaState) write() {
-	if s.dir == "" || len(s.next) == 0 {
+	if s.dir == "" || s.err != nil || len(s.next) == 0 {
 		return
 	}
 	// Keep the entries of types this build does not see: a type behind a

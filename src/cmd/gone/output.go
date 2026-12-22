@@ -14,6 +14,7 @@ package main
 // source tree keeps only what the user wrote.
 
 import (
+	"cmd/internal/objabi"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -27,7 +28,7 @@ const outDir = "out"
 // outPath returns the file of the cache that holds the output name of the
 // package pkg.
 func (d *driver) outPath(pkg, name string) string {
-	return filepath.Join(d.cache, outDir, sanitize(pkg), name)
+	return filepath.Join(d.cache, outDir, objabi.GonePathName(pkg), name)
 }
 
 // loadOut makes the output in the cache that st records part of its

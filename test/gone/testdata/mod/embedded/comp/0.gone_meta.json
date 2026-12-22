@@ -1,0 +1,20 @@
+{
+  "package": "gone.test/demo/embedded/comp",
+  "package_name": "comp",
+  "entities": [
+    {
+      "name": "gone.test/demo/embedded/comp.Holder",
+      "local": "Holder",
+      "storage": "HolderStorage",
+      "components": [
+        {
+          "field": "Mana",
+          "key": "gone.test/demo/embedded/comp.Mana",
+          "type": "*Mana"
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}

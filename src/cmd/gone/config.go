@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmd/internal/objabi"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -154,15 +155,12 @@ func (g GeneratorConfig) buildArg(root, runDir string) string {
 	}
 }
 
-// toolName is the binary base name of the generator. On Windows it carries
-// the .exe suffix: go build -o writes exactly the name it is given, and
-// os/exec does not find an executable without an extension there.
+// toolName is the binary base name of the generator, its own for every name
+// (R56): the generators of one gone.ext may be x/gen and y/gen. On Windows
+// it carries the .exe suffix: go build -o writes exactly the name it is
+// given, and os/exec does not find an executable without an extension there.
 func (g GeneratorConfig) toolName() string {
-	name := g.Name
-	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
-		name = name[i+1:]
-	}
-	return name + exeSuffix()
+	return objabi.GonePathName(g.Name) + exeSuffix()
 }
 
 // exeSuffix is the executable file suffix of the host.

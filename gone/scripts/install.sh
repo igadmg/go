@@ -162,13 +162,17 @@ shell_quote() {
 block_begin='# >>> gone >>>'
 block_end='# <<< gone <<<'
 
+# remove_block takes the GONE block out of a shell init file. The block must
+# have both its markers: without the end marker the rest of the file would
+# go with it (R52). The file is then left as it is.
 remove_block() {
 	_rb_file=$1
 	_rb_tmp=$(mktemp "${TMPDIR:-/tmp}/gone-rc.XXXXXX") || return 1
 	if ! awk -v b="$block_begin" -v e="$block_end" '
-		$0 == b { skip = 1; next }
-		$0 == e { skip = 0; next }
+		$0 == b { if (skip) bad = 1; skip = 1; next }
+		$0 == e { if (!skip) bad = 1; skip = 0; next }
 		!skip { print }
+		END { exit skip || bad ? 3 : 0 }
 	' "$_rb_file" >"$_rb_tmp"; then
 		rm -f "$_rb_tmp"
 		return 1
@@ -179,6 +183,14 @@ remove_block() {
 		return 1
 	fi
 	rm -f "$_rb_tmp"
+}
+
+check_block() {
+	awk -v b="$block_begin" -v e="$block_end" '
+		$0 == b { if (skip) bad = 1; skip = 1 }
+		$0 == e { if (!skip) bad = 1; skip = 0 }
+		END { exit skip || bad ? 3 : 0 }
+	' "$1"
 }
 
 add_shell_block() {
@@ -217,6 +229,11 @@ if [ -z "$rc" ] && [ "$no_shell" -eq 0 ]; then
 		rc=$HOME/.profile
 		;;
 	esac
+fi
+
+# Before the build, not after it: a damaged block stops the install.
+if [ -n "$rc" ] && [ "$no_shell" -eq 0 ] && [ -f "$rc" ] && ! check_block "$rc"; then
+	die "$rc has a GONE block without one of its markers ('$block_begin', '$block_end'); repair or remove the block, or use --no-shell"
 fi
 
 stage=

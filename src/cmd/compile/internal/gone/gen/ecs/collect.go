@@ -265,6 +265,9 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 	var schema *schemaState
 	if firstSpec != nil {
 		schema = newSchemaState(stateDir(ctx, firstSpec.File), firstSpec.File)
+		if schema.err != nil {
+			sink.Errorf(firstSpec.Pos(), "ecs: cannot read the history of schema versions: %v; repair the file (a merge conflict?), its versions tell old saves from new ones", schema.err)
+		}
 	}
 
 	return &pkgState{

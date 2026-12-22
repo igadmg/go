@@ -182,6 +182,37 @@ func TestCacheOutput(t *testing.T) {
 	}
 }
 
+// Packages whose paths differ only in "/" and "_" have output directories of
+// their own (R49): the second one replaced the output of the first.
+func TestCacheOutputSimilarPaths(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a generator")
+	}
+	root, write, _ := freshModule(t)
+	write("internal/gen/main.go", genFuncSource)
+	write("a/x/ui/ui.go", "package ui\n\nvar X = GenUI()\n")
+	write("a_x/ui/ui.go", "package ui\n\nvar Y = GenUI()\n")
+	write(configFile, `{"output":"cache","generators":[{"name":"x","tool":"./internal/gen"}]}`)
+	d := newFreshDriver(t, root, tempDir(t))
+	if err := d.generate([]string{"./..."}); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, pkg := range []string{"example.com/m/a/x/ui", "example.com/m/a_x/ui"} {
+		real := d.outPath(pkg, "0.gen_x.go")
+		if !fileExists(real) {
+			t.Errorf("%s was not written", real)
+		}
+		if other := seen[real]; other != "" {
+			t.Errorf("%s holds the output of both %s and %s", real, other, pkg)
+		}
+		seen[real] = pkg
+	}
+	if out, err := d.command("build", "-overlay="+d.queryOverlay, "./...").CombinedOutput(); err != nil {
+		t.Errorf("go build with the final overlay: %v\n%s", err, out)
+	}
+}
+
 func TestLoadConfigOutput(t *testing.T) {
 	dir := tempDir(t)
 	for _, tc := range []struct {

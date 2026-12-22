@@ -1,0 +1,18 @@
+// Package comp declares components that package embedded embeds.
+package comp
+
+import "ecs"
+
+type Mana struct {
+	MP int `ecs:"dto"`
+}
+
+// ManaAl is embedded under this name; its DTO is that of Mana.
+type ManaAl = Mana
+
+// Holder makes the package an ECS package: it gets the DTOs.
+type Holder entity {
+	Mana *Mana
+}
+
+type _ ecs.Id

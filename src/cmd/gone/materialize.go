@@ -203,7 +203,7 @@ func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string
 		if err != nil {
 			return nil, err
 		}
-		return &materializedPackage{pkg: p, dir: filepath.Join(root, sanitize(p.ImportPath)), manifest: m}, nil
+		return &materializedPackage{pkg: p, dir: filepath.Join(root, objabi.GonePathName(p.ImportPath)), manifest: m}, nil
 	}
 
 	// The go commands of the goroutines read the driver's GOFLAGS, which
@@ -321,7 +321,7 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked m
 // files blanked (blank, an overlay), as the generators see them: a stale
 // generated file of a dependency must not block its own regeneration.
 func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank string) (materializedManifest, error) {
-	dst := filepath.Join(matRoot, sanitize(p.ImportPath))
+	dst := filepath.Join(matRoot, objabi.GonePathName(p.ImportPath))
 	manifestName := filepath.Join(dst, "materialize.json")
 	gcflags, err := materializeGcflags(p.ImportPath, matRoot)
 	if err != nil {
@@ -336,7 +336,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 			args = append(args, "-overlay="+overlay)
 		}
 		args = append(args,
-			"-o", filepath.Join(objRoot, sanitize(p.ImportPath)+".a"),
+			"-o", filepath.Join(objRoot, objabi.GonePathName(p.ImportPath)+".a"),
 			"-gcflags="+gcflags,
 			p.ImportPath,
 		)
@@ -394,7 +394,7 @@ func materializeGcflags(importPath, matRoot string) (string, error) {
 // reuseMaterialized returns the package p materialized under root by an
 // earlier run. It fails if the manifest or a file it names is missing.
 func reuseMaterialized(p *listPackage, root string) (*materializedPackage, error) {
-	dir := filepath.Join(root, sanitize(p.ImportPath))
+	dir := filepath.Join(root, objabi.GonePathName(p.ImportPath))
 	name := filepath.Join(dir, "materialize.json")
 	data, err := os.ReadFile(name)
 	if err != nil {
@@ -847,10 +847,11 @@ func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) 
 			if err != nil || !strings.HasPrefix(string(data), generatedHeader) {
 				continue
 			}
-			if err := os.MkdirAll(emptyDir, 0o777); err != nil {
+			dir := filepath.Join(emptyDir, objabi.GonePathName(p.ImportPath))
+			if err := os.MkdirAll(dir, 0o777); err != nil {
 				return nil, err
 			}
-			empty := filepath.Join(emptyDir, sanitize(p.ImportPath)+"_"+name)
+			empty := filepath.Join(dir, name)
 			if err := writeAtomic(empty, []byte("package "+p.Name+"\n")); err != nil {
 				return nil, err
 			}

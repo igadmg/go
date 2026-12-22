@@ -14,7 +14,7 @@ import (
 // emitDtos emits the DTOs of the local components.
 func (p *pkgState) emitDtos() error {
 	// DTOs of the local components (D39): what a save writes of them.
-	p.dtos = localDtos(p.structDecl, p.structFile, p.ext, p.sink)
+	p.dtos = localDtos(p.ctx.Files, p.structDecl, p.structFile, p.ext, p.sink)
 	dtoOutputs, err := generateDtos(p.dtos, p.structDecl, p.structFile)
 	if err != nil {
 		return err
