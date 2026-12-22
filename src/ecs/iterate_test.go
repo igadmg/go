@@ -78,6 +78,33 @@ func TestFreeOfBlockInLoop(t *testing.T) {
 	}
 }
 
+// Ref.Defer panics before it calls the Defer of the entity: that one
+// releases what the entity owns, and would run again after the loop.
+func TestDeferOfBlockInLoop(t *testing.T) {
+	s := newStaleStorage(t, 7031, 3)
+	first := s.ForgeBlock(2)
+	for _, stored := range []bool{false, true} {
+		r := MakeRef[sleepThing](first)
+		if stored {
+			r.Id = r.Id.Store()
+		}
+		sleepCalls = nil
+		for range s.EntityIds() {
+			msg := wantPanic(t, "Defer", func() { r.Defer() })
+			if !strings.Contains(msg, "inside a loop over its members") {
+				t.Fatalf("Defer panics with %q", msg)
+			}
+		}
+		if len(sleepCalls) != 0 || !s.IsCurrent(first) {
+			t.Fatalf("stored %v: a refused Defer called %v, block current: %v", stored, sleepCalls, s.IsCurrent(first))
+		}
+	}
+	MakeRef[sleepThing](first).Defer()
+	if want := []string{"Defer"}; !equalCalls(sleepCalls, want) || s.IsCurrent(first) {
+		t.Fatalf("after the loop Defer called %v, block current: %v", sleepCalls, s.IsCurrent(first))
+	}
+}
+
 // A loop inside a loop holds its own block.
 func TestFreeOfBlockInNestedLoops(t *testing.T) {
 	s := MakeBaseStorageWorld(3, 1)

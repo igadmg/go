@@ -194,6 +194,9 @@ func (r *Ref[T]) With(fn func(t T)) bool {
 // released its transient part already: only its persistent part is left to
 // release, then the entity itself. Before D89 a stored entity was not
 // released at all, a leftover of the stored entities kept in a database.
+//
+// Inside a loop over the members of a block, Defer of the block panics, as
+// Free does, before anything is released (D101).
 // TODO(iga): rename to Dispose?
 func (r Ref[T]) Defer() Ref[T] {
 	if r.Id.IsRemote() || !isCurrentId(r.Id) {
@@ -203,6 +206,9 @@ func (r Ref[T]) Defer() Ref[T] {
 	e, ok := r.Load()
 	if !ok {
 		return Ref[T]{}
+	}
+	if b, ok := StorageFor(r.Id.GetWorld(), r.Id.GetType()).(interface{ EcsBase() *BaseStorage }); ok {
+		b.EcsBase().checkNotInLoop(r.Id)
 	}
 	var t any = e
 	if r.Id.IsStored() {

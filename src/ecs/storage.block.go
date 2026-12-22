@@ -163,9 +163,7 @@ func (s *BaseStorage) freeBlock(id Id) int {
 	if b == nil || b.free || n != b.start || id != s.blockId(b, n) {
 		return 0
 	}
-	if s.loops.in(n) != 0 {
-		s.panicFreeInLoop(n)
-	}
+	s.checkNotInLoop(id)
 	length := b.length
 	b.free = true
 	s.releasePage(b)
@@ -244,6 +242,18 @@ func (l *blockLoops) find(start int) (found int) {
 		return p == nil
 	})
 	return found
+}
+
+// checkNotInLoop panics if freeing id, a current id, would free a block that
+// a loop is in. Ref.Defer calls it before the Defer of the entity.
+func (s *BaseStorage) checkNotInLoop(id Id) {
+	if len(s.blocks) == 0 {
+		return
+	}
+	n := int(id.GetId())
+	if b := s.blockAt(n); b != nil && n == b.start && s.loops.in(n) != 0 {
+		s.panicFreeInLoop(n)
+	}
 }
 
 func (s *BaseStorage) panicFreeInLoop(start int) {
