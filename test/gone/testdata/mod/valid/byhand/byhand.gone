@@ -1,0 +1,6 @@
+package byhand
+
+import "ecs"
+
+// The .gone file makes the package one that registers its components.
+var _ ecs.Id

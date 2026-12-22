@@ -226,6 +226,7 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 		}
 		slices.Sort(out.Methods)
 	}
+	_, out.Registered = pkg.Scope().Lookup(name + "_Type").(*types2.Var)
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		var typePkgs []gone.ImportedPackage

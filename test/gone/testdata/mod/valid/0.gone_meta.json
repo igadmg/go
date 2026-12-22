@@ -109,30 +109,228 @@
           "flags": 4
         }
       ]
+    },
+    {
+      "name": "gone.test/demo/valid.Soldier",
+      "local": "Soldier",
+      "storage": "SoldierStorage",
+      "components": [
+        {
+          "field": "Spot",
+          "key": "gone.test/demo/valid.Spot",
+          "type": "*Spot"
+        },
+        {
+          "field": "Health",
+          "key": "gone.test/demo/valid.Health",
+          "type": "*Health"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Stone",
+      "local": "Stone",
+      "storage": "StoneStorage",
+      "components": [
+        {
+          "field": "Spot",
+          "key": "gone.test/demo/valid.Spot",
+          "type": "*Spot"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Tank",
+      "local": "Tank",
+      "storage": "TankStorage",
+      "components": [
+        {
+          "field": "Spot",
+          "key": "gone.test/demo/valid.Spot",
+          "type": "*Spot"
+        },
+        {
+          "field": "Armor",
+          "key": "gone.test/demo/valid.Armor",
+          "type": "*Armor",
+          "supers": [
+            {
+              "key": "gone.test/demo/valid.Health",
+              "path": ".Health"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Turret",
+      "local": "Turret",
+      "storage": "TurretStorage",
+      "components": [
+        {
+          "field": "Angle",
+          "key": "gone.test/demo/valid/byhand.Angle",
+          "type": "*byhand.Angle",
+          "flags": 4
+        },
+        {
+          "field": "Line",
+          "key": "gone.test/demo/valid.Line",
+          "type": "*Line",
+          "flags": 4
+        },
+        {
+          "field": "Aim",
+          "key": "gone.test/demo/valid.Aim",
+          "type": "*Aim",
+          "flags": 4,
+          "supers": [
+            {
+              "key": "gone.test/demo/valid/byhand.Angle",
+              "path": ".Angle"
+            },
+            {
+              "key": "gone.test/demo/valid.Line",
+              "path": ".Line"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/valid.Walker",
+      "local": "Walker",
+      "storage": "WalkerStorage",
+      "components": [
+        {
+          "field": "Place",
+          "key": "gone.test/demo/valid.Place",
+          "type": "*Place",
+          "flags": 4
+        },
+        {
+          "field": "Goal",
+          "key": "gone.test/demo/valid.Goal",
+          "type": "*Goal",
+          "flags": 4,
+          "supers": [
+            {
+              "key": "gone.test/demo/valid.Place",
+              "path": ".Place"
+            }
+          ]
+        }
+      ]
     }
   ],
-  "queries": null,
+  "queries": [
+    {
+      "name": "Bare",
+      "package": "gone.test/demo/valid",
+      "fields": [
+        {
+          "name": "Spot",
+          "key": "gone.test/demo/valid.Spot",
+          "type": "*Spot"
+        },
+        {
+          "name": "Health",
+          "key": "gone.test/demo/valid.Health",
+          "type": "*Health",
+          "flags": 256,
+          "absent": true
+        },
+        {
+          "name": "Armor",
+          "key": "gone.test/demo/valid.Armor",
+          "type": "*Armor",
+          "flags": 128,
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "Goals",
+      "package": "gone.test/demo/valid",
+      "fields": [
+        {
+          "name": "Goal",
+          "key": "gone.test/demo/valid.Goal",
+          "type": "*Goal"
+        }
+      ]
+    },
+    {
+      "name": "Lifeless",
+      "package": "gone.test/demo/valid",
+      "fields": [
+        {
+          "name": "Spot",
+          "key": "gone.test/demo/valid.Spot",
+          "type": "*Spot"
+        },
+        {
+          "name": "_",
+          "key": "gone.test/demo/valid.Health",
+          "type": "*Health",
+          "flags": 256,
+          "absent": true
+        }
+      ]
+    },
+    {
+      "name": "Places",
+      "package": "gone.test/demo/valid",
+      "fields": [
+        {
+          "name": "Place",
+          "key": "gone.test/demo/valid.Place",
+          "type": "*Place"
+        }
+      ]
+    }
+  ],
   "worlds": [
+    {
+      "name": "Field",
+      "entities": [
+        {
+          "field": "Stone",
+          "name": "Stone"
+        },
+        {
+          "field": "Soldier",
+          "name": "Soldier"
+        },
+        {
+          "field": "Tank",
+          "name": "Tank"
+        }
+      ]
+    },
+    {
+      "name": "Fort",
+      "entities": [
+        {
+          "field": "Turret",
+          "name": "Turret"
+        }
+      ]
+    },
     {
       "name": "Map",
       "entities": [
         {
           "field": "Middle",
-          "name": "Middle",
-          "storage_pkg": "",
-          "storage_name": "MiddleStorage"
+          "name": "Middle"
         },
         {
           "field": "Heir",
-          "name": "Heir",
-          "storage_pkg": "",
-          "storage_name": "HeirStorage"
+          "name": "Heir"
         },
         {
           "field": "Heir2",
-          "name": "Heir2",
-          "storage_pkg": "",
-          "storage_name": "Heir2Storage"
+          "name": "Heir2"
         }
       ]
     },
@@ -141,27 +339,28 @@
       "entities": [
         {
           "field": "Heir2",
-          "name": "Heir2",
-          "storage_pkg": "",
-          "storage_name": "Heir2Storage"
+          "name": "Heir2"
         },
         {
           "field": "Loose",
-          "name": "Loose",
-          "storage_pkg": "",
-          "storage_name": "LooseStorage"
+          "name": "Loose"
         },
         {
           "field": "Kept",
-          "name": "Kept",
-          "storage_pkg": "",
-          "storage_name": "KeptStorage"
+          "name": "Kept"
         },
         {
           "field": "Hand",
-          "name": "Hand",
-          "storage_pkg": "",
-          "storage_name": "HandStorage"
+          "name": "Hand"
+        }
+      ]
+    },
+    {
+      "name": "Road",
+      "entities": [
+        {
+          "field": "Walker",
+          "name": "Walker"
         }
       ]
     }

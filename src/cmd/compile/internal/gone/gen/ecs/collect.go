@@ -6,6 +6,8 @@ package ecs
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,6 +41,7 @@ type pkgState struct {
 	componentTypeVars []string
 	descVars          []string
 	dtos              map[string][]dtoField
+	hand              map[string]*handDto // DTOs written by hand (D108)
 	outputs           []gone.Output
 }
 
@@ -289,8 +292,14 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 	// A component with a DTO may be saved by the entities of any package:
 	// Load looks its descriptor up by name (R77).
 	var dtos map[string][]dtoField
+	var hand map[string]*handDto
 	if firstSpec != nil {
-		dtos = localDtos(comps, sink)
+		hand = findHandDtos(ctx.Files)
+		for _, name := range slices.Sorted(maps.Keys(hand)) {
+			hand[name].check(sink)
+			componentNames[name] = true
+		}
+		dtos = localDtos(comps, hand, sink)
 		for name := range dtos {
 			componentNames[name] = true
 		}
@@ -315,6 +324,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		byName:          byName,
 		componentNames:  componentNames,
 		dtos:            dtos,
+		hand:            hand,
 		worldSpecs:      worldSpecs,
 		queries:         queries,
 		firstSpec:       firstSpec,

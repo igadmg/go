@@ -1,12 +1,36 @@
 {
   "types": {
+    "gone.test/demo/valid.Aim": {
+      "version": 1,
+      "hash": "2:4e2a2f8e518c0dd7c013b63823c4409a"
+    },
+    "gone.test/demo/valid.Armor": {
+      "version": 1,
+      "hash": "2:96bc6c3da71a8b3b40c2f2d7a20ea29c"
+    },
+    "gone.test/demo/valid.Bare": {
+      "version": 1,
+      "hash": "2:733764186394e2dafc8348848079eb83"
+    },
     "gone.test/demo/valid.Base": {
       "version": 1,
       "hash": "2:bc16e1eab4b8407011f47960ac1eea19"
     },
+    "gone.test/demo/valid.Goal": {
+      "version": 1,
+      "hash": "2:1560ff63bfcdd955abe04e2807b5ae11"
+    },
+    "gone.test/demo/valid.Goals": {
+      "version": 1,
+      "hash": "2:26d2166f912e1298aa179a9ea1cab010"
+    },
     "gone.test/demo/valid.Hand": {
       "version": 1,
       "hash": "2:a0cb0f088bf77566d9015f522ddd4cce"
+    },
+    "gone.test/demo/valid.Health": {
+      "version": 1,
+      "hash": "2:909c220c99a1d34e132a7acafad841a9"
     },
     "gone.test/demo/valid.Heir": {
       "version": 1,
@@ -19,6 +43,14 @@
     "gone.test/demo/valid.Kept": {
       "version": 1,
       "hash": "2:137e43eb4aeaeb99b5eb8c2a44412393"
+    },
+    "gone.test/demo/valid.Lifeless": {
+      "version": 1,
+      "hash": "2:871787f2b4c281788af557af7a8f4d5e"
+    },
+    "gone.test/demo/valid.Line": {
+      "version": 1,
+      "hash": "2:b7e0f71682093b6e58d637e7dc7e8216"
     },
     "gone.test/demo/valid.Link": {
       "version": 1,
@@ -36,9 +68,41 @@
       "version": 1,
       "hash": "2:bf7bd42c785b706ea100b649ba91ca33"
     },
+    "gone.test/demo/valid.Place": {
+      "version": 1,
+      "hash": "2:a9378f25b5e5e3ec18a9cff6ffc01d01"
+    },
+    "gone.test/demo/valid.Places": {
+      "version": 1,
+      "hash": "2:02c88861ba65351ebbbf83dcd804d01d"
+    },
     "gone.test/demo/valid.SavedLink": {
       "version": 1,
       "hash": "2:c48307241ac0b2d8ce4c278559556ac9"
+    },
+    "gone.test/demo/valid.Soldier": {
+      "version": 1,
+      "hash": "2:7b0c959eeb9bef686d283bf9d6a626c6"
+    },
+    "gone.test/demo/valid.Spot": {
+      "version": 1,
+      "hash": "2:bc1dc1065b13178b25a71b7e17890b50"
+    },
+    "gone.test/demo/valid.Stone": {
+      "version": 1,
+      "hash": "2:91c07dbce1b2a7f30846d24f4cd6371c"
+    },
+    "gone.test/demo/valid.Tank": {
+      "version": 1,
+      "hash": "2:c0e779b089b56ef9ed8d30eff1298ef3"
+    },
+    "gone.test/demo/valid.Turret": {
+      "version": 1,
+      "hash": "2:dd9fb30664debeb96a2d538875910e3d"
+    },
+    "gone.test/demo/valid.Walker": {
+      "version": 1,
+      "hash": "2:792c9a357199db8dee125b8f17115978"
     }
   }
 }

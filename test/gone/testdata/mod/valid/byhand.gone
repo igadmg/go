@@ -1,0 +1,30 @@
+package valid
+
+import (
+	"ecs"
+
+	"gone.test/demo/valid/byhand"
+)
+
+// Line has a ref in an unexported field: its DTO is written by hand (D108).
+type Line struct{ to ecs.Ref[Turret] }
+
+type LineDto struct{ To ecs.Ref[Turret] }
+
+func (l *Line) Dto() LineDto      { return LineDto{l.to} }
+func (l *Line) FromDto(d LineDto) { l.to = d.To }
+
+// Aim embeds a component with such a DTO.
+type Aim struct {
+	byhand.Angle
+	Line
+	Power int `ecs:"dto"`
+}
+
+type Turret entity {
+	Angle *byhand.Angle `ecs:"save"`
+	Line  *Line         `ecs:"save"`
+	Aim   *Aim          `ecs:"save"`
+}
+
+type Fort world { Turret }

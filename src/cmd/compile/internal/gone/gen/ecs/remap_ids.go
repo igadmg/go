@@ -253,6 +253,10 @@ func (p *pkgState) generateRemapIds() (outputs []gone.Output, holdsRefs func(nam
 		}
 	}
 	roots = append(roots, slices.Sorted(maps.Keys(p.events))...)
+	// A DTO written by hand is not made of the fields of its component.
+	for _, name := range slices.Sorted(maps.Keys(p.hand)) {
+		roots = append(roots, name+"Dto")
+	}
 	seen := make(map[string]bool)
 	for _, name := range roots {
 		if !strings.Contains(name, ".") {

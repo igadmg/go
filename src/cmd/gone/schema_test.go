@@ -183,3 +183,43 @@ func TestSchemaOldManifest(t *testing.T) {
 		t.Errorf("after a change: %+v, want version 8 without an old hash", got)
 	}
 }
+
+// D108: the version of a component with a DTO written by hand follows the
+// DTO, not the component.
+func TestSchemaHandDto(t *testing.T) {
+	m := newSchemaModule(t)
+	m.write("hand.go", `package m
+
+type Hand struct{ x, cache int }
+
+type HandDto struct{ X Coord }
+
+type Coord int
+
+func (h *Hand) Dto() HandDto      { return HandDto{Coord(h.x)} }
+func (h *Hand) FromDto(d HandDto) { h.x = int(d.X) }
+`)
+	const name = "example.com/m.Hand"
+	version := m.build()[name].Version
+	if version != 1 {
+		t.Fatalf("version %d, want 1", version)
+	}
+	for _, c := range []struct {
+		what, old, new string
+		bump           bool
+	}{
+		{"a field of the component", "x, cache int", "x, cache, more int", false},
+		{"the type of a DTO field", "type Coord int", "type Coord float64", true},
+		{"a field of the DTO", "struct{ X Coord }", "struct{ X, Y Coord }", true},
+	} {
+		if c.old == "struct{ X Coord }" {
+			m.edit("hand.go", "HandDto{Coord(h.x)}", "HandDto{X: Coord(h.x)}")
+		}
+		m.edit("hand.go", c.old, c.new)
+		got := m.build()[name].Version
+		if want := version + map[bool]int{true: 1}[c.bump]; got != want {
+			t.Errorf("%s: version %d, want %d", c.what, got, want)
+		}
+		version = got
+	}
+}

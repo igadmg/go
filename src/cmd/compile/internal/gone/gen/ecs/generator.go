@@ -6,6 +6,8 @@ package ecs
 
 import (
 	"go/types"
+	"maps"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -69,11 +71,13 @@ func (*Generator) Applicable(files []*syntax.File) bool {
 
 // dtoSpec returns the place of the package-level declarations of a package
 // that has only components for the entities of others (R77): the first struct
-// of a .gone file with a field tagged ecs:"dto", when the package imports ecs. Without
+// of a .gone file with a field tagged ecs:"dto", or else a component of any
+// file with a DTO written by hand (D108), when the package imports ecs. Without
 // the import generated code has no runtime to name; the tags then do nothing,
 // as in a .go file.
 func dtoSpec(files []*syntax.File) *gone.Spec {
 	var found *gone.Spec
+	var source *syntax.File // the first .gone file
 	runtime := false
 	for _, f := range files {
 		if f == nil {
@@ -84,6 +88,9 @@ func dtoSpec(files []*syntax.File) *gone.Spec {
 		}
 		if found != nil || !gone.IsGoneSource(f) {
 			continue
+		}
+		if source == nil {
+			source = f
 		}
 		for _, d := range f.DeclList {
 			td, ok := d.(*syntax.TypeDecl)
@@ -101,8 +108,14 @@ func dtoSpec(files []*syntax.File) *gone.Spec {
 			}
 		}
 	}
-	if !runtime {
+	if !runtime || source == nil {
 		return nil
+	}
+	if found == nil {
+		hand := findHandDtos(files)
+		if names := slices.Sorted(maps.Keys(hand)); len(names) > 0 {
+			return &gone.Spec{File: source, Decl: hand[names[0]].comp}
+		}
 	}
 	return found
 }

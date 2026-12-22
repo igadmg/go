@@ -258,6 +258,9 @@ func isEcsRef(t syntax.Expr, file *syntax.File) bool {
 // embedded through an alias is in the hash of the field (componentFields).
 func (p *pkgState) superHashes(name string, visiting map[string]bool) map[string]typeHash {
 	refs := make(map[string]typeHash)
+	if p.hand[name] != nil {
+		return refs // its DTO is all that is saved
+	}
 	for _, e := range p.comps.embedded(name) {
 		if !e.alias && !imported(e.key) {
 			refs[e.key] = p.componentHash(e.key, visiting)
@@ -273,9 +276,18 @@ func (p *pkgState) componentHash(name string, visiting map[string]bool) typeHash
 	visiting[name] = true
 	defer delete(visiting, name)
 	full := p.pkg + "." + name
-	h := combineHash(descriptorHash(full, kindComponent, p.componentFields(name, visiting)), p.superHashes(name, visiting))
+	h := combineHash(descriptorHash(full, kindComponent, p.savedFields(name, visiting)), p.superHashes(name, visiting))
 	p.hashMemo[name] = h
 	return h
+}
+
+// savedFields returns the fields that the schema hash of the local component
+// name is of: its own, or those of a DTO written by hand.
+func (p *pkgState) savedFields(name string, visiting map[string]bool) []descField {
+	if h := p.hand[name]; h != nil {
+		return p.handFields(h)
+	}
+	return p.componentFields(name, visiting)
 }
 
 // componentFields returns the fields of the local component name with their
@@ -350,7 +362,7 @@ func (p *pkgState) emitComponents() error {
 				}
 				full := p.pkg + "." + name
 				fields := p.componentFields(name, map[string]bool{})
-				entry, hash := schema.add(full, kindComponent, fields, p.superHashes(name, map[string]bool{}))
+				entry, hash := schema.add(full, kindComponent, p.savedFields(name, map[string]bool{}), p.superHashes(name, map[string]bool{}))
 				cd := &componentDesc{name: name, fullName: full, fields: fields, version: entry.Version, hash: hash}
 				p.componentByName[name] = cd
 				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", entry, fields, ""))

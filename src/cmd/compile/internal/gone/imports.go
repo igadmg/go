@@ -132,6 +132,9 @@ type ImportedStruct struct {
 	// and pointer receivers), sorted. A generator checks with them that a
 	// type of another package has a method it calls (D62).
 	Methods []string
+	// Registered reports that the package registers a descriptor of the
+	// type, by which Load finds it: it declares <Name>_Type (D108).
+	Registered bool
 }
 
 // HasMethod reports whether the type declares the method name.

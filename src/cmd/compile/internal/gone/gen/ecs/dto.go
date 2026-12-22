@@ -31,7 +31,7 @@ package ecs
 // in the DTO): the save codec leaves unexported fields out (R43). An
 // embedded type tagged ecs:"dto" that has no DTO is a field like any other
 // (R44). ecs.Id values inside a DTO (ecs.Ref[T]) are packed and re-mapped
-// like any saved id.
+// like any saved id. A DTO may be written by hand too: see handdto.go.
 
 import (
 	"fmt"
@@ -56,13 +56,13 @@ type dtoField struct {
 // localDtos returns the DTO fields of every local struct that has a DTO:
 // one with ecs:"dto" fields or with an embedded component that has a DTO.
 // An embedded imported component counts when its package declares the
-// generated <Name>Dto type.
-func localDtos(comps *components, sink gone.Sink) map[string][]dtoField {
+// <Name>Dto type. The components of hand have their DTO already.
+func localDtos(comps *components, hand map[string]*handDto, sink gone.Sink) map[string][]dtoField {
 	out := make(map[string][]dtoField)
 	done := make(map[string]bool)
 	var visit func(name string, visiting map[string]bool) []dtoField
 	visit = func(name string, visiting map[string]bool) []dtoField {
-		if done[name] || visiting[name] {
+		if done[name] || visiting[name] || hand[name] != nil {
 			return out[name]
 		}
 		td := comps.decl[name]
@@ -95,7 +95,7 @@ func localDtos(comps *components, sink gone.Sink) map[string][]dtoField {
 				// Embedded by value: nested when it has a DTO.
 				var nested syntax.Expr
 				if key := comps.key(f.Type, comps.file[name]); key != "" && !imported(key) {
-					if len(visit(key, visiting)) > 0 {
+					if hand[key] != nil || len(visit(key, visiting)) > 0 {
 						nested = syntax.NewName(f.Pos(), key+"Dto")
 					}
 				} else if comps.ext.hasDto(key) {
@@ -180,8 +180,8 @@ func importQualifier(t syntax.Expr, file *syntax.File, path string) string {
 	return addImport(file, path, "")
 }
 
-// hasDto reports whether the imported component key ("path.Name") has a
-// generated DTO: its package declares the struct type NameDto.
+// hasDto reports whether the imported component key ("path.Name") has a DTO:
+// its package declares the struct type NameDto.
 func (t *importedTypes) hasDto(key string) bool {
 	_, ok := t.structOf(key + "Dto")
 	return ok
@@ -266,21 +266,34 @@ func generateDtos(dtos map[string][]dtoField, comps *components) ([]gone.Output,
 
 // resolveSaved sets the DTO type of every saved column of em. A saved
 // component without a DTO is an error: it would be saved empty.
-func resolveSaved(em *entityMeta, dtos map[string][]dtoField, ext *importedTypes, sink gone.Sink) {
+func (p *pkgState) resolveSaved(em *entityMeta) {
+	ext, sink := p.ext, p.sink
 	for i := range em.components {
 		c := &em.components[i]
 		if !c.save {
 			continue
 		}
 		key := c.key
-		if len(dtos[key]) == 0 && !ext.hasDto(key) {
+		if len(p.dtos[key]) == 0 && p.hand[key] == nil && !ext.hasDto(key) {
 			hint := ""
+			if p.comps.decl[key+"Dto"] != nil {
+				hint = fmt.Sprintf("; a DTO written by hand needs both methods, func (c *%s) Dto() %sDto and func (c *%s) FromDto(d %sDto) (D108)", key, key, key, key)
+			}
 			if path, _, ok := splitKey(key); ok {
 				hint = fmt.Sprintf("; DTOs of package %s are generated if one of its .gone files has such a tag and imports %q", path, runtimePath)
 			}
 			sink.Errorf(em.pos(), "ecs: entity %s saves component %s (ecs:\"save\"), but it has no DTO: tag the fields to save ecs:\"dto\" (D39)%s", em.name, c.expr, hint)
 			c.save = false
 			continue
+		}
+		if path, _, ok := splitKey(key); ok {
+			// Its package registers no descriptor, so Load would not find
+			// the type of the data that Save wrote (D108).
+			if st, ok := ext.structOf(key); ok && !st.Registered {
+				sink.Errorf(em.pos(), "ecs: entity %s saves component %s (ecs:\"save\"), but package %s does not register it, and Load could not read it: add a .gone file that imports %q to the package (D108)", em.name, c.expr, path, runtimePath)
+				c.save = false
+				continue
+			}
 		}
 		c.dto = c.expr + "Dto"
 		// The DTO belongs to the type itself, not to an alias of it.

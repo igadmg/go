@@ -124,3 +124,39 @@ func TestTwoPlaces(t *testing.T) {
 		t.Errorf("%d rows, want one of each query", n)
 	}
 }
+
+// D108: components with DTOs written by hand, of this package and of another
+// one, load again, and the refs in them name the loaded entities.
+func TestHandDto(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	defer ecs.BetweenFrames()()
+	w := NewFort()
+	w.Turret.Free(w.Turret.Make()) // the numbers of the save are others
+	a, b := w.Turret.Make(), w.Turret.Make()
+	a.Angle.Set(125)
+	a.Line.to = b.Ref()
+	a.Aim.Angle.Set(75)
+	a.Aim.Line.to = a.Ref()
+	a.Aim.Power = 3
+	b.Angle.Set(900)
+	b.Line.to = a.Ref()
+	w = reload(t, w, NewFort)
+	n := 0
+	for e := range w.Turret.Enum() {
+		n++
+		other, ok := e.Line.to.Load()
+		if !ok || other.Id == e.Id || other.Angle.Tenths()+e.Angle.Tenths() != 1025 {
+			t.Errorf("%d: the ref names %v, %v", e.Angle.Tenths(), other.Id, ok)
+		}
+		if e.Angle.Tenths() != 125 {
+			continue
+		}
+		self, ok := e.Aim.Line.to.Load()
+		if !ok || self.Id != e.Id || e.Aim.Angle.Tenths() != 75 || e.Aim.Power != 3 {
+			t.Errorf("Aim = %+v", *e.Aim)
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d entities, want 2", n)
+	}
+}

@@ -15,14 +15,14 @@ import (
 // emitEntities emits the storage of every entity, and the interface of an
 // abstract one.
 func (p *pkgState) emitEntities() error {
-	sink, ext, schema := p.sink, p.ext, p.schema
+	sink, schema := p.sink, p.schema
 	for _, em := range p.entities {
 		if em.spec.File == nil {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %q has no source file", em.name)
 			continue
 		}
 		if !em.abstract {
-			resolveSaved(em, p.dtos, ext, sink)
+			p.resolveSaved(em)
 		}
 		alias, ok := gone.CodeAlias(em.spec.File, runtimePath, runtimeName)
 		if !ok {
