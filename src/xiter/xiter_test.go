@@ -304,3 +304,24 @@ func TestCoroutinePush(t *testing.T) {
 		t.Fatalf("Push sum = %d, want 10", got)
 	}
 }
+
+// A window of no elements: one per value, as Chunks does.
+func TestWindowsZero(t *testing.T) {
+	for name, fn := range map[string]func(iter.Seq[int], int) iter.Seq[[]int]{
+		"Windows": Windows[int], "Chunks": Chunks[int],
+	} {
+		n := 0
+		for w := range fn(Of(1, 2, 3), 0) {
+			if len(w) != 0 {
+				t.Errorf("%s(0) yields %v", name, w)
+			}
+			n++
+		}
+		if n != 3 {
+			t.Errorf("%s(0) yields %d slices, want 3", name, n)
+		}
+		for range fn(Of(1, 2, 3), 0) {
+			break
+		}
+	}
+}

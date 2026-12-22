@@ -20,12 +20,11 @@ type pkgState struct {
 	ctx  *gone.Context
 	sink gone.Sink
 
-	structs    map[string]bool // local struct types, the candidate components
-	structDecl map[string]*syntax.TypeDecl
-	structFile map[string]*syntax.File
-	events     map[string]bool // local event types (ecs:"event")
-	ext        *importedTypes
-	supers     map[string][]superRef
+	pkg    string          // the package in full names (packagePath)
+	user   map[string]bool // "Type.Method" the package declares
+	comps  *components
+	events map[string]bool // local event types (ecs:"event")
+	ext    *importedTypes
 
 	entities       []*entityMeta
 	byName         map[string]*entityMeta
@@ -35,7 +34,6 @@ type pkgState struct {
 	firstSpec      *gone.Spec // where package-level declarations go
 	schema         *schemaState
 
-	aliases           map[string]localAlias
 	hashMemo          map[string]typeHash // componentHash
 	componentByName   map[string]*componentDesc
 	componentTypeVars []string
@@ -57,7 +55,6 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 
 	// Components are plain structs. GONE declarations are already lowered by
 	// this point, so scan the syntax tree and exclude entity/query/world names.
-	structs := make(map[string]bool)
 	structDecl := make(map[string]*syntax.TypeDecl)
 	structFile := make(map[string]*syntax.File)
 	for _, f := range ctx.Files {
@@ -70,7 +67,6 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 				continue
 			}
 			if _, ok := td.Type.(*syntax.StructType); ok {
-				structs[td.Name.Value] = true
 				structDecl[td.Name.Value] = td
 				structFile[td.Name.Value] = f
 			}
@@ -79,13 +75,13 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 
 	events := make(map[string]bool)
 	for name, td := range structDecl {
-		if isEventDecl(td) && gone.IsGoneSource(structFile[name]) {
+		if isEventDecl(structFile[name], td) && gone.IsGoneSource(structFile[name]) {
 			events[name] = true
 		}
 	}
 
 	ext := newImportedTypes(ctx.Imports, sink)
-	aliases := localAliases(ctx.Files, structDecl)
+	comps := newComponents(ctx.Files, structDecl, structFile, ext)
 	// componentRef is typeRef with the identity of the component in key: the
 	// type that an alias stands for (R71).
 	componentRef := func(t syntax.Expr, file *syntax.File) (expr, key string, pointer, ok bool) {
@@ -96,15 +92,11 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		if op, isPtr := t.(*syntax.Operation); isPtr {
 			t = op.X
 		}
-		if local, imported := embeddedComponent(t, file, structDecl, aliases, ext); local != "" {
-			key = local
-		} else if imported != "" {
-			key = imported
+		if k := comps.key(t, file); k != "" {
+			key = k
 		}
 		return
 	}
-	supers := componentSupers(structDecl, structFile, ext.supersOf)
-	ext.supers = supers
 	hierarchy := gone.EntityHierarchy(ctx.Specs)
 	entityNames := make(map[string]bool)
 	for _, spec := range ctx.Specs {
@@ -136,13 +128,9 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 					sink.Errorf(f.Pos(), "ecs: entity %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", em.name, f.Name.Value, syntax.String(f.Type))
 					continue
 				}
-				component := structs[key]
-				if strings.Contains(key, ".") {
-					// Imported selector types are assumed to be components; local
-					// names need a struct declaration in this package.
-					component = true
-				}
-				if !component {
+				// Imported selector types are assumed to be components; local
+				// names need a struct declaration in this package.
+				if !imported(key) && structDecl[key] == nil {
 					sink.Errorf(f.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
 					continue
 				}
@@ -150,20 +138,18 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 					sink.Errorf(f.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
 					continue
 				}
-				if !strings.Contains(key, ".") {
+				if !imported(key) {
 					componentNames[key] = true
 				}
-				ext.fill(key)
 				_, spelled, _, _ := typeRef(f.Type, spec.File)
 				pkg, _, _ := splitKey(spelled)
 				own.fields = append(own.fields, entityField{
-					name:      f.Name.Value,
-					expr:      expr,
-					key:       key,
-					pkg:       pkg,
-					pointer:   pointer,
-					component: component,
-					flags:     fieldFlagsAt(spec.Struct, i),
+					name:  f.Name.Value,
+					expr:  expr,
+					key:   key,
+					pkg:   pkg,
+					flags: fieldFlagsAt(spec.Struct, i),
+					pos:   f.Pos(),
 				})
 			}
 		}
@@ -193,7 +179,8 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 			flatten(base, visiting)
 			delete(visiting, em)
 		}
-		flattenEntity(em, own, base, supers, sink)
+		flattenEntity(em, own, base, comps, sink)
+		checkOneComponent(em, base, sink)
 		flattened[em] = true
 		// The storage shape is decided from local syntax (HasStorageInterface):
 		// an abstract field left by an imported base is not seen there.
@@ -205,7 +192,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 			}
 		}
 	}
-	pkgPath := ctx.PkgPath
+	pkg := packagePath(ctx)
 	for _, em := range entities {
 		flatten(em, map[*entityMeta]bool{})
 		if !em.abstract {
@@ -216,17 +203,9 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 				}
 			}
 			buildComponentStorage(em)
-			pkg := pkgPath
-			if pkg == "" && em.spec != nil {
-				pkg = packageName(em.spec)
-			}
 			for i := range em.components {
 				c := &em.components[i]
-				if strings.Contains(c.key, ".") {
-					c.fullName = c.key
-				} else {
-					c.fullName = pkg + "." + c.key
-				}
+				c.fullName = canonicalMetaKey(pkg, c.key)
 			}
 		}
 	}
@@ -282,12 +261,12 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		if spec == nil || spec.Kind != syntax.GoneQuery {
 			continue
 		}
-		fields := queryFields(spec, structs, componentRef, sink)
+		fields := queryFields(spec, structDecl, componentRef, sink)
 		if len(fields) == 0 {
 			continue
 		}
 		for _, f := range fields {
-			if !strings.Contains(f.key, ".") {
+			if !imported(f.key) {
 				componentNames[f.key] = true
 			}
 		}
@@ -311,7 +290,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 	// Load looks its descriptor up by name (R77).
 	var dtos map[string][]dtoField
 	if firstSpec != nil {
-		dtos = localDtos(ctx.Files, structDecl, structFile, ext, sink)
+		dtos = localDtos(comps, sink)
 		for name := range dtos {
 			componentNames[name] = true
 		}
@@ -327,12 +306,11 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 	return &pkgState{
 		ctx:             ctx,
 		sink:            sink,
-		structs:         structs,
-		structDecl:      structDecl,
-		structFile:      structFile,
+		pkg:             pkg,
+		user:            gone.MethodKeys(ctx.Files),
+		comps:           comps,
 		events:          events,
 		ext:             ext,
-		supers:          supers,
 		entities:        entities,
 		byName:          byName,
 		componentNames:  componentNames,
@@ -342,12 +320,11 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		firstSpec:       firstSpec,
 		schema:          schema,
 		hashMemo:        make(map[string]typeHash),
-		aliases:         aliases,
 		componentByName: make(map[string]*componentDesc),
 	}
 }
 
-func queryFields(spec *gone.Spec, structs map[string]bool, componentRef func(syntax.Expr, *syntax.File) (string, string, bool, bool), sink gone.Sink) []queryField {
+func queryFields(spec *gone.Spec, structs map[string]*syntax.TypeDecl, componentRef func(syntax.Expr, *syntax.File) (string, string, bool, bool), sink gone.Sink) []queryField {
 	if spec == nil || spec.Struct == nil {
 		return nil
 	}
@@ -357,7 +334,7 @@ func queryFields(spec *gone.Spec, structs map[string]bool, componentRef func(syn
 			continue
 		}
 		if f.Name == nil {
-			if !isRuntimeMarker(f.Type) {
+			if gone.RuntimeMarker(spec.File, f.Type) == "" {
 				sink.Errorf(f.Pos(), "ecs: query %s embeds %s: a query is not made of other queries or components (D103); list the components as named fields", spec.Name(), syntax.String(f.Type))
 			}
 			continue
@@ -367,7 +344,7 @@ func queryFields(spec *gone.Spec, structs map[string]bool, componentRef func(syn
 			sink.Errorf(f.Pos(), "ecs: query %s field %s: unsupported type %s (use *Struct or *pkg.Struct)", spec.Name(), f.Name.Value, syntax.String(f.Type))
 			continue
 		}
-		if _, local := structs[key]; !local && !strings.Contains(key, ".") {
+		if structs[key] == nil && !imported(key) {
 			sink.Errorf(f.Pos(), "ecs: query %s field %s is not a component", spec.Name(), f.Name.Value)
 			continue
 		}
@@ -376,8 +353,12 @@ func queryFields(spec *gone.Spec, structs map[string]bool, componentRef func(syn
 			sink.Errorf(f.Pos(), "ecs: query %s field %s: virtual and abstract apply to entity fields, not to queries (D35)", spec.Name(), f.Name.Value)
 			continue
 		}
-		if flags&flagAbsent != 0 {
-			sink.Errorf(f.Pos(), "ecs: query %s field %s: ecs:\"absent\" is not implemented (D103): the query would find the entities that have the component", spec.Name(), f.Name.Value)
+		if flags&flagAbsent != 0 && flags&flagOptional != 0 {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s is both ecs:\"absent\" and ecs:\"optional\"", spec.Name(), f.Name.Value)
+			continue
+		}
+		if f.Name.Value == "_" && flags&flagAbsent == 0 {
+			sink.Errorf(f.Pos(), "ecs: query %s: only an ecs:\"absent\" field may be blank", spec.Name())
 			continue
 		}
 		if !pointer {
@@ -385,49 +366,29 @@ func queryFields(spec *gone.Spec, structs map[string]bool, componentRef func(syn
 			sink.Errorf(f.Pos(), "ecs: query %s field %s must be a pointer: *%s", spec.Name(), f.Name.Value, expr)
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, pointer: pointer, flags: flags, optionalGroup: optionalGroupAt(spec.Struct, i)})
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, flags: flags, optionalGroup: optionalGroupAt(spec.Struct, i)})
 	}
 	return fields
 }
 
+// buildComponentStorage gives every field of em its column.
 func buildComponentStorage(em *entityMeta) {
-	byKey := make(map[string]string)
 	used := make(map[string]bool)
 	for i := range em.fields {
 		f := &em.fields[i]
-		if !f.component {
-			continue
-		}
-		if field, ok := byKey[f.key]; ok {
-			f.storage = field
-			continue
-		}
 		base := "comp" + upperCamel(lastTypeName(f.expr))
 		field := base
 		for n := 2; used[field]; n++ {
 			field = base + fmt.Sprint(n)
 		}
 		used[field] = true
-		byKey[f.key] = field
 		f.storage = field
 		em.components = append(em.components, componentMeta{
-			field:    field,
-			expr:     f.expr,
-			typeName: lastTypeName(f.expr),
-			key:      f.key,
+			field: field,
+			expr:  f.expr,
+			key:   f.key,
+			save:  f.save,
 		})
-	}
-	// Two fields of one component type share a column: it is saved if
-	// either of them is ecs:"save".
-	for _, f := range em.fields {
-		if !f.component || !f.save {
-			continue
-		}
-		for i := range em.components {
-			if em.components[i].field == f.storage {
-				em.components[i].save = true
-			}
-		}
 	}
 }
 
@@ -437,7 +398,7 @@ func buildComponentStorage(em *entityMeta) {
 func entityRare(spec *gone.Spec, sink gone.Sink) int {
 	st := spec.Struct
 	for i, f := range st.FieldList {
-		if f == nil || f.Name != nil || !isRuntimeMarker(f.Type) || i >= len(st.TagList) || st.TagList[i] == nil {
+		if f == nil || f.Name != nil || gone.RuntimeMarker(spec.File, f.Type) == "" || i >= len(st.TagList) || st.TagList[i] == nil {
 			continue
 		}
 		raw, err := strconv.Unquote(st.TagList[i].Value)

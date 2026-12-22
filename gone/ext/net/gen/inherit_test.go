@@ -95,7 +95,8 @@ func (u *universe) generate(path, src string) (string, error) {
 	if err != nil {
 		u.t.Fatalf("type check %s: %v\n%s", path, err, src)
 	}
-	return generatePackage(&packagesPackage{Name: pkg.Name(), Types: pkg})
+	out, err := generatePackage(&packagesPackage{Name: pkg.Name(), Types: pkg})
+	return plain(out), err
 }
 
 // gen generates the package path from src, type-checks the result with the
@@ -363,6 +364,11 @@ func TestNameClashes(t *testing.T) {
 			"E.rpc_remote_X: proxy method Remote_E.X clashes with B.rpc_X"},
 		{"proxy reserved", ent("E", "", true) + "func (E) rpc_Call() {}\n",
 			"E.rpc_Call: proxy method Remote_E.Call clashes with net.Remote.Call"},
+		{"digit", ent("E", "", true) + "func (E) rpc_2x() {}\n", `E.rpc_2x: the proxy method cannot be named "2x"`},
+		{"remote digit", ent("E", "", true) + "func (E) rpc_remote_2x() {}\n", `E.rpc_remote_2x: the proxy method cannot be named "2x"`},
+		{"keyword", ent("E", "", true) + "func (E) rpc_type() {}\n", `E.rpc_type: the proxy method cannot be named "type"`},
+		{"no name", ent("E", "", true) + "func (E) rpc_() {}\n", `E.rpc_: the proxy method cannot be named ""`},
+		{"no remote name", ent("E", "", true) + "func (E) rpc_remote_() {}\n", `E.rpc_remote_: the proxy method cannot be named ""`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			u := newUniverse(t)

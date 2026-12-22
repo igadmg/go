@@ -9,15 +9,9 @@ import (
 	"maps"
 	"slices"
 	"sync/atomic"
-	"time"
 
 	"goex/mapsex"
 )
-
-// ECS task used to update bulks of entities
-type TaskI interface {
-	Update(dt time.Duration)
-}
 
 // TaskId uniquely identifies a scheduled Task so it can later be removed
 // via TaskQueue.Unschedule / World.Unschedule. The zero value is never
@@ -34,13 +28,7 @@ func nextTaskId() TaskId {
 // assigned by RegisterPackage). It's how a whole package can be treated as a
 // dependency unit via Task.WallRead/WallBlock without enumerating every type
 // in it. It returns 0 for unknown types.
-//
-// Types built with the legacy encoding, which keeps the package id in the
-// bits above PkgIdMaskShift, report those bits instead.
 func PackageOf(id TypeT) int {
-	if p := int(id >> PkgIdMaskShift); p != 0 {
-		return p
-	}
 	registerMu.Lock()
 	defer registerMu.Unlock()
 	if _, pkg := componentTypeAt(id); pkg != 0 {
@@ -190,22 +178,6 @@ func (t Task) Read(id TypeT) Task {
 // entities/components of type id.
 func (t Task) Block(id TypeT) Task {
 	t.barriers.block[id] = none
-	return t
-}
-
-// Reads declares that the task reads all of the given types.
-func (t Task) Reads(ids ...TypeT) Task {
-	for _, id := range ids {
-		t.barriers.read[id] = none
-	}
-	return t
-}
-
-// Blocks declares that the task writes all of the given types.
-func (t Task) Blocks(ids ...TypeT) Task {
-	for _, id := range ids {
-		t.barriers.block[id] = none
-	}
 	return t
 }
 

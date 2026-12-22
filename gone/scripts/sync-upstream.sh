@@ -16,7 +16,6 @@
 # Usage:
 #   gone/scripts/sync-upstream.sh upstream/release-branch.go1.28          # dry run
 #   gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply  # rebase + test
-#   gone/scripts/sync-upstream.sh --snapshot                              # refresh patch series
 #
 # On --apply the script:
 #   1. refuses to run on a dirty tree;
@@ -36,7 +35,6 @@ lock="$root/gone/upstream.lock"
 usage() {
 	cat >&2 <<EOF
 usage: $0 <new-upstream-ref> [--apply]
-       $0 --snapshot
 EOF
 }
 
@@ -59,7 +57,6 @@ if [ -z "$old_ref" ]; then
 fi
 
 action=dry-run
-snapshot=0
 new_ref=""
 
 while [ $# -gt 0 ]; do
@@ -69,9 +66,6 @@ while [ $# -gt 0 ]; do
 		;;
 	--dry-run)
 		action=dry-run
-		;;
-	--snapshot)
-		snapshot=1
 		;;
 	-h | --help)
 		usage
@@ -92,19 +86,6 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-
-if [ "$snapshot" -eq 1 ] && [ -z "$new_ref" ]; then
-	if ! git -C "$root" rev-parse --verify "$old_ref" >/dev/null 2>&1; then
-		echo "sync-upstream: base ref $old_ref not found" >&2
-		echo "sync-upstream: add the upstream remote and fetch first:" >&2
-		echo "  git remote add upstream https://go.googlesource.com/go" >&2
-		echo "  git fetch upstream --tags" >&2
-		exit 1
-	fi
-	echo "== writing patch snapshot to gone/patches"
-	git -C "$root" format-patch "$old_ref..gone" -o "$root/gone/patches"
-	exit 0
-fi
 
 if [ -z "$new_ref" ]; then
 	usage
@@ -217,6 +198,5 @@ Next steps:
   1. review gone/upstream.lock (rewritten above, not committed);
   2. commit it together with any hook fixes;
   3. tag: git tag -a gone${new_version#go}.0 -m "GONE ${new_version#go}.0 on $new_version";
-     push: git push origin $new_gone gone${new_version#go}.0;
-  4. refresh patches: $root/gone/scripts/sync-upstream.sh --snapshot.
+     push: git push origin $new_gone gone${new_version#go}.0.
 EOF

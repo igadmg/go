@@ -1,0 +1,29 @@
+package valid
+
+import "ecs"
+
+type Place struct {
+	X int `ecs:"dto"`
+}
+
+// Goal is a Place of its own: another component, with its own data.
+type Goal struct {
+	Place `ecs:"dto"`
+}
+
+type Walker entity {
+	Place *Place `ecs:"save"`
+	Goal  *Goal  `ecs:"save"`
+}
+
+type Road world {
+	Walker
+}
+
+type Places query {
+	Place *Place
+}
+
+type Goals query {
+	Goal *Goal
+}

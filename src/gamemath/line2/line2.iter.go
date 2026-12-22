@@ -14,8 +14,10 @@ import (
 	"xiter"
 )
 
-// Bresenham calculates all grid points along a line segment.
-// The yield callback function processes each point. Return false to stop early.
+// Enum yields the points of the line from a to b (Bresenham): a, then a step of
+// 1 along the longer axis each time, with one along the other where the line
+// needs it. The last point is b, or the nearest to it if b is not a whole
+// number of steps away.
 func Enum[T mathex.SignedNumber](a, b vector2.Of[T]) iter.Seq[vector2.Of[T]] {
 	d := a.Sub(b).Abs()
 
@@ -29,14 +31,19 @@ func Enum[T mathex.SignedNumber](a, b vector2.Of[T]) iter.Seq[vector2.Of[T]] {
 	}
 
 	err := d.X - d.Y
+	// Not from d, which may overflow in a small T.
+	steps := int(math.Round(max(
+		math.Abs(float64(b.X)-float64(a.X)),
+		math.Abs(float64(b.Y)-float64(a.Y)))))
 
 	return func(yield func(vector2.Of[T]) bool) {
-		for p := a; ; {
+		err := err
+		for p, i := a, 0; ; i++ {
 			// Send current coordinate to the caller
 			if !yield(p) {
 				return
 			}
-			if p == b {
+			if i >= steps {
 				return
 			}
 

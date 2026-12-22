@@ -7,7 +7,8 @@ import (
 // This file decodes a value without a Go type to decode into (DecodeJson,
 // and a map destination of an interface field). Structs become
 // map[string]any, slices and arrays []any, maps map[any]any (map[string]any
-// when the keys are strings), byte slices []byte; an interface value is
+// when the keys are strings), byte slices []byte, errors their text; an
+// interface value is
 // skipped and becomes nil, since its concrete type is not known here.
 //
 // Every value is read in full, so a value this decoder does not convert is
@@ -76,7 +77,9 @@ func (dec *Decoder) decodeAnyOf(state *decoderState, id typeId) any {
 		copy(b, state.b.Bytes())
 		state.b.Drop(n)
 		return b
-	case tInterface, tError:
+	case tError:
+		return decStringValue(state)
+	case tInterface:
 		dec.ignoreInterface(state)
 		return nil
 	}

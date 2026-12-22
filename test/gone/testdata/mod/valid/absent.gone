@@ -1,0 +1,45 @@
+package valid
+
+import "ecs"
+
+type Spot struct{ X int }
+
+type Health struct {
+	N int `ecs:"a"`
+}
+
+// Armor embeds Health: an entity with it has health.
+type Armor struct{ Health }
+
+type Stone entity {
+	Spot *Spot
+}
+
+type Soldier entity {
+	Spot   *Spot
+	Health *Health
+}
+
+type Tank entity {
+	Spot  *Spot
+	Armor *Armor
+}
+
+type Field world {
+	Stone
+	Soldier
+	Tank
+}
+
+// Lifeless finds what has a place and no health.
+type Lifeless query {
+	Spot *Spot
+	_    *Health `ecs:"absent"`
+}
+
+// Bare is Lifeless with a name for the field that is always nil.
+type Bare query {
+	Spot   *Spot
+	Health *Health `ecs:"absent"`
+	Armor  *Armor  `ecs:"optional"`
+}

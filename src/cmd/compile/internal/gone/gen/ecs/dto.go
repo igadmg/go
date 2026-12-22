@@ -36,6 +36,7 @@ package ecs
 import (
 	"fmt"
 	"go/token"
+	"maps"
 	"slices"
 	"strings"
 
@@ -56,8 +57,7 @@ type dtoField struct {
 // one with ecs:"dto" fields or with an embedded component that has a DTO.
 // An embedded imported component counts when its package declares the
 // generated <Name>Dto type.
-func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, structFile map[string]*syntax.File, ext *importedTypes, sink gone.Sink) map[string][]dtoField {
-	aliases := localAliases(files, structDecl)
+func localDtos(comps *components, sink gone.Sink) map[string][]dtoField {
 	out := make(map[string][]dtoField)
 	done := make(map[string]bool)
 	var visit func(name string, visiting map[string]bool) []dtoField
@@ -65,11 +65,8 @@ func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, str
 		if done[name] || visiting[name] {
 			return out[name]
 		}
-		td := structDecl[name]
-		st, _ := td.Type.(*syntax.StructType)
-		if st == nil {
-			return nil
-		}
+		td := comps.decl[name]
+		st := td.Type.(*syntax.StructType)
 		visiting[name] = true
 		defer delete(visiting, name)
 		var fields []dtoField
@@ -97,17 +94,17 @@ func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, str
 				}
 				// Embedded by value: nested when it has a DTO.
 				var nested syntax.Expr
-				if local, key := embeddedComponent(f.Type, structFile[name], structDecl, aliases, ext); local != "" {
-					if len(visit(local, visiting)) > 0 {
-						nested = syntax.NewName(f.Pos(), local+"Dto")
+				if key := comps.key(f.Type, comps.file[name]); key != "" && !imported(key) {
+					if len(visit(key, visiting)) > 0 {
+						nested = syntax.NewName(f.Pos(), key+"Dto")
 					}
-				} else if ext.hasDto(key) {
+				} else if comps.ext.hasDto(key) {
 					path, typ, _ := splitKey(key)
 					if !token.IsExported(typ) {
 						sink.Errorf(f.Pos(), "ecs: component %s embeds %s, an alias of the unexported %s, whose DTO cannot be named here; export the type (D39)", name, embedded, key)
 						continue
 					}
-					pkg := importQualifier(f.Type, structFile[name], path)
+					pkg := importQualifier(f.Type, comps.file[name], path)
 					nested = syntax.NewSelectorExpr(f.Pos(), syntax.NewName(f.Pos(), pkg), syntax.NewName(f.Pos(), typ+"Dto"))
 				}
 				if nested == nil && flags&flagDto == 0 {
@@ -122,9 +119,9 @@ func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, str
 					continue
 				}
 				if nested != nil {
-					add(f.Pos(), dtoField{name: embedded, dto: dto, typ: syntax.String(nested), nested: true, expr: nested})
+					add(f.Pos(), dtoField{name: embedded, dto: dto, typ: gone.TypeString(nested), nested: true, expr: nested})
 				} else {
-					add(f.Pos(), dtoField{name: embedded, dto: dto, typ: syntax.String(f.Type), expr: f.Type})
+					add(f.Pos(), dtoField{name: embedded, dto: dto, typ: gone.TypeString(f.Type), expr: f.Type})
 				}
 				continue
 			}
@@ -139,7 +136,7 @@ func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, str
 				sink.Errorf(f.Pos(), "ecs: component %s field %s is ecs:\"dto\" but unexported; a save cannot write it (D39)", name, f.Name.Value)
 				continue
 			}
-			add(f.Pos(), dtoField{name: f.Name.Value, dto: f.Name.Value, typ: syntax.String(f.Type), expr: f.Type})
+			add(f.Pos(), dtoField{name: f.Name.Value, dto: f.Name.Value, typ: gone.TypeString(f.Type), expr: f.Type})
 		}
 		if len(fields) > 0 && td.TParamList != nil {
 			sink.Errorf(td.Pos(), "ecs: generic component %s cannot have a DTO (D39)", name)
@@ -153,12 +150,7 @@ func localDtos(files []*syntax.File, structDecl map[string]*syntax.TypeDecl, str
 		out[name] = fields
 		return fields
 	}
-	names := make([]string, 0, len(structDecl))
-	for name := range structDecl {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(comps.decl)) {
 		visit(name, map[string]bool{})
 	}
 	for name, fields := range out {
@@ -188,73 +180,10 @@ func importQualifier(t syntax.Expr, file *syntax.File, path string) string {
 	return addImport(file, path, "")
 }
 
-// localAliases returns the aliases of files that name another type. An alias
-// of a struct type is in structDecl.
-func localAliases(files []*syntax.File, structDecl map[string]*syntax.TypeDecl) map[string]localAlias {
-	out := make(map[string]localAlias)
-	for _, f := range files {
-		if f == nil {
-			continue
-		}
-		for _, d := range f.DeclList {
-			if td, ok := d.(*syntax.TypeDecl); ok && td.Name != nil && td.Alias && len(td.TParamList) == 0 && structDecl[td.Name.Value] == nil {
-				out[td.Name.Value] = localAlias{td.Type, f}
-			}
-		}
-	}
-	return out
-}
-
-// localAlias is the type an alias of the package stands for, in its file.
-type localAlias struct {
-	typ  syntax.Expr
-	file *syntax.File
-}
-
-// embeddedComponent resolves the type t, embedded in a struct of file,
-// through aliases of this and other packages: to the local struct type it
-// names, or to the key ("path.Name") of an imported type.
-func embeddedComponent(t syntax.Expr, file *syntax.File, structDecl map[string]*syntax.TypeDecl, aliases map[string]localAlias, ext *importedTypes) (local, key string) {
-	for range 16 { // Go has no alias cycles; broken code may
-		switch x := unparen(t).(type) {
-		case *syntax.Name:
-			if structDecl[x.Value] != nil {
-				return x.Value, ""
-			}
-			a, ok := aliases[x.Value]
-			if !ok {
-				return "", ""
-			}
-			t, file = a.typ, a.file
-		case *syntax.SelectorExpr:
-			pkg, ok := x.X.(*syntax.Name)
-			if !ok || x.Sel == nil {
-				return "", ""
-			}
-			key := importKey(file, pkg.Value, x.Sel.Value)
-			a, err := ext.aliasOf(key)
-			if err != nil || a == nil {
-				return "", key
-			}
-			t, file = a.typ, a.file
-		default:
-			return "", ""
-		}
-	}
-	return "", ""
-}
-
 // hasDto reports whether the imported component key ("path.Name") has a
 // generated DTO: its package declares the struct type NameDto.
 func (t *importedTypes) hasDto(key string) bool {
-	if t.imports == nil {
-		return false
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return false
-	}
-	_, ok = t.imports.Struct(path, name+"Dto")
+	_, ok := t.structOf(key + "Dto")
 	return ok
 }
 
@@ -308,15 +237,10 @@ func renderDto(pkg string, td *syntax.TypeDecl, name string, fields []dtoField, 
 // generateDtos emits the DTO of every local component that has one, in the
 // file that declares the component, so the DTO's field types need no import
 // the file does not already have.
-func generateDtos(dtos map[string][]dtoField, structDecl map[string]*syntax.TypeDecl, structFile map[string]*syntax.File) ([]gone.Output, error) {
-	names := make([]string, 0, len(dtos))
-	for name := range dtos {
-		names = append(names, name)
-	}
-	slices.Sort(names)
+func generateDtos(dtos map[string][]dtoField, comps *components) ([]gone.Output, error) {
 	var outputs []gone.Output
-	for _, name := range names {
-		file := structFile[name]
+	for _, name := range slices.Sorted(maps.Keys(dtos)) {
+		file := comps.file[name]
 		pkg := "p"
 		if file != nil && file.PkgName != nil {
 			pkg = file.PkgName.Value
@@ -331,7 +255,7 @@ func generateDtos(dtos map[string][]dtoField, structDecl map[string]*syntax.Type
 				return nil, fmt.Errorf("ecs: DTO of %s: %v", name, err)
 			}
 		}
-		decls, err := gone.ParseGenerated(renderDto(pkg, structDecl[name], name, dtos[name], jsonAlias, fmtAlias))
+		decls, err := gone.ParseGenerated(renderDto(pkg, comps.decl[name], name, dtos[name], jsonAlias, fmtAlias))
 		if err != nil {
 			return nil, fmt.Errorf("ecs: generated DTO of %s: %w", name, err)
 		}
@@ -348,22 +272,10 @@ func resolveSaved(em *entityMeta, dtos map[string][]dtoField, ext *importedTypes
 		if !c.save {
 			continue
 		}
-		var key string
-		for _, f := range em.fields {
-			if f.storage == c.field {
-				key = f.key
-				break
-			}
-		}
-		ok := false
-		if strings.Contains(key, ".") {
-			ok = ext.hasDto(key)
-		} else {
-			ok = len(dtos[key]) > 0
-		}
-		if !ok {
+		key := c.key
+		if len(dtos[key]) == 0 && !ext.hasDto(key) {
 			hint := ""
-			if path, _, imported := splitKey(key); imported {
+			if path, _, ok := splitKey(key); ok {
 				hint = fmt.Sprintf("; DTOs of package %s are generated if one of its .gone files has such a tag and imports %q", path, runtimePath)
 			}
 			sink.Errorf(em.pos(), "ecs: entity %s saves component %s (ecs:\"save\"), but it has no DTO: tag the fields to save ecs:\"dto\" (D39)%s", em.name, c.expr, hint)
@@ -372,7 +284,7 @@ func resolveSaved(em *entityMeta, dtos map[string][]dtoField, ext *importedTypes
 		}
 		c.dto = c.expr + "Dto"
 		// The DTO belongs to the type itself, not to an alias of it.
-		if path, name, imported := splitKey(key); imported {
+		if path, name, ok := splitKey(key); ok {
 			if lastTypeName(c.expr) != name || importKey(em.spec.File, strings.TrimSuffix(c.expr, "."+name), name) != key {
 				c.dto = importQualifier(nil, em.spec.File, path) + "." + name + "Dto"
 			}

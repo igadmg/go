@@ -3,17 +3,15 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Global query phase: read 0.gone_meta.json files and generate world query
-# methods and package query registrations for imported queries.
+# Write the output of the global query phase (zz_gone_queries.go: world query
+# methods and registrations of queries from other packages) next to the
+# sources. Modules that plain go build compiles, as those of test/gone/testdata,
+# keep these files in git; the gone driver makes them itself and passes them to
+# go build through an overlay. Run by hand after a change of the entities or
+# queries: test.sh does not call this script.
 #
-# The gone driver runs this phase automatically after materialization and feeds
-# the generated files through an overlay ($GOCACHE/gone/<module>/queries).
-# This script remains for manual runs; it writes next to the sources.
-#
-# Usage: gone/scripts/ecs-querygen.sh [target-root ...]
-# Default targets: test/gone/testdata/ecs-demo and test/gone/testdata/mod.
-#
-# The compiler generates the metadata during a normal GONE build.
+# Usage: gone/scripts/ecs-querygen.sh [module-root ...]
+# Default modules: test/gone/testdata/ecs-demo and test/gone/testdata/mod.
 
 set -eu
 
@@ -29,12 +27,40 @@ if [ "$#" -eq 0 ]; then
 fi
 
 . "$root/gone/scripts/env.sh"
-export GO111MODULE=off
+export GO111MODULE=on
 
-tmp=$(mktemp "${TMPDIR:-/tmp}/gone-querygen.XXXXXX")
-trap 'rm -f "$tmp"' EXIT INT TERM
+# The module is copied: the driver writes its state and the manifest of the
+# editor into the module it works on. In a new cache the generated files are
+# those of this module only, under <module key>/queries, laid out as the
+# packages are.
+work=$(mktemp -d "${TMPDIR:-/tmp}/gone-querygen.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 
-(cd "$root" && "$gobin" build -o "$tmp" ./gone/tools/querygen)
+n=0
 for target in "$@"; do
-	"$tmp" -root "$target"
+	n=$((n + 1))
+	mkdir "$work/$n"
+	cp -R "$target/." "$work/$n/mod"
+	rm -rf "$work/$n/mod/.gone"
+	(
+		cd "$work/$n/mod"
+		GONE_CACHE="$work/$n/cache" "$root/bin/gone$goexe" overlay ./...
+	) >"$work/log" 2>&1 || {
+		cat "$work/log" >&2
+		exit 1
+	}
+	(cd "$target" && find . -name zz_gone_queries.go) >"$work/old"
+	(cd "$work/$n/cache"/*/queries && find . -name zz_gone_queries.go) >"$work/new"
+	# A package that needs no file any more. Other directories, as the output
+	# of ecs-dump.sh, have no .gone files and are left alone.
+	while IFS= read -r f; do
+		grep -qxF "$f" "$work/new" && continue
+		set -- "$target/${f%/*}"/*.gone
+		[ ! -e "$1" ] || rm "$target/$f"
+	done <"$work/old"
+	while IFS= read -r f; do
+		cp "$work/$n/cache"/*/queries/"$f" "$target/$f"
+	done <"$work/new"
+	echo "ecs-querygen.sh: $target: $(grep -c . "$work/new" || true) files"
 done

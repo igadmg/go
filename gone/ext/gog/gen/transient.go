@@ -6,7 +6,8 @@ package gen
 
 import (
 	"go/types"
-	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // Persistent and transient parts, as in gogen-gog.
@@ -47,23 +48,6 @@ func memberModeOf(containerTransient bool, f *field) memberMode {
 	return modeSplit
 }
 
-// ecsTagHas reports word in the ecs tag of a struct tag, which may be a list
-// (`ecs:"archetype, transient"`) or a flow map (`ecs:"component: { transient }"`).
-func ecsTagHas(tag, word string) bool {
-	v, ok := lookupStructTag(tag, "ecs")
-	if !ok {
-		return false
-	}
-	for _, w := range strings.FieldsFunc(v, func(r rune) bool {
-		return r == ',' || r == ':' || r == '{' || r == '}' || r == ' ' || r == '\t' || r == '\n'
-	}) {
-		if w == word {
-			return true
-		}
-	}
-	return false
-}
-
 // isTransientType reports a struct marked transient on its own ecs.MetaTag.
 // The mark is not inherited: an entity derived from a transient base is not
 // transient unless it says so.
@@ -81,7 +65,7 @@ func isTransientType(t types.Type) bool {
 		if !f.Embedded() {
 			continue
 		}
-		if n, ok := types.Unalias(f.Type()).(*types.Named); ok && n.Obj().Name() == "MetaTag" && ecsTagHas(st.Tag(i), "transient") {
+		if n, ok := types.Unalias(f.Type()).(*types.Named); ok && n.Obj().Name() == "MetaTag" && codegen.EcsTagHas(st.Tag(i), "transient") {
 			return true
 		}
 	}
@@ -93,7 +77,7 @@ func isTransientType(t types.Type) bool {
 // it owns. A transient entity is not stored: its owner's Store releases it
 // and Restore makes and initializes it again, as for a ref tagged transient.
 func fieldTransient(f *field) bool {
-	if f.viaTransient || ecsTagHas(f.tag, "transient") {
+	if f.viaTransient || codegen.EcsTagHas(f.tag, "transient") {
 		return true
 	}
 	if o, ok := ownedRefOf(f); ok && isTransientType(o.entity) {
@@ -319,8 +303,8 @@ func splitParams(calls []call, exposed []param) (pp, tp []param) {
 
 // ecsQual returns the qualifier of package ecs in p's file.
 func ecsQual(p *printer) string {
-	if pkg := findEcs(p.pkg); pkg != nil {
-		return p.qualify(pkg)
+	if pkg := findEcs(p.Pkg()); pkg != nil {
+		return p.Qualify(pkg)
 	}
 	return "ecs"
 }

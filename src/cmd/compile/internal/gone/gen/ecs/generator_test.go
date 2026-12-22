@@ -285,7 +285,7 @@ type AnyQuery query {
 	matches := func(name string) map[string]queryMatch {
 		qm := find(name)
 		out := map[string]queryMatch{}
-		for _, m := range matchQuery(qm.spec, qm.fields, p.entities, p.supers, sink) {
+		for _, m := range p.matchQuery(qm) {
 			out[m.entity.name] = m
 		}
 		return out
@@ -295,11 +295,11 @@ type AnyQuery query {
 	if len(opt) != 3 {
 		t.Fatalf("OptionalQuery matched %d entities, want 3 (every entity with Pos)", len(opt))
 	}
-	if opt["WithName"].exprs[1] != "e.Name" {
-		t.Errorf("WithName.Name expr = %q", opt["WithName"].exprs[1])
+	if opt["WithName"].Exprs[1] != "e.Name" {
+		t.Errorf("WithName.Name expr = %q", opt["WithName"].Exprs[1])
 	}
-	if opt["Plain"].exprs[1] != "" || opt["Plain"].fields[1] != "" {
-		t.Errorf("Plain should have a nil Name: fields=%q exprs=%q", opt["Plain"].fields[1], opt["Plain"].exprs[1])
+	if opt["Plain"].Exprs[1] != "" || opt["Plain"].Fields[1] != "" {
+		t.Errorf("Plain should have a nil Name: fields=%q exprs=%q", opt["Plain"].Fields[1], opt["Plain"].Exprs[1])
 	}
 
 	any := matches("AnyQuery")
@@ -309,7 +309,7 @@ type AnyQuery query {
 	if _, ok := any["Plain"]; ok {
 		t.Error("Plain has neither Name nor Extra and must not match the optional group")
 	}
-	if any["WithName"].exprs[1] == "" || any["WithExtra"].exprs[2] == "" {
-		t.Errorf("group fields were not filled: WithName=%q WithExtra=%q", any["WithName"].exprs[1], any["WithExtra"].exprs[2])
+	if any["WithName"].Exprs[1] == "" || any["WithExtra"].Exprs[2] == "" {
+		t.Errorf("group fields were not filled: WithName=%q WithExtra=%q", any["WithName"].Exprs[1], any["WithExtra"].Exprs[2])
 	}
 }

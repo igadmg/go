@@ -141,18 +141,44 @@ func TestIdRemapIdentity(t *testing.T) {
 	w := RegisterWorld("example.test/remapid.W")
 
 	m := NewIdRemap(SavedTypeIds(), SavedWorldIds())
-	if !m.IsIdentity() {
-		t.Fatal("tables of the running process do not give the identity")
-	}
 	id := MakeIdGenWorld(1, a.Id, w, 1, 0).Allocate()
 	if got := m.Id(id); got != id {
 		t.Fatalf("identity Id(%v) = %v", id, got)
 	}
 
 	var nilRemap *IdRemap
+	if !nilRemap.IsIdentity() || !nilRemap.OrLocal().IsIdentity() {
+		t.Fatal("a mapping without tables is not the identity")
+	}
 	vals := []Id{id}
 	RemapLoaded(vals, nilRemap)
 	if vals[0] != id {
 		t.Fatal("nil remap changed an id")
+	}
+}
+
+// An id of a type or world that the tables of the save do not name comes
+// from no Save. It became InvalidId only if some other id moved: with every
+// id in its place it was let through and named whatever has its numbers in
+// this process (R91).
+func TestIdRemapUnknownIdInUnmovedTables(t *testing.T) {
+	var a, b TypeId
+	a.Name, b.Name = "example.test/remapunknown.A", "example.test/remapunknown.B"
+	RegisterPackage("example.test/remapunknown", []*TypeId{&a, &b}, nil)
+	w := RegisterWorld("example.test/remap.World")
+	m := NewIdRemap([]SaveTypeId{{Name: a.Name, Id: a.Id}}, []SaveWorldId{{Name: "example.test/remap.World", Id: w}})
+
+	known := MakeIdGenWorld(1, a.Id, w, 1, 0).Allocate()
+	if got := m.Id(known); got != known {
+		t.Errorf("Id(%v) = %v, want it unchanged", known, got)
+	}
+	vals := []Id{
+		MakeIdGenWorld(1, b.Id, w, 1, 0).Allocate(),
+		MakeIdGenWorld(1, a.Id, w+1, 1, 0).Allocate(),
+	}
+	for _, id := range vals {
+		if got := m.Id(id); got != InvalidId {
+			t.Errorf("Id(%v) = %v, want InvalidId", id, got)
+		}
 	}
 }

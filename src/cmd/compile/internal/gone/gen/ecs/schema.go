@@ -136,7 +136,7 @@ func hashFields(name string, kind uint8, fields []descField, typ func(descField)
 	for _, f := range fields {
 		writeSchemaString(h, f.name)
 		writeSchemaString(h, typ(f))
-		binary.LittleEndian.PutUint32(b[:4], f.flags&^schemaCodegenFlags)
+		binary.LittleEndian.PutUint32(b[:4], f.flags&^(schemaCodegenFlags|f.inherited))
 		h.Write(b[:4])
 	}
 	var out [16]byte

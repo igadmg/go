@@ -28,6 +28,21 @@ rc=
 no_shell=0
 quiet=0
 
+block_begin='# >>> gone >>>'
+block_end='# <<< gone <<<'
+
+# strip_block prints a shell init file without the GONE block. The block must
+# have both its markers: without the end marker the rest of the file would
+# go with it (R52); then the status is not 0.
+strip_block() {
+	awk -v b="$block_begin" -v e="$block_end" '
+		$0 == b { if (skip) bad = 1; skip = 1; next }
+		$0 == e { if (!skip) bad = 1; skip = 0; next }
+		!skip { print }
+		END { exit skip || bad ? 3 : 0 }
+	' "$1"
+}
+
 usage() {
 	sed -n '/^# Usage:/,/^#   -h/s/^# \{0,1\}//p' "$0"
 }
@@ -128,16 +143,9 @@ fi
 if [ -n "$rc" ] && [ "$no_shell" -eq 0 ] && [ -f "$rc" ]; then
 	tmp=$(mktemp "${TMPDIR:-/tmp}/gone-rc.XXXXXX") ||
 		die "cannot create a temporary file"
-	if ! awk -v b='# >>> gone >>>' -v e='# <<< gone <<<' '
-		$0 == b { if (skip) bad = 1; skip = 1; next }
-		$0 == e { if (!skip) bad = 1; skip = 0; next }
-		!skip { print }
-		END { exit skip || bad ? 3 : 0 }
-	' "$rc" >"$tmp"; then
+	if ! strip_block "$rc" >"$tmp"; then
 		rm -f "$tmp"
-		# Without the end marker the rest of the file would go with the
-		# block (R52): nothing is removed.
-		die "$rc: cannot read it, or its GONE block lacks one of its markers ('# >>> gone >>>', '# <<< gone <<<'); repair or remove the block, or use --no-shell"
+		die "$rc: cannot read it, or its GONE block lacks one of its markers ('$block_begin', '$block_end'); repair or remove the block, or use --no-shell"
 	fi
 	# cat into the original keeps its ownership, mode and a symlinked rc.
 	cat "$tmp" >"$rc" || {

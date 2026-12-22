@@ -28,6 +28,10 @@ type descField struct {
 	typ   string // as declared
 	flags uint32
 
+	// inherited are the flags among flags that the base entity declares, not
+	// this one: the schema hash is of what is declared.
+	inherited uint32
+
 	// data identifies the type in the schema hash (D102): what a save
 	// writes for a saved field, the canonical type name for another one.
 	// "" stands for typ.
@@ -141,25 +145,31 @@ func fieldTypeString(expr string, pointer bool) string {
 // componentData returns descField.data of a field of entity or query type
 // expr that holds the component key: its full name, the same under every
 // import name.
-func componentData(ctx *gone.Context, spec *gone.Spec, key string, pointer bool) string {
-	if !strings.Contains(key, ".") {
-		key = packageFullName(ctx, spec) + "." + key
-	}
-	return fieldTypeString(key, pointer)
+func componentData(pkg, key string) string {
+	return "*" + canonicalMetaKey(pkg, key)
 }
 
-func entityDescFields(ctx *gone.Context, em *entityMeta) []descField {
+func entityDescFields(pkg string, em *entityMeta) []descField {
 	fields := make([]descField, 0, len(em.fields))
 	for _, f := range em.fields {
-		fields = append(fields, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags, data: componentData(ctx, em.spec, f.key, f.pointer)})
+		d := descField{name: f.name, typ: "*" + f.expr, flags: f.flags, data: componentData(pkg, f.key)}
+		if f.save {
+			d.inherited = flagSave &^ f.flags
+			d.flags |= flagSave
+		}
+		fields = append(fields, d)
 	}
 	return fields
 }
 
-func queryDescFields(ctx *gone.Context, spec *gone.Spec, fields []queryField) []descField {
+func queryDescFields(pkg string, fields []queryField) []descField {
 	out := make([]descField, 0, len(fields))
 	for _, f := range fields {
-		out = append(out, descField{name: f.name, typ: fieldTypeString(f.expr, f.pointer), flags: f.flags, data: componentData(ctx, spec, f.key, f.pointer)})
+		d := descField{name: f.name, typ: "*" + f.expr, flags: f.flags, data: componentData(pkg, f.key)}
+		if f.optionalGroup != "" {
+			d.data += " optional: " + f.optionalGroup
+		}
+		out = append(out, d)
 	}
 	return out
 }
@@ -200,7 +210,7 @@ func componentDescFields(td *syntax.TypeDecl, file *syntax.File) []descField {
 		// An embedded ecs.MetaTag only marks the declaration: it holds no
 		// data and is never saved, so it is not part of the descriptor or
 		// the schema hash. Writing or removing it changes no version.
-		if f.Name == nil && isMetaTag(f.Type) {
+		if f.Name == nil && gone.RuntimeMarker(file, f.Type) == "MetaTag" {
 			continue
 		}
 		// Every other field takes part in the schema hash, including embedded
@@ -244,17 +254,14 @@ func isEcsRef(t syntax.Expr, file *syntax.File) bool {
 }
 
 // superHashes returns the hashes of the local components that the component
-// name embeds: a change in a base component bumps its subclasses (D35).
+// name embeds: a change in a base component bumps its subclasses (D35). One
+// embedded through an alias is in the hash of the field (componentFields).
 func (p *pkgState) superHashes(name string, visiting map[string]bool) map[string]typeHash {
-	var refs map[string]typeHash
-	for _, r := range p.supers[name] {
-		if p.structDecl[r.key] == nil || strings.Count(r.path, ".") != 1 {
-			continue // imported, or not a direct embedding
+	refs := make(map[string]typeHash)
+	for _, e := range p.comps.embedded(name) {
+		if !e.alias && !imported(e.key) {
+			refs[e.key] = p.componentHash(e.key, visiting)
 		}
-		if refs == nil {
-			refs = make(map[string]typeHash)
-		}
-		refs[r.key] = p.componentHash(r.key, visiting)
 	}
 	return refs
 }
@@ -265,7 +272,7 @@ func (p *pkgState) componentHash(name string, visiting map[string]bool) typeHash
 	}
 	visiting[name] = true
 	defer delete(visiting, name)
-	full := packageFullName(p.ctx, p.firstSpec) + "." + name
+	full := p.pkg + "." + name
 	h := combineHash(descriptorHash(full, kindComponent, p.componentFields(name, visiting)), p.superHashes(name, visiting))
 	p.hashMemo[name] = h
 	return h
@@ -274,7 +281,7 @@ func (p *pkgState) componentHash(name string, visiting map[string]bool) typeHash
 // componentFields returns the fields of the local component name with their
 // data for the schema hash (D102).
 func (p *pkgState) componentFields(name string, visiting map[string]bool) []descField {
-	td, file := p.structDecl[name], p.structFile[name]
+	td, file := p.comps.decl[name], p.comps.file[name]
 	fields := componentDescFields(td, file)
 	types, ok := p.ctx.Imports.(gone.Shapes)
 	if !ok {
@@ -283,7 +290,7 @@ func (p *pkgState) componentFields(name string, visiting map[string]bool) []desc
 	shapes := types.FieldShapes(name)
 	n := 0
 	for i, f := range td.Type.(*syntax.StructType).FieldList {
-		if f == nil || f.Name == nil && isMetaTag(f.Type) {
+		if f == nil || f.Name == nil && gone.RuntimeMarker(file, f.Type) == "MetaTag" {
 			continue // as in componentDescFields
 		}
 		d := &fields[n]
@@ -298,8 +305,8 @@ func (p *pkgState) componentFields(name string, visiting map[string]bool) []desc
 			continue
 		}
 		// An embedded component is saved as its DTO.
-		if local, key := embeddedComponent(f.Type, file, p.structDecl, p.aliases, p.ext); local != "" {
-			h := p.componentHash(local, visiting)
+		if key := p.comps.key(f.Type, file); key != "" && !imported(key) {
+			h := p.componentHash(key, visiting)
 			d.data = hex.EncodeToString(h.sum[:])
 		} else if p.ext.hasDto(key) {
 			if shape, ok := types.Shape(cutKey(key + "Dto")); ok {
@@ -319,8 +326,7 @@ func cutKey(key string) (path, name string) {
 // emitComponents emits the descriptors and type ids of the local
 // components.
 func (p *pkgState) emitComponents() error {
-	ctx, sink := p.ctx, p.sink
-	structDecl := p.structDecl
+	sink := p.sink
 	componentNames, firstSpec, schema := p.componentNames, p.firstSpec, p.schema
 	if len(componentNames) > 0 {
 		names := make([]string, 0, len(componentNames))
@@ -338,11 +344,11 @@ func (p *pkgState) emitComponents() error {
 			fmt.Fprintf(&b, "package %s\n\n", packageName(outSpec))
 			gone.Line(&b, outSpec.Pos())
 			for _, name := range names {
-				td := structDecl[name]
+				td := p.comps.decl[name]
 				if td == nil {
 					continue
 				}
-				full := packageFullName(ctx, outSpec) + "." + name
+				full := p.pkg + "." + name
 				fields := p.componentFields(name, map[string]bool{})
 				entry, hash := schema.add(full, kindComponent, fields, p.superHashes(name, map[string]bool{}))
 				cd := &componentDesc{name: name, fullName: full, fields: fields, version: entry.Version, hash: hash}

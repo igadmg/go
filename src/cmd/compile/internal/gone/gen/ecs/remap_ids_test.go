@@ -632,8 +632,7 @@ type Box entity { H *Holder }
 	}
 }
 
-// namedImports adds gone.NamedTypes to fakeImports, as the compiler's
-// imports have it.
+// namedImports is fakeImports with other named types.
 type namedImports struct {
 	fakeImports
 	named map[string]gone.ImportedNamed

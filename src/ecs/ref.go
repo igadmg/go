@@ -6,9 +6,8 @@ package ecs
 
 import (
 	"iter"
+	"slices"
 )
-
-const PkgIdMaskShift = 32 - 8
 
 type HasTypeId interface {
 	TypeId() TypeT
@@ -197,6 +196,9 @@ func (r *Ref[T]) With(fn func(t T)) bool {
 //
 // Inside a loop over the members of a block, Defer of the block panics, as
 // Free does, before anything is released (D101).
+//
+// While the Defer method of an entity runs, Defer of a ref to that entity
+// does nothing: of two entities that own each other each is released once.
 // TODO(iga): rename to Dispose?
 func (r Ref[T]) Defer() Ref[T] {
 	if r.Id.IsRemote() || !isCurrentId(r.Id) {
@@ -207,8 +209,15 @@ func (r Ref[T]) Defer() Ref[T] {
 	if !ok {
 		return Ref[T]{}
 	}
-	if b, ok := StorageFor(r.Id.GetWorld(), r.Id.GetType()).(interface{ EcsBase() *BaseStorage }); ok {
-		b.EcsBase().checkNotInLoop(r.Id)
+	id := r.Id.Restore() // the storage keeps ids without the stored flag
+	if s, ok := StorageFor(id.GetWorld(), id.GetType()).(interface{ EcsBase() *BaseStorage }); ok {
+		b := s.EcsBase()
+		b.checkNotInLoop(id)
+		if slices.Contains(b.deferring, id) {
+			return Ref[T]{}
+		}
+		b.deferring = append(b.deferring, id)
+		defer func() { b.deferring = b.deferring[:len(b.deferring)-1] }()
 	}
 	var t any = e
 	if r.Id.IsStored() {
@@ -224,7 +233,7 @@ func (r Ref[T]) Defer() Ref[T] {
 		di.Defer()
 	}
 
-	e.EcsRelease(r.Id.Restore()) // the storage keeps ids without the stored flag
+	e.EcsRelease(id)
 
 	return Ref[T]{}
 }

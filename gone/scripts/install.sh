@@ -5,12 +5,12 @@
 #
 # Install GONE as a self-contained toolchain, so the checkout can be moved or
 # removed after the install. The distribution gets its own GOROOT with bin/,
-# pkg/, src/, lib/ and gone/ (querygen and gone.ext are runtime parts of the
-# toolchain). In a checkout, building uses the regular rebuild.sh (--no-build
-# installs what is already in bin/ and pkg/) and gone/tools/gonedist stages
-# the files a distribution has: the tracked tree, not the checkout's build
-# outputs. Run from an unpacked GONE archive (gonedist, see
-# gone/doc/16.install.md), it installs that tree as it is.
+# pkg/, src/, lib/ and gone/ (gone.ext is a runtime part of the toolchain).
+# In a checkout, building uses the regular rebuild.sh (--no-build installs
+# what is already in bin/ and pkg/) and gone/tools/gonedist stages the files a
+# distribution has: the tracked tree, not the checkout's build outputs. Run
+# from an unpacked GONE archive (gonedist, see gone/doc/16.install.md), it
+# installs that tree as it is.
 #
 # The default prefix is $HOME/.local/share/gone. The installer also adds
 # GOROOT and the prefix's bin/ to the shell init file. No root is needed and
@@ -135,7 +135,8 @@ esac
 if [ -e "$prefix" ]; then
 	[ -d "$prefix" ] || die "$prefix exists and is not a directory"
 	[ -L "$prefix" ] && die "$prefix is a symlink; choose the real path"
-	[ -f "$prefix/.gone-install" ] ||
+	_files=$(ls -A "$prefix") || die "cannot read $prefix"
+	[ -z "$_files" ] || [ -f "$prefix/.gone-install" ] ||
 		die "$prefix is not empty and was not installed by this script; use --prefix to choose another directory"
 fi
 
@@ -162,18 +163,24 @@ shell_quote() {
 block_begin='# >>> gone >>>'
 block_end='# <<< gone <<<'
 
-# remove_block takes the GONE block out of a shell init file. The block must
+# strip_block prints a shell init file without the GONE block. The block must
 # have both its markers: without the end marker the rest of the file would
-# go with it (R52). The file is then left as it is.
-remove_block() {
-	_rb_file=$1
-	_rb_tmp=$(mktemp "${TMPDIR:-/tmp}/gone-rc.XXXXXX") || return 1
-	if ! awk -v b="$block_begin" -v e="$block_end" '
+# go with it (R52); then the status is not 0.
+strip_block() {
+	awk -v b="$block_begin" -v e="$block_end" '
 		$0 == b { if (skip) bad = 1; skip = 1; next }
 		$0 == e { if (!skip) bad = 1; skip = 0; next }
 		!skip { print }
 		END { exit skip || bad ? 3 : 0 }
-	' "$_rb_file" >"$_rb_tmp"; then
+	' "$1"
+}
+
+# remove_block takes the GONE block out of a shell init file. A file with a
+# damaged block is left as it is.
+remove_block() {
+	_rb_file=$1
+	_rb_tmp=$(mktemp "${TMPDIR:-/tmp}/gone-rc.XXXXXX") || return 1
+	if ! strip_block "$_rb_file" >"$_rb_tmp"; then
 		rm -f "$_rb_tmp"
 		return 1
 	fi
@@ -183,14 +190,6 @@ remove_block() {
 		return 1
 	fi
 	rm -f "$_rb_tmp"
-}
-
-check_block() {
-	awk -v b="$block_begin" -v e="$block_end" '
-		$0 == b { if (skip) bad = 1; skip = 1 }
-		$0 == e { if (!skip) bad = 1; skip = 0 }
-		END { exit skip || bad ? 3 : 0 }
-	' "$1"
 }
 
 add_shell_block() {
@@ -232,7 +231,7 @@ if [ -z "$rc" ] && [ "$no_shell" -eq 0 ]; then
 fi
 
 # Before the build, not after it: a damaged block stops the install.
-if [ -n "$rc" ] && [ "$no_shell" -eq 0 ] && [ -f "$rc" ] && ! check_block "$rc"; then
+if [ -n "$rc" ] && [ "$no_shell" -eq 0 ] && [ -f "$rc" ] && ! strip_block "$rc" >/dev/null; then
 	die "$rc has a GONE block without one of its markers ('$block_begin', '$block_end'); repair or remove the block, or use --no-shell"
 fi
 
@@ -307,8 +306,8 @@ if [ "$from_dist" -eq 1 ]; then
 		rm -f "$stage/bin/gonepls" "$stage/bin/gonepls.exe"
 	fi
 else
-	# The same tree a binary distribution of Go ships, plus gone/: querygen
-	# and gone.ext are loaded from GOROOT at build time. gonedist copies the
+	# The same tree a binary distribution of Go ships, plus gone/: gone.ext
+	# is loaded from GOROOT at build time. gonedist copies the
 	# files git tracks (not the submodules), the files cmd/dist generates,
 	# and the binaries this checkout built; ignored outputs such as .gone/
 	# manifests or test binaries stay behind.

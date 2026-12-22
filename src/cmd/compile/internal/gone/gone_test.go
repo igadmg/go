@@ -551,6 +551,23 @@ func TestLowerKeepsExistingMarkers(t *testing.T) {
 	}
 }
 
+// The tag keeps its other keys, and only the markers of package ecs count:
+// a component that is named Query in another package is not one (R100).
+func TestLowerMarkers(t *testing.T) {
+	_, _, s := lowerOne(t, "package p\n\nimport (\n\t\"ecs\"\n\t\"q\"\n)\n\ntype X query {\n\tecs.MetaTag `json:\"-\" ecs:\"custom\" gog:\"a:\\\"b\\\"\"`\n\tq.Query\n}\n")
+	st := s.Struct
+	if want := "`ecs:\"query, custom\" json:\"-\" gog:\"a:\\\"b\\\"\"`"; !slices.ContainsFunc(st.TagList, func(l *syntax.BasicLit) bool { return l != nil && l.Value == want }) {
+		t.Errorf("tags are %v, want %s", st.TagList, want)
+	}
+	var types []string
+	for _, f := range st.FieldList {
+		types = append(types, syntax.String(f.Type))
+	}
+	if want := []string{"ecs.Query", "ecs.MetaTag", "q.Query"}; !slices.Equal(types, want) {
+		t.Errorf("fields are %v, want %v", types, want)
+	}
+}
+
 func TestDumpSchema(t *testing.T) {
 	f := mustParse(t, "package p\n\ntype X entity {\n\tA int\n\tB *Y `tag`\n}\n")
 	p := NewPlan([]*syntax.File{f})
@@ -971,22 +988,21 @@ type (
 
 const Single = 3
 `
-	f, err := syntax.Parse(syntax.NewFileBase("g.go"), strings.NewReader(src), nil, nil, syntax.CheckBranches)
+	f, err := syntax.Parse(syntax.NewFileBase("g.go"), strings.NewReader(src), nil, nil, syntax.CheckBranches|syntax.SaveComments)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var b strings.Builder
-	if err := writeMaterializedFile(&b, f, nil); err != nil {
+	out, err := materializedFile(f, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	out := b.String()
 	if _, err := parser.ParseFile(token.NewFileSet(), "g.go", out, 0); err != nil {
 		t.Fatalf("materialized file is not valid Go: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"const (\nNone Opt = iota\nSome\n)\n",
-		"var (\nA = fmt.Sprint(Some)\nB = strings.ToUpper(A)\n)\n",
-		"type (\nT1 int\nT2 = T1\n)\n",
+		"const (\n// None is no option.\n//line g.go:13\nNone Opt = iota\n//line g.go:14\nSome\n)\n",
+		"var (\n//line g.go:18\nA = fmt.Sprint(Some)\n//line g.go:19\nB = strings.ToUpper(A)\n)\n",
+		"type (\n//line g.go:23\nT1 int\n//line g.go:24\nT2 = T1\n)\n",
 		"\nconst Single = 3\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -1013,11 +1029,10 @@ func TestWriteMaterializedGeneratedLine(t *testing.T) {
 	d.SetPos(entity.Pos())
 	f.DeclList = append(f.DeclList, d)
 
-	var b strings.Builder
-	if err := writeMaterializedFile(&b, f, nil); err != nil {
+	out, err := materializedFile(f, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	out := b.String()
 	want := fmt.Sprintf("//line g.gone.gen.go:%d:%d\nfunc (X) Get() int", entity.Pos().RelLine(), entity.Pos().RelCol())
 	if !strings.Contains(out, want) {
 		t.Errorf("materialized file lacks %q:\n%s", want, out)
@@ -1050,11 +1065,10 @@ func TestWriteMaterializedFieldLine(t *testing.T) {
 	}
 	f.DeclList = append(f.DeclList, decls...)
 
-	var out strings.Builder
-	if err := writeMaterializedFile(&out, f, map[syntax.Decl]bool{decls[0]: true}); err != nil {
+	got, err := materializedFile(f, map[syntax.Decl]bool{decls[0]: true})
+	if err != nil {
 		t.Fatal(err)
 	}
-	got := out.String()
 	if want := "\n//line g.gone.gen.go:6:2\nfunc (x X) Player() int"; !strings.Contains(got, want) {
 		t.Errorf("materialized file lacks %q:\n%s", want, got)
 	}

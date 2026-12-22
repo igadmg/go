@@ -297,11 +297,16 @@ func MergeFunc[T any](seq1, seq2 iter.Seq[T], compare func(T, T) int) iter.Seq[T
 // next, so it should not be held onto after each iteration has ended.
 // [Map] and [slices.Clone] may come in handy for dealing with
 // situations where this is necessary.
+//
+// If n is 0, the yielded slices are empty, one for every value of seq.
 func Windows[T any](seq iter.Seq[T], n int) iter.Seq[[]T] {
 	return func(yield func([]T) bool) {
 		win := make([]T, 0, n)
 
 		seq(func(v T) bool {
+			if n == 0 {
+				return yield(win)
+			}
 			if len(win) < n-1 {
 				win = append(win, v)
 				return true

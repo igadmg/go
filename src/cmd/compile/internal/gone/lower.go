@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"slices"
 	"strings"
 
 	"cmd/compile/internal/syntax"
@@ -50,7 +51,7 @@ func (p *Plan) lower(sink Sink) {
 
 		if spec.Kind == syntax.GoneBits {
 			if types == nil {
-				types = packageTypes(p.Files)
+				types = PackageTypes(p.Files)
 			}
 			lowerBits(spec, types, sink)
 			continue
@@ -74,7 +75,7 @@ func (p *Plan) lower(sink Sink) {
 		info := hierarchy[spec]
 		// A subclass gets its Id from the embedded base (D35).
 		derived := info != nil && (info.Base != nil || info.ImportedBase)
-		addRuntimeMarkers(spec.Struct, spec.Kind, alias, spec.Pos(), derived)
+		addRuntimeMarkers(spec.File, spec.Struct, spec.Kind, alias, spec.Pos(), derived)
 
 		// Keep the kind in Spec; the compiler must see plain Go.
 		spec.Decl.Gone = syntax.GoneNone
@@ -166,16 +167,13 @@ func checkWorldBody(spec *Spec, sink Sink) {
 // miss its export data and fail to build. Explicit imports keep the toolchain
 // contract simple; automatic injection is a later go-command feature.
 func ensureRuntimeImport(file *syntax.File, pos syntax.Pos, sink Sink) (string, bool) {
-	if imp, ok := ImportsOf(file).ByPath(RuntimePath); ok {
-		switch imp.Name {
-		case "":
-			return runtimePkgName, true
-		case ".", "_":
-			goneErrorf(sink, pos, "GONE: %s is imported as %q; use a named import so generated code can refer to it", RuntimePath, imp.Name)
-			return "", false
-		default:
-			return imp.Name, true
-		}
+	imports := ImportsOf(file)
+	if name, ok := imports.Alias(RuntimePath, runtimePkgName); ok {
+		return name, true
+	}
+	if imports.Has(RuntimePath) {
+		goneErrorf(sink, pos, "GONE: %s is imported only as \".\" or \"_\"; use a named import so generated code can refer to it", RuntimePath)
+		return "", false
 	}
 
 	goneErrorf(sink, pos, "GONE: this file must import the ECS runtime explicitly, for example: import ecs %q", RuntimePath)
@@ -188,11 +186,11 @@ func ensureRuntimeImport(file *syntax.File, pos syntax.Pos, sink Sink) (string, 
 // from the annotated form to GONE syntax incrementally.
 //
 // A derived entity gets no Archetype: its Id is promoted from the base.
-func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string, pos syntax.Pos, derived bool) {
+func addRuntimeMarkers(file *syntax.File, st *syntax.StructType, kind syntax.GoneKind, alias string, pos syntax.Pos, derived bool) {
 	var fields []*syntax.Field
 	var tags []*syntax.BasicLit
 
-	if i := embeddedIndex(st, "MetaTag"); i < 0 {
+	if i := embeddedMarker(file, st, "MetaTag"); i < 0 {
 		fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "MetaTag", pos)))
 		tags = append(tags, syntax.NewBasicLit(pos, syntax.StringLit, "`ecs:\""+runtimeTag(kind)+"\"`"))
 	} else {
@@ -201,12 +199,12 @@ func addRuntimeMarkers(st *syntax.StructType, kind syntax.GoneKind, alias string
 
 	switch kind {
 	case syntax.GoneEntity:
-		if !derived && !hasEmbedded(st, "Archetype") {
+		if !derived && embeddedMarker(file, st, "Archetype") < 0 {
 			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "Archetype", pos)))
 			tags = append(tags, nil)
 		}
 	case syntax.GoneQuery:
-		if !hasEmbedded(st, "Query") {
+		if embeddedMarker(file, st, "Query") < 0 {
 			fields = append(fields, syntax.NewField(pos, nil, qualified(alias, "Query", pos)))
 			tags = append(tags, nil)
 		}
@@ -235,31 +233,12 @@ func qualified(alias, name string, pos syntax.Pos) syntax.Expr {
 	return syntax.NewSelectorExpr(pos, syntax.NewName(pos, alias), syntax.NewName(pos, name))
 }
 
-// hasEmbedded reports whether st already embeds a field whose type name is
-// name, for example `ecs.MetaTag` or `MetaTag`.
-func hasEmbedded(st *syntax.StructType, name string) bool {
-	return embeddedIndex(st, name) >= 0
-}
-
-// embeddedIndex returns the index in st.FieldList of the embedded field
-// whose type name is name, or -1.
-func embeddedIndex(st *syntax.StructType, name string) int {
-	for i, f := range st.FieldList {
-		if f == nil || f.Name != nil {
-			continue
-		}
-		switch t := f.Type.(type) {
-		case *syntax.Name:
-			if t.Value == name {
-				return i
-			}
-		case *syntax.SelectorExpr:
-			if t.Sel != nil && t.Sel.Value == name {
-				return i
-			}
-		}
-	}
-	return -1
+// embeddedMarker returns the index in st.FieldList of the runtime marker name
+// that the user embedded in a declaration of file, or -1.
+func embeddedMarker(file *syntax.File, st *syntax.StructType, name string) int {
+	return slices.IndexFunc(st.FieldList, func(f *syntax.Field) bool {
+		return f != nil && f.Name == nil && RuntimeMarker(file, f.Type) == name
+	})
 }
 
 // mergeMetaTag makes the ecs tag of the user's own embedded MetaTag (field
@@ -267,7 +246,7 @@ func embeddedIndex(st *syntax.StructType, name string) int {
 // pass options of the whole type, such as ecs:"rare" on an entity (D41);
 // the tag then becomes ecs:"archetype, rare", so tools that read the kind
 // from the first item (isEntityStruct) still see it. A tag that already
-// starts with kind is left alone.
+// starts with kind is left alone, and so are the other keys of the tag.
 func mergeMetaTag(st *syntax.StructType, i int, kind string, pos syntax.Pos) {
 	var lit *syntax.BasicLit
 	if i < len(st.TagList) {
@@ -285,7 +264,7 @@ func mergeMetaTag(st *syntax.StructType, i int, kind string, pos syntax.Pos) {
 	for len(st.TagList) < len(st.FieldList) {
 		st.TagList = append(st.TagList, nil)
 	}
-	st.TagList[i] = syntax.NewBasicLit(pos, syntax.StringLit, "`ecs:\""+value+"\"`")
+	st.TagList[i] = syntax.NewBasicLit(pos, syntax.StringLit, quoteTag(withECSTag(lit, value)))
 }
 
 // goneErrorf reports a diagnostic if a sink is available. Lowering is also

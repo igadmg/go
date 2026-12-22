@@ -61,7 +61,6 @@ package ecs
 import (
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -85,7 +84,6 @@ type remapGen struct {
 	sink     gone.Sink
 
 	has      map[string]bool // local structs that hold ids
-	foreign  map[string]bool // imported named types that hold ids
 	visiting map[string]bool // local named types being expanded
 	alias    string          // the runtime package in the current file
 
@@ -101,14 +99,7 @@ type remapGen struct {
 	target  *syntax.File // the file the methods being emitted go to
 	mapName string       // the named map type emitMap is called for, or ""
 
-	aliases map[string]*foreignAlias // expanded aliases of other packages (R24)
-}
-
-// foreignAlias is the type an alias of another package stands for, parsed
-// in a file of its own whose imports are the qualifiers of the type (R24).
-type foreignAlias struct {
-	typ  syntax.Expr
-	file *syntax.File
+	aliases map[string]*typeSource // expanded aliases of other packages (R24)
 }
 
 func (g *remapGen) method() string {
@@ -126,16 +117,10 @@ func (g *remapGen) call(x string) string {
 	return x + "." + remapMethod + "(fn)"
 }
 
-func (g *Generator) generateRemapIds(
-	ctx *gone.Context,
-	entities []*entityMeta,
-	structDecl map[string]*syntax.TypeDecl,
-	structFile map[string]*syntax.File,
-	dtos map[string][]dtoField,
-	events map[string]bool,
-	ext *importedTypes,
-	sink gone.Sink,
-) (outputs []gone.Output, holdsRefs func(name string) bool) {
+// generateRemapIds emits the methods. holdsRefs reports a local struct that
+// has EcsRemapIds.
+func (p *pkgState) generateRemapIds() (outputs []gone.Output, holdsRefs func(name string) bool) {
+	ctx, entities, sink := p.ctx, p.entities, p.sink
 	if ctx.PkgPath == runtimePath {
 		// Package ecs declares the methods of its types by hand
 		// (remap_runtime.go): generated code there would import itself.
@@ -146,11 +131,10 @@ func (g *Generator) generateRemapIds(
 		generics: make(map[string]*syntax.TypeDecl),
 		named:    make(map[string]*syntax.TypeDecl),
 		files:    make(map[string]*syntax.File),
-		user:     userMethods(ctx.Files),
-		ext:      ext,
+		user:     p.user,
+		ext:      p.ext,
 		sink:     sink,
 		has:      make(map[string]bool),
-		foreign:  make(map[string]bool),
 		visiting: make(map[string]bool),
 		alias:    runtimeName,
 		missing:  make(map[string]bool),
@@ -162,7 +146,7 @@ func (g *Generator) generateRemapIds(
 			rg.handles[spec.Name()] = spec.Kind
 		}
 	}
-	for name, td := range structDecl {
+	for name, td := range p.comps.decl {
 		switch {
 		case td.Alias:
 			rg.named[name] = td // an alias has no methods: expanded
@@ -171,12 +155,12 @@ func (g *Generator) generateRemapIds(
 		default:
 			rg.generics[name] = td
 		}
-		rg.files[name] = structFile[name]
+		rg.files[name] = p.comps.file[name]
 	}
 	// The DTOs are generated next to their components: the same file, the
 	// fields of the component (D39).
-	for name, fields := range dtos {
-		td := structDecl[name]
+	for name, fields := range p.dtos {
+		td := p.comps.decl[name]
 		if td == nil || len(fields) == 0 {
 			continue
 		}
@@ -187,7 +171,7 @@ func (g *Generator) generateRemapIds(
 		dto := &syntax.TypeDecl{Name: syntax.NewName(td.Pos(), name+"Dto"), Type: st}
 		dto.SetPos(td.Pos())
 		rg.structs[name+"Dto"] = dto
-		rg.files[name+"Dto"] = structFile[name]
+		rg.files[name+"Dto"] = p.comps.file[name]
 	}
 	for _, f := range ctx.Files {
 		if f == nil {
@@ -268,7 +252,7 @@ func (g *Generator) generateRemapIds(
 			roots = append(roots, c.key)
 		}
 	}
-	roots = append(roots, slices.Sorted(maps.Keys(events))...)
+	roots = append(roots, slices.Sorted(maps.Keys(p.events))...)
 	seen := make(map[string]bool)
 	for _, name := range roots {
 		if !strings.Contains(name, ".") {
@@ -276,18 +260,7 @@ func (g *Generator) generateRemapIds(
 		}
 	}
 
-	outByFile := make(map[*syntax.File]*strings.Builder)
-	var files []*syntax.File
-	add := func(file *syntax.File, src string) {
-		b := outByFile[file]
-		if b == nil {
-			b = new(strings.Builder)
-			fmt.Fprintf(b, "package %s\n\n", file.PkgName.Value)
-			outByFile[file] = b
-			files = append(files, file)
-		}
-		b.WriteString(src)
-	}
+	var out fileSources
 	runtimeIn := func(file *syntax.File) bool {
 		alias, err := ensureImport(file, runtimePath, runtimeName)
 		if err != nil {
@@ -314,9 +287,9 @@ func (g *Generator) generateRemapIds(
 				rg.emit(&body, "\t", receiverValue(t), t, file, 0)
 			}
 			if clone {
-				add(file, fmt.Sprintf("\nfunc (c *%s) %s() {\n%s}\n", recv, cloneMethod, body.String()))
+				out.add(file, fmt.Sprintf("\nfunc (c *%s) %s() {\n%s}\n", recv, cloneMethod, body.String()))
 			} else {
-				add(file, fmt.Sprintf("\nfunc (c *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", recv, remapMethod, rg.alias, rg.alias, body.String()))
+				out.add(file, fmt.Sprintf("\nfunc (c *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", recv, remapMethod, rg.alias, rg.alias, body.String()))
 			}
 		}
 		rg.clone = false
@@ -376,7 +349,7 @@ func (g *Generator) generateRemapIds(
 		for _, c := range em.components {
 			var calls []string
 			switch {
-			case !strings.Contains(c.key, "."):
+			case !imported(c.key):
 				if td := rg.named[c.key]; td != nil {
 					// An alias of a struct type: it has no methods, so
 					// neither pack nor ClearSaveRefs reaches its refs (R46).
@@ -406,50 +379,28 @@ func (g *Generator) generateRemapIds(
 		if body.Len() == 0 {
 			continue
 		}
-		add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", storage, remapMethod, rg.alias, rg.alias, body.String()))
+		out.add(em.spec.File, fmt.Sprintf("\nfunc (s *%s) %s(fn func(%s.Id) %s.Id) {\n%s}\n", storage, remapMethod, rg.alias, rg.alias, body.String()))
 	}
 
-	for _, f := range files {
-		decls, err := gone.ParseGenerated(outByFile[f].String())
-		if err != nil {
-			sink.Errorf(f.Pos(), "ecs: generated EcsRemapIds: %v", err)
-			continue
-		}
-		outputs = append(outputs, gone.Output{File: f, Decls: decls})
-	}
 	// A local struct that holds refs has EcsRemapIds, generated or its own.
-	return outputs, func(name string) bool { return rg.has[name] && rg.structs[name] != nil }
+	return out.outputs(remapMethod, sink), func(name string) bool { return rg.has[name] && rg.structs[name] != nil }
 }
 
 // repacks reports whether the component type key (a local name or an
 // imported path.Name) declares EcsRepackIds (D76).
 func (g *remapGen) repacks(key string) bool {
-	if !strings.Contains(key, ".") {
-		return g.user[key+"."+repackMethod]
-	}
-	if g.ext == nil || g.ext.imports == nil {
-		return false
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return false
-	}
-	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
-		n, ok := nt.Named(path, name)
-		return ok && n.HasMethod(repackMethod)
-	}
-	st, ok := g.ext.imports.Struct(path, name)
-	return ok && st.HasMethod(repackMethod)
+	n, _ := g.ext.named(key)
+	return g.user[key+"."+repackMethod] || n.HasMethod(repackMethod)
 }
 
 // foreignAlias returns the type the imported alias key stands for, or nil
 // for a defined type or an alias the compiler's imports do not expand.
-func (g *remapGen) foreignAlias(key string) *foreignAlias {
+func (g *remapGen) foreignAlias(key string) *typeSource {
 	if a, ok := g.aliases[key]; ok {
 		return a
 	}
 	if g.aliases == nil {
-		g.aliases = make(map[string]*foreignAlias)
+		g.aliases = make(map[string]*typeSource)
 	}
 	a, err := g.ext.aliasOf(key)
 	if err != nil {
@@ -459,22 +410,20 @@ func (g *remapGen) foreignAlias(key string) *foreignAlias {
 	return a
 }
 
+// named describes the imported type key ("path.Name").
+func (t *importedTypes) named(key string) (gone.ImportedNamed, bool) {
+	path, name, ok := splitKey(key)
+	if !ok || t.imports == nil {
+		return gone.ImportedNamed{}, false
+	}
+	return t.imports.Named(path, name)
+}
+
 // aliasOf returns the type the imported alias key ("path.Name") stands for,
 // or nil for a defined type or an alias the compiler's imports do not
 // expand.
-func (t *importedTypes) aliasOf(key string) (*foreignAlias, error) {
-	if t == nil || t.imports == nil {
-		return nil, nil
-	}
-	nt, ok := t.imports.(gone.NamedTypes)
-	if !ok {
-		return nil, nil
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return nil, nil
-	}
-	n, ok := nt.Named(path, name)
+func (t *importedTypes) aliasOf(key string) (*typeSource, error) {
+	n, ok := t.named(key)
 	if !ok || n.Alias == "" {
 		return nil, nil
 	}
@@ -497,26 +446,14 @@ func (t *importedTypes) aliasOf(key string) (*foreignAlias, error) {
 	if !ok {
 		return nil, nil
 	}
-	return &foreignAlias{typ: td.Type, file: f}, nil
+	return &typeSource{typ: td.Type, file: f}, nil
 }
 
 // requireMethods reports, once per type, a type of another package that
 // holds ids but lacks EcsRemapIds or EcsCloneIds: its ids could not be
 // rewritten, and reflection is not used for them (D62).
 func (g *remapGen) requireMethods(key string) {
-	if g.ext == nil || g.ext.imports == nil || g.missing[key] {
-		return
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return
-	}
-	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
-		n, ok := nt.Named(path, name)
-		if !ok || n.HasMethod(remapMethod) && n.HasMethod(cloneMethod) {
-			return
-		}
-	} else if st, ok := g.ext.imports.Struct(path, name); !ok || st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
+	if n, ok := g.ext.named(key); !ok || g.missing[key] || n.HasMethod(remapMethod) && n.HasMethod(cloneMethod) {
 		return
 	}
 	g.missing[key] = true
@@ -880,92 +817,12 @@ func (g *remapGen) localGenericHas(name string, tpHold bool) bool {
 	return has
 }
 
-// runtimeRefRe matches ecs.Ref in a type string of export data.
-var runtimeRefRe = regexp.MustCompile(`(?:^|[^\w./])` + regexp.QuoteMeta(runtimePath) + `\.Ref\b`)
-
-// foreignHas reports whether the imported named type key ("path.Name")
-// holds an id. With the compiler's imports (gone.NamedTypes) it walks the
-// types: any named type, through what EcsRemapIds follows (R12). Without
-// them, from type strings: a struct whose field is an ecs.Ref or a named
-// type that holds one, and a non-struct is taken to hold none. A raw
-// ecs.Id does not count (D64).
+// foreignHas reports whether the imported named type key ("path.Name") holds
+// an ecs.Ref where EcsRemapIds follows it (R12). A raw ecs.Id does not count
+// (D64).
 func (g *remapGen) foreignHas(key string) bool {
-	if v, ok := g.foreign[key]; ok {
-		return v
-	}
-	g.foreign[key] = false // a recursive type settles on its other fields
-	if g.ext == nil || g.ext.imports == nil {
-		return false
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return false
-	}
-	// The compiler sees the types: any named type, not only a struct, and
-	// not by its type string (R12).
-	if nt, ok := g.ext.imports.(gone.NamedTypes); ok {
-		n, ok := nt.Named(path, name)
-		g.foreign[key] = ok && n.HoldsRefs
-		return g.foreign[key]
-	}
-	// An Imports without types (tests) describes structs only.
-	st, ok := g.ext.imports.Struct(path, name)
-	if !ok {
-		return false
-	}
-	if st.HasMethod(remapMethod) && st.HasMethod(cloneMethod) {
-		g.foreign[key] = true
-		return true
-	}
-	for _, f := range st.Fields {
-		if runtimeRefRe.MatchString(f.Type) {
-			g.foreign[key] = true
-			return true
-		}
-		for _, p := range f.TypePackages {
-			for _, ref := range qualifiedNames(f.Type, p.Path) {
-				if g.foreignHas(p.Path + "." + ref) {
-					g.foreign[key] = true
-					return true
-				}
-			}
-		}
-	}
-	return false
-}
-
-// qualifiedNames returns the names that typ qualifies with path.
-func qualifiedNames(typ, path string) []string {
-	var out []string
-	prefix := path + "."
-	for i := 0; ; {
-		j := strings.Index(typ[i:], prefix)
-		if j < 0 {
-			return out
-		}
-		j += i
-		start := j + len(prefix)
-		if j > 0 {
-			c := typ[j-1]
-			if c == '/' || c == '.' || c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' {
-				i = start
-				continue
-			}
-		}
-		end := start
-		for end < len(typ) {
-			c := typ[end]
-			if c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= 0x80 {
-				end++
-				continue
-			}
-			break
-		}
-		if end > start {
-			out = append(out, typ[start:end])
-		}
-		i = end
-	}
+	n, ok := g.ext.named(key)
+	return ok && n.HoldsRefs
 }
 
 // ownMethods reports whether the local named type name gets the methods of
@@ -1004,7 +861,7 @@ func (g *remapGen) canHaveMethods(t syntax.Expr, seen map[string]bool) bool {
 func receiverValue(t syntax.Expr) string {
 	switch unparen(t).(type) {
 	case *syntax.Name, *syntax.SelectorExpr, *syntax.IndexExpr:
-		return "(*(*" + syntax.String(t) + ")(c))"
+		return "(*(*" + gone.TypeString(t) + ")(c))"
 	}
 	return "(*c)"
 }
@@ -1262,7 +1119,7 @@ func (g *remapGen) importedHandle(key string) (syntax.GoneKind, bool) {
 // the qualifiers of file become imports of the target (R9).
 func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
 	if g.target == nil || file == nil || file == g.target {
-		return syntax.String(t)
+		return gone.TypeString(t)
 	}
 	type rename struct {
 		n   *syntax.Name
@@ -1291,7 +1148,7 @@ func (g *remapGen) typeIn(t syntax.Expr, file *syntax.File) string {
 		pkg.Value = alias
 		return false
 	})
-	out := syntax.String(t)
+	out := gone.TypeString(t)
 	for _, r := range renamed {
 		r.n.Value = r.old
 	}

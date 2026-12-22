@@ -5,6 +5,7 @@
 #
 # Run the ECS console-project benchmark (10k entities) with the forked
 # toolchain. This is a baseline for the real ecs-storage comparison in slice E.
+# Run by hand: test.sh does not call this script.
 #
 # Usage: gone/scripts/ecs-bench.sh [benchtime] [go test flags...]
 #   e.g. gone/scripts/ecs-bench.sh 500ms -count=10

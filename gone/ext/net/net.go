@@ -74,14 +74,17 @@ func (m RpcTypeFuncsMap) Dispatch(epoch uint64, id ecs.Id, method int, data any)
 
 // Merge adds the tables of other packages' Rpc_Register to m, so one table
 // dispatches the calls of every package. The methods of an entity type that
-// both have are joined.
-func (m RpcTypeFuncsMap) Merge(others ...RpcTypeFuncsMap) {
+// both have are joined. A nil m becomes a new table.
+func (m *RpcTypeFuncsMap) Merge(others ...RpcTypeFuncsMap) {
+	if *m == nil {
+		*m = RpcTypeFuncsMap{}
+	}
 	for _, o := range others {
 		for typ, funcs := range o {
-			to := m[typ]
+			to := (*m)[typ]
 			if to == nil {
 				to = RpcFuncsMap{}
-				m[typ] = to
+				(*m)[typ] = to
 			}
 			for id, fn := range funcs {
 				to[id] = fn

@@ -147,3 +147,55 @@ func TestEnumSkipsRefsWithoutEntity(t *testing.T) {
 		t.Errorf("Enum yields %d entities, want 1", n)
 	}
 }
+
+// pairThing owns another entity and releases it in its Defer.
+type pairThing struct {
+	staleThing
+	id Id
+}
+
+var pairOf map[Id]Ref[pairThing]
+
+func (pairThing) EcsLoad(id Id) (pairThing, bool) {
+	t, ok := staleThing{}.EcsLoad(id)
+	return pairThing{t, id}, ok
+}
+
+func (p pairThing) Defer() {
+	sleepCalls = append(sleepCalls, "Defer")
+	if len(sleepCalls) > 100 {
+		panic("Defer does not end")
+	}
+	pairOf[p.id].Defer()
+}
+
+// Two entities that own each other are released once each: Defer of one
+// called Defer of the other and back without an end (R91).
+func TestDeferOfMutualOwners(t *testing.T) {
+	s := newStaleStorage(t, 7101, 3)
+	sleepCalls = nil
+	a, b := MakeRef[pairThing](s.ForgeId()), MakeRef[pairThing](s.ForgeId())
+	pairOf = map[Id]Ref[pairThing]{a.Id: b, b.Id: a}
+
+	a.Defer()
+	if want := []string{"Defer", "Defer"}; !equalCalls(sleepCalls, want) {
+		t.Fatalf("calls = %v, want %v", sleepCalls, want)
+	}
+	if a.IsValid() || b.IsValid() {
+		t.Error("an entity of the pair was not released")
+	}
+}
+
+// A Defer that panics leaves the entity as it was: it can be released again.
+func TestDeferAfterPanic(t *testing.T) {
+	s := newStaleStorage(t, 7101, 3)
+	sleepCalls = make([]string, 100)
+	a := MakeRef[pairThing](s.ForgeId())
+	pairOf = nil
+	wantPanic(t, "Defer", func() { a.Defer() })
+	sleepCalls = nil
+	a.Defer()
+	if a.IsValid() || len(sleepCalls) != 1 {
+		t.Errorf("after a panic Defer released nothing: calls %v", sleepCalls)
+	}
+}

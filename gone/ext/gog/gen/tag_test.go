@@ -75,9 +75,9 @@ func TestIsExprValue(t *testing.T) {
 }
 
 func TestPrepareOverrides(t *testing.T) {
-	got := prepareOverrides(`gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)', Other: Foo }"`, token.NoPos)
-	want := map[string]string{"Layer": "Named(LayerUI)", "Other": "Foo"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("prepareOverrides = %v, want %v", got, want)
+	got, err := prepareOverrides(`gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)', Other: Foo }"`, token.NoPos)
+	want := []prepareOverride{{"Layer", "Named(LayerUI)"}, {"Other", "Foo"}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("prepareOverrides = %v, %v, want %v", got, err, want)
 	}
 }

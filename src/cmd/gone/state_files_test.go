@@ -11,21 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"cmd/internal/objabi"
 )
-
-// gone/tools/querygen is outside cmd and spells the meta file itself: it
-// must spell it as objabi does (H8).
-func TestQuerygenMetaFileName(t *testing.T) {
-	src, err := os.ReadFile("../../../gone/tools/querygen/main.go")
-	if err != nil {
-		t.Skipf("querygen source: %v", err)
-	}
-	if !strings.Contains(string(src), strconv.Quote(objabi.GoneMetaFile)) {
-		t.Errorf("gone/tools/querygen does not read %s", objabi.GoneMetaFile)
-	}
-}
 
 // Round entries of the cache that no run used for cacheMaxAge are removed;
 // fresh ones and other files stay (D12).

@@ -25,8 +25,19 @@ var (
 	migrations  = map[string]MigrationFunc{}
 
 	loadSchemaMu sync.Mutex
-	loadSchema   *Schema // set for the duration of Load
+	loadSchema   *loadSchemas // set for the duration of Load
 )
+
+// loadSchemas are the schemas a Load compares: of the save and of the
+// program. The second one is built once per Load, not once per component
+// section (R90).
+type loadSchemas struct {
+	saved, cur Schema
+}
+
+func newLoadSchemas(saved Schema) *loadSchemas {
+	return &loadSchemas{saved: saved, cur: CurrentSchema()}
+}
 
 // RegisterMigration registers a forward migration for typeName. Registering
 // twice replaces the previous function. It is meant to be called from init.
@@ -49,16 +60,16 @@ func HasMigration(typeName string) bool {
 // storage code; a direct storage Load without a save schema decodes normally.
 func DecodeMigrated(dec Decoder, typeName string, into any) error {
 	loadSchemaMu.Lock()
-	saved := loadSchema
+	load := loadSchema
 	loadSchemaMu.Unlock()
-	if saved == nil {
+	if load == nil {
 		return dec.Decode(into)
 	}
-	old, ok := saved.Types[typeName]
+	old, ok := load.saved.Types[typeName]
 	if !ok {
 		return fmt.Errorf("%w: the save has no type %s", ErrInvalidSave, typeName)
 	}
-	cur, ok := CurrentSchema().Types[typeName]
+	cur, ok := load.cur.Types[typeName]
 	if !ok {
 		return fmt.Errorf("%w: type %s is not registered", ErrInvalidSave, typeName)
 	}
@@ -78,9 +89,9 @@ func DecodeMigrated(dec Decoder, typeName string, into any) error {
 }
 
 // setLoadSchema installs s for the duration of Load and returns the previous
-// value. Load is not concurrent with another Load: a save's schema is the
+// value. Load is not concurrent with another Load: the schemas are the
 // context of the generated DecodeMigrated calls in its storage sections.
-func setLoadSchema(s *Schema) *Schema {
+func setLoadSchema(s *loadSchemas) *loadSchemas {
 	loadSchemaMu.Lock()
 	prev := loadSchema
 	loadSchema = s
@@ -93,11 +104,11 @@ func setLoadSchema(s *Schema) *Schema {
 // and discards it (into is nil); without one the save cannot be read.
 func SkipMigrated(dec Decoder, typeName string) error {
 	loadSchemaMu.Lock()
-	saved := loadSchema
+	load := loadSchema
 	loadSchemaMu.Unlock()
 	from := 0
-	if saved != nil {
-		old, ok := saved.Types[typeName]
+	if load != nil {
+		old, ok := load.saved.Types[typeName]
 		if !ok {
 			return fmt.Errorf("%w: the save has no type %s", ErrInvalidSave, typeName)
 		}
@@ -146,14 +157,6 @@ func RegisterRemovedStorageIn(world, typeName string) {
 	}
 	removedIn[world][typeName] = true
 	migrationMu.Unlock()
-}
-
-// IsRemovedStorage reports whether RegisterRemovedStorage was called for
-// typeName.
-func IsRemovedStorage(typeName string) bool {
-	migrationMu.RLock()
-	defer migrationMu.RUnlock()
-	return removedStorages[typeName]
 }
 
 // checkRemovedStorage returns nil if the saved storage typeName of the

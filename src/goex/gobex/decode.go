@@ -905,30 +905,9 @@ func (dec *Decoder) ignoreSlice(state *decoderState, elemOp decOp) {
 }
 
 // decodeInterface decodes an interface value and stores it in value.
-// Interfaces are encoded as the name of a concrete type followed by a value.
-// If the name is empty, the value is nil and no value is sent.
+// Interfaces are encoded as the kind and the id of a concrete type followed by
+// a value. If the kind is invalid, the value is nil and no value is sent.
 func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, value reflect.Value) {
-	// Read the name of the concrete type.
-	//nr := state.decodeUint()
-	//if nr > 1<<31 { // zero is permissible for anonymous types
-	//	errorf("invalid type name length %d", nr)
-	//}
-	//if nr > uint64(state.b.Len()) {
-	//	errorf("invalid type name length %d: exceeds input size", nr)
-	//}
-	//n := int(nr)
-	//name := state.b.Bytes()[:n]
-	//state.b.Drop(n)
-	//// Allocate the destination interface value.
-	//if len(name) == 0 {
-	//	// Copy the nil interface value to the target.
-	//	value.SetZero()
-	//	return
-	//}
-	//if len(name) > 1024 {
-	//	errorf("name too long (%d bytes): %.20q...", len(name), name)
-	//}
-
 	kind := (reflect.Kind)(state.decodeUint())
 	if kind == reflect.Invalid {
 		// A nil interface: no type and no value follow.
@@ -945,21 +924,23 @@ func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, valu
 		if concreteId < 0 {
 			error_(dec.err)
 		}
-		name := ""
-		if concreteId.isBuiltin() {
+		var name string
+		switch {
+		case concreteId == tBytes:
+			name = "[]uint8"
+		case concreteId.isBuiltin():
 			name = concreteId.name()
-		} else {
+		default:
 			name = dec.wire(concreteId).Name()
 		}
-		if kind == reflect.Pointer {
-			name = "*" + name
-		}
 		// The concrete type must be registered.
-		typi, ok := nameToConcreteType.Load(name)
+		typ, ok := registeredType(name, kind == reflect.Pointer)
 		if !ok {
+			if kind == reflect.Pointer {
+				name = "*" + name
+			}
 			errorf("name not registered for interface: %q", name)
 		}
-		typ := typi.(reflect.Type)
 		// Byte count of value is next; we don't care what it is (it's there
 		// in case we want to ignore the value by skipping it completely).
 		state.decodeUint()
@@ -997,20 +978,19 @@ func (dec *Decoder) decodeInterface(ityp reflect.Type, state *decoderState, valu
 	}
 }
 
+// decodeError decodes the text of an error. An empty one is a nil error (see
+// encodeError).
+func (dec *Decoder) decodeError(state *decoderState, value reflect.Value) {
+	s := decStringValue(state)
+	if s == "" {
+		value.SetZero()
+		return
+	}
+	value.Set(reflect.ValueOf(errors.New(s)))
+}
+
 // ignoreInterface discards the data for an interface value with no destination.
 func (dec *Decoder) ignoreInterface(state *decoderState) {
-	/*
-		// Read the name of the concrete type.
-		n, ok := state.getLength()
-		if !ok {
-			errorf("bad interface encoding: name too large for buffer")
-		}
-		bn := state.b.Len()
-		if bn < n {
-			errorf("invalid interface value length %d: exceeds input size %d", n, bn)
-		}
-		state.b.Drop(n)
-	*/
 	if kind := (reflect.Kind)(state.decodeUint()); kind == reflect.Invalid {
 		return // a nil interface
 	}
@@ -1019,12 +999,14 @@ func (dec *Decoder) ignoreInterface(state *decoderState) {
 	if id < 0 {
 		error_(dec.err)
 	}
-	// At this point, the decoder buffer contains a delimited value. Just toss it.
-	n, ok := state.getLength()
-	if !ok {
-		errorf("bad interface encoding: data length too large for buffer")
+	// The byte count of the value is of no use: a value that holds other
+	// interface values may be split by the definitions of their types, which
+	// the values after it need.
+	state.decodeUint()
+	dec.decodeIgnoredValue(id)
+	if dec.err != nil {
+		error_(dec.err)
 	}
-	state.b.Drop(n)
 }
 
 // decodeGobDecoder decodes something implementing the GobDecoder interface.
@@ -1118,12 +1100,14 @@ var decIgnoreOpMap = map[typeId]decOp{
 	tUint16:     ignoreUint,
 	tUint32:     ignoreUint,
 	tUint64:     ignoreUint,
+	tUintptr:    ignoreUint,
 	tFloat32:    ignoreUint,
 	tFloat64:    ignoreUint,
 	tComplex64:  ignoreTwoUints,
 	tComplex128: ignoreTwoUints,
 	tBytes:      ignoreUint8Array,
 	tString:     ignoreUint8Array,
+	tError:      ignoreUint8Array,
 }
 
 // decOpFor returns the decoding op for the base type under rt and
@@ -1201,6 +1185,11 @@ func (dec *Decoder) decOpFor(wireId typeId, rt reflect.Type, name string, inProg
 		case reflect.Interface:
 			op = func(state *decoderState, value reflect.Value) {
 				state.dec.decodeInterface(t, state, value)
+			}
+			if t == errorType {
+				op = func(state *decoderState, value reflect.Value) {
+					state.dec.decodeError(state, value)
+				}
 			}
 		}
 	}
@@ -1426,7 +1415,7 @@ func (dec *Decoder) compatibleType(fr reflect.Type, fw typeId, inProgress map[re
 	case reflect.String:
 		return fw == tString
 	case reflect.Interface:
-		if t.Name() == "error" {
+		if t == errorType {
 			return fw == tError
 		}
 		return fw == tInterface
@@ -1437,7 +1426,7 @@ func (dec *Decoder) compatibleType(fr reflect.Type, fw typeId, inProgress map[re
 		array := wire.ArrayT
 		return t.Len() == array.Len && dec.compatibleType(t.Elem(), array.Elem, inProgress)
 	case reflect.Map:
-		if dec.typeKind(fw) == reflect.Interface {
+		if fw == tInterface {
 			return true
 		}
 		if !ok || wire.MapT == nil {

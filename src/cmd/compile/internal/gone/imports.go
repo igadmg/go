@@ -70,14 +70,8 @@ type Imports interface {
 	// the compiled package (after GONE lowering and generation) declares
 	// it. The second result is false if it is not a struct type.
 	Struct(path, name string) (*ImportedStruct, bool)
-}
-
-// NamedTypes is implemented by an Imports that sees the types of imported
-// packages, as the compiler's does. It describes any named type, not only a
-// struct, from its types rather than from type strings (R12).
-type NamedTypes interface {
-	// Named describes the named type name of package path. The second
-	// result is false if there is none.
+	// Named describes the named type name of package path, of any kind.
+	// The second result is false if there is none.
 	Named(path, name string) (ImportedNamed, bool)
 }
 
@@ -107,7 +101,7 @@ type ImportedNamed struct {
 	// HoldsRefs reports a value that holds ecs ids the way EcsRemapIds
 	// follows them: the type has EcsRemapIds and EcsCloneIds, or an
 	// ecs.Ref, or a type that has both, is reached through fields (all of
-	// them), pointers, slices, arrays and maps. Functions, channels,
+	// them), slices, arrays and maps. Pointers (D76), functions, channels,
 	// interfaces, type parameters and a raw ecs.Id are not followed (D60,
 	// D64).
 	HoldsRefs bool

@@ -186,7 +186,16 @@ func (_gone_ecs_e ShadowEntity) RefFromId(_gone_ecs_id c.Id) c.Ref[ShadowEntity]
 func (ShadowEntity) EcsLoad(_gone_ecs_id c.Id) (ShadowEntity, bool) {
 	switch _gone_ecs_s := c.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ShadowEntityStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return ShadowEntity{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return ShadowEntity{
+			Archetype: c.Archetype{
+				Id: _gone_ecs_id,
+			},
+			S: _gone_ecs_s.compShadowed.At(_gone_ecs_loc),
+		}, true
 	case ShadowEntityStorageI:
 		return _gone_ecs_s.AsShadowEntity(_gone_ecs_id)
 	}
@@ -220,7 +229,13 @@ func (_gone_ecs_s *ShadowEntityStorage) load(_gone_ecs_id c.Id) (ShadowEntity, b
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return ShadowEntity{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return ShadowEntity{
+		Archetype: c.Archetype{
+			Id: _gone_ecs_id,
+		},
+		S: _gone_ecs_s.compShadowed.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *ShadowEntityStorage) release(_gone_ecs_id c.Id) bool {

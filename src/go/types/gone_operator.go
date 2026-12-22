@@ -23,7 +23,8 @@
 // reach export data written from go/types packages (as gopls does).
 //
 // Unlike types2, go/types does not rewrite anything: it only gives the
-// operation its type, or reports why no operator method applies.
+// operation its type, or reports why no operator method applies. That part is
+// gone_overload.go, generated from types2.
 
 package types
 
@@ -31,14 +32,7 @@ import (
 	"go/ast"
 	"go/token"
 	"strings"
-
-	. "internal/types/errors"
 )
-
-// goneOpPrefix starts the names of operator helpers:
-// _gone_op_<mnemonic>_<form>_<method>, form is l, r or u (unary).
-// Keep in sync with cmd/compile/internal/gone/gen/operator.
-const goneOpPrefix = "_gone_op_"
 
 var goneBinaryMnemonic = map[token.Token]string{
 	token.ADD:     "add",
@@ -446,304 +440,39 @@ func goneCopyFields(list *ast.FieldList, pos token.Pos) (*ast.FieldList, bool) {
 	return out, true
 }
 
-// goneCandidates returns the operator helpers of the given mnemonic and form
-// declared on t. Types with a basic underlying type never get overloaded
-// operators: the built-in operator wins.
-func (check *Checker) goneCandidates(t Type, mnemonic string, form byte) []*Func {
-	named, ok := Unalias(t).(*Named)
-	if !ok {
-		return nil
-	}
-	if _, basic := named.Underlying().(*Basic); basic {
-		return nil
-	}
-	prefix := goneOpPrefix + mnemonic + "_" + string(form) + "_"
-	var out []*Func
-	for i := range named.NumMethods() {
-		m := named.Method(i)
-		if !strings.HasPrefix(m.name, prefix) {
-			continue
-		}
-		target := m.name[len(prefix):]
-		if !isExported(target) && m.pkg != check.pkg {
-			continue
-		}
-		if m.pkg == check.pkg {
-			check.objDecl(m.Origin())
-		}
-		out = append(out, m)
-	}
-	return out
-}
-
-func goneTarget(f *Func) string {
-	parts := strings.SplitN(strings.TrimPrefix(f.name, goneOpPrefix), "_", 3)
-	if len(parts) != 3 {
-		return f.name
-	}
-	if parts[1] == "r" {
-		return parts[2] + " right"
-	}
-	return parts[2]
-}
-
-func (check *Checker) goneFits(x *operand, T Type) (ok, exact bool) {
-	if isUntyped(x.typ()) {
-		if _, _, code := check.implicitTypeAndValue(x, T); code != 0 {
-			return false, false
-		}
-		if x.mode() == constant_ && x.val != nil && !isTypeParam(T) {
-			if t, ok := Unalias(T).Underlying().(*Basic); ok && t.info&IsConstType != 0 {
-				if !representableConst(x.val, check, t, nil) {
-					return false, false
-				}
-			}
-		}
-		return true, Identical(Default(x.typ()), T)
-	}
-	ok, _ = x.assignableTo(check, T, nil)
-	return ok, ok && Identical(x.typ(), T)
-}
-
-type goneMatch struct {
-	fn    *Func
-	exact bool
-}
-
-func (check *Checker) goneSelect(at positioner, desc string, cands []*Func, operands ...*operand) *Func {
-	var matches []goneMatch
-	for _, f := range cands {
-		sig, ok := f.Type().(*Signature)
-		if !ok || sig.Params().Len() != len(operands) || sig.Results().Len() != 1 {
-			continue
-		}
-		exact, fits := true, true
-		for i, x := range operands {
-			ok, ex := check.goneFits(x, sig.Params().At(i).Type())
-			if !ok {
-				fits = false
-				break
-			}
-			exact = exact && ex
-		}
-		if fits {
-			matches = append(matches, goneMatch{f, exact})
-		}
-	}
-	if len(matches) > 1 {
-		var exact []goneMatch
-		for _, m := range matches {
-			if m.exact {
-				exact = append(exact, m)
-			}
-		}
-		if len(exact) == 1 {
-			matches = exact
-		}
-	}
-	switch len(matches) {
-	case 1:
-		return matches[0].fn
-	case 0:
-		check.errorf(at, UndefinedOp, invalidOp+"%s: no //gone:operator method accepts these operands (have %s)", desc, check.goneList(cands))
-	default:
-		fns := make([]*Func, len(matches))
-		for i, m := range matches {
-			fns[i] = m.fn
-		}
-		check.errorf(at, AmbiguousSelector, invalidOp+"%s: ambiguous //gone:operator methods %s", desc, check.goneList(fns))
-	}
-	return nil
-}
-
-func (check *Checker) goneList(fns []*Func) string {
-	var b strings.Builder
-	for i, f := range fns {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString(goneTarget(f))
-		b.WriteByte('(')
-		if sig, ok := f.Type().(*Signature); ok {
-			for j := range sig.Params().Len() {
-				if j > 0 {
-					b.WriteString(", ")
-				}
-				b.WriteString(check.sprintf("%s", sig.Params().At(j).Type()))
-			}
-		}
-		b.WriteByte(')')
-	}
-	return b.String()
-}
-
-// goneBinary handles x op y (e != nil) and x op= y (e == nil) when an operand
-// type declares the operator; it mirrors types2.
-func (check *Checker) goneBinary(x, y *operand, e ast.Expr, lhs, rhs ast.Expr, op token.Token) bool {
-	mnemonic, ok := goneBinaryMnemonic[op]
-	if !ok {
-		return false
-	}
-	cands := append(check.goneCandidates(x.typ(), mnemonic, 'l'), check.goneCandidates(y.typ(), mnemonic, 'r')...)
-	if len(cands) == 0 {
-		return false
-	}
-
-	var desc string
-	if e != nil {
-		desc = check.sprintf("%s (operator %s on %s and %s)", e, op, x.typ(), y.typ())
-	} else {
-		desc = check.sprintf("%s %s= %s (operator %s on %s and %s)", lhs, op, rhs, op, x.typ(), y.typ())
-	}
-
-	fn := check.goneSelect(x, desc, cands, x, y)
-	if fn == nil {
-		x.invalidate()
-		return true
-	}
-	if e == nil && check.goneHasCall(lhs) {
-		check.errorf(x, UndefinedOp, invalidOp+"%s: the left operand of an overloaded assignment operation must not contain calls", desc)
-		x.invalidate()
-		return true
-	}
-
-	sig := fn.Type().(*Signature)
-	check.assignment(x, sig.Params().At(0).Type(), "operand")
-	check.assignment(y, sig.Params().At(1).Type(), "operand")
-	if !x.isValid() || !y.isValid() {
-		x.invalidate()
-		return true
-	}
-	if e != nil {
-		check.goneRecordOp(e)
-		x.expr = e
-	} else {
-		x.expr = lhs
-	}
-	x.mode_ = value
-	x.typ_ = sig.Results().At(0).Type()
-	x.val = nil
-	check.hasCallOrRecv = true
-	return true
-}
-
-// goneUnary handles op x when the operand type declares the operator.
-func (check *Checker) goneUnary(x *operand, e *ast.UnaryExpr) bool {
-	mnemonic, ok := goneUnaryMnemonic[e.Op]
-	if !ok {
-		return false
-	}
-	cands := check.goneCandidates(x.typ(), mnemonic, 'u')
-	if len(cands) == 0 {
-		return false
-	}
-
-	desc := check.sprintf("%s (operator %s on %s)", ast.Expr(e), e.Op, x.typ())
-	fn := check.goneSelect(x, desc, cands, x)
-	if fn == nil {
-		x.invalidate()
-		return true
-	}
-	sig := fn.Type().(*Signature)
-	check.assignment(x, sig.Params().At(0).Type(), "operand")
-	if !x.isValid() {
-		return true
-	}
-	check.goneRecordOp(e)
-	x.expr = e
-	x.mode_ = value
-	x.typ_ = sig.Results().At(0).Type()
-	x.val = nil
-	check.hasCallOrRecv = true
-	return true
-}
-
-// goneHasCall reports whether e contains a function call, a receive or an
-// overloaded operation, which is a method call too (DF1); it mirrors
-// types2. Conversions and the built-ins without side effects (len, cap, min,
-// max, ...) are not calls; their arguments are inspected.
-func (check *Checker) goneHasCall(e ast.Expr) bool {
-	found := false
-	ast.Inspect(e, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.CallExpr:
-			if check.goneCallIsPure(n) {
-				// Skip Fun: a type or built-in name contains no call,
-				// and (*T) must not be taken for a dereference.
-				for _, a := range n.Args {
-					if check.goneHasCall(a) {
-						found = true
-						break
-					}
-				}
-				return false
-			}
-			found = true
-		case *ast.UnaryExpr:
-			if n.Op == token.ARROW || check.goneOverloadedUnary(n) {
-				found = true
-			}
-		case *ast.BinaryExpr:
-			if check.goneOverloadedBinary(n) {
-				found = true
-			}
-		case *ast.FuncLit:
-			return false
-		}
-		return !found
-	})
-	return found
-}
-
 // goneRecordOp records that the operation e resolved to an operator method.
-func (check *Checker) goneRecordOp(e ast.Expr) {
+func (check *Checker) goneRecordOp(e ast.Expr, _ *Func, _ ...ast.Expr) {
 	if check.goneOps == nil {
 		check.goneOps = make(map[ast.Expr]bool)
 	}
 	check.goneOps[e] = true
 }
 
-// goneOverloadedUnary and goneOverloadedBinary report whether the already
-// checked operation e resolved to an operator method. They read the
-// checker's own record, not Info.Types, so the answer does not depend on
-// what the client asked to record and matches types2 (DF1).
-func (check *Checker) goneOverloadedUnary(e *ast.UnaryExpr) bool {
-	return check.goneOps[e]
+// goneRecordAssign does nothing: nobody asks go/types about x op= y.
+func (check *Checker) goneRecordAssign(ast.Expr, *Func, ast.Expr) {}
+
+// goneOverloaded reports whether the already checked operation e resolved to
+// an operator method. It reads the checker's own record, not Info.Types, so
+// the answer does not depend on what the client asked to record and matches
+// types2 (DF1).
+func (check *Checker) goneOverloaded(e ast.Expr) bool { return check.goneOps[e] }
+
+func goneIsReceive(e ast.Expr) bool {
+	u, ok := e.(*ast.UnaryExpr)
+	return ok && u.Op == token.ARROW
 }
 
-func (check *Checker) goneOverloadedBinary(e *ast.BinaryExpr) bool {
-	return check.goneOps[e]
-}
-
-// goneBuiltinPure lists the built-ins without side effects: evaluating a
-// call of one of them twice is safe in the left operand of x op= y.
-var goneBuiltinPure = map[string]bool{
-	"len": true, "cap": true, "min": true, "max": true,
-	"real": true, "imag": true, "complex": true,
-	"Sizeof": true, "Alignof": true, "Offsetof": true, // unsafe
-}
-
-// goneObjectOf resolves a (possibly qualified or instantiated) name in the
-// current scope; it returns nil for any other expression.
-func (check *Checker) goneObjectOf(e ast.Expr) Object {
+// goneUninstantiated returns e without parentheses and type arguments (or an
+// index, which this syntax does not tell from them).
+func goneUninstantiated(e ast.Expr) ast.Expr {
 	e = ast.Unparen(e)
-	switch ix := e.(type) { // generic type or function instance
+	switch ix := e.(type) {
 	case *ast.IndexExpr:
 		e = ast.Unparen(ix.X)
 	case *ast.IndexListExpr:
 		e = ast.Unparen(ix.X)
 	}
-	switch e := e.(type) {
-	case *ast.Ident:
-		return check.lookup(e.Name)
-	case *ast.SelectorExpr:
-		if x, ok := ast.Unparen(e.X).(*ast.Ident); ok {
-			if pkg, ok := check.lookup(x.Name).(*PkgName); ok {
-				return pkg.imported.Scope().Lookup(e.Sel.Name)
-			}
-		}
-	}
-	return nil
+	return e
 }
 
 // goneIsTypeExpr reports whether e denotes a type, judged by syntax and scope
@@ -759,14 +488,4 @@ func (check *Checker) goneIsTypeExpr(e ast.Expr) bool {
 	}
 	_, ok := check.goneObjectOf(e).(*TypeName)
 	return ok
-}
-
-// goneCallIsPure reports whether call is a conversion or a call of a built-in
-// without side effects.
-func (check *Checker) goneCallIsPure(call *ast.CallExpr) bool {
-	if check.goneIsTypeExpr(call.Fun) {
-		return true
-	}
-	b, ok := check.goneObjectOf(call.Fun).(*Builtin)
-	return ok && goneBuiltinPure[b.name]
 }

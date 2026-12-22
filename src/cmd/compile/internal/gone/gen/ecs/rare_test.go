@@ -74,7 +74,7 @@ func TestLowerMergesMetaTag(t *testing.T) {
 		st := spec.Struct
 		i := -1
 		for j, fl := range st.FieldList {
-			if fl.Name == nil && isRuntimeMarker(fl.Type) && syntax.String(fl.Type) == "ecs.MetaTag" {
+			if fl.Name == nil && syntax.String(fl.Type) == "ecs.MetaTag" {
 				i = j
 			}
 		}

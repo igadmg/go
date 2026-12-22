@@ -9,12 +9,12 @@ import (
 	"strings"
 
 	"cmd/compile/internal/gone"
+	"cmd/internal/gonemeta"
 )
 
 // emitQueries emits every query of the package.
 func (p *pkgState) emitQueries() error {
-	ctx, sink := p.ctx, p.sink
-	entities, supers, schema := p.entities, p.supers, p.schema
+	sink := p.sink
 	for _, qm := range p.queries {
 		spec, fields := qm.spec, qm.fields
 		if spec.File == nil {
@@ -28,19 +28,14 @@ func (p *pkgState) emitQueries() error {
 		}
 		refs := make(map[string]typeHash)
 		for _, f := range fields {
-			if !strings.Contains(f.key, ".") {
-				if cd := p.componentByName[f.key]; cd != nil {
-					refs[f.name] = cd.hash
-				}
+			if cd := p.componentByName[f.key]; cd != nil {
+				refs[f.name] = cd.hash
 			}
 		}
-		full := typeFullName(ctx, spec)
-		entry, _ := schema.add(full, kindQuery, queryDescFields(ctx, spec, fields), refs)
-		src, ok := renderQuery(spec, fields, entities, alias, full, entry, supers, sink)
-		if !ok {
-			continue
-		}
-		decls, err := gone.ParseGenerated(src)
+		full := p.pkg + "." + spec.Name()
+		entry, _ := p.schema.add(full, kindQuery, queryDescFields(p.pkg, fields), refs)
+		matches := p.matchQuery(qm)
+		decls, err := gone.ParseGenerated(renderQuery(qm, matches, alias, full, entry))
 		if err != nil {
 			return fmt.Errorf("ecs: generated query %s: %w", spec.Name(), err)
 		}
@@ -51,100 +46,43 @@ func (p *pkgState) emitQueries() error {
 	return nil
 }
 
+// queryMatch is an entity that a query finds, and how a row is made of it.
 type queryMatch struct {
 	entity *entityMeta
-	fields []string // entity field per query field
-	exprs  []string // row value per query field: e.F or &e.F.Path
+	gonemeta.Row
 }
 
-// matchQuery finds the entities a query applies to. A query field takes the
-// entity column of the same component, or else the only column whose
-// component embeds it (D35): the row then points into the embedded part.
-// Two embedding columns and no exact one are ambiguous.
-// An optional field may be absent (the row gets nil); a named optional group
-// matches an entity only when at least one of its fields is there.
-func matchQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, supers map[string][]superRef, sink gone.Sink) []queryMatch {
+// matchQuery finds the entities of the package that the query qm applies to,
+// by the rule that cmd/gone uses for the queries of other packages.
+func (p *pkgState) matchQuery(qm *queryMeta) []queryMatch {
 	var matches []queryMatch
-	groupIndex := map[string]int{}
-	for _, qf := range fields {
-		if qf.optionalGroup == "" {
-			continue
-		}
-		if _, ok := groupIndex[qf.optionalGroup]; !ok {
-			groupIndex[qf.optionalGroup] = len(groupIndex)
-		}
-	}
-	for _, em := range entities {
+	q := metaOfQuery(p.pkg, qm)
+	for _, em := range p.entities {
 		if em.abstract {
 			continue
 		}
-		m := queryMatch{entity: em, fields: make([]string, len(fields)), exprs: make([]string, len(fields))}
-		ok := true
-		var groupHits []int
-		if len(groupIndex) > 0 {
-			groupHits = make([]int, len(groupIndex))
-		}
-		for i, qf := range fields {
-			found, expr := "", ""
-			var sub []string
-			for _, ef := range em.fields {
-				if !ef.component || ef.abstract || ef.pointer != qf.pointer {
-					continue
-				}
-				if ef.key == qf.key {
-					found, expr = ef.name, "e."+ef.name
-					break
-				}
-				if path, isSub := superPath(supers, ef.key, qf.key); isSub && qf.pointer {
-					sub = append(sub, ef.name)
-					if found == "" {
-						found, expr = ef.name, "&e."+ef.name+path
-					}
-				}
-			}
-			if expr != "" && expr[0] == '&' && len(sub) > 1 {
-				sink.Errorf(spec.Pos(), "ecs: query %s field %s: entity %s has several fields embedding %s (%s) (D35)", spec.Name(), qf.name, em.name, fieldTypeString(qf.expr, qf.pointer), strings.Join(sub, ", "))
-				ok = false
-				break
-			}
-			if found == "" {
-				if qf.flags&flagOptional != 0 {
-					// The entity has no such field: the query row gets nil.
-					continue
-				}
-				ok = false
-				break
-			}
-			m.fields[i], m.exprs[i] = found, expr
-			if qf.optionalGroup != "" {
-				groupHits[groupIndex[qf.optionalGroup]]++
-			}
+		row, ok, problem := gonemeta.Match(p.metaOfEntity(em), q, p.pkg)
+		// A component behind an unexported field of another package is that
+		// package's own business: nobody here can give the query a pointer.
+		if _, hidden := problem.(gonemeta.HiddenError); problem != nil && !hidden {
+			p.sink.Errorf(qm.spec.Pos(), "ecs: query %s: entity %s: %v (D35)", q.Name, em.name, problem)
 		}
 		if ok {
-			for _, hits := range groupHits {
-				if hits == 0 {
-					// A group is optional as a whole: one of its fields must exist.
-					ok = false
-					break
-				}
-			}
-		}
-		if ok {
-			matches = append(matches, m)
+			matches = append(matches, queryMatch{em, row})
 		}
 	}
 	return matches
 }
 
-func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, alias, fullName string, entry schemaEntry, supers map[string][]superRef, sink gone.Sink) (string, bool) {
-	name := spec.Name()
-	matches := matchQuery(spec, fields, entities, supers, sink)
+func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, entry schemaEntry) string {
+	spec, fields, name := qm.spec, qm.fields, qm.spec.Name()
+	q := metaOfQuery("", qm)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	gone.Line(&b, spec.Pos())
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", entry, queryDescFields(nil, spec, fields), ""))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", entry, queryDescFields("", fields), ""))
 
 	fmt.Fprintf(&b, "func (q %s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", name, alias, name)
 
@@ -157,7 +95,11 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			b.WriteString("q." + f.name)
+			if f.name == "_" {
+				fmt.Fprintf(&b, "(*%s)(nil)", f.expr)
+			} else {
+				b.WriteString("q." + f.name)
+			}
 		}
 		b.WriteString("}\n}\n\n")
 	}
@@ -174,30 +116,7 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 		gone.Line(&b, spec.Pos())
 		fmt.Fprintf(&b, "\t\tif s%d != nil {\n", i)
 		fmt.Fprintf(&b, "\t\t\tfor e := range s%d.Enum() {\n", i)
-
-		var conds []string
-		for j, qf := range fields {
-			if qf.pointer && m.exprs[j] != "" {
-				conds = append(conds, fmt.Sprintf("e.%s == nil", m.fields[j]))
-			}
-		}
-		if len(conds) > 0 {
-			fmt.Fprintf(&b, "\t\t\t\tif !(%s) {\n", strings.Join(conds, " || "))
-		}
-
-		fmt.Fprintf(&b, "\t\t\t\t\tif !yield(%s{\n", name)
-		fmt.Fprintf(&b, "\t\t\t\t\t\tQuery: %s.Query{Id: e.Id},\n", alias)
-		for j, qf := range fields {
-			expr := m.exprs[j]
-			if expr == "" {
-				expr = "nil"
-			}
-			fmt.Fprintf(&b, "\t\t\t\t\t\t%s: %s,\n", qf.name, expr)
-		}
-		b.WriteString("\t\t\t\t\t}) {\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n")
-		if len(conds) > 0 {
-			b.WriteString("\t\t\t\t}\n")
-		}
+		m.Write(&b, "\t\t\t\t", q, name, alias)
 		b.WriteString("\t\t\t}\n\t\t}\n")
 	}
 
@@ -221,5 +140,5 @@ func renderQuery(spec *gone.Spec, fields []queryField, entities []*entityMeta, a
 	}
 	fmt.Fprintf(&b, "\n\treturn Each%s(%s)\n}\n\n", name, strings.Join(args, ", "))
 
-	return b.String(), true
+	return b.String()
 }

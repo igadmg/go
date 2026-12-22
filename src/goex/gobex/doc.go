@@ -12,6 +12,13 @@ The implementation compiles a custom codec for each data type in the stream and
 is most efficient when a single [Encoder] is used to transmit a stream of values,
 amortizing the cost of compilation.
 
+The package is a fork of [encoding/gob], and the two cannot read each other's
+streams. Here every size of integer, float and complex number is a type of its own,
+an interface value is sent with the kind of its type instead of the name, a value can
+write itself with an Encoder ([GobEncoderEx]), an error is sent as its text,
+[Decoder.DecodeJson] reads a value without a Go type, and transform functions
+change values on the way ([Encoder.SetTypeTransform]).
+
 # Basics
 
 A stream of gobs is self-describing. Each data item in the stream is preceded by
@@ -45,7 +52,7 @@ can be sent from or received into any of these Go types:
 	struct { A, B int }	// the same
 	*struct { A, B int }	// extra indirection of the struct
 	struct { *A, **B int }	// extra indirection of the fields
-	struct { A, B int64 }	// different concrete value type; see below
+	struct { A, B int64 }	// int is the same as the sized type of its width
 
 It may also be received into any of these:
 
@@ -62,19 +69,12 @@ Attempting to receive into these types will draw a decode error:
 	struct { }			// no field names in common
 	struct { C, D int }		// no field names in common
 
-Integers are transmitted two ways: arbitrary precision signed integers or
-arbitrary precision unsigned integers. There is no int8, int16 etc.
-discrimination in the gob format; there are only signed and unsigned integers. As
-described below, the transmitter sends the value in a variable-length encoding;
-the receiver accepts the value and stores it in the destination variable.
-Floating-point numbers are always sent using IEEE 754 64-bit precision (see
-below).
-
-Signed integers may be received into any signed integer variable: int, int16, etc.;
-unsigned integers may be received into any unsigned integer variable; and floating
-point values may be received into any floating point variable. However,
-the destination variable must be able to represent the value or the decode
-operation will fail.
+All integers are transmitted in one of two variable-length encodings, signed or
+unsigned, and floating-point numbers always in IEEE 754 64-bit precision (see
+below). But the type of the field is sent too, and a value is received only into a
+variable of the same type: an int16 not into an int32, a float32 not into a float64.
+The exceptions are int and uint, which match the sized type of their width (int64
+and uint64 on a 64-bit machine).
 
 Structs, arrays and slices are also supported. Structs encode and decode only
 exported fields. Strings and arrays of bytes are supported with a special,
@@ -95,11 +95,11 @@ like an unexported field and is ignored.
 
 Gob can encode a value of any type implementing the [GobEncoder] or
 [encoding.BinaryMarshaler] interfaces by calling the corresponding method,
-in that order of preference.
+in that order of preference; [GobEncoderEx] comes between the two.
 
 Gob can decode a value of any type implementing the [GobDecoder] or
 [encoding.BinaryUnmarshaler] interfaces by calling the corresponding method,
-again in that order of preference.
+again in that order of preference, with [GobDecoderEx] between the two.
 
 # Encoding Details
 
@@ -167,13 +167,24 @@ of the struct. That mark is a delta=0 value, which has representation (00).
 Interface types are not checked for compatibility; all interface types are
 treated, for transmission, as members of a single "interface" type, analogous to
 int or []byte - in effect they're all treated as interface{}. Interface values
-are transmitted as a string identifying the concrete type being sent (a name
-that must be pre-defined by calling [Register]), followed by a byte count of the
-length of the following data (so the value can be skipped if it cannot be
-stored), followed by the usual encoding of concrete (dynamic) value stored in
-the interface value. (A nil interface value is identified by the empty string
-and transmits no value.) Upon receipt, the decoder verifies that the unpacked
+are transmitted as the [reflect.Kind] of the concrete type being sent, its type id,
+a byte count of the length of the following data, and the usual encoding of the
+concrete (dynamic) value stored in the interface value. (A nil interface value is
+kind 0 and transmits no value.) The decoder finds the concrete type by the name in
+the definition of the type id, which must be pre-defined by calling [Register]. A
+struct of a field or an element is defined under a name without its package, so an
+interface value may need a second definition of the same type, with its registered
+name and an id of its own. A basic type has no definition: a value of type T int
+arrives as an int. Upon receipt, the decoder verifies that the unpacked
 concrete item satisfies the interface of the receiving variable.
+
+The type error is separate from the other interfaces. An error is transmitted as a
+string, its text, and received as a value of [errors.New]; one with an empty text is
+received as nil.
+
+What a [GobEncoderEx] writes is a stream inside the value, like the bytes of a
+GobEncoder, but the definitions of its types are sent to the enclosing stream: a
+decoder that skips the value still needs them later.
 
 If a value is passed to [Encoder.Encode] and the type is not a struct (or pointer to struct,
 etc.), for simplicity of processing it is represented as a struct of one field.
@@ -208,7 +219,9 @@ description, constructed from these types:
 	}
 	type CommonType struct {
 		Name string // the name of the struct type
-		Id  int    // the id of the type, repeated so it's inside the type
+		Id   int    // the id of the type, repeated so it's inside the type
+		Size uint32 // for basic types only
+		Kind uint   // for basic types only
 	}
 	type sliceType struct {
 		CommonType
@@ -237,27 +250,30 @@ before the top-level type id is used to describe an encoded-v.
 For simplicity in setup, the connection is defined to understand these types a
 priori, as well as the basic gob types int, uint, etc. Their ids are:
 
-	bool        1
-	int         2
-	uint        3
-	float       4
-	[]byte      5
-	string      6
-	complex     7
-	interface   8
+	struct{}    1
+	bool        2
+	int         3, int8 to int64    4 to 7
+	uint        8, uint8 to uint64  9 to 12
+	uintptr     13
+	float32     14, float64         15
+	complex64   16, complex128      17
+	[]byte      18
+	string      19
+	interface   20
+	error       21
 	// gap for reserved ids.
-	WireType    16
-	ArrayType   17
-	CommonType  18
-	SliceType   19
-	StructType  20
-	FieldType   21
-	// 22 is slice of fieldType.
-	MapType     23
+	WireType    29
+	ArrayType   30
+	CommonType  31
+	SliceType   32
+	StructType  33
+	FieldType   34
+	// 35 is slice of fieldType.
+	MapType     36
 
 Finally, each message created by a call to Encode is preceded by an encoded
 unsigned integer count of the number of bytes remaining in the message. After
-the initial type name, interface values are wrapped the same way; in effect, the
+the initial kind, interface values are wrapped the same way; in effect, the
 interface value acts like a recursive invocation of Encode.
 
 In summary, a gob stream looks like
@@ -267,22 +283,17 @@ In summary, a gob stream looks like
 where * signifies zero or more repetitions and the type id of a value must
 be predefined or be defined before the value in the stream.
 
-Compatibility: Any future changes to the package will endeavor to maintain
-compatibility with streams encoded using previous versions. That is, any released
-version of this package should be able to decode data written with any previously
-released version, subject to issues such as security fixes. See the Go compatibility
-document for background: https://golang.org/doc/go1compat
+Compatibility: saves of the ecs package are gobex streams, so a change to the
+package must keep it able to decode the data written before.
 
 See "Gobs of data" for a design discussion of the gob wire format:
 https://go.dev/blog/gob
 
 # Security
 
-This package is not designed to be hardened against adversarial inputs, and is
-outside the scope of https://go.dev/security/policy. In particular, the [Decoder]
-does only basic sanity checking on decoded input sizes, and its limits are not
-configurable. Care should be taken when decoding gob data from untrusted
-sources, which may consume significant resources.
+Broken or hostile input is an error, not a panic or a hang (see [Decoder]), but the
+limits are not configurable, and gob data from untrusted sources may still consume
+significant resources.
 */
 package gobex
 
@@ -317,9 +328,7 @@ InterfaceValue:
 NilInterfaceValue:
 	uint(0)
 NonNilInterfaceValue:
-	ConcreteTypeName TypeSequence InterfaceContents
-ConcreteTypeName:
-	uint(lengthOfName) [already read=n] name
+	uint(kindOfConcreteType) TypeSequence InterfaceContents
 InterfaceContents:
 	int(concreteTypeId) DelimitedValue
 DelimitedValue:
@@ -337,23 +346,23 @@ StructValue:
 /*
 For implementers and the curious, here is an encoded example. Given
 	type Point struct {X, Y int}
-and the value
+in package main and the value
 	p := Point{22, 33}
 the bytes transmitted that encode p will be:
-	1f ff 81 03 01 01 05 50 6f 69 6e 74 01 ff 82 00
-	01 02 01 01 58 01 04 00 01 01 59 01 04 00 00 00
-	07 ff 82 01 2c 01 42 00
+	23 7f 03 01 01 0a 6d 61 69 6e 2e 50 6f 69 6e 74
+	01 ff 80 00 01 02 01 01 58 01 06 00 01 01 59 01
+	06 00 00 00
+	07 ff 80 01 2c 01 42 00
 They are determined as follows.
 
 Since this is the first transmission of type Point, the type descriptor
 for Point itself must be sent before the value. This is the first type
-we've sent on this Encoder, so it has type id 65 (0 through 64 are
+the program has sent, so it has type id 64 (0 through 63 are
 reserved).
 
-	1f	// This item (a type descriptor) is 31 bytes long.
-	ff 81	// The negative of the id for the type we're defining, -65.
-		// This is one byte (indicated by FF = -1) followed by
-		// ^-65<<1 | 1. The low 1 bit signals to complement the
+	23	// This item (a type descriptor) is 35 bytes long.
+	7f	// The negative of the id for the type we're defining, -64:
+		// ^-64<<1 | 1. The low 1 bit signals to complement the
 		// rest upon receipt.
 
 	// Now we send a type descriptor, which is itself a struct (wireType).
@@ -368,10 +377,11 @@ reserved).
 		// as a regular structure here too.
 	01	// add 1 to field number (now 0); start of embedded CommonType.
 	01	// add 1 to field number (now 0, the name of the type)
-	05	// string is (unsigned) 5 bytes long
-	50 6f 69 6e 74	// wireType.structType.CommonType.name = "Point"
+	0a	// string is (unsigned) 10 bytes long
+	6d 61 69 6e 2e 50 6f 69 6e 74	// wireType.structType.CommonType.name = "main.Point"
 	01	// add 1 to field number (now 1, the id of the type)
-	ff 82	// wireType.structType.CommonType._id = 65
+	ff 80	// wireType.structType.CommonType._id = 64
+		// (one byte, indicated by FF = -1, holding 64<<1)
 	00	// end of embedded wiretype.structType.CommonType struct
 	01	// add 1 to field number (now 1, the field array in wireType.structType)
 	02	// There are two fields in the type (len(structType.field))
@@ -379,13 +389,13 @@ reserved).
 	01	// 1 byte
 	58	// structType.field[0].name = "X"
 	01	// Add 1 to get field number 1: field[0].id
-	04	// structType.field[0].typeId is 2 (signed int).
+	06	// structType.field[0].typeId is 3 (int).
 	00	// End of structType.field[0]; start structType.field[1]; set field number to -1.
 	01	// Add 1 to get field number 0: field[1].name
 	01	// 1 byte
 	59	// structType.field[1].name = "Y"
 	01	// Add 1 to get field number 1: field[1].id
-	04	// struct.Type.field[1].typeId is 2 (signed int).
+	06	// structType.field[1].typeId is 3 (int).
 	00	// End of structType.field[1]; end of structType.field.
 	00	// end of wireType.structType structure
 	00	// end of wireType structure
@@ -393,7 +403,7 @@ reserved).
 Now we can send the Point value. Again the field number resets to -1:
 
 	07	// this value is 7 bytes long
-	ff 82	// the type number, 65 (1 byte (-FF) followed by 65<<1)
+	ff 80	// the type number, 64 (1 byte (-FF) followed by 64<<1)
 	01	// add one to field number, yielding field 0
 	2c	// encoding of signed "22" (0x2c = 44 = 22<<1); Point.x = 22
 	01	// add one to field number, yielding field 1
@@ -404,18 +414,18 @@ The type encoding is long and fairly intricate but we send it only once.
 If p is transmitted a second time, the type is already known so the
 output will be just:
 
-	07 ff 82 01 2c 01 42 00
+	07 ff 80 01 2c 01 42 00
 
 A single non-struct value at top level is transmitted like a field with
 delta tag 0. For instance, a signed integer with value 3 presented as
 the argument to Encode will emit:
 
-	03 04 00 06
+	03 06 00 06
 
 Which represents:
 
 	03	// this value is 3 bytes long
-	04	// the type number, 2, represents an integer
+	06	// the type number, 3, represents an int
 	00	// tag delta 0
 	06	// value 3
 

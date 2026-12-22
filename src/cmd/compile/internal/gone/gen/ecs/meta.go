@@ -12,77 +12,13 @@ import (
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
+	"cmd/internal/gonemeta"
 	"cmd/internal/objabi"
 )
 
-// packageMeta is the per-package build-time description used by the global
-// query phase. It contains no runtime state; it is a source-tree artifact.
-type packageMeta struct {
-	Package     string       `json:"package"`
-	PackageName string       `json:"package_name"`
-	Entities    []metaEntity `json:"entities"`
-	Queries     []metaQuery  `json:"queries"`
-	Worlds      []metaWorld  `json:"worlds"`
-}
-
-type metaEntity struct {
-	Name       string          `json:"name"`
-	LocalName  string          `json:"local"`
-	Storage    string          `json:"storage"`
-	Components []metaComponent `json:"components"`
-}
-
-type metaComponent struct {
-	Field  string      `json:"field"`
-	Key    string      `json:"key"`
-	Type   string      `json:"type"`
-	Flags  uint32      `json:"flags,omitempty"`
-	Supers []metaSuper `json:"supers,omitempty"`
-}
-
-// metaSuper is a component embedded in a column's component (D35): a query
-// for it takes &e.Field + Path.
-type metaSuper struct {
-	Key  string `json:"key"`
-	Path string `json:"path"`
-}
-
-type metaQuery struct {
-	Name    string      `json:"name"`
-	Package string      `json:"package"`
-	Fields  []metaField `json:"fields"`
-}
-
-type metaField struct {
-	Name  string `json:"name"`
-	Key   string `json:"key"`
-	Type  string `json:"type"`
-	Flags uint32 `json:"flags,omitempty"`
-
-	// Optional and Group are ecs:"optional" and the name of its group, for
-	// querygen, which matches queries as matchQuery does (R48).
-	Optional bool   `json:"optional,omitempty"`
-	Group    string `json:"group,omitempty"`
-}
-
-type metaWorld struct {
-	Name     string            `json:"name"`
-	Entities []metaWorldEntity `json:"entities"`
-}
-
-type metaWorldEntity struct {
-	Field       string `json:"field"`
-	Name        string `json:"name"`
-	Package     string `json:"package,omitempty"`
-	StoragePkg  string `json:"storage_pkg"`
-	StorageName string `json:"storage_name"`
-}
-
+// canonicalMetaKey returns the full name of the component key of package pkg.
 func canonicalMetaKey(pkg, key string) string {
-	if strings.Contains(key, ".") {
-		return key
-	}
-	if pkg == "" {
+	if imported(key) || pkg == "" {
 		return key
 	}
 	return pkg + "." + key
@@ -118,62 +54,26 @@ func metaDir(file *syntax.File) string {
 	return filepath.Dir(name)
 }
 
-func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMeta, queries []*queryMeta, worlds []*gone.Spec, supers map[string][]superRef) {
+func (p *pkgState) writePackageMeta() {
+	first := p.firstSpec
 	if first == nil || first.File == nil {
 		return
 	}
-	dir := stateDir(ctx, first.File)
+	dir := stateDir(p.ctx, first.File)
 	if dir == "" {
 		return
 	}
-	pkg := ctx.PkgPath
-	if pkg == "" {
-		pkg = packageName(first)
+	m := gonemeta.Package{Package: p.pkg, PackageName: packageName(first)}
+	for _, em := range p.entities {
+		if !em.abstract { // no storage, nothing to query (D35)
+			m.Entities = append(m.Entities, p.metaOfEntity(em))
+		}
 	}
-	m := packageMeta{Package: pkg, PackageName: packageName(first)}
-	for _, em := range entities {
-		if em.abstract {
-			continue // no storage, nothing to query (D35)
-		}
-		me := metaEntity{
-			Name:      typeFullName(ctx, em.spec),
-			LocalName: em.name,
-			Storage:   gone.StorageTypeName(em.name),
-		}
-		for _, f := range em.fields {
-			if !f.component || f.abstract {
-				continue
-			}
-			mc := metaComponent{
-				Field: f.name,
-				Key:   canonicalMetaKey(pkg, f.key),
-				Type:  fieldTypeString(f.expr, f.pointer),
-				Flags: f.flags,
-			}
-			for _, r := range supers[f.key] {
-				mc.Supers = append(mc.Supers, metaSuper{Key: canonicalMetaKey(pkg, r.key), Path: r.path})
-			}
-			me.Components = append(me.Components, mc)
-		}
-		m.Entities = append(m.Entities, me)
+	for _, qm := range p.queries {
+		m.Queries = append(m.Queries, metaOfQuery(p.pkg, qm))
 	}
-	for _, qm := range queries {
-		mq := metaQuery{Name: qm.spec.Name(), Package: pkg}
-		for _, f := range qm.fields {
-			mq.Fields = append(mq.Fields, metaField{
-				Name:  f.name,
-				Key:   canonicalMetaKey(pkg, f.key),
-				Type:  fieldTypeString(f.expr, f.pointer),
-				Flags: f.flags,
-
-				Optional: f.flags&flagOptional != 0,
-				Group:    f.optionalGroup,
-			})
-		}
-		m.Queries = append(m.Queries, mq)
-	}
-	for _, ws := range worlds {
-		mw := metaWorld{Name: ws.Name()}
+	for _, ws := range p.worldSpecs {
+		mw := gonemeta.World{Name: ws.Name()}
 		for _, we := range ws.WorldEntities {
 			field := we.Field
 			if field == "" {
@@ -185,13 +85,7 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 					fullPkg = k[:strings.LastIndexByte(k, '.')]
 				}
 			}
-			mw.Entities = append(mw.Entities, metaWorldEntity{
-				Field:       field,
-				Name:        we.Name,
-				Package:     fullPkg,
-				StoragePkg:  we.Pkg,
-				StorageName: gone.StorageTypeName(we.Name),
-			})
+			mw.Entities = append(mw.Entities, gonemeta.WorldEntity{Field: field, Name: we.Name, Package: fullPkg})
 		}
 		m.Worlds = append(m.Worlds, mw)
 	}
@@ -201,6 +95,45 @@ func writePackageMeta(ctx *gone.Context, first *gone.Spec, entities []*entityMet
 	}
 	data = append(data, '\n')
 	writeFileAtomic(filepath.Join(dir, objabi.GoneMetaFile), data)
+}
+
+// metaOfEntity describes the entity em.
+func (p *pkgState) metaOfEntity(em *entityMeta) gonemeta.Entity {
+	me := gonemeta.Entity{Name: p.pkg + "." + em.name, LocalName: em.name, Storage: gone.StorageTypeName(em.name)}
+	for _, f := range em.fields {
+		if f.abstract {
+			continue
+		}
+		mc := gonemeta.Component{
+			Field: f.name,
+			Key:   canonicalMetaKey(p.pkg, f.key),
+			Type:  "*" + f.expr,
+			Flags: f.flags,
+		}
+		for _, r := range p.comps.supersOf(f.key) {
+			mc.Supers = append(mc.Supers, gonemeta.Super{Key: canonicalMetaKey(p.pkg, r.key), Path: r.path, Several: r.several})
+		}
+		me.Components = append(me.Components, mc)
+	}
+	return me
+}
+
+// metaOfQuery describes the query qm of package pkg.
+func metaOfQuery(pkg string, qm *queryMeta) gonemeta.Query {
+	mq := gonemeta.Query{Name: qm.spec.Name(), Package: pkg}
+	for _, f := range qm.fields {
+		mq.Fields = append(mq.Fields, gonemeta.Field{
+			Name:  f.name,
+			Key:   canonicalMetaKey(pkg, f.key),
+			Type:  "*" + f.expr,
+			Flags: f.flags,
+
+			Optional: f.flags&flagOptional != 0,
+			Group:    f.optionalGroup,
+			Absent:   f.flags&flagAbsent != 0,
+		})
+	}
+	return mq
 }
 
 // writeFileAtomic replaces name with data unless it already holds exactly

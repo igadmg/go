@@ -48,6 +48,13 @@ func TestGoListBuildOverlay(t *testing.T) {
 	}
 	root := t.TempDir()
 	out := t.TempDir()
+	// The overlay file is made here: the user's name may have a space in it.
+	tmp := filepath.Join(t.TempDir(), "a b")
+	if err := os.Mkdir(tmp, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMP", tmp)
+	t.Setenv("TMPDIR", tmp)
 	write := func(name, data string) {
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
 			t.Fatal(err)

@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"go/types"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -78,7 +79,7 @@ func dtoSpec(files []*syntax.File) *gone.Spec {
 		if f == nil {
 			continue
 		}
-		if _, ok := gone.ImportsOf(f).ByPath(runtimePath); ok {
+		if gone.ImportsOf(f).Has(runtimePath) {
 			runtime = true
 		}
 		if found != nil || !gone.IsGoneSource(f) {
@@ -107,15 +108,14 @@ func dtoSpec(files []*syntax.File) *gone.Spec {
 }
 
 type entityField struct {
-	name      string
-	expr      string // source type expression, e.g. Name or input.Component
-	key       string // canonical component identity
-	pkg       string // import path of the package expr names, "" for a local type
-	pointer   bool
-	component bool
-	storage   string // generated ComponentStorage field
-	flags     uint32
-	save      bool // ecs:"save" here or on an overridden base field
+	name    string
+	expr    string // the component in the source, without *: Name or input.Component
+	key     string // canonical component identity
+	pkg     string // import path of the package expr names, "" for a local type
+	storage string // generated ComponentStorage field
+	flags   uint32
+	save    bool       // ecs:"save" here or on an overridden base field
+	pos     syntax.Pos // unset for a field of an imported base
 
 	// Inheritance (D35). decls lists the levels of the chain that declare
 	// the field, the entity itself or its nearest overriding base first.
@@ -127,10 +127,9 @@ type entityField struct {
 type componentMeta struct {
 	field    string
 	expr     string
-	typeName string
 	key      string
 	fullName string // TypeDesc.Name, the key of the save schema/migrations
-	save     bool   // some field of the column is ecs:"save"
+	save     bool   // the field is ecs:"save"
 	dto      string // the component's DTO type expression, when saved
 }
 
@@ -174,7 +173,6 @@ type queryField struct {
 	name          string
 	expr          string
 	key           string
-	pointer       bool
 	flags         uint32
 	optionalGroup string // ecs:"optional: <group>": at least one field of the group must be present
 }
@@ -186,7 +184,7 @@ type queryMeta struct {
 
 func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
 	p := collectPackage(ctx, sink)
-	outputs, err := generateEvents(p.structDecl, p.structFile, p.events, sink)
+	outputs, err := generateEvents(p.comps, p.events, sink)
 	if err != nil {
 		return nil, err
 	}
@@ -205,19 +203,17 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 		return nil, err
 	}
 
-	ctx, entities, queries, worldSpecs := p.ctx, p.entities, p.queries, p.worldSpecs
-	structDecl, structFile, byName := p.structDecl, p.structFile, p.byName
-	events, ext, supers, schema, firstSpec := p.events, p.ext, p.supers, p.schema, p.firstSpec
 	// Accessors for component fields tagged ecs:"a" (D38). They are emitted
 	// after the storages so the dump reads entities first.
-	p.outputs = append(p.outputs, g.generateAs(ctx, entities, queries, structDecl, structFile, byName, ext, sink)...)
+	p.outputs = append(p.outputs, p.generateAs()...)
 	// Every id of world data is rewritten in place when Save packs the
 	// worlds (D60).
-	remapOut, holdsRefs := g.generateRemapIds(ctx, entities, structDecl, structFile, p.dtos, events, ext, sink)
+	remapOut, holdsRefs := p.generateRemapIds()
 	// Refs to saved entities in components that are not saved are cleared
 	// after Load by the game (D55), through EcsRemapIds.
-	p.outputs = append(p.outputs, g.generateClearSaveRefs(ctx, entities, queries, ext, structDecl, structFile, holdsRefs, sink)...)
+	p.outputs = append(p.outputs, p.generateClearSaveRefs(holdsRefs)...)
 	p.outputs = append(p.outputs, remapOut...)
+	p.checkPredeclared()
 
 	// A dump build must not touch the source tree: the schema manifest and
 	// the package meta are normal-build artifacts. Neither may a build with
@@ -228,15 +224,36 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	// (ReadOnly): the module cache and vendor/ are not the user's to change,
 	// and go mod verify would fail.
 	if !ctx.DumpOnly && !ctx.Test && !ctx.ReadOnly {
-		if schema != nil {
-			schema.write()
+		if p.schema != nil {
+			p.schema.write()
 		}
-		if len(entities)+len(queries)+len(worldSpecs) > 0 {
-			writePackageMeta(ctx, firstSpec, entities, queries, worldSpecs, supers)
+		if len(p.entities)+len(p.queries)+len(p.worldSpecs) > 0 {
+			p.writePackageMeta()
 		}
 	}
 
 	return p.outputs, nil
+}
+
+// checkPredeclared reports a declaration of the package that hides a
+// predeclared name which the generated code uses: without it the errors would
+// be about code that is not in the source (R78).
+func (p *pkgState) checkPredeclared() {
+	declared := gone.TopLevelNames(p.ctx.Files)
+	for _, out := range p.outputs {
+		for _, d := range out.Decls {
+			syntax.Inspect(d, func(n syntax.Node) bool {
+				if sel, ok := n.(*syntax.SelectorExpr); ok {
+					n = sel.X
+				}
+				if name, ok := n.(*syntax.Name); ok && declared[name.Value] && types.Universe.Lookup(name.Value) != nil {
+					p.sink.Errorf(p.firstSpec.Pos(), "ecs: the package declares %s, a predeclared name that the generated code uses: give the declaration another name", name.Value)
+					delete(declared, name.Value)
+				}
+				return true
+			})
+		}
+	}
 }
 
 func typeRef(e syntax.Expr, file *syntax.File) (expr, key string, pointer bool, ok bool) {
@@ -279,37 +296,18 @@ func upperCamel(s string) string {
 	return string(unicode.ToUpper(r)) + s[size:]
 }
 
-func fullTypeName(ctx *gone.Context, em *entityMeta) string {
-	pkg := ""
-	if ctx != nil {
-		pkg = ctx.PkgPath
+// packagePath returns the package in the full names of its types: the import
+// path, or in a test without one the package's name.
+func packagePath(ctx *gone.Context) string {
+	if ctx.PkgPath != "" {
+		return ctx.PkgPath
 	}
-	if pkg == "" {
-		pkg = packageName(em.spec)
+	for _, f := range ctx.Files {
+		if f != nil && f.PkgName != nil {
+			return f.PkgName.Value
+		}
 	}
-	return pkg + "." + em.name
-}
-
-func packageFullName(ctx *gone.Context, spec *gone.Spec) string {
-	pkg := ""
-	if ctx != nil {
-		pkg = ctx.PkgPath
-	}
-	if pkg == "" {
-		pkg = packageName(spec)
-	}
-	return pkg
-}
-
-func typeFullName(ctx *gone.Context, spec *gone.Spec) string {
-	pkg := ""
-	if ctx != nil {
-		pkg = ctx.PkgPath
-	}
-	if pkg == "" {
-		pkg = packageName(spec)
-	}
-	return pkg + "." + spec.Name()
+	return "p"
 }
 
 func packageName(spec *gone.Spec) string {

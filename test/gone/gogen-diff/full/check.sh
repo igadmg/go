@@ -10,20 +10,16 @@ gobin="$root/bin/go"
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-: "${GOCACHE:=$work/cache}"
-export GOCACHE
-mkdir -p "$GOCACHE"
+. "$root/gone/scripts/env.sh"
 
 cp -a "$here/gone" "$work/gone"
 (
 	cd "$work/gone"
-	export GOROOT="$root" PATH="$root/bin:$PATH"
-	export GO111MODULE=on GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off
+	export GO111MODULE=on
 	"$gobin" build -gcflags=example.com/gonediff/...=-gone-dump-gen="$work/gen" ./...
 )
 (
 	cd "$here/extract"
-	export GOROOT="$root" PATH="$root/bin:$PATH"
 	export GO111MODULE=off
 	"$gobin" build -o "$work/extract" .
 )

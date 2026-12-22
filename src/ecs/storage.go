@@ -10,19 +10,16 @@ import (
 	"iter"
 	"math/bits"
 	"slices"
-	"sync"
 	"time"
 	"unsafe"
 
 	"xiter"
 
-	"goex/bitsex"
 	"goex/deque"
 	"goex/slicesex"
 )
 
 type BaseStorage struct {
-	mu     sync.Mutex
 	typeId TypeT
 	world  WorldT
 
@@ -31,6 +28,8 @@ type BaseStorage struct {
 	freeDelay time.Duration
 
 	loops blockLoops // the running loops over blocks
+
+	deferring []Id // the entities whose Ref.Defer runs, the innermost last
 
 	pack       []packEntry // the pack table while PackWorlds runs
 	packingGen uint8       // the generation that pack gives
@@ -131,15 +130,8 @@ func (s *BaseStorage) promoteDelayed() {
 	}
 }
 
-func (s *BaseStorage) Lock() func() {
-	s.mu.Lock()
-	return func() {
-		s.mu.Unlock()
-	}
-}
-
 func (s *BaseStorage) TypeId() TypeT {
-	return s.typeId & TypeT(bitsex.MaskRight(PkgIdMaskShift-1))
+	return s.typeId
 }
 
 func (s *BaseStorage) SetTypeId(t TypeT) {
@@ -462,11 +454,7 @@ func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, erro
 			saved.GetType() != ids[0].GetType() || saved.GetWorld() != ids[0].GetWorld() {
 			return false
 		}
-		n := saved.GetId()
-		if _, dup := tab[n]; dup {
-			return false
-		}
-		tab[n] = reissued{saved: saved.SetType(s.typeId).SetWorld(s.world).Restore()}
+		tab[saved.GetId()] = reissued{saved: saved.SetType(s.typeId).SetWorld(s.world).Restore()}
 		return true
 	}
 	for i, id := range ids[:plain] {
@@ -506,25 +494,7 @@ func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, erro
 		shift += b.length
 		s.id_last = b.end()
 	}
-	s.finishRestore()
 	return tab, nil
-}
-
-// finishRestore rebuilds the free pool after a restore: every slot that was
-// not restored becomes free, so it is reused by ForgeId and not counted by
-// EntitiesCount.
-func (s *BaseStorage) finishRestore() {
-	s.id_pool = s.id_pool[:0]
-	s.delayed = nil
-	for i := len(s.States) - 1; i >= 0; i-- {
-		st := s.States[i]
-		if st.IsAllocated() {
-			continue
-		}
-		// PopId takes from the end: push high indexes first so that the
-		// lowest free index is reused first.
-		s.id_pool = append(s.id_pool, MakeIdGenWorld(i+1, s.typeId, s.world, st.GetGeneration(), 0))
-	}
 }
 
 // RestoredIds holds the id state of a storage restored from a save by
@@ -645,7 +615,7 @@ func (s *BaseStorage) inheritIds(old *BaseStorage) {
 	if s.id_last != 0 || len(s.blocks) != 0 || old == nil {
 		return
 	}
-	s.idState = old.idState.clone()
+	s.idState = old.idState // the tombstone that held it goes away
 }
 
 // IsCurrent reports whether id, including its generation, is still the id

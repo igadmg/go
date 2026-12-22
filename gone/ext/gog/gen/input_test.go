@@ -30,7 +30,7 @@ func TestParseInput(t *testing.T) {
 	if d == nil || len(d.Items) != 1 {
 		t.Fatalf("desktop = %+v", d)
 	}
-	if d.Items[0].Name != "click" || d.Items[0].Kind != "KeyInputEntity" || d.Items[0].Props["keyfn"] != "s.InputClickKey()" {
+	if d.Items[0].Name != "click" || d.Items[0].Kind != "KeyInputEntity" || d.Items[0].Props.at("keyfn").str != "s.InputClickKey()" {
 		t.Fatalf("item = %+v", d.Items[0])
 	}
 	if spec.Schemes["laptop"] == nil || len(spec.Schemes["laptop"].Items) != 1 {
@@ -87,7 +87,7 @@ func TestParseInputCondition(t *testing.T) {
 	if spec.Condition != "s.IsCursorActive()" {
 		t.Fatalf("condition = %q", spec.Condition)
 	}
-	if got := spec.Schemes["desktop"].Items[0].Props["key"]; got == nil {
+	if got := spec.Schemes["desktop"].Items[0].Props.at("key"); got == nil {
 		t.Fatal("key property was lost")
 	}
 }
@@ -95,27 +95,34 @@ func TestParseInputCondition(t *testing.T) {
 // Arrays are Go composite literals with commas, not fmt.Sprint's [a b].
 func TestRenderValue(t *testing.T) {
 	for _, tc := range []struct {
-		in   any
-		want string
+		in, want string
 	}{
-		{[]any{"rl.Keyboard_KeyRight", "rl.Keyboard_KeyLeft"}, "{rl.Keyboard_KeyRight, rl.Keyboard_KeyLeft}"},
-		{[]any{[]any{"rl.Keyboard_KeyLeftControl"}}, "{{rl.Keyboard_KeyLeftControl}}"},
-		{"s.InputClickKey()", "s.InputClickKey()"},
-		{0.2, "0.2"},
-		{true, "true"},
+		{"[ rl.Keyboard_KeyRight, rl.Keyboard_KeyLeft ]", "{rl.Keyboard_KeyRight, rl.Keyboard_KeyLeft}"},
+		{"[ [ rl.Keyboard_KeyLeftControl ] ]", "{{rl.Keyboard_KeyLeftControl}}"},
+		{"'s.InputClickKey()'", "s.InputClickKey()"},
+		{"0.2", "0.2"},
+		{"true", "true"},
 	} {
-		if got := renderValue(tc.in); got != tc.want {
+		v, err := parseFlow(tc.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := renderValue(v); got != tc.want {
 			t.Errorf("renderValue(%v) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
 
 func TestRenderTemplateAlternatives(t *testing.T) {
-	props := map[string]any{"keyfn": "s.InputUnitActionKeys()"}
-	if sexpr, ok := renderTemplate("input.KeySet${key}", props); ok {
+	props, err := parseFlow("{ keyfn: 's.InputUnitActionKeys()' }")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same := func(s string) string { return s }
+	if sexpr, ok := renderTemplate("input.KeySet${key}", props, same, same); ok {
 		t.Fatalf("a missing placeholder must fail, got %q", sexpr)
 	}
-	expr, ok := renderTemplate("${keyfn}", props)
+	expr, ok := renderTemplate("${keyfn}", props, same, same)
 	if !ok || expr != "s.InputUnitActionKeys()" {
 		t.Fatalf("expr = %q, ok = %v", expr, ok)
 	}
@@ -133,19 +140,6 @@ func TestNormalizeSignature(t *testing.T) {
 		if got := normalizeSignature(tc.in); got != tc.want {
 			t.Errorf("normalizeSignature(%q) = %q, want %q", tc.in, got, tc.want)
 		}
-	}
-}
-
-// A gog input template is a multi-line struct tag; reflect.StructTag would
-// reject it, so the generator has its own extractor.
-func TestStructTagValue(t *testing.T) {
-	tag := "ecs:\"transient\" gog:\"input: {\n\tInput: {\n\t\tKey: [ 'input.KeySet${key}' ],\n\t}\n}\""
-	value, ok := structTagValue(tag, "gog")
-	if !ok {
-		t.Fatal("gog tag not found")
-	}
-	if !strings.Contains(value, "Input:") || !strings.Contains(value, "${key}") {
-		t.Fatalf("value = %q", value)
 	}
 }
 

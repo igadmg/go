@@ -78,6 +78,19 @@ function Invoke-Native([string]$Dir, [string]$File, [string[]]$Arguments) {
 	}
 }
 
+# Find-GoDir returns the first directory of a PATH value that has go.exe. An
+# entry may name a drive that is gone or be no path at all; such ones are
+# skipped, where Join-Path and Test-Path would end the script.
+function Find-GoDir([string]$PathValue) {
+	foreach ($dir in $PathValue -split ';') {
+		if (-not $dir) { continue }
+		try {
+			$path = [Environment]::ExpandEnvironmentVariables($dir).Trim('"')
+			if ([IO.File]::Exists([IO.Path]::Combine($path, 'go.exe'))) { return $dir }
+		} catch { }
+	}
+}
+
 # -LiteralPath everywhere: a path with [ or ] is a pattern to -Path, and
 # would name another directory (R51).
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
@@ -182,7 +195,6 @@ try {
 	$version = (& $stageGo version | Out-String).Trim()
 
 	$marker = @('gone-install=1', "version=$version", "source=$root", "prefix=$Prefix")
-	if (-not $NoEnv) { $marker += 'env=user' }
 	[IO.File]::WriteAllText((Join-Path $stage '.gone-install'), (($marker -join "`n") + "`n"))
 
 	if (Test-Path -LiteralPath $Prefix) {
@@ -221,12 +233,9 @@ if (-not $NoEnv) {
 
 	# Windows puts the system PATH before the user PATH: a machine-wide Go
 	# would still win.
-	$machine = [Environment]::GetEnvironmentVariable('Path', 'Machine') -split ';'
-	foreach ($dir in $machine) {
-		if ($dir -and (Test-Path -LiteralPath (Join-Path ([Environment]::ExpandEnvironmentVariables($dir)) 'go.exe'))) {
-			Write-Note "warning: the system PATH has go.exe in $dir, which comes before the user PATH; remove it there or use the msi"
-			break
-		}
+	$dir = Find-GoDir ([Environment]::GetEnvironmentVariable('Path', 'Machine'))
+	if ($dir) {
+		Write-Note "warning: the system PATH has go.exe in $dir, which comes before the user PATH; remove it there or use the msi"
 	}
 }
 

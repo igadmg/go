@@ -145,3 +145,32 @@ func TestSetCorner(t *testing.T) {
 		t.Errorf("SetB = %v, want the corners %v and %v", got, r.A(), p)
 	}
 }
+
+func TestCenter(t *testing.T) {
+	const big = 1<<24 + 1 // no float32 holds it
+	if got, want := rect2.MakeXYWH(1, 2, 2*big, -2*big).Center(), vector2.Make(1+big, 2-big); got != want {
+		t.Errorf("Center = %v, want %v", got, want)
+	}
+	const huge = 1<<53 + 1 // no float64 holds it
+	if got, want := rect2.MakeXYWH[int64](0, 0, 2*huge, 0).Center(), vector2.Make[int64](huge, 0); got != want {
+		t.Errorf("Center = %v, want %v", got, want)
+	}
+	if got, want := rect2.MakeXYWH(0, 0, 5, -5).Center(), vector2.Make(2, -2); got != want {
+		t.Errorf("Center of an odd size = %v, want %v", got, want)
+	}
+	if got, want := rect2.MakeXYWH(0, 0, 10.8, 5).Center(), vector2.Make(5.4, 2.5); got != want {
+		t.Errorf("Center = %v, want %v", got, want)
+	}
+}
+
+// Centered moves the rectangle by its center; it does not put the center at
+// the old position.
+func TestCentered(t *testing.T) {
+	r := rect2.MakeXYWH(10, 20, 4, 6)
+	if got, want := r.Centered(), rect2.MakeXYWH(22, 43, 4, 6); got != want {
+		t.Errorf("Centered = %v, want %v", got, want)
+	}
+	if got, want := rect2.MakeXYWH(0, 0, 4, 6).Centered(), rect2.MakeXYWH(2, 3, 4, 6); got != want {
+		t.Errorf("Centered = %v, want %v", got, want)
+	}
+}

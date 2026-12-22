@@ -8,6 +8,8 @@ import (
 	"go/types"
 	"strings"
 	"testing"
+
+	"gone.ext/sdk"
 )
 
 // gogen-gog's protocol: NewX = Make, Construct(), Init(rs, params). Each
@@ -100,7 +102,7 @@ func (c *C) InitPersistent(rs ecs.ReentrySet, ok bool, r, x int) {}
 	c.owned.ecsPkg = types.NewPackage("ecs", "ecs")
 	var b strings.Builder
 	c.render(newPrinter(types.NewPackage("example.com/p", "p")), &b)
-	if want := "\tif _x, _ok := e.F.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, x, ok)\n\t}\n"; b.String() != want {
+	if want := "\tif _x, _ok := e.F.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, x, ok)\n\t}\n"; strings.ReplaceAll(b.String(), sdk.OuterPrefix, "") != want {
 		t.Errorf("owned Init = %q, want %q", b.String(), want)
 	}
 }

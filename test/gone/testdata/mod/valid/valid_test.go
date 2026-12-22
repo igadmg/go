@@ -71,3 +71,56 @@ func TestClearSaveRefsOfHeir(t *testing.T) {
 		t.Error("the refs that are not saved are not cleared")
 	}
 }
+
+func TestAbsent(t *testing.T) {
+	w := NewField()
+	defer w.Destroy()
+	w.Stone.Make().Spot.X = 1
+	w.Soldier.Make().Spot.X = 2
+	w.Tank.Make().Spot.X = 4
+	w.Stone.Make().Spot.X = 8
+
+	sum := 0
+	for q := range EachLifelessIn(w.EcsWorldId()) {
+		sum += q.Spot.X
+	}
+	if sum != 9 {
+		t.Errorf("Lifeless found %b, want the stones", sum)
+	}
+	n := 0
+	for q := range EachBareIn(w.EcsWorldId()) {
+		n++
+		if q.Health != nil || q.Armor != nil {
+			t.Error("a row has a component the entity does not")
+		}
+	}
+	if n != 2 {
+		t.Errorf("Bare found %d entities, want 2", n)
+	}
+}
+
+// D107: a second value of a component is another component that embeds it.
+func TestTwoPlaces(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	defer ecs.BetweenFrames()()
+	w := NewRoad()
+	e := w.Walker.Make()
+	e.Place.X, e.Goal.X = 1, 100
+	w = reload(t, w, NewRoad)
+	n := 0
+	for q := range EachPlacesIn(w.EcsWorldId()) {
+		n++
+		if q.Place.X != 1 {
+			t.Errorf("Place = %d, want 1", q.Place.X)
+		}
+	}
+	for q := range EachGoalsIn(w.EcsWorldId()) {
+		n++
+		if q.Goal.X != 100 {
+			t.Errorf("Goal = %d, want 100", q.Goal.X)
+		}
+	}
+	if n != 2 {
+		t.Errorf("%d rows, want one of each query", n)
+	}
+}

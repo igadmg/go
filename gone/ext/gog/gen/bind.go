@@ -6,8 +6,11 @@ package gen
 
 import (
 	"fmt"
+	"go/token"
 	"go/types"
 	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // arg is one argument of a generated call: a parameter of the generated
@@ -47,32 +50,27 @@ func joinArgs(args []arg) string {
 //
 // A parameter is bound by its target field (the map form), else by the next
 // positional value, else it keeps its name. A value that is an expression is
-// passed as is and not exposed; any other value renames the parameter.
+// passed as is and not exposed; any other value renames the parameter. The
+// values that bind no parameter are returned in left (leftoverError).
 //
 // An exposed parameter sets field, the member it is bound for, so the map
 // form one level up names that member. An empty field keeps the target's
 // own: an embedded base component's parameters set fields promoted from it,
 // and the map form names them as Go does (`layerTerrain`, not `MapView`).
-func bindNew(where string, spec newSpec, target []param, field string) ([]arg, []param, error) {
-	var args []arg
-	var exposed []param
+func bindNew(spec newSpec, target []param, field string) (args []arg, exposed []param, left []string) {
 	used := map[string]bool{}
-	pos := 0
+	positional := spec.positional
 	for i, tp := range target {
 		v, ok := "", false
-		if tp.field != "" {
-			if v, ok = spec.keyed[tp.field]; ok {
-				used[tp.field] = true
+		for _, key := range []string{tp.field, tp.name} {
+			if v, ok = spec.keyed[key]; ok {
+				used[key] = true
+				break
 			}
 		}
-		if !ok {
-			if v, ok = spec.keyed[tp.name]; ok {
-				used[tp.name] = true
-			}
-		}
-		if !ok && pos < len(spec.positional) {
-			v, ok = spec.positional[pos], true
-			pos++
+		if !ok && len(positional) > 0 {
+			v, ok = positional[0], true
+			positional = positional[1:]
 		}
 		if ok && isExprValue(v) {
 			args = append(args, arg{expr: resolveExpr(v)})
@@ -90,18 +88,35 @@ func bindNew(where string, spec newSpec, target []param, field string) ([]arg, [
 		exposed = append(exposed, param{name: name, typ: tp.typ, field: pf, variadic: tp.variadic})
 		args = append(args, arg{param: name, variadic: tp.variadic})
 	}
-	// Old gogen accepted extra positional values and keys that do not map to
-	// a generated Init parameter (the engine-side setters consumed them).
-	// Keep that compatibility: the generated pass ignores the leftovers.
-	_ = pos
-	_ = used
-	return args, exposed, nil
+	for _, v := range positional {
+		left = append(left, unmarkNames(v))
+	}
+	for _, k := range spec.keys {
+		if !used[k] {
+			left = append(left, k+": "+unmarkNames(spec.keyed[k]))
+		}
+	}
+	return args, exposed, left
+}
+
+// leftoverError reports the values of a `new` tag that bind no parameter of
+// target.
+func leftoverError(pos token.Pos, where string, left []string, target []param) error {
+	has := "it has none"
+	if len(target) != 0 {
+		names := make([]string, len(target))
+		for i, tp := range target {
+			names[i] = tp.name
+		}
+		has = "it has " + strings.Join(names, ", ")
+	}
+	return codegen.Errorf(pos, "%s: gog new: no parameter for %s (%s)", where, strings.Join(left, "; "), has)
 }
 
 // mergeParams adds params to dst. Parameters with the same name are one
 // parameter shared by every call that uses it, as in gogen-gog; their types
 // must agree.
-func mergeParams(where string, dst *[]param, params []param) error {
+func mergeParams(pos token.Pos, where string, dst *[]param, params []param) error {
 	for _, p := range params {
 		dup := false
 		for _, q := range *dst {
@@ -109,7 +124,7 @@ func mergeParams(where string, dst *[]param, params []param) error {
 				continue
 			}
 			if !types.Identical(q.typ, p.typ) || q.variadic != p.variadic {
-				return fmt.Errorf("%s: parameter %q has conflicting types %s and %s", where, p.name, q.typ, p.typ)
+				return codegen.Errorf(pos, "%s: parameter %q has conflicting types %s and %s", where, p.name, q.typ, p.typ)
 			}
 			dup = true
 			break
@@ -128,10 +143,20 @@ func signatureParams(fn *types.Func) []param {
 	if !ok {
 		return nil
 	}
+	// A name that cannot stay gives way to those that can.
+	names := codegen.LocalNames()
+	for v := range sig.Params().Variables() {
+		if safeParamName(v.Name(), 0) == v.Name() {
+			names.Take(v.Name(), v.Name())
+		}
+	}
 	var out []param
 	for i := 0; i < sig.Params().Len(); i++ {
 		v := sig.Params().At(i)
 		name := safeParamName(v.Name(), i)
+		if name != v.Name() {
+			name = names.Fresh("", name, "_")
+		}
 		out = append(out, param{
 			name:     name,
 			typ:      v.Type(),
@@ -148,9 +173,9 @@ type callKind int
 const (
 	callInit         callKind = iota // e.F.Init(args): a user Init of a component
 	callAssign                       // e.F = arg
-	callOwnedInit                    // _x, _ok := e.F.<expr>(); _x.Init(ecs.ReentrySet{}, args)
+	callOwnedInit                    // x, ok := e.F.<expr>(); x.Init(ecs.ReentrySet{}, args)
 	callMethod                       // e.F.<method>(args): a lifecycle method of a member
-	callAllocOwned                   // e.F = X.GogAllocate(<expr>).Ref() when e.F is null
+	callAllocOwned                   // e.F = a ref to X.GogAllocate(<expr>) when e.F is null
 	callReleaseOwned                 // release the entities e.F owns
 	callSleepOwned                   // e.F.Store(): the owned entities sleep with their owner
 	callWakeOwned                    // e.F.Restore(): and wake with it
@@ -170,13 +195,17 @@ type call struct {
 	alloc    *types.Named // component to allocate when the field is a nil pointer
 	nilCheck bool         // call only when the field is not nil
 
+	// where and pos are the member that the step initializes, for errors.
+	where string
+	pos   token.Pos
+
 	transient bool // a step of the transient part
 	cons      bool // the construction pass (ConstructPersistent, ConstructTransient)
 }
 
 func (c call) render(p *printer, b *strings.Builder) {
 	if c.alloc != nil {
-		fmt.Fprintf(b, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", c.field, c.field, p.typeString(c.alloc))
+		fmt.Fprintf(b, "\tif e.%s == nil {\n\t\te.%s = new(%s)\n\t}\n", c.field, c.field, p.TypeString(c.alloc))
 	}
 	switch c.kind {
 	case callInit:
@@ -190,7 +219,9 @@ func (c call) render(p *printer, b *strings.Builder) {
 		if len(c.args) != 0 {
 			args += ", " + joinArgs(c.args)
 		}
-		fmt.Fprintf(b, "\tif _x, _ok := e.%s.%s(); _ok {\n\t\t_x.Init(%s)\n\t}\n", c.field, c.expr, args)
+		names := argNames(c.args)
+		x, ok := names.Fresh("_", "_x", ""), names.Fresh("_", "_ok", "")
+		fmt.Fprintf(b, "\tif %s, %s := e.%s.%s(); %s {\n\t\t%s.Init(%s)\n\t}\n", x, ok, c.field, c.expr, ok, x, args)
 	case callMethod:
 		if c.nilCheck {
 			fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t}\n", c.field, c.field, c.method, joinArgs(c.args))
@@ -247,9 +278,9 @@ func renderCalls(p *printer, b *strings.Builder, calls []call) {
 // entity or a component: InitPersistent (and InitTransient) of a component,
 // Init of an owned entity, or an assignment. The steps are marked transient
 // by the member's mode. It returns the parameters the steps expose.
-func memberInitCalls(p *printer, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, mode memberMode, allocNested bool) ([]call, []param, error) {
+func memberInitCalls(pkg *types.Package, where string, f *field, spec newSpec, components map[*types.Named]*componentInfo, mode memberMode, allocNested bool) ([]call, []param, error) {
 	if o, ok := ownedRefOf(f); ok && !o.slice {
-		cl, exposed, ok, err := ownedInitCall(p, where, o, components)
+		cl, exposed, ok, err := ownedInitCall(pkg, where, o, components)
 		if err != nil || !ok {
 			return nil, nil, err
 		}
@@ -262,8 +293,8 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 			return nil, nil, cp.err
 		}
 		if cp.initPCall == "" && !cp.hasInitT {
-			if components[c] == nil && (len(spec.positional) > 0 || len(spec.keys) > 0) {
-				return nil, nil, fmt.Errorf("%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
+			if len(spec.positional) > 0 || len(spec.keys) > 0 {
+				return nil, nil, codegen.Errorf(f.pos, "%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
 			}
 			// Make (or the parent) allocates the component; a component
 			// without Init has nothing to initialize.
@@ -283,9 +314,9 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 		if f.embedded {
 			exposeAs = "" // promoted: the base's parameters keep their fields
 		}
-		args, exposed, err := bindNew(where, spec, target, exposeAs)
-		if err != nil {
-			return nil, nil, err
+		args, exposed, left := bindNew(spec, target, exposeAs)
+		if left != nil {
+			return nil, nil, leftoverError(f.pos, where, left, target)
 		}
 		var calls []call
 		switch cp.initPCall {
@@ -305,9 +336,9 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 		return calls, exposed, nil
 	}
 	target := []param{{name: safeParamName(lowerFirst(f.name), 0), typ: f.typ, field: f.name}}
-	args, exposed, err := bindNew(where, spec, target, f.name)
-	if err != nil {
-		return nil, nil, err
+	args, exposed, left := bindNew(spec, target, f.name)
+	if left != nil {
+		return nil, nil, leftoverError(f.pos, where, left, target)
 	}
 	return []call{{kind: callAssign, field: f.name, args: args, transient: mode == modeFullT}}, exposed, nil
 }
@@ -323,9 +354,9 @@ func memberInitCalls(p *printer, where string, f *field, spec newSpec, component
 // methods of a base in this package are not in the materialized view), and
 // the tag binds the parameters the base itself would expose. A field the
 // entity overrides is handled by the entity, not by the base.
-func entityPlan(p *printer, named *types.Named, components map[*types.Named]*componentInfo, seen map[*types.Named]bool) ([]call, []param, error) {
+func entityPlan(pkg *types.Package, named *types.Named, components map[*types.Named]*componentInfo, seen map[*types.Named]bool) ([]call, []param, error) {
 	if seen[named] {
-		return nil, nil, fmt.Errorf("%s: cyclic entity inheritance", named.Obj().Name())
+		return nil, nil, codegen.Errorf(named.Obj().Pos(), "%s: cyclic entity inheritance", named.Obj().Name())
 	}
 	seen[named] = true
 	defer delete(seen, named)
@@ -349,7 +380,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		where := name + "." + f.Name()
 		spec, err := newSpecOf(st.Tag(i), f.Pos())
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %v", where, err)
+			return nil, nil, codegen.Errorf(f.Pos(), "%s: %v", where, err)
 		}
 		if f.Embedded() && isEntityType(f.Type()) {
 			if baseDone {
@@ -358,7 +389,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 			baseDone = true
 			base := f.Type().(*types.Named)
 			// A transient base is built whole in the transient part.
-			baseT := !entTransient && (ecsTagHas(st.Tag(i), "transient") || isTransientType(base))
+			baseT := !entTransient && (codegen.EcsTagHas(st.Tag(i), "transient") || isTransientType(base))
 			// The base's passes, in the base's own frame. A pass the base
 			// declares (a user method, or the generated one of a base in
 			// another package) is called; the others are inlined.
@@ -368,7 +399,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 					declared[pass] = fn
 				}
 			}
-			inline, bparams, err := entityPlan(p, base, components, seen)
+			inline, bparams, err := entityPlan(pkg, base, components, seen)
 			if err != nil {
 				return nil, nil, err
 			}
@@ -385,9 +416,11 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 					target = ps[1:]
 				}
 			}
-			args, exposed, err := bindNew(where, spec, target, f.Name())
-			if err != nil {
-				return nil, nil, err
+			args, exposed, left := bindNew(spec, target, f.Name())
+			// The values of an abstract member's parameters bind nothing
+			// here: the member is initialized where a subclass declares it.
+			if left != nil && !hasAbstractField(base) {
+				return nil, nil, leftoverError(f.Pos(), where, left, target)
 			}
 			rsArg := []arg{{rs: true}}
 			for _, pass := range entityPasses {
@@ -444,7 +477,7 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 					keep = append(keep, ep)
 				}
 			}
-			if err := mergeParams(name, &params, keep); err != nil {
+			if err := mergeParams(f.Pos(), name, &params, keep); err != nil {
 				return nil, nil, err
 			}
 			continue
@@ -464,12 +497,15 @@ func entityPlan(p *printer, named *types.Named, components map[*types.Named]*com
 		if !spec.present {
 			continue
 		}
-		cl, exposed, err := memberInitCalls(p, where, fd, spec, components, mode, false)
+		cl, exposed, err := memberInitCalls(pkg, where, fd, spec, components, mode, false)
 		if err != nil {
 			return nil, nil, err
 		}
+		for j := range cl {
+			cl[j].where, cl[j].pos = where, f.Pos()
+		}
 		inits = append(inits, cl...)
-		if err := mergeParams(name, &params, exposed); err != nil {
+		if err := mergeParams(f.Pos(), name, &params, exposed); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -508,7 +544,7 @@ func isEntityType(t types.Type) bool {
 		return false
 	}
 	st, ok := named.Underlying().(*types.Struct)
-	return ok && isEntityStruct(st)
+	return ok && codegen.IsEntity(st)
 }
 
 // zeroValue renders the zero value of t.
@@ -517,22 +553,22 @@ func zeroValue(p *printer, t types.Type) string {
 	case *types.Pointer, *types.Signature, *types.Map, *types.Slice, *types.Chan, *types.Interface:
 		return "nil"
 	case *types.Struct, *types.Array:
-		return p.typeString(t) + "{}"
+		return p.TypeString(t) + "{}"
 	case *types.Basic:
 		switch {
 		case u.Info()&types.IsBoolean != 0:
 			return "false"
 		case u.Info()&types.IsString != 0:
 			if _, named := types.Unalias(t).(*types.Named); named {
-				return p.typeString(t) + `("")`
+				return p.TypeString(t) + `("")`
 			}
 			return `""`
 		case u.Info()&types.IsNumeric != 0:
 			if _, named := types.Unalias(t).(*types.Named); named {
-				return p.typeString(t) + "(0)"
+				return p.TypeString(t) + "(0)"
 			}
 			return "0"
 		}
 	}
-	return "*new(" + p.typeString(t) + ")"
+	return "*new(" + p.TypeString(t) + ")"
 }

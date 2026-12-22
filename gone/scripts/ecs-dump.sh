@@ -7,11 +7,14 @@
 # subpackage with GONE declarations (player, enemy, ...). The output mirrors
 # the module layout: <DIR>/main, <DIR>/player, <DIR>/enemy.
 #
+# Run by hand: test.sh does not call this script.
+#
 # Usage: ecs-dump.sh [DIR] [--stdout]
 #
 # DIR defaults to test/gone/testdata/ecs-demo/gen. It is left in place so the
 # generated files can be inspected or diffed; add it to .gitignore when using a
-# different path inside the tree.
+# different path inside the tree. The next run replaces the packages in it, so
+# DIR must be new, empty, or made by this script (it has the file .ecs-dump).
 
 set -eu
 
@@ -43,6 +46,14 @@ case "$out" in
 *) out="$root/$out" ;;
 esac
 
+if [ -e "$out" ] && [ "$out" != "$mod/gen" ] && [ ! -f "$out/.ecs-dump" ]; then
+	files=$(ls -A "$out")
+	if [ ! -d "$out" ] || [ -n "$files" ]; then
+		echo "ecs-dump.sh: $out is not empty and was not made by this script" >&2
+		exit 1
+	fi
+fi
+
 if [ ! -x "$gobin" ]; then
 	echo "ecs-dump.sh: toolchain is not built: $gobin" >&2
 	echo "ecs-dump.sh: run: $root/gone/scripts/rebuild.sh" >&2
@@ -50,6 +61,7 @@ if [ ! -x "$gobin" ]; then
 fi
 
 mkdir -p "$out"
+: >"$out/.ecs-dump"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
@@ -123,7 +135,7 @@ while IFS='|' read -r pkg dir name; do
 	fi
 	raw=${1%/}
 	rm -rf "$dest"
-	mkdir -p "$(dirname "$dest")"
+	mkdir -p "$(dirname -- "$dest")"
 	mv "$raw" "$dest"
 done <"$work/packages"
 
@@ -137,7 +149,7 @@ printf 'Generated files in %s:\n' "$out"
 printf '%s\n' "$files"
 
 if [ "$show" -eq 1 ]; then
-	for f in $files; do
+	printf '%s\n' "$files" | while IFS= read -r f; do
 		printf '\n===== %s =====\n' "$f"
 		cat "$f"
 	done

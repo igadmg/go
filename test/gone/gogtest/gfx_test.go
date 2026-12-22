@@ -94,6 +94,16 @@ func TestStrangeEntity(t *testing.T) {
 	if e.DrawCall.DrawCall == nil {
 		t.Fatal("own DrawCall component was not initialized")
 	}
+	// The base's draw call is Render, the entity's own one is call.
+	rendered = 0
+	e.DrawCall.DrawCall(rect2.Float32{})
+	if rendered != 0 {
+		t.Error("the own draw call is that of the base")
+	}
+	e.Draw.DrawCall(rect2.Float32{})
+	if rendered != 1 {
+		t.Error("the base draw call is not bound to AnimatedSpriteStrange.Render")
+	}
 }
 
 func TestOwnedEntity(t *testing.T) {

@@ -43,16 +43,23 @@ func TestReadOverlay(t *testing.T) {
 }
 
 func TestEnvWithOverlay(t *testing.T) {
-	t.Setenv("GOFLAGS", "-mod=mod -overlay=/old.json")
-	env := envWithOverlay("/new.json")
-	var got string
-	for _, kv := range env {
-		if strings.HasPrefix(kv, "GOFLAGS=") {
-			got = strings.TrimPrefix(kv, "GOFLAGS=")
+	for _, tt := range []struct{ flags, overlay, want string }{
+		{"-mod=mod -overlay=/old.json", "/new.json", "-mod=mod -overlay=/new.json"},
+		{"-mod=mod --overlay=/old.json", "", "-mod=mod"},
+		{"", "/a b/new.json", "'-overlay=/a b/new.json'"},
+		{"", "/it's a/new.json", `"-overlay=/it's a/new.json"`},
+		{`'-overlay=/a b/old.json' "-ldflags=-X 'm.v=1'" -mod=mod`, "/new.json", `"-ldflags=-X 'm.v=1'" -mod=mod -overlay=/new.json`},
+	} {
+		t.Setenv("GOFLAGS", tt.flags)
+		got := ""
+		for _, kv := range envWithOverlay(tt.overlay) {
+			if v, ok := strings.CutPrefix(kv, "GOFLAGS="); ok {
+				got = v
+			}
 		}
-	}
-	if !strings.Contains(got, "-mod=mod") || strings.Contains(got, "/old.json") || !strings.Contains(got, "-overlay=/new.json") {
-		t.Fatalf("GOFLAGS = %q", got)
+		if got != tt.want {
+			t.Errorf("GOFLAGS %s with overlay %s = %s, want %s", tt.flags, tt.overlay, got, tt.want)
+		}
 	}
 }
 

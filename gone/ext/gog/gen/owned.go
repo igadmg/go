@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"go/types"
 	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // Owned entity references, as in gogen-gog.
@@ -61,7 +63,7 @@ func ownedRefOf(f *field) (ownedRef, bool) {
 
 // isReferenceTag reports `reference` in the ecs tag: the ref does not own
 // its entity.
-func isReferenceTag(tag string) bool { return ecsTagHas(tag, "reference") }
+func isReferenceTag(tag string) bool { return codegen.EcsTagHas(tag, "reference") }
 
 // refEntity returns the entity X of ecs.Ref[X].
 func refEntity(t types.Type) (x *types.Named, ecsPkg *types.Package, ok bool) {
@@ -80,7 +82,7 @@ func refEntity(t types.Type) (x *types.Named, ecsPkg *types.Package, ok bool) {
 // entityInit reports whether X has Init(rs, params) and returns params: from
 // the method when it is visible (a user method, or the export data of a
 // generated package), else from the plan gog makes for X.
-func entityInit(p *printer, x *types.Named, components map[*types.Named]*componentInfo) (bool, []param, error) {
+func entityInit(pkg *types.Package, x *types.Named, components map[*types.Named]*componentInfo) (bool, []param, error) {
 	if fn := ownMethod(x, "Init"); fn != nil {
 		ps := signatureParams(fn)
 		if len(ps) == 0 || !isReentrySet(ps[0].typ) {
@@ -91,10 +93,10 @@ func entityInit(p *printer, x *types.Named, components map[*types.Named]*compone
 	if _, ok := x.Underlying().(*types.Struct); !ok {
 		return false, nil, fmt.Errorf("%s is not an entity", x.Obj().Name())
 	}
-	if x.Obj().Pkg() != p.pkg {
+	if x.Obj().Pkg() != pkg {
 		return false, nil, nil // generated there: no Init, nothing to initialize
 	}
-	calls, params, err := entityPlan(p, x, components, map[*types.Named]bool{})
+	calls, params, err := entityPlan(pkg, x, components, map[*types.Named]bool{})
 	if err != nil {
 		return false, nil, err
 	}
@@ -117,40 +119,37 @@ func isReentrySet(t types.Type) bool {
 // gog:"new": its Init parameters, bound by the tag. Parameters keep the
 // gogen-gog names: field_param unless the tag renames them. It reports false
 // when the entity has no Init.
-func ownedInitCall(p *printer, where string, o ownedRef, components map[*types.Named]*componentInfo) (call, []param, bool, error) {
-	has, target, err := entityInit(p, o.entity, components)
+func ownedInitCall(pkg *types.Package, where string, o ownedRef, components map[*types.Named]*componentInfo) (call, []param, bool, error) {
+	has, target, err := entityInit(pkg, o.entity, components)
 	if err != nil {
-		return call{}, nil, false, fmt.Errorf("%s: %v", where, err)
+		return call{}, nil, false, codegen.Errorf(o.field.pos, "%s: %v", where, err)
 	}
 	if !has {
 		if len(o.spec.positional) > 0 || len(o.spec.keys) > 0 {
-			return call{}, nil, false, fmt.Errorf("%s: gog new values need %s.Init", where, o.entity.Obj().Name())
+			return call{}, nil, false, codegen.Errorf(o.field.pos, "%s: gog new values need %s.Init", where, o.entity.Obj().Name())
 		}
 		return call{}, nil, false, nil
 	}
 	prefixed := make([]param, len(target))
 	for i, tp := range target {
-		tp.name = safeParamName(lowerFirst(o.field.name)+"_"+tp.name, i)
+		tp.name = lowerFirst(o.field.name) + "_" + tp.name
 		prefixed[i] = tp
 	}
-	args, exposed, err := bindNew(where, o.spec, prefixed, o.field.name)
-	if err != nil {
-		return call{}, nil, false, err
+	args, exposed, left := bindNew(o.spec, prefixed, o.field.name)
+	if left != nil {
+		return call{}, nil, false, leftoverError(o.field.pos, where, left, prefixed)
 	}
 	return call{kind: callOwnedInit, field: o.field.name, args: args, expr: "Load", owned: o}, exposed, true, nil
 }
 
 // ecsName qualifies a name of package ecs.
 func (o ownedRef) ecsName(p *printer, name string) string {
-	if q := p.qualify(o.ecsPkg); q != "" {
-		return q + "." + name
-	}
-	return name
+	return p.Name(o.ecsPkg, name)
 }
 
 // allocExpr creates the owned entity in world.
 func (o ownedRef) allocExpr(p *printer, world string) string {
-	x := p.typeString(o.entity)
+	x := p.TypeString(o.entity)
 	alloc := fmt.Sprintf("(%s{}).GogAllocate(%s)", x, world)
 	return fmt.Sprintf("%s[%s](%s.Id)", o.ecsName(p, "MakeRef"), x, alloc)
 }
@@ -174,14 +173,14 @@ func generateEntityOwnership(p *printer, b *strings.Builder, e *entity, hasConst
 	if ecsPkg == nil || e.storage == nil {
 		return
 	}
-	typeVar := "_" + e.name + "Type"
-	if _, ok := p.pkg.Scope().Lookup(typeVar).(*types.Var); !ok || hasOwnMethod(e.typ, "GogAllocate") {
+	typeVar := e.typeVar()
+	if typeVar == "" || !p.newMethod(e.typ, "GogAllocate") {
 		return
 	}
-	q := p.qualify(ecsPkg)
+	q := p.Qualify(ecsPkg)
 	fmt.Fprintf(b, "\n// GogAllocate makes and constructs an uninitialized %s in the %s storage of world.\n", e.name, e.name)
 	fmt.Fprintf(b, "func (%s) GogAllocate(world %s.WorldT) %s {\n", e.name, q, e.name)
-	fmt.Fprintf(b, "\ts, ok := %s.StorageFor(world, %s.Id).(*%s)\n", q, typeVar, p.typeString(e.storage))
+	fmt.Fprintf(b, "\ts, ok := %s.StorageFor(world, %s.Id).(*%s)\n", q, p.Name(nil, typeVar), p.TypeString(e.storage))
 	// A world has the storages it declares (D65); gog checks that a world
 	// declares every entity its entities create (checkWorlds). No storage:
 	// the world is not alive, or does not declare the entity.
@@ -213,7 +212,7 @@ func storageEcsPkg(e *entity) *types.Package {
 			if named.Obj().Name() == "Archetype" && named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "ecs" {
 				return named.Obj().Pkg()
 			}
-			if bst, ok := named.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
+			if bst, ok := named.Underlying().(*types.Struct); ok && codegen.IsEntity(bst) {
 				if pkg := find(bst); pkg != nil {
 					return pkg
 				}

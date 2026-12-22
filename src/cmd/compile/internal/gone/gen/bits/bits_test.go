@@ -53,10 +53,13 @@ import "q"
 
 type Id bits {
 	Remote bool    : 1
-	_      uint8   : 2
+	_      uint8   : 1
+	Seen   Flag    : 1
 	Kind   q.Kind  : 5
 	Index  uint64
 }
+
+type Flag bool
 `)
 	outs, err := New().Generate(&gone.Context{Files: p.Files, Specs: p.Specs}, s)
 	gone.ResolveOutputs(outs)
@@ -78,6 +81,8 @@ type Id bits {
 		"Id_Index_Bits = 56", "Id_Index_Shift = 0", "Id_Index_Mask = 0xffffffffffffff",
 		"func (x Id) GetRemote() bool",
 		"func (x Id) SetRemote(v bool) Id",
+		"func (x Id) GetSeen() Flag",
+		"func (x Id) SetSeen(v Flag) Id",
 		// An imported type: both conversions, picked by a folded condition.
 		"func (x Id) GetKind() q.Kind { if v := q.Kind(0); v - 1 < v { return q.Kind(int64(uint64(x.Value) << (64 - Id_Kind_Shift - Id_Kind_Bits)) >> (64 - Id_Kind_Bits)) }; return q.Kind((x.Value & Id_Kind_Mask) >> Id_Kind_Shift) }",
 		"func (x Id) SetKind(v q.Kind) Id",

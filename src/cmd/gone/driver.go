@@ -75,8 +75,8 @@ type driver struct {
 	// (R61): gone generate. A build of one only generates nothing in it.
 	ownOnly bool
 
-	// queryWarnings is what the last querygen run printed (R62).
-	queryWarnings string
+	// queryWarnings is what the last run of querygen left out (R62).
+	queryWarnings []string
 
 	// changes counts the generated files this run wrote or removed.
 	changes int
@@ -120,7 +120,7 @@ type driver struct {
 	runOverlay string
 
 	// overlayPaths are the per-round materialization overlays. They are merged
-	// into ide-overlay.json for the editor, which reads one manifest.
+	// into .gone/overlay.json for the editor, which reads one manifest.
 	overlayPaths []string
 
 	// userFlags is the GOFLAGS the user set: the environment variable or, if
@@ -133,6 +133,8 @@ type driver struct {
 
 	// goEnv holds the go env variables of the run (goenv).
 	goEnv map[string]string
+
+	goenvData *string // goenvFiles
 
 	// sums hashes file contents once per file stamp (generatorKey).
 	sums sumCache
@@ -403,21 +405,20 @@ func (d *driver) runGo(args ...string) error {
 // listPackage is the subset of `go list -json` the driver needs. GoneFiles is
 // added by the GONE go/build; a stock toolchain does not report it.
 type listPackage struct {
-	Dir            string      `json:"Dir"`
-	ImportPath     string      `json:"ImportPath"`
-	Name           string      `json:"Name"`
-	Goroot         bool        `json:"Goroot"`
-	Standard       bool        `json:"Standard"`
-	DepOnly        bool        `json:"DepOnly"`
-	Module         *listModule `json:"Module"`
-	GoFiles        []string    `json:"GoFiles"`
-	CgoFiles       []string    `json:"CgoFiles"`
-	GoneFiles      []string    `json:"GoneFiles"`
-	IgnoredGoFiles []string    `json:"IgnoredGoFiles"`
-	Imports        []string    `json:"Imports"`
-	TestImports    []string    `json:"TestImports"`
-	XTestImports   []string    `json:"XTestImports"`
-	Error          *struct {
+	Dir          string      `json:"Dir"`
+	ImportPath   string      `json:"ImportPath"`
+	Name         string      `json:"Name"`
+	Goroot       bool        `json:"Goroot"`
+	Standard     bool        `json:"Standard"`
+	DepOnly      bool        `json:"DepOnly"`
+	Module       *listModule `json:"Module"`
+	GoFiles      []string    `json:"GoFiles"`
+	CgoFiles     []string    `json:"CgoFiles"`
+	GoneFiles    []string    `json:"GoneFiles"`
+	Imports      []string    `json:"Imports"`
+	TestImports  []string    `json:"TestImports"`
+	XTestImports []string    `json:"XTestImports"`
+	Error        *struct {
 		Err string `json:"Err"`
 	} `json:"Error"`
 	// BuildID is set by go list -export.
@@ -431,10 +432,8 @@ type listPackage struct {
 }
 
 type listModule struct {
-	Path  string `json:"Path"`
-	Dir   string `json:"Dir"`
-	Main  bool   `json:"Main"`
-	GoMod string `json:"GoMod"`
+	Path string `json:"Path"`
+	Main bool   `json:"Main"`
 }
 
 // listPackages runs `go list -deps -e -json` for patterns. With deps=false,

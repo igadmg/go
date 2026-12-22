@@ -20,7 +20,7 @@ type OfM[T any] interface {
 	SetValue(value T)
 }
 
-// Initialization states stored in the done field of OfFn and Of2Fn.
+// Initialization states stored in the done field of OfFn.
 const (
 	stateIdle    uint32 = iota // no value; the next Value call runs New
 	stateRunning               // New is running and its result is not published yet
@@ -70,16 +70,12 @@ func NewRefFn[R, T any](newfunc func(ref R) T) Of[T] {
 	return &of
 }
 
-func NewAnyFn[T any](newfunc func(ref ...any) T) Of[T] {
-	of := MakeAnyFn(newfunc)
-	return &of
-}
-
 // load makes sure the value is initialized and returns a pointer to it.
-// published is called with the lock held right before a freshly computed
-// value is published. If New is already running, load returns a pointer
-// to a new zero value instead of waiting.
-func (this *OfFn[T]) load(ref []any, published func()) *T {
+// newfunc computes the value: New, or for Of2Fn a function around its New.
+// If key is not nil, it receives ref[0] when a freshly computed value is
+// published. If newfunc is already running, load returns a pointer to a new
+// zero value instead of waiting.
+func (this *OfFn[T]) load(newfunc func(ref ...any) T, ref []any, key *any) *T {
 	if this.done.Load() == stateDone {
 		return &this.value
 	}
@@ -109,7 +105,7 @@ func (this *OfFn[T]) load(ref []any, published func()) *T {
 			this.m.Unlock()
 		}
 	}()
-	v := this.New(ref...)
+	v := newfunc(ref...)
 	finished = true
 
 	this.m.Lock()
@@ -117,57 +113,48 @@ func (this *OfFn[T]) load(ref []any, published func()) *T {
 	if this.run != run {
 		// Reset was called while New was running, and another New may have
 		// started or ended since (R88); do not publish.
-		return &v
+		p := new(T) // not &v, which would put every v on the heap
+		*p = v
+		return p
 	}
 	this.value = v
-	if published != nil {
-		published()
+	if key != nil {
+		*key = nil
+		if len(ref) > 0 {
+			*key = ref[0]
+		}
 	}
 	this.done.Store(stateDone)
 	return &this.value
 }
 
 func (this *OfFn[T]) Value(ref ...any) T {
-	return *this.load(ref, nil)
+	return *this.load(this.New, ref, nil)
 }
 
 func (this *OfFn[T]) ValueRef(ref ...any) *T {
-	return this.load(ref, nil)
+	return this.load(this.New, ref, nil)
 }
 
-// rekey drops the cached value if it was computed for a different key
-// than ref[0].
-func (this *OfFnCached[T]) rekey(ref []any) {
-	if len(ref) == 0 || this.done.Load() != stateDone {
-		return
-	}
-	this.m.Lock()
-	defer this.m.Unlock()
-	if this.done.Load() == stateDone && this.key != ref[0] {
-		var v T
-		this.done.Store(stateIdle)
-		this.run++
-		this.value = v
-	}
-}
-
-func (this *OfFnCached[T]) cachedLoad(ref []any) *T {
-	this.rekey(ref)
-	return this.load(ref, func() {
-		if len(ref) > 0 {
-			this.key = ref[0]
-		} else {
-			this.key = nil
+// loadKeyed is load for a value that depends on ref[0]: a value computed for
+// another key is dropped first.
+func (this *OfFn[T]) loadKeyed(newfunc func(ref ...any) T, ref []any, key *any) *T {
+	if len(ref) > 0 && this.done.Load() == stateDone {
+		this.m.Lock()
+		if this.done.Load() == stateDone && *key != ref[0] {
+			this.reset()
 		}
-	})
+		this.m.Unlock()
+	}
+	return this.load(newfunc, ref, key)
 }
 
 func (this *OfFnCached[T]) Value(ref ...any) T {
-	return *this.cachedLoad(ref)
+	return *this.loadKeyed(this.New, ref, &this.key)
 }
 
 func (this *OfFnCached[T]) ValueRef(ref ...any) *T {
-	return this.cachedLoad(ref)
+	return this.loadKeyed(this.New, ref, &this.key)
 }
 
 func (this *OfFn[T]) SetValue(value T) {
@@ -178,9 +165,14 @@ func (this *OfFn[T]) SetValue(value T) {
 }
 
 func (this *OfFn[T]) Reset() {
-	var v T
 	this.m.Lock()
 	defer this.m.Unlock()
+	this.reset()
+}
+
+// reset is Reset with the lock held.
+func (this *OfFn[T]) reset() {
+	var v T
 	this.done.Store(stateIdle)
 	this.run++
 	this.value = v

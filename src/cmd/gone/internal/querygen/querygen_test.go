@@ -2,15 +2,23 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package main
+package querygen
 
 import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"cmd/internal/gonemeta"
 )
+
+func generate(root, out string) error {
+	_, err := Run(root, out)
+	return err
+}
 
 func writeSource(t *testing.T, dir, name, src string) {
 	t.Helper()
@@ -26,26 +34,26 @@ func writeSource(t *testing.T, dir, name, src string) {
 // dir: entity <E>Ent with a *Pos column, query <E>Query on *Pos, world
 // <E>World holding the entity. pkg is the path the compiler records,
 // "main" for every main package.
-func writeMeta(t *testing.T, dir, pkg, name, e string, extra ...metaQuery) {
+func writeMeta(t *testing.T, dir, pkg, name, e string, extra ...gonemeta.Query) {
 	t.Helper()
 	key := pkg + ".Pos"
-	m := meta{
+	m := gonemeta.Package{
 		Package:     pkg,
 		PackageName: name,
-		Entities: []metaEnt{{
+		Entities: []gonemeta.Entity{{
 			Name:       pkg + "." + e + "Ent",
 			LocalName:  e + "Ent",
 			Storage:    e + "EntStorage",
-			Components: []metaComponent{{Field: "Pos", Key: key, Type: "*Pos"}},
+			Components: []gonemeta.Component{{Field: "Pos", Key: key, Type: "*Pos"}},
 		}},
-		Queries: append([]metaQuery{{
+		Queries: append([]gonemeta.Query{{
 			Name:    e + "Query",
 			Package: pkg,
-			Fields:  []metaField{{Name: "Pos", Key: key, Type: "*Pos"}},
+			Fields:  []gonemeta.Field{{Name: "Pos", Key: key, Type: "*Pos"}},
 		}}, extra...),
-		Worlds: []metaWorld{{
+		Worlds: []gonemeta.World{{
 			Name:     e + "World",
-			Entities: []metaWorldEntity{{Field: e + "Ent", Name: e + "Ent", StorageName: e + "EntStorage"}},
+			Entities: []gonemeta.WorldEntity{{Field: e + "Ent", Name: e + "Ent"}},
 		}},
 	}
 	data, err := json.Marshal(m)
@@ -81,7 +89,7 @@ func TestSeveralMainPackages(t *testing.T) {
 	writeMeta(t, a, "main", "main", "A")
 	writeMeta(t, b, "main", "main", "B")
 
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	for dir, own := range map[string][2]string{a: {"AQuery", "BQuery"}, b: {"BQuery", "AQuery"}} {
@@ -107,7 +115,7 @@ func TestMainAndLibrary(t *testing.T) {
 	// The program's entity has the library's component, so the library
 	// query matches it.
 	writeMeta(t, app, "main", "main", "M")
-	var m meta
+	var m gonemeta.Package
 	data, _ := os.ReadFile(filepath.Join(app, "0.gone_meta.json"))
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
@@ -119,7 +127,7 @@ func TestMainAndLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	src := readGenerated(t, app)
@@ -137,14 +145,14 @@ func TestMainAndLibrary(t *testing.T) {
 // but declares no world: the dynamic-world case the registrations exist for.
 func writeMetaWithoutWorld(t *testing.T, dir, pkg, name, entity, storage, posKey string) {
 	t.Helper()
-	m := meta{
+	m := gonemeta.Package{
 		Package:     pkg,
 		PackageName: name,
-		Entities: []metaEnt{{
+		Entities: []gonemeta.Entity{{
 			Name:       pkg + "." + entity,
 			LocalName:  entity,
 			Storage:    storage,
-			Components: []metaComponent{{Field: "Pos", Key: posKey, Type: "*Pos"}},
+			Components: []gonemeta.Component{{Field: "Pos", Key: posKey, Type: "*Pos"}},
 		}},
 	}
 	data, err := json.Marshal(m)
@@ -168,13 +176,13 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
 
 	// lib declares the query over its own component, no entity.
-	libMeta := meta{
+	libMeta := gonemeta.Package{
 		Package:     "example.test/lib",
 		PackageName: "lib",
-		Queries: []metaQuery{{
+		Queries: []gonemeta.Query{{
 			Name:    "PosQuery",
 			Package: "example.test/lib",
-			Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+			Fields:  []gonemeta.Field{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
 		}},
 	}
 	data, _ := json.Marshal(libMeta)
@@ -188,22 +196,22 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 
 	// app owns an entity with that component and a query of its own.
 	writeMetaWithoutWorld(t, app, "example.test/app", "app", "AEnt", "AEntStorage", "example.test/lib.Pos")
-	var appMeta meta
+	var appMeta gonemeta.Package
 	data, _ = os.ReadFile(filepath.Join(app, "0.gone_meta.json"))
 	if err := json.Unmarshal(data, &appMeta); err != nil {
 		t.Fatal(err)
 	}
-	appMeta.Queries = []metaQuery{{
+	appMeta.Queries = []gonemeta.Query{{
 		Name:    "LocalQuery",
 		Package: "example.test/app",
-		Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+		Fields:  []gonemeta.Field{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
 	}}
 	data, _ = json.Marshal(appMeta)
 	if err := os.WriteFile(filepath.Join(app, "0.gone_meta.json"), data, 0o666); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 
@@ -236,13 +244,13 @@ func TestRegistrationsWithWorld(t *testing.T) {
 	root := t.TempDir()
 	lib, app := filepath.Join(root, "lib"), filepath.Join(root, "app")
 
-	libMeta := meta{
+	libMeta := gonemeta.Package{
 		Package:     "example.test/lib",
 		PackageName: "lib",
-		Queries: []metaQuery{{
+		Queries: []gonemeta.Query{{
 			Name:    "PosQuery",
 			Package: "example.test/lib",
-			Fields:  []metaField{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
+			Fields:  []gonemeta.Field{{Name: "Pos", Key: "example.test/lib.Pos", Type: "*Pos"}},
 		}},
 	}
 	data, _ := json.Marshal(libMeta)
@@ -256,7 +264,7 @@ func TestRegistrationsWithWorld(t *testing.T) {
 
 	// app: an entity with lib's component, its own query and a world.
 	writeMeta(t, app, "example.test/app", "app", "A")
-	var appMeta meta
+	var appMeta gonemeta.Package
 	data, _ = os.ReadFile(filepath.Join(app, "0.gone_meta.json"))
 	if err := json.Unmarshal(data, &appMeta); err != nil {
 		t.Fatal(err)
@@ -268,7 +276,7 @@ func TestRegistrationsWithWorld(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 
@@ -288,21 +296,21 @@ func TestRegistrationsWithWorld(t *testing.T) {
 	}
 }
 
-// With -out the generated files stay out of the source tree: the gone driver
-// keeps them in its cache and adds them to the build through an overlay.
+// The generated files go to the output directory only: the driver keeps them
+// in its cache and adds them to the build through an overlay.
 func TestOutDirectory(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "pkg")
 	writeMetaWithoutWorld(t, dir, "example.test/pkg", "pkg", "PEnt", "PEntStorage", "example.test/pkg.Pos")
-	var m meta
+	var m gonemeta.Package
 	data, _ := os.ReadFile(filepath.Join(dir, "0.gone_meta.json"))
 	if err := json.Unmarshal(data, &m); err != nil {
 		t.Fatal(err)
 	}
-	m.Queries = []metaQuery{{
+	m.Queries = []gonemeta.Query{{
 		Name:    "PosQuery",
 		Package: "example.test/pkg",
-		Fields:  []metaField{{Name: "Pos", Key: "example.test/pkg.Pos", Type: "*Pos"}},
+		Fields:  []gonemeta.Field{{Name: "Pos", Key: "example.test/pkg.Pos", Type: "*Pos"}},
 	}}
 	data, _ = json.Marshal(m)
 	if err := os.WriteFile(filepath.Join(dir, "0.gone_meta.json"), data, 0o666); err != nil {
@@ -310,7 +318,7 @@ func TestOutDirectory(t *testing.T) {
 	}
 
 	out := filepath.Join(root, "build", "queries")
-	if err := run(root, out); err != nil {
+	if err := generate(root, out); err != nil {
 		t.Fatal(err)
 	}
 
@@ -331,64 +339,25 @@ func TestOutDirectory(t *testing.T) {
 	}
 }
 
-// R48: an optional field may be missing, a named group needs one of its
-// fields, as in matchQuery of the compiler.
-func TestMatchEntityOptional(t *testing.T) {
-	pos := metaField{Name: "Pos", Key: "m.Pos", Type: "*Pos"}
-	vel := metaField{Name: "Vel", Key: "m.Vel", Type: "*Vel", Optional: true}
-	velMove := metaField{Name: "Vel", Key: "m.Vel", Type: "*Vel", Optional: true, Group: "move"}
-	accMove := metaField{Name: "Acc", Key: "m.Acc", Type: "*Acc", Optional: true, Group: "move"}
-	column := func(name string, supers ...metaSuper) metaComponent {
-		return metaComponent{Field: name, Key: "m." + name, Type: "*" + name, Supers: supers}
-	}
-	embedsPos := metaSuper{Key: "m.Pos", Path: ".Pos"}
-	for _, tt := range []struct {
-		name       string
-		components []metaComponent
-		fields     []metaField
-		exprs      string // "" for no match
-		problem    string
-	}{
-		{"required", []metaComponent{column("Vel")}, []metaField{pos}, "", ""},
-		{"optional missing", []metaComponent{column("Pos")}, []metaField{pos, vel}, "e.Pos,", ""},
-		{"optional there", []metaComponent{column("Pos"), column("Vel")}, []metaField{pos, vel}, "e.Pos,e.Vel", ""},
-		{"group missing", []metaComponent{column("Pos")}, []metaField{pos, velMove, accMove}, "", ""},
-		{"group there", []metaComponent{column("Pos"), column("Acc")}, []metaField{pos, velMove, accMove}, "e.Pos,,e.Acc", ""},
-		{"embedded", []metaComponent{column("A", embedsPos)}, []metaField{pos}, "&e.A.Pos", ""},
-		{"problem", []metaComponent{column("A", embedsPos), column("B", embedsPos)}, []metaField{pos}, "", "several fields embed the component of Pos"},
-	} {
-		_, exprs, ok, problem := matchEntity(metaEnt{Name: "m.E", Components: tt.components}, metaQuery{Fields: tt.fields}, "m")
-		if got := strings.Join(exprs, ","); ok != (tt.exprs != "") || got != tt.exprs || problem != tt.problem {
-			t.Errorf("%s: matchEntity = %q, %v, problem %q; want %q, problem %q", tt.name, got, ok, problem, tt.exprs, tt.problem)
-		}
-	}
-
-	var b strings.Builder
-	renderRow(&b, "", metaQuery{Fields: []metaField{pos, vel}}, "Q", []string{"Pos", ""}, []string{"e.Pos", ""})
-	if src := b.String(); !strings.Contains(src, "Vel: nil") || strings.Contains(src, "e.Vel") || strings.Contains(src, "e. ") {
-		t.Errorf("the row of a missing optional field:\n%s", src)
-	}
-}
-
 // writePackage writes a package m/<name> of the module m: a world and an
 // entity with a column of the component comp.Pos of another package, and a
 // query for it. edit changes the metadata.
-func writePackage(t *testing.T, root, name string, edit func(*meta), imports ...string) string {
+func writePackage(t *testing.T, root, name string, edit func(*gonemeta.Package), imports ...string) string {
 	t.Helper()
 	pkg, dir := "m/"+name, filepath.Join(root, filepath.FromSlash(name))
 	last := name[strings.LastIndexByte(name, '/')+1:]
 	up := strings.ToUpper(last[:1]) + last[1:]
-	m := meta{
+	m := gonemeta.Package{
 		Package:     pkg,
 		PackageName: last,
-		Entities: []metaEnt{{
+		Entities: []gonemeta.Entity{{
 			Name:       pkg + "." + up + "Ent",
 			LocalName:  up + "Ent",
 			Storage:    up + "EntStorage",
-			Components: []metaComponent{{Field: "Pos", Key: "m/comp.Pos", Type: "*comp.Pos"}},
+			Components: []gonemeta.Component{{Field: "Pos", Key: "m/comp.Pos", Type: "*comp.Pos"}},
 		}},
-		Queries: []metaQuery{{Name: up + "Query", Package: pkg, Fields: []metaField{{Name: "Pos", Key: "m/comp.Pos", Type: "*comp.Pos"}}}},
-		Worlds:  []metaWorld{{Name: up + "World", Entities: []metaWorldEntity{{Field: up + "Ent", Name: up + "Ent"}}}},
+		Queries: []gonemeta.Query{{Name: up + "Query", Package: pkg, Fields: []gonemeta.Field{{Name: "Pos", Key: "m/comp.Pos", Type: "*comp.Pos"}}}},
+		Worlds:  []gonemeta.World{{Name: up + "World", Entities: []gonemeta.WorldEntity{{Field: up + "Ent", Name: up + "Ent"}}}},
 	}
 	if edit != nil {
 		edit(&m)
@@ -430,7 +399,7 @@ func TestNoImportCycle(t *testing.T) {
 	c := writePackage(t, root, "c", nil, "m/plain")
 	d := writePackage(t, root, "d", nil)
 	writeSource(t, filepath.Join(root, "plain"), "plain.go", "package plain\n\nimport _ \"m/d\"\n")
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	uses := func(dir, pkg string) bool { return strings.Contains(generated(t, dir), `"m/`+pkg+`"`) }
@@ -450,18 +419,18 @@ func TestNoImportCycle(t *testing.T) {
 // R67: a query that code of the package cannot name or fill is left out.
 func TestQueriesOutOfReach(t *testing.T) {
 	root := newModule(t)
-	writePackage(t, root, "x/internal/hidden", func(m *meta) { m.Entities, m.Worlds = nil, nil })
+	writePackage(t, root, "x/internal/hidden", func(m *gonemeta.Package) { m.Entities, m.Worlds = nil, nil })
 	near := writePackage(t, root, "x/near", nil)
 	far := writePackage(t, root, "zfar", nil)
-	writePackage(t, root, "lower", func(m *meta) { m.Queries[0].Fields[0].Name = "pos" })
+	writePackage(t, root, "lower", func(m *gonemeta.Package) { m.Queries[0].Fields[0].Name = "pos" })
 	// zemb.Unit embeds zemb.base, which embeds comp.Pos.
-	embedded := func(m *meta) {
-		m.Entities[0].Components = []metaComponent{{Field: "Unit", Key: "m/zemb.Unit", Type: "*zemb.Unit",
-			Supers: []metaSuper{{Key: "m/zemb.base", Path: ".base"}, {Key: "m/comp.Pos", Path: ".base.Pos"}}}}
+	embedded := func(m *gonemeta.Package) {
+		m.Entities[0].Components = []gonemeta.Component{{Field: "Unit", Key: "m/zemb.Unit", Type: "*zemb.Unit",
+			Supers: []gonemeta.Super{{Key: "m/zemb.base", Path: ".base"}, {Key: "m/comp.Pos", Path: ".base.Pos"}}}}
 	}
 	own := writePackage(t, root, "zemb", embedded)
 	other := writePackage(t, root, "zother", embedded)
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(generated(t, far), "internal/hidden") {
@@ -493,7 +462,7 @@ func TestScannedPackages(t *testing.T) {
 	writeSource(t, filepath.Join(root, "nested"), "go.mod", "module nested\n")
 	gone := writePackage(t, root, "old", nil)
 	writeSource(t, gone, "old.gone", "package old\n")
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	src := generated(t, a)
@@ -508,18 +477,18 @@ func TestScannedPackages(t *testing.T) {
 // R76: a query does not replace a method of the world.
 func TestQueryNamedAsWorldMethod(t *testing.T) {
 	root := newModule(t)
-	query := func(m *meta, name string) {
+	query := func(m *gonemeta.Package, name string) {
 		q := m.Queries[0]
 		q.Name = name
 		m.Queries = append(m.Queries, q)
 	}
-	a := writePackage(t, root, "a", func(m *meta) {
+	a := writePackage(t, root, "a", func(m *gonemeta.Package) {
 		for _, name := range []string{"Destroy", "EcsStorages", "Tick", "Free"} {
 			query(m, name)
 		}
 	})
 	writeSource(t, a, "tick.go", "package a\n\nfunc (w *AWorld) Tick() {}\n\nfunc (w *Other) Free() {}\n")
-	if err := run(root, ""); err != nil {
+	if err := generate(root, root); err != nil {
 		t.Fatal(err)
 	}
 	src := generated(t, a)
@@ -527,5 +496,34 @@ func TestQueryNamedAsWorldMethod(t *testing.T) {
 		if got := strings.Contains(src, "func (w *AWorld) "+name+"("); got != want {
 			t.Errorf("a query method %s: %v, want %v", name, got, want)
 		}
+	}
+}
+
+// An absent field is not set in a row, so code of another package needs no
+// access to its name.
+func TestAbsentFieldOfOtherPackage(t *testing.T) {
+	root := newModule(t)
+	writePackage(t, root, "lib", func(m *gonemeta.Package) {
+		m.Entities, m.Worlds = nil, nil
+		m.Queries[0].Fields = append(m.Queries[0].Fields, gonemeta.Field{Name: "_", Key: "m/comp.HP", Type: "*comp.HP", Absent: true})
+	})
+	app := writePackage(t, root, "zapp", func(m *gonemeta.Package) {
+		dead := m.Entities[0]
+		dead.Name, dead.LocalName, dead.Storage = "m/zapp.Dead", "Dead", "DeadStorage"
+		dead.Components = append(slices.Clone(dead.Components), gonemeta.Component{Field: "HP", Key: "m/comp.HP", Type: "*comp.HP"})
+		m.Entities = append(m.Entities, dead)
+		m.Worlds[0].Entities = append(m.Worlds[0].Entities, gonemeta.WorldEntity{Field: "Dead", Name: "Dead"})
+	})
+	if err := generate(root, root); err != nil {
+		t.Fatal(err)
+	}
+	src := generated(t, app)
+	_, method, _ := strings.Cut(src, ") LibQuery() ")
+	method, _, _ = strings.Cut(method, "\n}\n")
+	if !strings.Contains(method, "w.ZappEnt.Enum()") || strings.Contains(method, "w.Dead.Enum()") || strings.Contains(method, "_:") {
+		t.Errorf("LibQuery:\n%s", method)
+	}
+	if strings.Contains(src, "querySource_Dead_q0_LibQuery") || !strings.Contains(src, "querySource_ZappEnt_q0_LibQuery") {
+		t.Errorf("wrong query sources:\n%s", src)
 	}
 }

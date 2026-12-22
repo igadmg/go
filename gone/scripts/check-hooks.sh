@@ -3,8 +3,9 @@
 # Use of this source code is governed by a BSD-style
 # license that can be found in the LICENSE file.
 #
-# Verify that every hook listed in gone/hooks.manifest is still present, and
-# that every GONE-HOOK marker in src has its own manifest line.
+# Verify that every hook listed in gone/hooks.manifest is still present, as
+# many times as the manifest says, and that every GONE-HOOK marker in src has
+# its own manifest line.
 #
 # Applied hooks must be found; planned hooks are only reported. This is the
 # safety net for upstream rebases: if upstream moved or deleted the code we
@@ -67,6 +68,14 @@ while IFS='|' read -r status file marker desc; do
 	'' | '#'*) continue ;;
 	esac
 
+	# The number of lines with the marker may stand before the description,
+	# which can have a "|" of its own.
+	want=${desc%%|*}
+	case "$want" in
+	"$desc" | '' | *[!0-9]*) want=1 ;;
+	*) desc=${desc#*|} ;;
+	esac
+
 	case "$status" in
 	applied | planned) ;;
 	*)
@@ -87,7 +96,13 @@ while IFS='|' read -r status file marker desc; do
 		continue
 	fi
 
-	if grep -Fq -- "$marker" "$root/$file"; then
+	found=$(grep -Fc -- "$marker" "$root/$file" || true)
+	if [ "$found" -ne 0 ]; then
+		if [ "$found" -ne "$want" ]; then
+			echo "FAIL  hook found $found times, not $want: $file: [$marker] ($desc)" >&2
+			missing=1
+			continue
+		fi
 		case "$status" in
 		applied) applied=$((applied + 1)) ;;
 		planned) planned=$((planned + 1)) ;;
@@ -173,13 +188,17 @@ else
 	base=$(sed -n 's/^commit=//p' "$lock" 2>/dev/null || true)
 fi
 if [ -n "$base" ] && git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
-	changed=$(git -C "$root" diff --name-only --diff-filter=MDRT "$base" -- . ':!gone' || true)
-	for rel in $changed; do
-		if ! grep -q "^[^#]*|$rel|" "$manifest"; then
+	# One path per line, as it is: no quotes around letters outside ASCII.
+	unlisted=$(git -C "$root" -c core.quotePath=false diff --name-only --diff-filter=MDRT "$base" -- . ':!gone' |
+		awk -F '|' '
+		NR == FNR { if ($0 !~ /^#/ && NF > 2) listed[$2] = 1; next }
+		!($0 in listed)' "$manifest" - || true)
+	if [ -n "$unlisted" ]; then
+		printf '%s\n' "$unlisted" | while IFS= read -r rel; do
 			echo "FAIL  upstream file changed outside hooks.manifest: $rel" >&2
-			missing=1
-		fi
-	done
+		done
+		missing=1
+	fi
 else
 	echo "WARN  upstream base ${base:-<none>} not available; skipped the diff check" >&2
 fi

@@ -12,33 +12,12 @@ import (
 	"cmd/compile/internal/syntax"
 )
 
-// enabled is a compile-time switch for the whole front-end. A future compiler
-// flag (-gone) will be able to turn it off at run time; the constant keeps the
-// M0 build honest.
-const enabled = true
-
-// Enabled reports whether the GONE front-end should run at all.
-func Enabled() bool { return enabled }
-
 // Sink receives diagnostics produced by lowering and generators.
 //
 // The compiler integration implements it on top of base.ErrorfAt with a posMap
 // so that positions in the original source are preserved.
 type Sink interface {
 	Errorf(pos syntax.Pos, format string, args ...any)
-}
-
-// Warner is a Sink that also takes warnings: diagnostics that do not fail
-// the build. The compiler prints them with its errors.
-type Warner interface {
-	Warnf(pos syntax.Pos, format string, args ...any)
-}
-
-// Warnf reports a warning to s; a Sink that is not a Warner drops it.
-func Warnf(s Sink, pos syntax.Pos, format string, args ...any) {
-	if w, ok := s.(Warner); ok {
-		w.Warnf(pos, format, args...)
-	}
 }
 
 // Plan is the GONE state of one package.
@@ -200,11 +179,11 @@ func (p *Plan) Generate(sink Sink) {
 	}
 
 	p.checkReservedNames(sink)
-	declared := p.topLevelNames()
+	declared := TopLevelNames(p.Files)
 	// Methods the user wrote win over generated ones with the same receiver
 	// type and name (as in gogen): the generated method is skipped. Two
 	// generators producing the same method is still an error.
-	userMethods := p.methodKeys()
+	userMethods := MethodKeys(p.Files)
 	generatedMethods := make(map[string]bool)
 
 	for _, g := range p.generators {
@@ -245,17 +224,17 @@ func (p *Plan) Generate(sink Sink) {
 				names := topLevelNames(d)
 				duplicate := false
 				for _, name := range names {
-					if declared[name] {
+					if declared[name.Value] {
 						duplicate = true
 						break
 					}
 				}
 				if duplicate {
-					goneErrorf(sink, d.Pos(), "%s: declaration %q already exists", g.Name(), names[0])
+					goneErrorf(sink, d.Pos(), "%s: declaration %q already exists", g.Name(), names[0].Value)
 					continue
 				}
 				for _, name := range names {
-					declared[name] = true
+					declared[name.Value] = true
 				}
 				out.File.DeclList = append(out.File.DeclList, d)
 				p.generated = append(p.generated, d)
@@ -264,16 +243,16 @@ func (p *Plan) Generate(sink Sink) {
 	}
 }
 
-// topLevelNames returns the package-level names declared by pkg files.
-func (p *Plan) topLevelNames() map[string]bool {
+// TopLevelNames returns the package-level names that files declare.
+func TopLevelNames(files []*syntax.File) map[string]bool {
 	names := make(map[string]bool)
-	for _, f := range p.Files {
+	for _, f := range files {
 		if f == nil {
 			continue
 		}
 		for _, d := range f.DeclList {
-			for _, name := range topLevelNames(d) {
-				names[name] = true
+			for _, n := range topLevelNames(d) {
+				names[n.Value] = true
 			}
 		}
 	}
@@ -282,7 +261,7 @@ func (p *Plan) topLevelNames() map[string]bool {
 
 // ReservedPrefix starts every name generated code declares: locals
 // (LocalPrefix), imports the generators add, operator helpers and the
-// markers of CodeAlias and Outer (D70).
+// markers of CodeAlias and OuterExpr (D70).
 const ReservedPrefix = "_gone_"
 
 // checkReservedNames reports a name with ReservedPrefix declared in a .gone
@@ -301,31 +280,23 @@ func (p *Plan) checkReservedNames(sink Sink) {
 			continue
 		}
 		for _, d := range f.DeclList {
-			switch d := d.(type) {
-			case *syntax.ImportDecl:
-				check(d.LocalPkgName)
-			case *syntax.ConstDecl:
-				for _, n := range d.NameList {
-					check(n)
-				}
-			case *syntax.VarDecl:
-				for _, n := range d.NameList {
-					check(n)
-				}
-			case *syntax.TypeDecl:
-				check(d.Name)
-			case *syntax.FuncDecl:
-				check(d.Name)
+			if imp, ok := d.(*syntax.ImportDecl); ok {
+				check(imp.LocalPkgName)
+			}
+			if fd, ok := d.(*syntax.FuncDecl); ok && fd.Recv != nil {
+				check(fd.Name)
+			}
+			for _, n := range topLevelNames(d) {
+				check(n)
 			}
 		}
 	}
 }
 
-// methodKeys returns "Type.Method" for every method declared in the package
-// files before generation.
-func (p *Plan) methodKeys() map[string]bool {
+// MethodKeys returns "Type.Method" for every method that files declare.
+func MethodKeys(files []*syntax.File) map[string]bool {
 	keys := make(map[string]bool)
-	for _, f := range p.Files {
+	for _, f := range files {
 		if f == nil {
 			continue
 		}
@@ -371,37 +342,25 @@ func methodKey(d syntax.Decl) (string, bool) {
 
 // topLevelNames returns the package-level names introduced by d. Methods and
 // imports have no package-level name for duplicate detection here.
-func topLevelNames(d syntax.Decl) []string {
+func topLevelNames(d syntax.Decl) []*syntax.Name {
+	var names []*syntax.Name
 	switch d := d.(type) {
 	case *syntax.TypeDecl:
-		if d.Name != nil {
-			return []string{d.Name.Value}
-		}
+		names = []*syntax.Name{d.Name}
 	case *syntax.FuncDecl:
-		// init and _ functions declare no package-level name: a package may
-		// have any number of them, so a generated init never collides with
-		// the user's.
-		if d.Name != nil && d.Recv == nil && d.Name.Value != "init" && d.Name.Value != "_" {
-			return []string{d.Name.Value}
+		// init functions declare no package-level name: a package may have
+		// any number of them, so a generated init never collides with the
+		// user's.
+		if d.Recv == nil && d.Name != nil && d.Name.Value != "init" {
+			names = []*syntax.Name{d.Name}
 		}
 	case *syntax.VarDecl:
-		return valueNames(d.NameList)
+		names = slices.Clone(d.NameList)
 	case *syntax.ConstDecl:
-		return valueNames(d.NameList)
+		names = slices.Clone(d.NameList)
 	}
-	return nil
-}
-
-// valueNames returns non-blank names declared by a var/const declaration.
-// The blank identifier may be repeated and is never a package-level name.
-func valueNames(list []*syntax.Name) []string {
-	names := make([]string, 0, len(list))
-	for _, n := range list {
-		if n != nil && n.Value != "_" {
-			names = append(names, n.Value)
-		}
-	}
-	return names
+	// The blank identifier may be repeated and is never a package-level name.
+	return slices.DeleteFunc(names, func(n *syntax.Name) bool { return n == nil || n.Value == "_" })
 }
 
 func firstFilePos(files []*syntax.File) syntax.Pos {
@@ -448,11 +407,4 @@ func collectSpecs(files []*syntax.File) []*Spec {
 	}
 	slices.SortFunc(specs, cmpSpec)
 	return specs
-}
-
-func firstSpecPos(specs []*Spec) syntax.Pos {
-	if len(specs) == 0 {
-		return syntax.Pos{}
-	}
-	return specs[0].Pos()
 }

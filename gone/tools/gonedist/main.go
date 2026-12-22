@@ -7,7 +7,7 @@
 // (msi for Windows, pkg for macOS, deb and rpm for Linux).
 //
 // It runs from the source tree with the toolchain built there
-// (gone/scripts/rebuild.sh), like gone/tools/querygen:
+// (gone/scripts/rebuild.sh):
 //
 //	cd $GOROOT && GO111MODULE=off bin/go run ./gone/tools/gonedist [flags] [goos/goarch ...]
 //
@@ -803,12 +803,17 @@ var pathGuids = map[string]string{
 	"arm64": "{0B5F2A61-7C1D-4E52-A3E4-6F0D2C9B7A22}",
 }
 
-// msiVersion is pkgVer as an MSI ProductVersion: up to three numbers, the
-// third below 65536.
-func msiVersion() (string, error) {
-	parts := strings.FieldsFunc(pkgVer, func(r rune) bool { return r < '0' || r > '9' })
+// msiVersion is version as an MSI ProductVersion: up to three numbers, the
+// third below 65536. Only the leading numbers count: 1.28rc1 is 1.28.0, which
+// the release replaces (AllowSameVersionUpgrades), not 1.28.1.
+func msiVersion(version string) (string, error) {
+	numbers := version
+	if i := strings.IndexFunc(version, func(r rune) bool { return r != '.' && (r < '0' || r > '9') }); i >= 0 {
+		numbers = version[:i]
+	}
+	parts := strings.FieldsFunc(numbers, func(r rune) bool { return r == '.' })
 	if len(parts) == 0 {
-		return "", fmt.Errorf("version %q has no numbers for the msi", pkgVer)
+		return "", fmt.Errorf("version %q has no numbers for the msi", version)
 	}
 	for len(parts) < 3 {
 		parts = append(parts, "0")
@@ -827,7 +832,7 @@ func buildMSI(t target, work, dir, out string) error {
 	if err != nil {
 		return err
 	}
-	mv, err := msiVersion()
+	mv, err := msiVersion(pkgVer)
 	if err != nil {
 		return err
 	}

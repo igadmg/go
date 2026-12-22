@@ -105,8 +105,12 @@ job_driver_cache() {
 }
 
 job_tools() {
-	echo "== querygen"
-	(cd "$root" && "$gobin" test -count=1 ./gone/tools/querygen)
+	echo "== querygen, gonedist"
+	"$gobin" test -count=1 cmd/gone/internal/...
+	(cd "$root" && "$gobin" test -count=1 ./gone/tools/gonedist)
+
+	echo "== gone/scripts"
+	sh "$root/gone/scripts/check-scripts.sh"
 
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT

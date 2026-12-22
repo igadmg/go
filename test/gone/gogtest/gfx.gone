@@ -51,10 +51,16 @@ type DrawEntity entity {
 	Layer *LayerComponent
 }
 
-// DoubleDrawEntity inherits DrawEntity and adds another DrawComponent.
+// DrawAgainComponent is a second draw call of an entity. It is a component of
+// its own: an entity has one component of a type (D107).
+type DrawAgainComponent struct {
+	DrawCall DrawCallFn `gog:"new"`
+}
+
+// DoubleDrawEntity inherits DrawEntity and adds another draw call.
 type DoubleDrawEntity entity {
 	DrawEntity
-	DrawAgain *DrawComponent `gog:"new: drawCall"`
+	DrawAgain *DrawAgainComponent `gog:"new: drawCall"`
 }
 
 // BoundComponent has a scalar gog:"new" field.
@@ -76,11 +82,11 @@ func (a AnimatedSprite) Render(source rect2.Float32) { rendered++ }
 
 // AnimatedSpriteStrange is the gfx shape adapted to GONE: the original used
 // value components (DrawCall DrawComponent), which GONE entity fields do not
-// support, so they are pointers here.
+// support, so they are pointers here, and DrawCall has a type of its own.
 type AnimatedSpriteStrange entity {
 	DrawEntity `gog:"new: '@.Render', prepare: { Layer: 'Named(LayerUI)' }"`
-	DrawCall   *DrawComponent  `gog:"new: drawCall"`
-	Bound      *BoundComponent `gog:"new"`
+	DrawCall   *DrawAgainComponent `gog:"new: drawCall"`
+	Bound      *BoundComponent     `gog:"new"`
 }
 
 func (a AnimatedSpriteStrange) Render(source rect2.Float32) { rendered++ }

@@ -114,3 +114,58 @@ func TestEnum4Method(t *testing.T) {
 
 	assertEnum4(t, l.A, l.B, collect(l.Enum4()))
 }
+
+// Coordinates that are not a whole number of steps apart: the line ends at
+// the point nearest to b.
+func TestEnumFraction(t *testing.T) {
+	f := func(xs ...float64) (ps []vector2.Float64) {
+		for i := 0; i < len(xs); i += 2 {
+			ps = append(ps, vector2.Make(xs[i], xs[i+1]))
+		}
+		return ps
+	}
+	for _, tc := range []struct{ line, want []vector2.Float64 }{
+		{f(0, 0, 2.25, 0), f(0, 0, 1, 0, 2, 0)},
+		{f(0, 0, -2.75, 0), f(0, 0, -1, 0, -2, 0, -3, 0)},
+		{f(0.5, 1, 0.5, 3), f(0.5, 1, 0.5, 2, 0.5, 3)},
+		{f(0, 0, 0.25, 0.25), f(0, 0)},
+		{f(0, 0, 2.5, 2.5), f(0, 0, 1, 1, 2, 2, 3, 3)},
+	} {
+		var got []vector2.Float64
+		for p := range line2.Enum(tc.line[0], tc.line[1]) {
+			if got = append(got, p); len(got) > 10 {
+				break
+			}
+		}
+		assert.Equal(t, tc.want, got)
+	}
+	// So far from zero that a step changes nothing.
+	n := 0
+	for range line2.Enum(vector2.Make[float32](1<<25, 0), vector2.Make[float32](1<<25+4, 0)) {
+		if n++; n > 10 {
+			t.Fatal("no end")
+		}
+	}
+}
+
+// The line of integers ends exactly at b, also if the difference of the
+// coordinates does not fit in their type.
+func TestEnumWhole(t *testing.T) {
+	for x := -9; x <= 9; x++ {
+		for y := -9; y <= 9; y++ {
+			points := collect(line2.Enum(vector2.Make(1, 2), vector2.Make(1+x, 2+y)))
+			if n := max(x, -x, y, -y) + 1; len(points) != n || points[n-1] != vector2.Make(1+x, 2+y) {
+				t.Errorf("to (%d, %d): %v", x, y, points)
+			}
+		}
+	}
+	line := line2.Enum(vector2.Make(0, 0), vector2.Make(7, 2))
+	want := collect(line)
+	for range line {
+		break
+	}
+	assert.Equal(t, want, collect(line)) // a second walk starts anew
+	if n := len(collect(line2.Enum(vector2.Make[int8](-100, 0), vector2.Make[int8](100, 0)))); n != 201 {
+		t.Errorf("int8: %d points, want 201", n)
+	}
+}

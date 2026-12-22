@@ -187,18 +187,6 @@ func (s *Schema) Reconcile(prev Schema) []string {
 	return changed
 }
 
-// Removed returns names that existed in prev but are absent now.
-func (s Schema) Removed(prev Schema) []string {
-	var names []string
-	for name := range prev.Types {
-		if _, ok := s.Types[name]; !ok {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
-}
-
 func setTypeVersion(name string, version int) {
 	for _, p := range EcsPackagesByName {
 		for _, d := range p.TypeDescs() {

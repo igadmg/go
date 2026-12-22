@@ -125,7 +125,7 @@ func bitsWordSize(n int) int {
 // All problems are reported; ok is false if there was any. size is the
 // storage word size in bits.
 //
-// types are the type declarations of the package by name (packageTypes),
+// types are the type declarations of the package by name (PackageTypes),
 // used to follow a field type declared in the package to a predeclared one.
 func bitsLayout(spec *Spec, types map[string]*syntax.TypeDecl, sink Sink) (fields []BitField, size int, ok bool) {
 	st := spec.Struct
@@ -260,8 +260,29 @@ func bitsLayout(spec *Spec, types map[string]*syntax.TypeDecl, sink Sink) (field
 	return fields, size, true
 }
 
-// packageTypes returns the type declarations of files by name.
-func packageTypes(files []*syntax.File) map[string]*syntax.TypeDecl {
+// FollowType follows name through types, the type declarations of a package,
+// as long as a type is defined by the name of another one: type Color uint8
+// leads from Color to uint8. It returns the name that is not declared there,
+// predeclared or unknown, or "" and the last declaration: of a type defined
+// by something else than a name, or on a cycle.
+func FollowType(types map[string]*syntax.TypeDecl, name string) (basic string, last *syntax.TypeDecl) {
+	seen := make(map[string]bool)
+	for {
+		td := types[name]
+		if td == nil {
+			return name, nil
+		}
+		n, ok := syntax.Unparen(td.Type).(*syntax.Name)
+		if !ok || td.Gone.IsGone() || len(td.TParamList) > 0 || seen[name] {
+			return "", td
+		}
+		seen[name] = true
+		name = n.Value
+	}
+}
+
+// PackageTypes returns the type declarations of files by name.
+func PackageTypes(files []*syntax.File) map[string]*syntax.TypeDecl {
 	types := make(map[string]*syntax.TypeDecl)
 	for _, f := range files {
 		if f == nil {
@@ -283,32 +304,15 @@ func packageTypes(files []*syntax.File) map[string]*syntax.TypeDecl {
 // found is false for a type that is not defined by a type name (a struct, a
 // pointer, a GONE declaration) and for a cycle.
 func bitsUnderlying(types map[string]*syntax.TypeDecl, name string) (basic string, unchecked, found bool) {
-	seen := make(map[string]bool)
-	for !seen[name] {
-		seen[name] = true
-		td := types[name]
-		if td == nil {
-			if name == "bool" {
-				return name, false, true
-			}
-			_, unsigned := unsignedBits[name]
-			_, signed := signedBits[name]
-			_, rejected := rejectedBitTypes[name]
-			return name, !unsigned && !signed && !rejected, true
-		}
-		if td.Gone.IsGone() || len(td.TParamList) > 0 {
-			return name, false, false
-		}
-		switch t := syntax.Unparen(td.Type).(type) {
-		case *syntax.Name:
-			name = t.Value
-		case *syntax.SelectorExpr:
-			return name, true, true
-		default:
-			return name, false, false
-		}
+	basic, last := FollowType(types, name)
+	if last != nil {
+		_, imported := syntax.Unparen(last.Type).(*syntax.SelectorExpr)
+		return last.Name.Value, imported, imported
 	}
-	return name, false, false
+	_, unsigned := unsignedBits[basic]
+	_, signed := signedBits[basic]
+	_, rejected := rejectedBitTypes[basic]
+	return basic, basic != "bool" && !unsigned && !signed && !rejected, true
 }
 
 // lowerBits replaces the body of a bits declaration with the storage word:

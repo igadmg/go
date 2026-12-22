@@ -71,6 +71,9 @@ func SavedWorldIds() []SaveWorldId {
 // A saved id whose type or world no longer exists maps to InvalidId, so a
 // reference to it resolves to nothing instead of to an unrelated entity.
 //
+// So does an id whose type or world the tables do not name: Save writes no
+// such id.
+//
 // A nil *IdRemap is the identity mapping.
 //
 // It has two parts (E6): the translation of the save header, fixed when the
@@ -82,28 +85,27 @@ type IdRemap struct {
 }
 
 // headerTranslation maps the type and world ids of a save to the current
-// ones, by name.
+// ones, by name. The zero value has no tables and keeps every id.
 type headerTranslation struct {
-	types    map[TypeT]TypeT
-	worlds   map[WorldT]WorldT
-	identity bool // types and worlds keep their ids
+	tables bool
+	types  []TypeT  // by saved id; InvalidType: unknown
+	worlds []WorldT // by saved id; noWorld: unknown
 }
 
+// noWorld is no world id: RegisterWorld gives out ids below MaxWorlds.
+const noWorld WorldT = MaxWorlds
+
 // translate maps the type and world of id; false for a type or world that
-// no longer exists.
+// no longer exists or that the save does not name.
 func (h *headerTranslation) translate(id Id) (Id, bool) {
-	if h.identity {
+	if !h.tables {
 		return id, true
 	}
-	t, ok := h.types[id.GetType()]
-	if !ok || t == 0 {
+	t, w := id.GetType(), id.GetWorld()
+	if int(t) >= len(h.types) || int(w) >= len(h.worlds) || h.types[t] == InvalidType || h.worlds[w] == noWorld {
 		return InvalidId, false
 	}
-	w, ok := h.worlds[id.GetWorld()]
-	if !ok {
-		return InvalidId, false
-	}
-	return id.SetType(t).SetWorld(w), true
+	return id.SetType(h.types[t]).SetWorld(h.worlds[w]), true
 }
 
 // loadTable is what one load did to the ids of its storages.
@@ -150,36 +152,28 @@ type reissued struct {
 
 // NewIdRemap builds the mapping from the tables stored in a save header.
 func NewIdRemap(types []SaveTypeId, worlds []SaveWorldId) *IdRemap {
-	m := &IdRemap{header: headerTranslation{
-		types:    make(map[TypeT]TypeT, len(types)),
-		worlds:   make(map[WorldT]WorldT, len(worlds)),
-		identity: true,
-	}}
+	m := &IdRemap{header: headerTranslation{tables: true}}
 	h := &m.header
 
 	registerMu.Lock()
 	for _, t := range types {
-		var cur TypeT
-		if e, ok := EcsEntitiesByName[t.Name]; ok {
-			cur = e.TypeId()
-		}
-		h.types[t.Id] = cur
-		if cur != t.Id {
-			h.identity = false
+		// A number no Id can hold names nothing: a broken save must not
+		// size the table.
+		if e, ok := EcsEntitiesByName[t.Name]; ok && t.Id < 1<<Id_Type_Bits {
+			for int(t.Id) >= len(h.types) {
+				h.types = append(h.types, InvalidType)
+			}
+			h.types[t.Id] = e.TypeId()
 		}
 	}
 	registerMu.Unlock()
 
 	for _, w := range worlds {
-		cur, ok := WorldID(w.Name)
-		if !ok {
-			// Unknown world: ids in it cannot be resolved.
-			h.identity = false
-			continue
-		}
-		h.worlds[w.Id] = cur
-		if cur != w.Id {
-			h.identity = false
+		if cur, ok := WorldID(w.Name); ok && w.Id < 1<<Id_World_Bits {
+			for int(w.Id) >= len(h.worlds) {
+				h.worlds = append(h.worlds, noWorld)
+			}
+			h.worlds[w.Id] = cur
 		}
 	}
 	return m
@@ -192,13 +186,13 @@ func (m *IdRemap) OrLocal() *IdRemap {
 	if m != nil {
 		return m
 	}
-	return &IdRemap{header: headerTranslation{identity: true}}
+	return &IdRemap{}
 }
 
-// IsIdentity reports whether the mapping leaves every id unchanged: types
-// and worlds keep their ids and no storage was loaded into it.
+// IsIdentity reports whether the mapping leaves every id unchanged: it has
+// no tables of a save, and no storage was loaded into it.
 func (m *IdRemap) IsIdentity() bool {
-	return m == nil || m.header.identity && m.load.empty()
+	return m == nil || !m.header.tables && m.load.empty()
 }
 
 // Id maps one saved id: its type and world to the current ones, then, for

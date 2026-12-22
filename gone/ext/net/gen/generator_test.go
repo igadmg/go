@@ -12,6 +12,8 @@ import (
 	"go/types"
 	"strings"
 	"testing"
+
+	"gone.ext/sdk"
 )
 
 func check(t *testing.T, src string) *types.Package {
@@ -41,8 +43,11 @@ func generate(t *testing.T, src string) string {
 	if err != nil {
 		t.Fatalf("generate: %v", err)
 	}
-	return out
+	return plain(out)
 }
+
+// plain removes the marks of package-level names, as package sdk does.
+func plain(src string) string { return strings.ReplaceAll(src, sdk.OuterPrefix, "") }
 
 func TestRpcMethods(t *testing.T) {
 	src := `package p

@@ -47,3 +47,14 @@ import (
 		t.Errorf("ExplicitNames() = %v", names)
 	}
 }
+
+// An import a file cannot name does not hide the one it can (R98).
+func TestFileImportsPreferNamed(t *testing.T) {
+	fi := ImportsOf(mustParse(t, "package p\n\nimport (\n\t_ \"lazy\"\n\t. \"lazy\"\n\tlz \"lazy\"\n)\n"))
+	if got, ok := fi.Alias("lazy", "lazy"); got != "lz" || !ok {
+		t.Errorf("Alias = %q, %v; want lz, true", got, ok)
+	}
+	if !fi.Has("lazy") || fi.Has("ecs") {
+		t.Error("Has is wrong")
+	}
+}

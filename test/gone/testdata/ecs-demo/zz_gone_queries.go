@@ -55,3 +55,39 @@ func (w *MainWorld) PlayerQuery() ecs.Seq[q1.PlayerQuery] {
 		}
 	}
 }
+
+func querySource_Mover_local_MoverQuery(w ecs.WorldT, yield func(MoverQuery) bool) {
+	s, ok := ecs.StorageFor(w, Mover_Type.Id).(*MoverStorage)
+	if !ok {
+		return
+	}
+
+	for e := range s.Enum() {
+		if !(e.Name == nil || e.Pos == nil || e.Vel == nil || e.Target == nil) {
+			if !yield(MoverQuery{
+				Query:  ecs.Query{Id: e.Id},
+				Name:   e.Name,
+				Pos:    e.Pos,
+				Vel:    e.Vel,
+				Target: e.Target,
+			}) {
+				return
+			}
+		}
+	}
+}
+
+// RegisterQueries registers every query source of this package. The global
+// query phase runs it once, after the main world is installed.
+func RegisterQueries() bool {
+	registered := false
+	if ecs.RegisterQuery(querySource_Mover_local_MoverQuery) {
+		registered = true
+	}
+
+	return registered
+}
+
+func init() {
+	ecs.RegisterQueryPackage(RegisterQueries)
+}

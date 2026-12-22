@@ -13,18 +13,18 @@ import (
 	"strings"
 )
 
-// LocalPrefix is the prefix of every name a generator's function declares:
+// localPrefix is the prefix of every name a generator's function declares:
 // "_gone_" + generator name + "_", as the compiler's generators do (D70).
-func LocalPrefix(generator string) string {
+func localPrefix(generator string) string {
 	return "_gone_" + generator + "_"
 }
 
-// PrefixFileLocals renames, in every function of the Go source src, the
+// prefixFileLocals renames, in every function of the Go source src, the
 // names the function declares to prefix+name, and their uses. Names of the
 // package, imports, fields, selectors, struct literal keys and labels are
 // left. Main applies it to every generated file, so a local of generated
 // code never shadows a name of the package it refers to.
-func PrefixFileLocals(src, prefix string) (string, error) {
+func prefixFileLocals(src, prefix string) (string, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gen.go", src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
@@ -32,7 +32,7 @@ func PrefixFileLocals(src, prefix string) (string, error) {
 	}
 	for _, d := range f.Decls {
 		if fd, ok := d.(*ast.FuncDecl); ok {
-			PrefixLocals(fd, prefix)
+			prefixLocals(fd, prefix)
 		} else {
 			stripOuter(d)
 		}
@@ -44,13 +44,13 @@ func PrefixFileLocals(src, prefix string) (string, error) {
 	return b.String(), nil
 }
 
-// PrefixLocals renames the names fd declares and their uses (see
-// PrefixFileLocals).
+// prefixLocals renames the names fd declares and their uses (see
+// prefixFileLocals).
 //
 // Generated code declares no local types, so where a type is expected a
 // local value is skipped: new(loc) after loc := ... names the package's
 // type loc.
-func PrefixLocals(fd *ast.FuncDecl, prefix string) {
+func prefixLocals(fd *ast.FuncDecl, prefix string) {
 	r := &localRenamer{prefix: prefix}
 	r.push()
 	if fd.Type.TypeParams != nil {
@@ -78,7 +78,7 @@ func PrefixLocals(fd *ast.FuncDecl, prefix string) {
 // OuterPrefix marks a name of generated code that refers to a
 // package-level name or an import, never to a local: x in the conversion
 // x(v) where the package declares type x and the function has a local x.
-// PrefixLocals leaves a marked name to the package and removes the mark,
+// prefixLocals leaves a marked name to the package and removes the mark,
 // as the compiler's copy does (R31).
 const OuterPrefix = "_gone_outer_"
 

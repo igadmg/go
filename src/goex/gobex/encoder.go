@@ -11,18 +11,27 @@ import (
 )
 
 // An Encoder manages the transmission of type and data information to the
-// other side of a connection.  It is safe for concurrent use by multiple
-// goroutines.
+// other side of a connection. It is not safe for concurrent use: goroutines
+// that share an Encoder must take turns, each for a whole Encode.
 type Encoder struct {
-	//mutex      sync.Mutex              // each item must be sent atomically
-	w                      []io.Writer             // where to send the data
-	sent                   map[reflect.Type]typeId // which types we've already sent
-	typeById               map[typeId]reflect.Type
-	countState             *encoderState // stage for writing counts
-	freeList               *encoderState // list of free encoderStates; avoids reallocation
-	byteBuf                encBuffer     // buffer for top-level encoderState
-	err                    error
+	w           []io.Writer             // where to send the data
+	defs        io.Writer               // where an Encoder made for a GobEncoderEx sends type definitions; nil otherwise
+	sent        map[reflect.Type]typeId // which types we've already sent
+	sentAliases map[typeId]bool         // which typeInfo.alias descriptions we've already sent
+	countState  *encoderState           // stage for writing counts
+	freeList    *encoderState           // list of free encoderStates; avoids reallocation
+	byteBuf     encBuffer               // buffer for top-level encoderState
+	err         error
+
+	// TypeTransformFunctions maps a type id (see TypeId) to a function
+	// applied to every value of the type that is a field or an element of
+	// another value before it is written.
 	TypeTransformFunctions map[int]func(any) any
+	// The engines compiled with transform functions belong to this Encoder;
+	// all others are shared by the process. transforms is the number of
+	// functions the engines were compiled with.
+	engines    map[*typeInfo]*typeInfo
+	transforms int
 }
 
 // Before we encode a message, we reserve space at the head of the
@@ -43,7 +52,7 @@ func NewEncoder(w io.Writer) *Encoder {
 func (enc *Encoder) Make() {
 	enc.w = []io.Writer{io.Discard}
 	enc.sent = make(map[reflect.Type]typeId)
-	enc.typeById = make(map[typeId]reflect.Type)
+	enc.sentAliases = make(map[typeId]bool)
 	enc.countState = enc.newEncoderState(new(encBuffer))
 	enc.TypeTransformFunctions = map[int]func(any) any{}
 }
@@ -52,6 +61,7 @@ func (enc *Encoder) SetWriter(w io.Writer) {
 	enc.w[0] = w
 }
 
+// SetTypeTransform sets the function of TypeTransformFunctions for a type id.
 func (enc *Encoder) SetTypeTransform(typeid int, fn func(any) any) {
 	enc.TypeTransformFunctions[typeid] = fn
 }
@@ -105,6 +115,33 @@ func (enc *Encoder) writeMessage(w io.Writer, b *encBuffer) {
 	}
 }
 
+// plainEncoder has no transform functions: its engine writes type definitions,
+// whatever functions the encoder has.
+var plainEncoder Encoder
+
+// sendDefinition sends the pair (-id, type).
+func (enc *Encoder) sendDefinition(w io.Writer, state *encoderState, info *typeInfo) {
+	if enc.defs != nil {
+		// What a GobEncoderEx writes is skipped as a whole by a decoder that
+		// has no use for it, so a definition cannot stay inside: it goes to
+		// the stream as a message of its own, before the one being built.
+		b := encBufferPool.Get().(*encBuffer)
+		b.Write(spaceForLength)
+		def := enc.newEncoderState(b)
+		defer func() {
+			enc.freeEncoderState(def)
+			b.Reset()
+			encBufferPool.Put(b)
+		}()
+		w, state = enc.defs, def
+	}
+	// Id:
+	state.encodeInt(-int64(info.id))
+	// Type:
+	enc.encodeStruct(state.b, plainEncoder.getEncEngine(wireTypeUserInfo, nil), reflect.ValueOf(info.wire))
+	enc.writeMessage(w, state.b)
+}
+
 // sendActualType sends the requested type, without further investigation, unless
 // it's been sent before.
 func (enc *Encoder) sendActualType(w io.Writer, state *encoderState, ut *userTypeInfo, actual reflect.Type) (sent bool) {
@@ -116,22 +153,15 @@ func (enc *Encoder) sendActualType(w io.Writer, state *encoderState, ut *userTyp
 		enc.setError(err)
 		return
 	}
-	// Send the pair (-id, type)
-	// Id:
-	state.encodeInt(-int64(info.id))
-	// Type:
-	enc.encode(state.b, reflect.ValueOf(info.wire), wireTypeUserInfo)
-	enc.writeMessage(w, state.b)
+	enc.sendDefinition(w, state, info)
 	if enc.err != nil {
 		return
 	}
 
 	// Remember we've sent this type, both what the user gave us and the base type.
 	enc.sent[ut.base] = info.id
-	enc.typeById[info.id] = ut.base
 	if ut.user != ut.base {
 		enc.sent[ut.user] = info.id
-		enc.typeById[info.id] = ut.user
 	}
 	// Now send the inner types
 	switch st := actual; st.Kind() {
@@ -221,7 +251,6 @@ func (enc *Encoder) sendTypeDescriptor(w io.Writer, state *encoderState, ut *use
 				return
 			}
 			enc.sent[rt] = info.id
-			enc.typeById[info.id] = rt
 		}
 	}
 }
@@ -230,6 +259,24 @@ func (enc *Encoder) sendTypeDescriptor(w io.Writer, state *encoderState, ut *use
 func (enc *Encoder) sendTypeId(state *encoderState, ut *userTypeInfo) {
 	// Identify the type of this top-level value.
 	state.encodeInt(int64(enc.sent[ut.base]))
+}
+
+// sendInterfaceTypeId sends the id of the concrete type of an interface
+// value. The type must be defined already, but maybe under a name the decoder
+// does not find (see interfaceName); then its alias is defined and sent.
+func (enc *Encoder) sendInterfaceTypeId(state *encoderState, ut *userTypeInfo) {
+	info := ut.iface.Load()
+	if info == nil {
+		info = buildInterfaceInfo(ut)
+	}
+	if info.alias && !enc.sentAliases[info.id] {
+		enc.sendDefinition(enc.writer(), state, info)
+		if enc.err != nil {
+			error_(enc.err)
+		}
+		enc.sentAliases[info.id] = true
+	}
+	state.encodeInt(int64(info.id))
 }
 
 // EncodeValue transmits the data item represented by the reflection value,
@@ -242,12 +289,6 @@ func (enc *Encoder) EncodeValue(value reflect.Value) error {
 	if value.Kind() == reflect.Pointer && value.IsNil() {
 		panic("gob: cannot encode nil pointer of type " + value.Type().String())
 	}
-
-	// Make sure we're single-threaded through here, so multiple
-	// goroutines can share an encoder.
-	// DOC(iga): that should be guaranteed by user
-	//enc.mutex.Lock()
-	//defer enc.mutex.Unlock()
 
 	// Remove any nested writers remaining due to previous errors.
 	enc.w = enc.w[0:1]
@@ -278,6 +319,8 @@ func (enc *Encoder) EncodeValue(value reflect.Value) error {
 	return enc.err
 }
 
+// TypeId returns the id of the type of e, or of what e points to, if this
+// Encoder has already sent the type.
 func (enc *Encoder) TypeId(e any) (int, bool) {
 	value := reflect.ValueOf(e)
 	_type := value.Type()
@@ -286,9 +329,4 @@ func (enc *Encoder) TypeId(e any) (int, bool) {
 	}
 	id, ok := enc.sent[_type]
 	return int(id), ok
-}
-
-func (enc *Encoder) TypeById(id int) (reflect.Type, bool) {
-	_type, ok := enc.typeById[typeId(id)]
-	return _type, ok
 }

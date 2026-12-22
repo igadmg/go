@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -50,15 +51,21 @@ func MakeWorld() World {
 	}
 }
 
+// Defer releases the systems, the last one added first, and removes them: no
+// later Update runs a released system.
 func (w *World) Defer() {
-	for _, s := range slices.Backward(w.Systems) {
+	for _, s := range slices.Backward(slices.Clone(w.Systems)) {
 		s.Defer()
+		w.RemoveSystem(s)
 	}
-
-	w.Systems = nil
 }
 
+// AddSystem adds system to the world; from the next Update on it runs once
+// per frame, after the systems added before it. Adding a system twice panics.
 func (w *World) AddSystem(system SystemI) {
+	if slices.Contains(w.Systems, system) {
+		panic(fmt.Sprintf("ecs: AddSystem: the system %T is in the world already", system))
+	}
 	w.Systems = append(w.Systems, system)
 	system.SetPhase(w.phase)
 	w.phase++

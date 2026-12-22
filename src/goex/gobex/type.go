@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"unicode"
@@ -28,6 +29,8 @@ type userTypeInfo struct {
 	externalDec int          // xGob, xBinary, or xText
 	encIndir    int8         // number of indirections to reach the receiver type; may be negative
 	decIndir    int8         // number of indirections to reach the receiver type; may be negative
+
+	iface atomic.Pointer[typeInfo] // the type of an interface value (see buildInterfaceInfo); nil until used
 }
 
 // externalEncoding bits
@@ -118,8 +121,8 @@ var (
 	textMarshalerInterfaceType     = reflect.TypeFor[encoding.TextMarshaler]()
 	textUnmarshalerInterfaceType   = reflect.TypeFor[encoding.TextUnmarshaler]()
 
-	wireTypeType        = reflect.TypeFor[wireType]()
-	typeImportFunctions map[int]func(any) any
+	wireTypeType = reflect.TypeFor[wireType]()
+	errorType    = reflect.TypeFor[error]()
 )
 
 // implementsInterface reports whether the type implements the
@@ -547,7 +550,7 @@ func newTypeObject(name string, ut *userTypeInfo, rt reflect.Type) (gobType, err
 		return tString.gobType(), nil
 
 	case reflect.Interface:
-		if t.Name() == "error" {
+		if t == errorType {
 			return tError.gobType(), nil
 		}
 		return tInterface.gobType(), nil
@@ -804,6 +807,7 @@ type typeInfo struct {
 	encInit sync.Mutex // protects creation of encoder
 	encoder atomic.Pointer[encEngine]
 	wire    wireType
+	alias   bool // a second description of a type, for interface values only (see buildInterfaceInfo)
 }
 
 // typeInfoMap is an atomic pointer to map[reflect.Type]*typeInfo.
@@ -902,6 +906,90 @@ func buildTypeInfo(ut *userTypeInfo, rt reflect.Type) (*typeInfo, error) {
 	return info, nil
 }
 
+// interfaceName returns the name of the type of an interface value, by which
+// the decoder finds the type (see registeredType): the registered one, without
+// the star of a pointer.
+func interfaceName(ut *userTypeInfo) string {
+	name := ut.user.String()
+	if n, ok := concreteTypeToName.Load(ut.base); ok {
+		name = n.(string)
+	}
+	return strings.TrimPrefix(name, "*")
+}
+
+// registeredType returns the type registered for the name of the type of an
+// interface value.
+func registeredType(name string, pointer bool) (reflect.Type, bool) {
+	t, ok := nameToConcreteType.Load(name)
+	if pointer {
+		// Register puts a star before the name of a pointer type,
+		// RegisterName does not.
+		if p, found := nameToConcreteType.Load("*" + name); found {
+			t, ok = p, found
+		}
+	}
+	if !ok || (t.(reflect.Type).Kind() == reflect.Pointer) != pointer {
+		return nil, false
+	}
+	return t.(reflect.Type), true
+}
+
+// buildInterfaceInfo returns, and saves, the description sent for the type of
+// an interface value. The name in the description of a type depends on where
+// the process met the type first: a field type has no package name, an array
+// or map element no name at all. Saves hold those names, so they stay. If the
+// name is not the one the decoder looks for, interface values get a second
+// description of the type, an alias with an id of its own.
+func buildInterfaceInfo(ut *userTypeInfo) *typeInfo {
+	info, err := getTypeInfo(ut)
+	if err != nil {
+		error_(err)
+	}
+	name := interfaceName(ut)
+	if !info.id.isBuiltin() && info.wire.string() != name {
+		info = info.newAlias(name)
+	}
+	if !ut.iface.CompareAndSwap(nil, info) {
+		return ut.iface.Load()
+	}
+	return info
+}
+
+// newAlias returns a description of the type with another name and a new id.
+func (info *typeInfo) newAlias(name string) *typeInfo {
+	wire := info.wire
+	var typ gobType
+	var common *CommonType
+	encoder := func(p **gobEncoderType) {
+		t := **p
+		*p, typ, common = &t, &t, &t.CommonType
+	}
+	switch {
+	case wire.ArrayT != nil:
+		t := *wire.ArrayT
+		wire.ArrayT, typ, common = &t, &t, &t.CommonType
+	case wire.SliceT != nil:
+		t := *wire.SliceT
+		wire.SliceT, typ, common = &t, &t, &t.CommonType
+	case wire.StructT != nil:
+		t := *wire.StructT
+		wire.StructT, typ, common = &t, &t, &t.CommonType
+	case wire.MapT != nil:
+		t := *wire.MapT
+		wire.MapT, typ, common = &t, &t, &t.CommonType
+	case wire.GobEncoderT != nil:
+		encoder(&wire.GobEncoderT)
+	case wire.BinaryMarshalerT != nil:
+		encoder(&wire.BinaryMarshalerT)
+	case wire.TextMarshalerT != nil:
+		encoder(&wire.TextMarshalerT)
+	}
+	common.Name, common.Id = name, 0
+	typeLock.Lock()
+	defer typeLock.Unlock()
+	return &typeInfo{id: setTypeId(typ), wire: wire, alias: true}
+}
+
 // Called only when a panic is acceptable and unexpected.
 func mustGetTypeInfo(rt reflect.Type) *typeInfo {
 	t, err := getTypeInfo(userType(rt))
@@ -929,10 +1017,13 @@ type GobEncoder interface {
 	GobEncode() ([]byte, error)
 }
 
+// GobEncoderEx is like GobEncoder, but the value writes itself with an
+// Encoder.
 type GobEncoderEx interface {
-	// GobEncodeEx returns a byte slice representing the encoding of the
-	// receiver for transmission to a GobDecoder, usually of the same
-	// concrete type.
+	// GobEncodeEx encodes the parts of the receiver with the given Encoder
+	// for transmission to a GobDecoderEx, usually of the same concrete type.
+	// The Encoder sends the definitions of types to the enclosing stream,
+	// so only the Decoder given to GobDecodeEx can read what it writes.
 	GobEncodeEx(*Encoder) error
 }
 
@@ -945,10 +1036,12 @@ type GobDecoder interface {
 	GobDecode([]byte) error
 }
 
+// GobDecoderEx is the interface describing data that reads what a
+// GobEncoderEx has written.
 type GobDecoderEx interface {
 	// GobDecodeEx overwrites the receiver, which must be a pointer,
-	// with the value represented by the byte slice, which was written
-	// by GobEncode, usually for the same concrete type.
+	// with the values read from the Decoder, which were written
+	// by GobEncodeEx, usually for the same concrete type.
 	GobDecodeEx(*Decoder) error
 }
 
@@ -989,48 +1082,8 @@ func RegisterName(name string, value any) {
 // Expecting to be used only during initialization, it panics if the mapping
 // between types and names is not a bijection.
 func Register(value any) {
-	// Default to printed representation for unnamed types
-	rt := reflect.TypeOf(value)
-	name := rt.String()
-
-	// But for named types (or pointers to them), qualify with import path (but see inner comment).
-	// Dereference one pointer looking for a named type.
-	star := ""
-	if rt.Name() == "" {
-		if pt := rt; pt.Kind() == reflect.Pointer {
-			star = "*"
-			// NOTE: The following line should be rt = pt.Elem() to implement
-			// what the comment above claims, but fixing it would break compatibility
-			// with existing gobs.
-			//
-			// Given package p imported as "full/p" with these definitions:
-			//     package p
-			//     type T1 struct { ... }
-			// this table shows the intended and actual strings used by gob to
-			// name the types:
-			//
-			// Type      Correct string     Actual string
-			//
-			// T1        full/p.T1          full/p.T1
-			// *T1       *full/p.T1         *p.T1
-			//
-			// The missing full path cannot be fixed without breaking existing gob decoders.
-			rt = pt
-		}
-	}
-	if rt.Name() != "" {
-		name = star + name
-		// NOTE(iga): we store short package name instead of fullpath
-		/*
-			if rt.PkgPath() == "" {
-				name = star + rt.Name()
-			} else {
-				name = star + rt.PkgPath() + "." + rt.Name()
-			}
-		*/
-	}
-
-	RegisterName(name, value)
+	// NOTE(iga): the name has the short package name, not the import path.
+	RegisterName(reflect.TypeOf(value).String(), value)
 }
 
 func registerBasics() {

@@ -8,80 +8,36 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
+	"go/token"
 	"go/types"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"gone.ext/internal/codegen"
 )
-
-type printer struct {
-	pkg     *types.Package
-	imports map[string]string // import path -> alias
-	aliases map[string]bool   // used aliases
-	files   []*ast.File       // the package's files, for the names in tag expressions
-}
-
-func newPrinter(pkg *types.Package) *printer {
-	return &printer{pkg: pkg, imports: map[string]string{}, aliases: map[string]bool{}}
-}
-
-func (p *printer) qualify(q *types.Package) string {
-	if q == nil || q == p.pkg {
-		return ""
-	}
-	if alias, ok := p.imports[q.Path()]; ok {
-		return alias
-	}
-	alias := q.Name()
-	// An import does not share its name with a declaration of the package.
-	for p.aliases[alias] || p.pkg != nil && p.pkg.Scope().Lookup(alias) != nil {
-		alias += "x"
-	}
-	p.aliases[alias] = true
-	p.imports[q.Path()] = alias
-	return alias
-}
-
-func (p *printer) typeString(t types.Type) string {
-	return types.TypeString(t, p.qualify)
-}
-
-func (p *printer) writeImports(b *strings.Builder) {
-	type spec struct{ alias, path string }
-	var specs []spec
-	for path, alias := range p.imports {
-		specs = append(specs, spec{alias, path})
-	}
-	if len(specs) == 0 {
-		return
-	}
-	sort.Slice(specs, func(i, j int) bool {
-		if specs[i].path != specs[j].path {
-			return specs[i].path < specs[j].path
-		}
-		return specs[i].alias < specs[j].alias
-	})
-	b.WriteString("import (\n")
-	for _, s := range specs {
-		fmt.Fprintf(b, "\t%s %q\n", s.alias, s.path)
-	}
-	b.WriteString(")\n\n")
-}
 
 // generatePackage renders the gog file for one package.
 func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	p := newPrinter(pkg.Types)
 	p.files = pkg.Syntax
+	p.declareConstructors(entities)
 	components := collectComponents(pkg.Types, entities)
+	if err := checkGogTags(entities, components); err != nil {
+		return "", err
+	}
 	var body strings.Builder
 	for _, ci := range sortedComponents(components) {
 		if err := generateComponent(p, &body, ci, components); err != nil {
 			return "", err
 		}
 	}
-	inputs := collectInputs(pkg, entities)
+	inputs, err := collectInputs(pkg, entities)
+	if err != nil {
+		return "", err
+	}
 	inputTypes := map[*types.Named]bool{}
 	for e := range inputs {
 		inputTypes[e.typ] = true
@@ -96,6 +52,9 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 			}
 		}
 	}
+	if p.err != nil {
+		return "", p.err
+	}
 	if body.Len() == 0 {
 		return "", nil
 	}
@@ -106,13 +65,28 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg.Name)
-	p.writeImports(&b)
+	p.WriteImports(&b)
 	b.WriteString(strings.TrimPrefix(text, "\n"))
 	src, err := format.Source([]byte(b.String()))
 	if err != nil {
 		return "", fmt.Errorf("formatting generated code: %v\n%s", err, b.String())
 	}
 	return string(src), nil
+}
+
+// checkGogTags checks the gog tags of the package's entities and components.
+func checkGogTags(entities []*entity, components map[*types.Named]*componentInfo) error {
+	for _, e := range entities {
+		if err := checkGogTag(e.typ, true); err != nil {
+			return err
+		}
+	}
+	for _, ci := range sortedComponents(components) {
+		if err := checkGogTag(ci.typ, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // toolsPackage is a tiny alias so the generator does not leak the SDK's
@@ -151,18 +125,18 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 	// entity, which lives in the derived storage (R20). EcsRelease, which the
 	// GONE generator declares on every entity, does exactly that.
 	// Store/Restore are the screen-state hooks and are no-ops here.
-	if !hasOwnMethod(e.typ, "Free") && hasOwnMethod(e.typ, "EcsRelease") {
+	if hasOwnMethod(e.typ, "EcsRelease") && p.newMethod(e.typ, "Free") {
 		fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\te.EcsRelease(e.Id)\n}\n", e.name)
 	}
 	if e.storage != nil {
 		q := ecsQual(p)
-		if !hasOwnMethod(e.typ, "IsValid") {
+		if p.newMethod(e.typ, "IsValid") {
 			fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, q)
 		}
-		if !hasOwnMethod(e.typ, "Store") {
+		if p.newMethod(e.typ, "Store") {
 			fmt.Fprintf(b, "\nfunc (e %s) Store() {}\n", e.name)
 		}
-		if !hasOwnMethod(e.typ, "Restore") {
+		if p.newMethod(e.typ, "Restore") {
 			fmt.Fprintf(b, "\nfunc (e %s) Restore() {}\n", e.name)
 		}
 	}
@@ -174,39 +148,40 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 // gogen-gog. A user Prepare can call GeneratedPrepare instead of preparing
 // the members itself; a user GeneratedPrepare replaces the generated one.
 func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
-	// prepare overrides from the embedded base tag and from this entity's
-	// own field tags; a field override replaces Prepare().
-	prepares := map[string]string{}
-	for k, v := range e.prepare {
-		prepares[k] = v
-	}
-	for _, f := range e.fields {
-		if m := prepareOverrides(f.tag, f.pos); m != nil {
-			for k, v := range m {
-				prepares[k] = v
-			}
-		}
+	// A prepare override of a tag replaces the Prepare of a field.
+	prepares, err := entityPrepares(e.typ)
+	if err != nil {
+		return err
 	}
 	var gen strings.Builder
 	baseHandled := false
 	if e.base != nil {
 		if fn := ownMethod(e.base, "Prepare"); fn != nil {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-				return fmt.Errorf("%s: base %s.Prepare has parameters; call it explicitly", e.name, e.base.Obj().Name())
+				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.Prepare has parameters; call it explicitly", e.name, e.base.Obj().Name())
 			}
 			fmt.Fprintf(&gen, "\te.%s.Prepare()\n", e.baseField)
 			baseHandled = true
 		}
 	}
 	for _, f := range e.fields {
+		pr, override := prepares[f.name]
+		delete(prepares, f.name)
+		if baseHandled && pr.owner != e.typ {
+			override = false // the base's Prepare applied it
+		}
 		if baseHandled && f.owner != e.typ {
 			// The declared base method owns its fields.
+			if override {
+				return codegen.Errorf(pr.pos, "%s: gog prepare: %s: %s.Prepare already prepares it: write %s.Prepare",
+					e.name, f.name, e.base.Obj().Name(), e.name)
+			}
 			continue
 		}
 		if isAbstractField(f) {
 			continue
 		}
-		if base := overriddenBase(e, f); baseHandled && base != nil && prepares[f.name] == "" {
+		if base := overriddenBase(e, f); baseHandled && base != nil && !override {
 			// The base's Prepare ran the base part of the override.
 			s, err := overrideCall(p, components, e, f, base, "Prepare")
 			if err != nil {
@@ -215,23 +190,26 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 			gen.WriteString(s)
 			continue
 		}
-		if prepares[f.name] != "" {
-			if call, ok := componentPrepareCall(prepares[f.name], f, components); ok {
-				gen.WriteString(call)
-				continue
+		if override {
+			c := memberComponent(f)
+			method, _, _ := strings.Cut("Prepare"+pr.expr, "(")
+			if c == nil || !hasMethod(c, method) {
+				return codegen.Errorf(pr.pos, "%s: gog prepare: %s has no method %s", e.name, f.name, method)
 			}
+			gen.WriteString(callOn(f, "Prepare"+resolveExpr(pr.expr)))
+			continue
 		}
-		if call, ok := componentCall(p, e, f, "Prepare", "", components); ok {
+		if call, ok := prepareCall(components, f); ok {
 			gen.WriteString(call)
 		}
 	}
+	for _, name := range slices.Sorted(maps.Keys(prepares)) {
+		return codegen.Errorf(prepares[name].pos, "%s: gog prepare: the entity has no field %s", e.name, name)
+	}
 
 	userGen := hasOwnMethod(e.typ, "GeneratedPrepare")
-	if !userGen && gen.Len() != 0 {
+	if gen.Len() != 0 && p.newMethod(e.typ, "GeneratedPrepare") {
 		fmt.Fprintf(b, "\nfunc (e %s) GeneratedPrepare() {\n%s}\n", e.name, gen.String())
-	}
-	if hasOwnMethod(e.typ, "Prepare") {
-		return nil
 	}
 	var body strings.Builder
 	// Hooks on this entity only: a base method, if declared, runs its own
@@ -245,7 +223,7 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 	if hasOwnMethod(e.typ, "AfterPrepare") {
 		body.WriteString("\te.AfterPrepare()\n")
 	}
-	if body.Len() != 0 {
+	if body.Len() != 0 && p.newMethod(e.typ, "Prepare") {
 		fmt.Fprintf(b, "\nfunc (e %s) Prepare() {\n%s}\n", e.name, body.String())
 	}
 	return nil
@@ -260,7 +238,7 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	if e.base != nil {
 		if fn := ownMethod(e.base, "Defer"); fn != nil {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-				return fmt.Errorf("%s: base %s.Defer has parameters; call it explicitly", e.name, e.base.Obj().Name())
+				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.Defer has parameters; call it explicitly", e.name, e.base.Obj().Name())
 			}
 			baseHandled = true
 		}
@@ -318,7 +296,7 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 
 	userDT := hasOwnMethod(e.typ, "DeferTransient")
 	hasDT := userDT
-	if !hasDT && (len(deferT) != 0 || baseT || baseWholeT) {
+	if !hasDT && (len(deferT) != 0 || baseT || baseWholeT) && p.newMethod(e.typ, "DeferTransient") {
 		hasDT = true
 		fmt.Fprintf(b, "\nfunc (e %s) DeferTransient() {\n", e.name)
 		switch {
@@ -347,7 +325,7 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 		renderCalls(p, &dpBody, deferP)
 	}
 	hasDP := userDP || dpBody.Len() != 0
-	if !userDP && dpBody.Len() != 0 {
+	if dpBody.Len() != 0 && p.newMethod(e.typ, "DeferPersistent") {
 		fmt.Fprintf(b, "\nfunc (e %s) DeferPersistent() {\n%s}\n", e.name, dpBody.String())
 	}
 
@@ -375,7 +353,7 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	if hasOwnMethod(e.typ, "AfterDefer") {
 		body.WriteString("\te.AfterDefer()\n")
 	}
-	if body.Len() != 0 {
+	if body.Len() != 0 && p.newMethod(e.typ, "Defer") {
 		fmt.Fprintf(b, "\nfunc (e %s) Defer() {\n%s}\n", e.name, body.String())
 	}
 	return nil
@@ -393,92 +371,45 @@ func baseIsTransient(e *entity) bool {
 	st := e.typ.Underlying().(*types.Struct)
 	for i := 0; i < st.NumFields(); i++ {
 		if f := st.Field(i); f.Embedded() && f.Name() == e.baseField {
-			return ecsTagHas(st.Tag(i), "transient")
+			return codegen.EcsTagHas(st.Tag(i), "transient")
 		}
 	}
 	return false
 }
 
-// componentCall renders a call to a component method. It returns false when
-// the field is not a component or has no such method.
-func componentCall(_ *printer, e *entity, f *field, method, override string, components map[*types.Named]*componentInfo) (string, bool) {
-	c := component(f.typ)
-	if c == nil {
-		return "", false
-	}
-	name := method
-	if override != "" {
-		name = override
-	}
-	if ci := components[c]; ci != nil {
-		if method == "Prepare" && !ci.parts.hasPrepare {
-			return "", false
-		}
-	} else {
-		if !hasMethod(c, name) {
-			return "", false
-		}
-		fn := methodOf(c, name)
-		if fn == nil {
-			return "", false
-		}
-		if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-			return "", false
-		}
-	}
-	access := "e." + f.name
-	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
-		return fmt.Sprintf("\tif %s != nil {\n\t\t%s.%s()\n\t}\n", access, access, name), true
-	}
-	return fmt.Sprintf("\t%s.%s()\n", access, name), true
+// entityPrepare is a prepare override that applies to an entity.
+type entityPrepare struct {
+	prepareOverride
+	owner *types.Named // the entity with the tag
+	pos   token.Pos
 }
 
-// componentPrepareCall renders a prepare override such as
-// `prepare: { Layer: 'Named(LayerUI)' }` -> e.Layer.PrepareNamed(LayerUI).
-func componentPrepareCall(expr string, f *field, components map[*types.Named]*componentInfo) (string, bool) {
-	c := component(f.typ)
-	if c == nil {
-		return "", false
-	}
-	method := "Prepare" + strings.ReplaceAll(expr, "@", "e")
-	name := method
-	if i := strings.IndexByte(name, '('); i >= 0 {
-		name = name[:i]
-	}
-	if ownMethod(c, name) == nil && components[c] == nil {
-		return "", false
-	}
-	if components[c] != nil && ownMethod(c, name) == nil {
-		return "", false
-	}
-	call := "e." + f.name + "." + method
-	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
-		return fmt.Sprintf("\tif e.%s != nil {\n\t\t%s\n\t}\n", f.name, call), true
-	}
-	return "\t" + call + "\n", true
-}
-
-// ownMethod returns a method declared on named itself, not promoted.
-func ownMethod(named *types.Named, name string) *types.Func {
-	for i := 0; i < named.NumMethods(); i++ {
-		if fn := named.Method(i); fn.Name() == name {
-			return fn
+// entityPrepares returns the prepare overrides of the entity's tags and of
+// those of its bases, by field. The one of the most derived entity wins.
+func entityPrepares(named *types.Named) (map[string]entityPrepare, error) {
+	out := map[string]entityPrepare{}
+	st := named.Underlying().(*types.Struct)
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if f.Embedded() && isEntityType(f.Type()) {
+			base, err := entityPrepares(f.Type().(*types.Named))
+			if err != nil {
+				return nil, err
+			}
+			maps.Copy(out, base)
 		}
 	}
-	return nil
-}
-
-// methodOf returns the method or promoted method with name.
-func methodOf(t types.Type, name string) *types.Func {
-	if sel := types.NewMethodSet(t).Lookup(nil, name); sel != nil {
-		return sel.Obj().(*types.Func)
-	}
-	if _, ok := t.(*types.Pointer); !ok {
-		if sel := types.NewMethodSet(types.NewPointer(t)).Lookup(nil, name); sel != nil {
-			return sel.Obj().(*types.Func)
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		overrides, err := prepareOverrides(st.Tag(i), f.Pos())
+		if err != nil {
+			return nil, codegen.Errorf(f.Pos(), "%s.%s: %v", named.Obj().Name(), f.Name(), err)
+		}
+		for _, o := range overrides {
+			out[o.field] = entityPrepare{o, named, f.Pos()}
 		}
 	}
-	return nil
+	return out, nil
 }
 
 // param is one parameter of a generated pass, Init or NewX.
@@ -505,26 +436,19 @@ type param struct {
 // (DeferTransient), Restore builds it again (ConstructTransient, then
 // InitTransient). A method the user declared is not generated.
 func generateConstructor(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
-	calls, params, err := entityPlan(p, e.typ, components, map[*types.Named]bool{})
+	calls, params, err := entityPlan(p.Pkg(), e.typ, components, map[*types.Named]bool{})
 	if err != nil {
 		return err
 	}
 	passes := map[string][]call{}
 	for _, cl := range calls {
-		if cl.transient {
-			// Old gogen allowed a transient member to carry a `new` parameter:
-			// the parameter is not available on Restore, so the transient pass
-			// simply skips that member instead of failing the entity.
-			skip := false
-			for _, a := range cl.args {
-				if a.param != "" {
-					skip = true
-					break
-				}
+		if i := slices.IndexFunc(cl.args, func(a arg) bool { return a.param != "" }); cl.transient && i >= 0 {
+			// InitTransient has no parameters: Restore calls it too.
+			if e.storage != nil && !hasOwnMethod(e.typ, "InitTransient") {
+				return codegen.Errorf(cl.pos, "%s: gog new: %s is a parameter, but the member is transient: Restore initializes it again and has no parameters. Use an expression (@.Method, #Name), or write %s.InitTransient",
+					cl.where, cl.args[i].param, e.name)
 			}
-			if skip {
-				continue
-			}
+			continue // an abstract entity: its subclasses bind the parameter
 		}
 		passes[passOf(cl)] = append(passes[passOf(cl)], cl)
 	}
@@ -550,6 +474,9 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		if len(passes[pass]) == 0 && !hasOwnMethod(e.typ, after) {
 			continue
 		}
+		if !p.newMethod(e.typ, pass) {
+			continue
+		}
 		has[pass] = true
 		sig := "rs " + q + ".ReentrySet"
 		if pass == "InitPersistent" && len(params) != 0 {
@@ -563,7 +490,7 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 
 	// Construct: both construction passes, each with a set of its own.
 	constructExists := hasOwnMethod(e.typ, "Construct")
-	if !constructExists && (has["ConstructPersistent"] || has["ConstructTransient"]) {
+	if (has["ConstructPersistent"] || has["ConstructTransient"]) && p.newMethod(e.typ, "Construct") {
 		constructExists = true
 		fmt.Fprintf(b, "\nfunc (e %s) Construct() %s {\n", e.name, e.name)
 		for _, pass := range []string{"ConstructPersistent", "ConstructTransient"} {
@@ -602,7 +529,7 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 			args = append(args, a)
 		}
 	} else if has["InitPersistent"] || has["InitTransient"] || hasOwnMethod(e.typ, "BeforeInit") || hasOwnMethod(e.typ, "AfterInit") {
-		initExists = true
+		initExists = p.newMethod(e.typ, "Init")
 		sig := "rs " + q + ".ReentrySet"
 		if len(params) != 0 {
 			sig += ", " + paramList(p, params)
@@ -638,7 +565,7 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		}
 		initCall = "e.Init(" + iargs + ")\n"
 	}
-	sig := "s *" + p.typeString(e.storage)
+	sig := "s *" + p.TypeString(e.storage)
 	if len(params) > 0 {
 		sig += ", " + paramList(p, params)
 	}
@@ -655,60 +582,41 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		return c.String()
 	}
 
-	if newName := "New" + e.name; p.pkg.Scope().Lookup(newName) == nil {
+	if newName := "New" + e.name; p.news[newName] == e {
 		fmt.Fprintf(b, "\nfunc %s(%s) %s {\n%s\treturn e\n}\n", newName, sig, e.name, create("\t"))
 	}
 
-	// The pool and block constructors of gogen-gog need the ECS runtime.
-	if storageEcsPkg(e) == nil {
-		return nil
-	}
-	typeVar := "_" + e.name + "Type" // the lowered type id: the pool key
-	if _, ok := p.pkg.Scope().Lookup(typeVar).(*types.Var); !ok {
-		typeVar = ""
-	}
-	if poolName := "NewFromPool" + e.name; typeVar != "" && p.pkg.Scope().Lookup(poolName) == nil && !isConstructor(p.pkg, poolName) {
+	if poolName := "NewFromPool" + e.name; p.news[poolName] == e {
 		// A pooled entity is alive and constructed: it is only initialized
-		// again. A stale id or an empty pool makes a new one in s. _r and _ok
-		// do not hide parameters named r and ok (R50).
-		fmt.Fprintf(b, "\n// %s initializes a pooled %s again, or makes a new one in s.\n", poolName, e.name)
-		pool := "pool"
-		for slices.ContainsFunc(params, func(prm param) bool { return prm.name == pool }) {
-			pool = "_" + pool
+		// again. A stale id or an empty pool makes a new one in s.
+		names := codegen.LocalNames("e", "s")
+		for _, prm := range params {
+			names.Take(prm.name, "a parameter")
 		}
-		poolSig := "s *" + p.typeString(e.storage) + ", " + pool + " *" + q + ".RefPool"
+		pool, r, ok := names.Fresh("_", "pool", ""), names.Fresh("_", "_r", ""), names.Fresh("_", "_ok", "")
+		poolSig := "s *" + p.TypeString(e.storage) + ", " + pool + " *" + q + ".RefPool"
 		if len(params) > 0 {
 			poolSig += ", " + paramList(p, params)
 		}
+		fmt.Fprintf(b, "\n// %s initializes a pooled %s again, or makes a new one in s.\n", poolName, e.name)
 		fmt.Fprintf(b, "func %s(%s) %s {\n", poolName, poolSig, e.name)
-		fmt.Fprintf(b, "\tif _r, _ok := %s.GetFromPoolOf[%s](%s, %s.Id); _ok {\n", q, e.name, pool, typeVar)
-		b.WriteString("\t\tif e, _ok := _r.Load(); _ok {\n")
+		fmt.Fprintf(b, "\tif %s, %s := %s.GetFromPoolOf[%s](%s, %s.Id); %s {\n", r, ok, q, p.TypeString(e.typ), pool, p.Name(nil, e.typeVar()), ok)
+		fmt.Fprintf(b, "\t\tif e, %s := %s.Load(); %s {\n", ok, r, ok)
 		if initCall != "" {
 			b.WriteString("\t\t\t" + initCall)
 		}
 		b.WriteString("\t\t\treturn e\n\t\t}\n\t}\n")
 		fmt.Fprintf(b, "%s\treturn e\n}\n", create("\t"))
 	}
-	if blockName := "New" + e.name + "Block"; p.pkg.Scope().Lookup(blockName) == nil && !isConstructor(p.pkg, blockName) {
+	if blockName := "New" + e.name + "Block"; p.news[blockName] == e {
 		// As in gogen-gog, the entities of a block are allocated, not
 		// constructed or initialized.
+		x := p.TypeString(e.typ)
 		fmt.Fprintf(b, "\n// %s allocates length contiguous %s entities in s and returns the first.\n", blockName, e.name)
-		fmt.Fprintf(b, "func %s(s *%s, length int) %s.Ref[%s] {\n", blockName, p.typeString(e.storage), q, e.name)
-		fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(length).Id)\n}\n", q, e.name)
+		fmt.Fprintf(b, "func %s(s *%s, length int) %s.Ref[%s] {\n", blockName, p.TypeString(e.storage), q, x)
+		fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(length).Id)\n}\n", q, x)
 	}
 	return nil
-}
-
-// isConstructor reports that name is the constructor NewX of an entity X of
-// the package: with entities Tile and TileBlock, NewTileBlock makes a
-// TileBlock, and a block of tiles is made with TileStorage.Make(length).
-func isConstructor(pkg *types.Package, name string) bool {
-	tn, ok := pkg.Scope().Lookup(strings.TrimPrefix(name, "New")).(*types.TypeName)
-	if !ok || tn.IsAlias() {
-		return false
-	}
-	named, ok := tn.Type().(*types.Named)
-	return ok && isEntityType(named) && storageType(pkg, named) != nil
 }
 
 // entityInitHooks reports initialization hooks declared on an entity.
@@ -727,10 +635,10 @@ func paramList(p *printer, params []param) string {
 	}
 	parts := make([]string, len(params))
 	for i, prm := range params {
-		typ := p.typeString(prm.typ)
+		typ := p.TypeString(prm.typ)
 		if prm.variadic {
 			if sl, ok := prm.typ.(*types.Slice); ok {
-				typ = "..." + p.typeString(sl.Elem())
+				typ = "..." + p.TypeString(sl.Elem())
 			}
 		}
 		parts[i] = prm.name + " " + typ
@@ -745,21 +653,6 @@ func resolveExpr(expr string) string {
 	expr = strings.TrimSpace(expr)
 	expr = strings.TrimSpace(strings.TrimPrefix(expr, "#"))
 	return strings.ReplaceAll(expr, "@", "e")
-}
-
-// safeParamName avoids shadowing the receivers of the generated methods:
-// Construct has receiver e, NewX has parameter s. A component Init may name
-// its parameter either, which would make the body refer to the parameter
-// instead of the entity or the storage.
-func safeParamName(name string, i int) string {
-	if name == "" || name == "_" {
-		return fmt.Sprintf("arg%d", i)
-	}
-	switch name {
-	case "e", "s", "rs":
-		return name + "_"
-	}
-	return name
 }
 
 func lowerFirst(s string) string {

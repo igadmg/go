@@ -12,25 +12,6 @@ import (
 	"cmd/compile/internal/syntax"
 )
 
-// Generated is a small accumulator for declarations produced by a generator.
-type Generated struct {
-	Decls []syntax.Decl
-}
-
-// Add appends declarations, ignoring nil entries.
-func (g *Generated) Add(decls ...syntax.Decl) {
-	for _, d := range decls {
-		if d != nil {
-			g.Decls = append(g.Decls, d)
-		}
-	}
-}
-
-// AppendTo appends collected declarations to dst and returns the result.
-func (g *Generated) AppendTo(dst []syntax.Decl) []syntax.Decl {
-	return append(dst, g.Decls...)
-}
-
 // GeneratedFileName is the file of generated declarations that have no
 // //line directive. It is not a file on disk, but it must be a valid file
 // name: the compiler makes it absolute, and a debugger or IDE given a path
@@ -73,6 +54,14 @@ func IsGoneSource(f *syntax.File) bool {
 	}
 	_, ok := goneSources.Load(name)
 	return ok
+}
+
+// TypeString prints the type t as code. syntax.String is for messages: it
+// leaves out the elements of a literal in the length of an array.
+func TypeString(t syntax.Expr) string {
+	var b strings.Builder
+	syntax.Fprint(&b, t, syntax.LineForm)
+	return b.String()
 }
 
 // ParseGenerated parses a complete Go file produced by a generator and
@@ -193,7 +182,7 @@ func Line(b *strings.Builder, pos syntax.Pos) {
 	if name == "" {
 		return
 	}
-	fmt.Fprintf(b, "//line %s:%d\n", name, pos.Line())
+	fmt.Fprintf(b, "//line %s:%d\n", name, pos.RelLine())
 }
 
 // LineCol is Line with the column of pos: the generated declaration after it

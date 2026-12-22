@@ -11,8 +11,7 @@ func MaskLeft(width uint) uint {
 
 // MaskRight returns a mask with the width+1 least significant bits set,
 // that is, bits 0 through width. Note that this differs from MaskLeft,
-// which sets exactly width bits; callers such as ecs rely on this
-// (MaskRight(PkgIdMaskShift-1) selects the low PkgIdMaskShift bits).
+// which sets exactly width bits.
 func MaskRight(width uint) uint {
 	return (1<<(width+1) - 1)
 }

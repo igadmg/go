@@ -4,7 +4,10 @@
 # the upstream-sync review. Everything else must live in new files.
 #
 # Format:
-#   status|path relative to repo root|exact marker to grep|description
+#   status|path relative to repo root|exact marker to grep|[count|]description
+#
+# count - on how many lines of the file the marker stands, if not on one.
+# Each is an edit of its own: check-hooks.sh fails if one of them is lost.
 #
 # status:
 #   applied  - the edit is in the tree, `check-hooks.sh --enforce` fails if
@@ -17,13 +20,14 @@ applied|src/cmd/compile/internal/syntax/nodes.go|GONE-HOOK: Group.Pos|Group carr
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: Group.Pos|appendGroup records the position of the group's "(" (D85)
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneProcess|run the GONE front-end on the parsed syntax tree before type checking
 applied|src/cmd/compile/internal/noder/noder.go|GONE-HOOK: goneParseMode|parse .gone files in syntax.Gone mode (GONE keywords, declarations, //gone: directives) and retain their comments (D50)
-applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|parse `type X entity|query|world|bits { ... }` in .gone files (D50)
-applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|retain //gone: directives in File.Comments in .gone files (Gone mode) (D50)
-applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|attach //gone: directives to the next function declaration where //go: pragmas are taken or cleared (D44)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: goneTypeDecl|2|parse `type X entity|query|world|bits { ... }` in .gone files (D50)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: save comments|4|retain //gone: directives in File.Comments in .gone files (Gone mode) (D50)
+applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|3|attach //gone: directives to the next function declaration where //go: pragmas are taken or cleared (D44)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.comments|parser field collecting all comments with SaveComments and //gone: directives in Gone mode, for File.Comments (D44, D50)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.goneNext|first //gone: directive not yet attached (D44)
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
 applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|GONE compiler flags: -gone-dump-gen, -gone-dump-schema, -gone-materialize, -gone-pkgpath, -gone-pkgdir, -gone-state-readonly
+applied|src/cmd/dist/buildtool.go|GONE-HOOK: bootstrap packages|cmd/internal/gonemeta, which the compiler imports, is built by the bootstrap toolchain too (D104)
 applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
 applied|src/cmd/api/main_test.go|GONE-HOOK: skip gone std packages|keep GONE std packages out of the Go 1 API check (see src/cmd/api/gone_test.go)
 applied|src/go/types/stdlib_test.go|GONE-HOOK: skip GONE syntax packages|std ecs declares Id in id.gone, which go/parser does not read
@@ -33,25 +37,26 @@ applied|src/cmd/compile/internal/types2/expr.go|GONE-HOOK: operator overloading 
 applied|src/cmd/compile/internal/types2/expr.go|GONE-HOOK: operator overloading (unary)|resolve //gone:operator methods for op x (D33)
 applied|src/cmd/compile/internal/noder/writer.go|GONE-HOOK: operator overloading (expr)|write the method call recorded for an overloaded operation (D33)
 applied|src/cmd/compile/internal/noder/writer.go|GONE-HOOK: operator overloading (assign op)|write x op= y with an overloaded operator as x = call (D33)
-applied|src/go/types/resolver.go|GONE-HOOK: operator helpers|declare //gone:operator helper methods for packages checked from source, for gopls and vet (D33)
+applied|src/go/types/resolver.go|GONE-HOOK: operator helpers|2|declare //gone:operator helper methods for packages checked from source, for gopls and vet (D33)
 applied|src/go/types/expr.go|GONE-HOOK: operator overloading (binary)|type x op y and x op= y through //gone:operator methods, for gopls and vet (D33)
 applied|src/go/types/expr.go|GONE-HOOK: operator overloading (unary)|type op x through //gone:operator methods, for gopls and vet (D33)
+applied|src/go/types/generate_test.go|GONE-HOOK: generate operator overloading|generate gone_overload.go from types2 with the other shared files (D105)
 applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone package dir|pass -gone-pkgdir (the package source directory, where the ECS state files are kept) to the compiler (D47)
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone state files|hash 0.gone_schema.json/0.gone_meta.json of the package into the compile action ID (see cmd/go/internal/work/gone.go)
 applied|src/cmd/internal/objabi/flag.go|GONE-HOOK: tool build ID in the cache key|-V=full always prints the build ID, so a rebuilt GONE compiler misses the build cache (the release version does not change)
 applied|src/go/types/check.go|GONE-HOOK: operator overloading (state)|per-checker record of operations resolved to operator methods, for the op= left-operand check (DF1)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone keywords|entity, query, world, bits are keywords in .gone files: report them used as names (D50)
-applied|src/go/build/build.go|GONE-HOOK: gone files|list .gone files in Package.GoneFiles, reject _test.gone and cgo in them (D50)
+applied|src/go/build/build.go|GONE-HOOK: gone files|8|list .gone files in Package.GoneFiles, reject _test.gone and cgo in them (D50)
 applied|src/cmd/api/main_test.go|GONE-HOOK: gone std API|accept the GONE additions to the go/build API (Package.GoneFiles, see src/cmd/api/gone_test.go)
-applied|src/cmd/go/internal/modindex/build.go|GONE-HOOK: gone files|module index: list .gone files like go/build (D50)
-applied|src/cmd/go/internal/modindex/read.go|GONE-HOOK: gone files|module index: read GoneFiles like go/build (D50)
+applied|src/cmd/go/internal/modindex/build.go|GONE-HOOK: gone files|2|module index: list .gone files like go/build (D50)
+applied|src/cmd/go/internal/modindex/read.go|GONE-HOOK: gone files|7|module index: read GoneFiles like go/build (D50)
 applied|src/cmd/go/internal/modindex/scan.go|GONE-HOOK: gone files|module index: scan .gone file headers (D50)
 applied|src/cmd/go/internal/modindex/write.go|GONE-HOOK: gone files|module index version distinct from the stock toolchain's (D50)
 applied|src/cmd/go/internal/imports/scan.go|GONE-HOOK: gone files|ScanDir reads imports of .gone files (go mod tidy, vendor) (D50)
 applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone file arguments|a .gone file named as a package gets a clear error, see load/gone.go (D103)
-applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone files|Package.GoneFiles: copied from go/build, part of AllFiles, the test-only check, exe naming and the vendor directory check (D50)
+applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone files|7|Package.GoneFiles: copied from go/build, part of AllFiles, the test-only check, exe naming and the vendor directory check (D50)
 applied|src/cmd/go/internal/work/build.go|GONE-HOOK: gone files|a package of .gone files is not test-only (D50)
-applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone files|compile .gone files with the package's Go files; skip vet for packages with .gone files (D50)
+applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone files|4|compile .gone files with the package's Go files; skip vet for packages with .gone files (D50)
 applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone overlay rewrite|-trimpath rewrite for an overlaid .gone file, so the compiler sees its package name (D50)
 applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE checks that need the full type check: the type of a bits field of an imported type (D51)
 applied|src/cmd/go/internal/fsys/fsys.go|GONE-HOOK: gone files|IsGoDir: a directory of .gone files is a package directory (D50)

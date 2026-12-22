@@ -152,10 +152,17 @@ func TestTaskQueueScheduleOrdersReaderBeforeLaterWriter(t *testing.T) {
 }
 
 func TestPackageOf(t *testing.T) {
-	const pkg = 5
-	id := TypeT(pkg<<PkgIdMaskShift | 42)
-	if got := PackageOf(id); got != pkg {
-		t.Fatalf("PackageOf(%v) = %d, want %d", id, got, pkg)
+	a, b := &TypeId{Name: "example.test/pkgof.A"}, &TypeId{Name: "example.test/pkgof2.B"}
+	pa := RegisterPackage("example.test/pkgof", []*TypeId{a}, nil)
+	pb := RegisterPackage("example.test/pkgof2", []*TypeId{b}, nil)
+	if got := PackageOf(a.Id); got != pa.Id {
+		t.Errorf("PackageOf(A) = %d, want %d", got, pa.Id)
+	}
+	if got := PackageOf(b.Id); got != pb.Id || got == pa.Id {
+		t.Errorf("PackageOf(B) = %d, want %d", got, pb.Id)
+	}
+	if got := PackageOf(InvalidType); got != 0 {
+		t.Errorf("PackageOf(InvalidType) = %d, want 0", got)
 	}
 }
 
@@ -165,8 +172,9 @@ func TestPackageOf(t *testing.T) {
 func TestTaskWallBlockConflictsWithPackageMembers(t *testing.T) {
 	q := TaskQueue{}
 
-	const pkgA = 5
-	typeInA := TypeT(pkgA<<PkgIdMaskShift | 2)
+	a := &TypeId{Name: "example.test/wallblock.A"}
+	pkgA := RegisterPackage("example.test/wallblock", []*TypeId{a}, nil).Id
+	typeInA := a.Id
 
 	var mu sync.Mutex
 	var trace []string
@@ -199,8 +207,9 @@ func TestTaskWallBlockConflictsWithPackageMembers(t *testing.T) {
 // WallRead only conflicts with writers into the package; other readers, and
 // tasks touching unrelated packages, may still batch concurrently with it.
 func TestTaskWallReadAllowsConcurrentReadsButBlocksWriters(t *testing.T) {
-	const pkgA = 7
-	typeInA := TypeT(pkgA<<PkgIdMaskShift | 3)
+	a := &TypeId{Name: "example.test/wallread.A"}
+	pkgA := RegisterPackage("example.test/wallread", []*TypeId{a}, nil).Id
+	typeInA := a.Id
 
 	{
 		q := TaskQueue{}

@@ -1291,7 +1291,7 @@ func TestRunListStandsIn(t *testing.T) {
 // them in the go build cache.
 func TestEarlyQueries(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds querygen")
+		t.Skip("runs go build")
 	}
 	root := tempDir(t)
 	write := func(name, data string) {

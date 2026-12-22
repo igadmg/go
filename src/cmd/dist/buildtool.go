@@ -44,6 +44,7 @@ var bootstrapDirs = []string{
 	"cmd/internal/dwarf",
 	"cmd/internal/edit",
 	"cmd/internal/gcprog",
+	"cmd/internal/gonemeta", // GONE-HOOK: bootstrap packages
 	"cmd/internal/goobj",
 	"cmd/internal/hash",
 	"cmd/internal/macho",

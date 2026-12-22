@@ -4,17 +4,11 @@
 
 package ecs
 
-import (
-	"encoding/binary"
-	"io"
-)
-
 type PackageI interface {
 	Name() string
 	GetTypeIdByName(name string) TypeT
 	EntityTypeNames() []string
 	TypeDescs() []*TypeDesc
-	Signature(w io.Writer) (err error)
 }
 
 type Package struct {
@@ -24,7 +18,6 @@ type Package struct {
 	Types map[string]*TypeId
 
 	Entities         []HasTypeIdM
-	EntitiesByName   map[string]HasTypeIdM
 	Components       []HasTypeIdM
 	ComponentsByName map[string]HasTypeIdM
 
@@ -46,9 +39,6 @@ func (p *Package) Name() string {
 // GetTypeIdByName resolves a fully qualified type name in this package.
 func (p *Package) GetTypeIdByName(name string) TypeT {
 	if t, ok := p.Types[name]; ok {
-		return t.TypeId()
-	}
-	if t, ok := p.EntitiesByName[name]; ok {
 		return t.TypeId()
 	}
 	if t, ok := p.ComponentsByName[name]; ok {
@@ -88,26 +78,4 @@ func (p *Package) EntityTypeNames() []string {
 	}
 
 	return names
-}
-
-func (p *Package) Signature(w io.Writer) (err error) {
-	for _, e := range p.Entities {
-		err = binary.Write(w, binary.LittleEndian, e.TypeId())
-		if err != nil {
-			return
-		}
-
-		typeName := e.TypeName()
-		err = binary.Write(w, binary.LittleEndian, int32(len(typeName)))
-		if err != nil {
-			return
-		}
-
-		err = binary.Write(w, binary.LittleEndian, []byte(typeName))
-		if err != nil {
-			return
-		}
-	}
-
-	return
 }

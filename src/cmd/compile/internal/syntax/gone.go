@@ -245,16 +245,6 @@ func (p *printer) printBitFieldList(fields []*Field, tags []*BasicLit, sep token
 // These live in package syntax because only this package may set the
 // unexported position fields of syntax nodes.
 
-// NewImportDecl returns a single import declaration.
-func NewImportDecl(pos Pos, localPkgName *Name, path *BasicLit) *ImportDecl {
-	d := &ImportDecl{
-		LocalPkgName: localPkgName,
-		Path:         path,
-	}
-	d.pos = pos
-	return d
-}
-
 // NewBasicLit returns a literal node. value is the literal text as it appears
 // in source, including quotes or backticks.
 func NewBasicLit(pos Pos, kind LitKind, value string) *BasicLit {
@@ -341,11 +331,4 @@ func NewCompositeLit(pos Pos, typ Expr) *CompositeLit {
 	lit := &CompositeLit{Type: typ, Rbrace: pos}
 	lit.pos = pos
 	return lit
-}
-
-// NewPointerType returns a *T type expression.
-func NewPointerType(pos Pos, elem Expr) *Operation {
-	op := &Operation{Op: Mul, X: elem}
-	op.pos = pos
-	return op
 }

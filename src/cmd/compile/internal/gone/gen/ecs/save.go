@@ -14,7 +14,7 @@ import (
 // emitDtos emits the DTOs of the local components.
 func (p *pkgState) emitDtos() error {
 	// DTOs of the local components (D39): what a save writes of them.
-	dtoOutputs, err := generateDtos(p.dtos, p.structDecl, p.structFile)
+	dtoOutputs, err := generateDtos(p.dtos, p.comps)
 	if err != nil {
 		return err
 	}
@@ -25,7 +25,7 @@ func (p *pkgState) emitDtos() error {
 
 // emitWorldSaves emits the Save and Load of every world.
 func (p *pkgState) emitWorldSaves() error {
-	ctx, ext, events := p.ctx, p.ext, p.events
+	ext, events := p.ext, p.events
 	for _, spec := range p.worldSpecs {
 		if spec.File == nil {
 			continue
@@ -52,11 +52,7 @@ func (p *pkgState) emitWorldSaves() error {
 				event = ext.isEvent(key)
 				typeName = key
 			} else {
-				pkg := ctx.PkgPath
-				if pkg == "" {
-					pkg = packageName(spec)
-				}
-				typeName = pkg + "." + we.Name
+				typeName = p.pkg + "." + we.Name
 			}
 			fields = append(fields, worldSaveField{field: field, typeName: typeName, event: event})
 		}

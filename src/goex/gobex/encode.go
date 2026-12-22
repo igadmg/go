@@ -380,10 +380,10 @@ func (enc *Encoder) encodeMap(b *encBuffer, mv reflect.Value, keyOp, elemOp encO
 }
 
 // encodeInterface encodes the interface value iv.
-// To send an interface, we send a string identifying the concrete type, followed
+// To send an interface, we send the kind of the concrete type, followed
 // by the type identifier (which might require defining that type right now), followed
-// by the concrete value. A nil value gets sent as the empty string for the name,
-// followed by no value.
+// by the concrete value. The definition of the type holds its name. A nil value
+// gets sent as the invalid kind, followed by no value.
 func (enc *Encoder) encodeInterface(b *encBuffer, iv reflect.Value) {
 	// Gobs can encode nil interface values but not typed interface
 	// values holding nil pointers, since nil pointers point to no value.
@@ -403,26 +403,17 @@ func (enc *Encoder) encodeInterface(b *encBuffer, iv reflect.Value) {
 
 	ut := userType(iv.Elem().Type())
 
-	// NOTE(iga): do not save interface pye name, expected it to be saved in type descriptor
-	/*
-		namei, ok := concreteTypeToName.Load(ut.base)
-		if !ok {
-			namei = ut.base.String()
-			//errorf("type not registered for interface: %s", ut.base)
-		}
-		name := namei.(string)
-
-		 Send the name.
-		state.encodeUint(uint64(len(name)))
-		state.b.WriteString(name)
-	*/
-	// NOTE(iga): but let's send value type Kind
+	// NOTE(iga): the name of the type is in its definition; send only the
+	// kind, which tells a pointer from a value.
 	state.encodeUint(uint64(ut.user.Kind()))
 
 	// Define the type id if necessary.
 	enc.sendTypeDescriptor(enc.writer(), state, ut)
+	if enc.err != nil {
+		error_(enc.err)
+	}
 	// Send the type id.
-	enc.sendTypeId(state, ut)
+	enc.sendInterfaceTypeId(state, ut)
 	// Encode the value into a new buffer. Any nested type definitions
 	// should be written to b, before the encoded value.
 	enc.pushWriter(b)
@@ -442,8 +433,13 @@ func (enc *Encoder) encodeInterface(b *encBuffer, iv reflect.Value) {
 	}
 }
 
+// encodeError encodes an error as its text; a nil one, which only elements of
+// slices, arrays and maps need, is the empty text.
 func (enc *Encoder) encodeError(b *encBuffer, iv reflect.Value) {
-	s := iv.String()
+	var s string
+	if err, ok := reflect.TypeAssert[error](iv); ok {
+		s = err.Error()
+	}
 
 	state := enc.newEncoderState(b)
 	state.encodeUint(uint64(len(s)))
@@ -467,7 +463,12 @@ func (enc *Encoder) encodeGobEncoder(b *encBuffer, ut *userTypeInfo, v reflect.V
 		data_buf := &bytes.Buffer{}
 		data_enc := NewEncoder(data_buf)
 		data_enc.sent = enc.sent
-		data_enc.typeById = enc.typeById
+		data_enc.sentAliases = enc.sentAliases
+		data_enc.defs = enc.defs
+		if data_enc.defs == nil {
+			data_enc.defs = enc.w[0]
+		}
+		data_enc.engines, data_enc.transforms = enc.engines, enc.transforms
 		data_enc.TypeTransformFunctions = enc.TypeTransformFunctions
 
 		gobEncoder, _ := reflect.TypeAssert[GobEncoderEx](v)
@@ -574,7 +575,7 @@ func (enc *Encoder) encOpFor(rt reflect.Type, inProgress map[reflect.Type]*encOp
 		case reflect.Struct:
 			// Generate a closure that calls out to the engine for the nested type.
 			enc.getEncEngine(userType(typ), building)
-			info := mustGetTypeInfo(typ)
+			info := enc.engineInfo(userType(typ))
 			op = func(i *encInstr, state *encoderState, sv reflect.Value) {
 				state.update(i)
 				// indirect through info to delay evaluation for recursive structs
@@ -582,7 +583,7 @@ func (enc *Encoder) encOpFor(rt reflect.Type, inProgress map[reflect.Type]*encOp
 				state.enc.encodeStruct(state.b, enc, sv)
 			}
 		case reflect.Interface:
-			if t.Name() == "error" {
+			if t == errorType {
 				op = func(i *encInstr, state *encoderState, iv reflect.Value) {
 					if !state.sendZero && (!iv.IsValid() || iv.IsNil()) {
 						return
@@ -608,11 +609,15 @@ func (enc *Encoder) encOpFor(rt reflect.Type, inProgress map[reflect.Type]*encOp
 	if len(enc.TypeTransformFunctions) > 0 {
 		ti, err := getTypeInfo(ut)
 		if err == nil {
-			if imfn, ok := enc.TypeTransformFunctions[int(ti.id)]; ok {
+			id := int(ti.id)
+			if _, ok := enc.TypeTransformFunctions[id]; ok {
 				pop := op
-				op = func(i *encInstr, state *encoderState, iv reflect.Value) {
-					v := imfn(iv.Interface())
-					pop(i, state, reflect.ValueOf(v))
+				op = func(i *encInstr, state *encoderState, v reflect.Value) {
+					// The function may have been replaced since.
+					if fn := state.enc.TypeTransformFunctions[id]; fn != nil {
+						v = reflect.ValueOf(fn(v.Interface()))
+					}
+					pop(i, state, v)
 				}
 			}
 		}
@@ -680,12 +685,31 @@ func (enc *Encoder) compileEnc(ut *userTypeInfo, building map[*typeInfo]bool) *e
 	return engine
 }
 
-// getEncEngine returns the engine to compile the type.
-func (enc *Encoder) getEncEngine(ut *userTypeInfo, building map[*typeInfo]bool) *encEngine {
+// engineInfo returns the type info that holds the engine of the type: the
+// common one, or with transform functions one of this encoder.
+func (enc *Encoder) engineInfo(ut *userTypeInfo) *typeInfo {
 	info, err := getTypeInfo(ut)
 	if err != nil {
 		error_(err)
 	}
+	n := len(enc.TypeTransformFunctions)
+	if n == 0 {
+		return info
+	}
+	if enc.engines == nil || enc.transforms != n {
+		enc.engines, enc.transforms = make(map[*typeInfo]*typeInfo), n
+	}
+	own := enc.engines[info]
+	if own == nil {
+		own = &typeInfo{id: info.id}
+		enc.engines[info] = own
+	}
+	return own
+}
+
+// getEncEngine returns the engine to compile the type.
+func (enc *Encoder) getEncEngine(ut *userTypeInfo, building map[*typeInfo]bool) *encEngine {
+	info := enc.engineInfo(ut)
 	ee := info.encoder.Load()
 	if ee == nil {
 		ee = enc.buildEncEngine(info, ut, building)

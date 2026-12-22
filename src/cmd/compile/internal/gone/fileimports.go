@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"slices"
 	"strconv"
 
 	"cmd/compile/internal/syntax"
@@ -58,14 +59,9 @@ func ImportsOf(f *syntax.File) FileImports {
 	return out
 }
 
-// ByPath returns the first import of path.
-func (fi FileImports) ByPath(path string) (FileImport, bool) {
-	for _, i := range fi {
-		if i.Path == path {
-			return i, true
-		}
-	}
-	return FileImport{}, false
+// Has reports whether the file imports path, under any name.
+func (fi FileImports) Has(path string) bool {
+	return slices.ContainsFunc(fi, func(i FileImport) bool { return i.Path == path })
 }
 
 // PathOf returns the path of the package the file refers to as name: an
@@ -91,20 +87,16 @@ func (fi FileImports) PathOf(name string) (string, bool) {
 // is false when path is not imported, or only as "." or "_": generated code
 // cannot name it.
 func (fi FileImports) Alias(path, defaultName string) (string, bool) {
-	i, ok := fi.ByPath(path)
-	if !ok {
-		return "", false
-	}
-	switch i.Name {
-	case "":
-		if defaultName == "" {
-			return PackageName(path), true
+	for _, i := range fi {
+		switch {
+		case i.Path != path || i.Name == "." || i.Name == "_":
+			continue
+		case i.Name == "" && defaultName != "":
+			return defaultName, true
 		}
-		return defaultName, true
-	case ".", "_":
-		return "", false
+		return i.LocalName(), true
 	}
-	return i.Name, true
+	return "", false
 }
 
 // ExplicitNames returns the explicit names of the imports.

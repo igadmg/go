@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run the gogen-ecs MoverUpdate benchmarks on the same four components as
 # test/gone/testdata/ecs-demo and compare them with GONE.
+# Run by hand: test.sh does not call this script.
 #
 # Usage: gone/scripts/gogen-bench.sh [benchtime] [count] [bench regexp]
 #   default: 200ms 10 '^BenchmarkMover(Update|Iterate|UpdateComponents|UpdateEnum)$'

@@ -15,8 +15,7 @@ import (
 // emitEntities emits the storage of every entity, and the interface of an
 // abstract one.
 func (p *pkgState) emitEntities() error {
-	ctx, sink := p.ctx, p.sink
-	ext, supers, schema := p.ext, p.supers, p.schema
+	sink, ext, schema := p.sink, p.ext, p.schema
 	for _, em := range p.entities {
 		if em.spec.File == nil {
 			sink.Errorf(em.spec.Pos(), "ecs: entity %q has no source file", em.name)
@@ -31,7 +30,7 @@ func (p *pkgState) emitEntities() error {
 			continue
 		}
 		if em.abstract {
-			decls, err := gone.ParseGenerated(renderAbstract(em, alias))
+			decls, err := gone.ParseGenerated(renderAbstract(em, alias, p.comps))
 			if err != nil {
 				return fmt.Errorf("ecs: generated abstract entity %s: %w", em.name, err)
 			}
@@ -40,16 +39,14 @@ func (p *pkgState) emitEntities() error {
 		}
 		refs := make(map[string]typeHash)
 		for _, f := range em.fields {
-			if f.component && !strings.Contains(f.key, ".") {
-				if cd := p.componentByName[f.key]; cd != nil {
-					refs[f.name] = cd.hash
-				}
+			if cd := p.componentByName[f.key]; cd != nil {
+				refs[f.name] = cd.hash
 			}
 		}
-		full := fullTypeName(ctx, em)
-		entry, _ := schema.add(full, kindArchetype, entityDescFields(ctx, em), refs)
+		full := p.pkg + "." + em.name
+		entry, _ := schema.add(full, kindArchetype, entityDescFields(p.pkg, em), refs)
 		p.descVars = append(p.descVars, "_"+em.name+"Desc")
-		decls, err := gone.ParseGenerated(renderStorage(ctx, em, alias, full, entry, supers))
+		decls, err := gone.ParseGenerated(renderStorage(p, em, alias, full, entry))
 		if err != nil {
 			return fmt.Errorf("ecs: generated storage for %s: %w", em.name, err)
 		}
@@ -59,20 +56,20 @@ func (p *pkgState) emitEntities() error {
 	return nil
 }
 
-// baseFullName is the qualified name of em's base entity, "" without one.
-// The base is in the same package (D35), so it shares the package prefix of
-// fullName.
-func baseFullName(em *entityMeta, fullName string) string {
+// baseFullName is the full name of the base of em, an entity of package pkg:
+// "" without one.
+func baseFullName(em *entityMeta, pkg string) string {
 	if len(em.chain) == 0 {
 		return ""
 	}
-	if base := em.chain[0].meta; base.imported {
-		return base.pkgPath + "." + base.name
+	base := em.chain[0].meta
+	if base.imported {
+		pkg = base.pkgPath
 	}
-	return strings.TrimSuffix(fullName, em.name) + em.chain[0].meta.name
+	return pkg + "." + base.name
 }
 
-func renderStorage(ctx *gone.Context, em *entityMeta, alias, fullName string, entry schemaEntry, supers map[string][]superRef) string {
+func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry schemaEntry) string {
 	name := em.name
 	storage := gone.StorageTypeName(name)
 
@@ -84,7 +81,7 @@ func renderStorage(ctx *gone.Context, em *entityMeta, alias, fullName string, en
 	// The exported type id, for task barriers (D54): task.Read(X_Type.Id).
 	fmt.Fprintf(&b, "var %s_Type = &_%sType\n\n", name, name)
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entry, entityDescFields(ctx, em), baseFullName(em, fullName)))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entry, entityDescFields(p.pkg, em), baseFullName(em, p.pkg)))
 
 	fmt.Fprintf(&b, "func (s *%s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", storage, alias, name)
 
@@ -197,24 +194,8 @@ func renderStorage(ctx *gone.Context, em *entityMeta, alias, fullName string, en
 	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
-	if len(em.chain) == 0 {
-		// One composite literal: built field by field, the value goes
-		// through a stack temporary whose copy-out reads the fresh 8-byte
-		// stores with 16-byte loads (a store-forwarding stall on every
-		// entity of Enum).
-		if len(em.components) > 0 {
-			b.WriteString("\tloc := s.Loc(id)\n")
-		}
-		fmt.Fprintf(&b, "\treturn %s{\n\t\tArchetype: %s.Archetype{Id: id},\n", name, alias)
-		for _, f := range em.fields {
-			if f.component && f.pointer {
-				fmt.Fprintf(&b, "\t\t%s: s.%s.At(loc),\n", f.name, f.storage)
-			}
-		}
-		b.WriteString("\t}\n}\n\n")
-	} else {
-		renderEntityAtFields(&b, em, supers, name)
-	}
+	renderEntity(&b, em, alias, p.comps, "")
+	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
@@ -236,13 +217,12 @@ func renderStorage(ctx *gone.Context, em *entityMeta, alias, fullName string, en
 	b.WriteString("\t\t\tif !yield(id, s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
 
 	renderStorageInterface(&b, em, alias)
-	renderRef(&b, em, alias)
+	renderRef(&b, em, alias, p.comps)
 	renderStorageAs(&b, em, alias)
 
 	fmt.Fprintf(&b, "func (s *%s) load(id %s.Id) (%s, bool) {\n", storage, alias, name)
-	b.WriteString("\tif !s.BaseStorage.IsCurrent(id) {\n")
-	b.WriteString("\t\treturn " + name + "{}, false\n\t}\n")
-	b.WriteString("\treturn s.entityAt(id), true\n}\n\n")
+	renderLoad(&b, em, alias, p.comps)
+	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) release(id %s.Id) bool {\n", storage, alias)
 	// FreeEntity frees an ordinary entity or, given the first id of a block,

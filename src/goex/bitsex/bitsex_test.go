@@ -18,7 +18,7 @@ func TestMaskRight(t *testing.T) {
 		{0, 0x1},
 		{3, 0xf},
 		{7, 0xff},
-		{23, 0xffffff}, // ecs: MaskRight(PkgIdMaskShift-1) with PkgIdMaskShift = 24
+		{23, 0xffffff},
 	}
 	for _, tt := range tests {
 		if got := MaskRight(tt.w); got != tt.want {

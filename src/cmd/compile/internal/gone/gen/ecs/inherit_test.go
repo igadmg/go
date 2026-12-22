@@ -118,7 +118,7 @@ type A entity {
 	S *SubView
 	O *OtherView
 }
-type Q query { V *View }`, "entity A has several fields embedding *View (S, O)"},
+type Q query { V *View }`, "query Q: entity A: several fields embed the component of V: S, O"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, errs := generateInherit(t, tc.src)
@@ -178,6 +178,20 @@ type fakeImports map[string]*gone.ImportedStruct
 func (f fakeImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 	st, ok := f[path+"."+name]
 	return st, ok
+}
+
+// Named takes a struct with a field of an ecs.Ref, or with the methods, for
+// one that holds refs, as the compiler's imports find by its types.
+func (f fakeImports) Named(path, name string) (gone.ImportedNamed, bool) {
+	st, ok := f.Struct(path, name)
+	if !ok {
+		return gone.ImportedNamed{}, false
+	}
+	n := gone.ImportedNamed{Methods: st.Methods, HoldsRefs: st.HasMethod(remapMethod)}
+	for _, field := range st.Fields {
+		n.HoldsRefs = n.HoldsRefs || strings.Contains(field.Type, "ecs.Ref[")
+	}
+	return n, true
 }
 
 func entityMarker() gone.ImportedField {
@@ -312,4 +326,107 @@ type B entity {
 			t.Fatalf("errors %q do not contain %q", errs, tc.want)
 		})
 	}
+}
+
+const aliasedBase = `package demo
+
+import "ecs"
+
+type Pos struct {
+	X  int          ` + "`ecs:\"a, dto\"`" + `
+	To ecs.Ref[Unit]
+}
+
+type Place = Pos
+
+// Spot embeds Pos under another name.
+type Spot struct{ Place }
+
+type Unit entity {
+	Pos *Pos ` + "`ecs:\"virtual\"`" + `
+}
+
+type Tower entity {
+	Unit
+	Pos *Spot ` + "`ecs:\"save\"`" + `
+}
+
+type Places query { Pos *Pos }
+`
+
+// S5: a base spelled through an alias is a base for the overrides, the
+// queries, the accessors, the DTO and ClearSaveRefs alike.
+func TestAliasedEmbedding(t *testing.T) {
+	out, errs := eventSource(t, nil, aliasedBase)
+	wantErrors(t, errs)
+	for _, want := range []string{
+		"e.Unit.Pos = &e.Pos.Place",
+		"func (e Tower) X() int { return e.Pos.Place.X }",
+		"Pos: &e.Pos.Place",
+		"Place: c.Place.Dto()",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if n := strings.Count(out, "ClearSaveRefs()"); strings.Contains(out, "func (e *Pos) ClearSaveRefs()") && !strings.Contains(out, "func (e *Spot) ClearSaveRefs() {}") {
+		t.Errorf("Spot is saved, but gets the ClearSaveRefs of Pos (%d mentions)", n)
+	}
+}
+
+// A saved component embeds one of another package that clears its refs: the
+// method would be promoted and clear what Load restored (R35).
+func TestClearSaveRefsOfImportedBase(t *testing.T) {
+	imports := fakeImports{
+		"x/base.Link":    {PkgName: "base", Fields: []gone.ImportedField{{Name: "To", Exported: true, Type: "ecs.Ref[x/base.T]"}}, Methods: []string{"ClearSaveRefs", "Dto", "EcsCloneIds", "EcsRemapIds"}},
+		"x/base.LinkDto": {PkgName: "base"},
+	}
+	out, errs := eventSource(t, imports, "package demo\n\nimport (\n\t\"ecs\"\n\t\"x/base\"\n)\n\ntype Wire struct{ base.Link }\n\ntype Post entity {\n\tWire *Wire `ecs:\"save\"`\n}\n")
+	wantErrors(t, errs)
+	if !strings.Contains(out, "func (e *Wire) ClearSaveRefs() {}") {
+		t.Errorf("Wire gets the ClearSaveRefs of base.Link:\n%s", funcOf(out, "ClearSaveRefs"))
+	}
+}
+
+// R78: a component embedded in two places as deep has no field of its own in
+// Go: neither a query nor an override takes the first of them.
+func TestDiamondEmbedding(t *testing.T) {
+	const decls = "package demo\n\nimport \"ecs\"\n\ntype Pos struct{ X int }\n\ntype L struct{ Pos }\n\ntype R struct{ Pos }\n\ntype Both struct {\n\tL\n\tR\n}\n\ntype Near struct {\n\tL\n\tPos\n}\n\n"
+	_, errs := eventSource(t, nil, decls+"type A entity { Both *Both }\n\ntype Q query { Pos *Pos }\n")
+	wantErrors(t, errs, "query Q: entity A: Both embeds the component of Pos in several places")
+	_, errs = eventSource(t, nil, decls+"type A entity { Pos *Pos `ecs:\"virtual\"` }\n\ntype B entity {\n\tA\n\tPos *Both\n}\n")
+	wantErrors(t, errs, "*Both does not embed *Pos in one place")
+	out, errs := eventSource(t, nil, decls+"type A entity { Near *Near }\n\ntype Q query { Pos *Pos }\n")
+	wantErrors(t, errs)
+	if !strings.Contains(out, "Pos: &e.Near.Pos") {
+		t.Error("Q must take the shallowest Pos of Near")
+	}
+}
+
+// R78: the descriptor says that an override of a saved field is saved; the
+// type keeps its version.
+func TestInheritedSaveFlag(t *testing.T) {
+	src := "package demo\n\nimport \"ecs\"\n\ntype Pos struct { X int `ecs:\"dto\"` }\n\ntype A entity { Pos *Pos `ecs:\"virtual, save\"` }\n\ntype B entity {\n\tA\n\tPos *Pos\n}\n"
+	out, errs := eventSource(t, nil, src)
+	wantErrors(t, errs)
+	desc := out[strings.Index(out, "_BDesc = "):]
+	desc = desc[:strings.Index(desc, "Hash")]
+	if !strings.Contains(desc, "Flags: 4") {
+		t.Errorf("no FlagSave in %s", desc)
+	}
+	f := descField{name: "Pos", typ: "*Pos", flags: flagSave, inherited: flagSave}
+	g := descField{name: "Pos", typ: "*Pos"}
+	if descriptorHash("B", kindArchetype, []descField{f}) != descriptorHash("B", kindArchetype, []descField{g}) {
+		t.Error("the inherited flag is in the hash")
+	}
+}
+
+func TestPredeclaredNames(t *testing.T) {
+	_, errs := eventSource(t, nil, "package demo\n\nimport \"ecs\"\n\ntype any struct{}\n\nfunc len() {}\n\nfunc max() {}\n\ntype Pos struct{ X int }\n\ntype A entity { Pos *Pos }\n")
+	wantErrors(t, errs, "declares any, a predeclared name", "declares len, a predeclared name")
+}
+
+func TestReservedRefFromId(t *testing.T) {
+	_, errs := eventSource(t, nil, "package demo\n\nimport \"ecs\"\n\ntype Pos struct { X int `ecs:\"a: RefFromId\"` }\n\ntype A entity { Pos *Pos }\n")
+	wantErrors(t, errs, "method RefFromId")
 }

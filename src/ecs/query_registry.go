@@ -124,7 +124,7 @@ func ResetQueryRegistry() {
 // Query package registrations.
 //
 // A package with .gone entities gets a generated RegisterQueries listing every
-// query its entities satisfy (the global query phase, gone/tools/querygen).
+// query its entities satisfy (the global query phase, cmd/gone/internal/querygen).
 // The generated file also calls RegisterQueryPackage from init, so a program
 // runs all of them with one call instead of naming every package by hand.
 

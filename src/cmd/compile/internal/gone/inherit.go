@@ -67,7 +67,7 @@ func EntityHierarchy(specs []*Spec) map[*Spec]*EntityInfo {
 			if n, ok := f.Type.(*syntax.Name); ok && byName[n.Value] != nil {
 				bases = append(bases, byName[n.Value])
 			}
-			if sel, ok := f.Type.(*syntax.SelectorExpr); ok && sel.Sel != nil && !IsRuntimeMarkerName(sel.Sel.Value) {
+			if sel, ok := f.Type.(*syntax.SelectorExpr); ok && sel.Sel != nil && RuntimeMarker(s.File, sel) == "" {
 				infos[s].ImportedBase = true
 			}
 		}
@@ -117,6 +117,30 @@ func abstractFields(s *Spec, infos map[*Spec]*EntityInfo) map[string]bool {
 		}
 	}
 	return names
+}
+
+// RuntimeMarker returns which runtime marker the type t, embedded in a
+// declaration of file, is: "MetaTag", "Archetype" or "Query", or "" for any
+// other type, such as one of that name in another package (R100).
+func RuntimeMarker(file *syntax.File, t syntax.Expr) string {
+	switch t := syntax.Unparen(t).(type) {
+	case *syntax.Name:
+		// Package ecs itself, or a file that imports it as ".".
+		if !IsRuntimeMarkerName(t.Value) || file == nil {
+			return ""
+		}
+		dot := FileImport{Path: RuntimePath, Name: "."}
+		if file.PkgName != nil && file.PkgName.Value == runtimePkgName || slices.ContainsFunc(ImportsOf(file), func(i FileImport) bool { i.Decl = nil; return i == dot }) {
+			return t.Value
+		}
+	case *syntax.SelectorExpr:
+		if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil && IsRuntimeMarkerName(t.Sel.Value) {
+			if path, ok := ImportsOf(file).PathOf(pkg.Value); ok && path == RuntimePath {
+				return t.Sel.Value
+			}
+		}
+	}
+	return ""
 }
 
 // IsRuntimeMarkerName reports the embedded runtime markers that lowering

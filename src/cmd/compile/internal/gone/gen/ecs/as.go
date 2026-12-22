@@ -33,8 +33,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"cmd/compile/internal/gone"
 	"cmd/compile/internal/syntax"
@@ -73,34 +71,9 @@ type asTarget struct {
 // generateAs emits the ecs:"a" accessors for every entity and query of the
 // package. A generated method is placed in the file that declares the field
 // type, so its signature needs no import the file does not already have.
-func (*Generator) generateAs(
-	ctx *gone.Context,
-	entities []*entityMeta,
-	queries []*queryMeta,
-	structDecl map[string]*syntax.TypeDecl,
-	structFile map[string]*syntax.File,
-	byName map[string]*entityMeta,
-	ext *importedTypes,
-	sink gone.Sink,
-) []gone.Output {
-	user := userMethods(ctx.Files)
-	aliases := asAliasesOf(ctx.Files)
-
-	outByFile := make(map[*syntax.File]*strings.Builder)
-	var files []*syntax.File
-	add := func(file *syntax.File, src string) {
-		if file == nil || src == "" {
-			return
-		}
-		b := outByFile[file]
-		if b == nil {
-			b = new(strings.Builder)
-			fmt.Fprintf(b, "package %s\n\n", file.PkgName.Value)
-			outByFile[file] = b
-			files = append(files, file)
-		}
-		b.WriteString(src)
-	}
+func (p *pkgState) generateAs() []gone.Output {
+	user, ext, comps, sink := p.user, p.ext, p.comps, p.sink
+	var out fileSources
 
 	// emit adds the accessors of the component key used by t through base.
 	// A local component places them in the file that declares its fields; an
@@ -108,21 +81,13 @@ func (*Generator) generateAs(
 	// its field types must be nameable with that file's imports.
 	emit := func(t *asTarget, key, field, base string, file *syntax.File, pos syntax.Pos) {
 		var fields []asField
-		if strings.Contains(key, ".") {
-			fields = importedAsFields(ext, key, base, file, pos, sink)
+		if imported(key) {
+			fields = importedAsFields(comps, key, base, file, pos, sink)
 		} else {
-			td := structDecl[key]
-			if td == nil {
-				return
-			}
-			st, _ := td.Type.(*syntax.StructType)
-			if st == nil {
-				return
-			}
-			fields = asFieldsOf(st, structFile[key], structDecl, structFile, base)
+			fields = asFieldsOf(comps, key, base)
 		}
 		for _, af := range fields {
-			classifyAsField(&af, aliases)
+			classifyAsField(&af, comps)
 			alias, ok := gone.CodeAlias(af.file, runtimePath, runtimeName)
 			if !ok {
 				alias = runtimeName
@@ -145,12 +110,12 @@ func (*Generator) generateAs(
 				// component (an imported one: to the entity).
 				var line strings.Builder
 				gone.LineCol(&line, af.pos)
-				add(af.file, line.String()+m.src)
+				out.add(af.file, line.String()+m.src)
 			}
 		}
 	}
 
-	for _, em := range entities {
+	for _, em := range p.entities {
 		if em.spec == nil {
 			continue
 		}
@@ -167,21 +132,14 @@ func (*Generator) generateAs(
 			t.reserved[a.meta.name] = true
 		}
 		for _, f := range em.fields {
-			if !f.component {
-				continue
-			}
-			prefix := ""
-			if len(f.decls) > 0 {
-				prefix = f.decls[0].prefix
-			}
 			t.inherits = func(method, key, path string) bool {
 				return ext.inheritsAccessor(em, user, f.name, method, key, path)
 			}
-			emit(t, f.key, f.name, prefix+"."+f.name, em.spec.File, em.spec.Pos())
+			emit(t, f.key, f.name, f.decls[0].prefix+"."+f.name, em.spec.File, em.spec.Pos())
 		}
 	}
 
-	for _, qm := range queries {
+	for _, qm := range p.queries {
 		if qm.spec == nil {
 			continue
 		}
@@ -196,20 +154,14 @@ func (*Generator) generateAs(
 			t.reserved[f.name] = true
 		}
 		for _, f := range qm.fields {
+			if f.flags&flagAbsent != 0 {
+				continue // always nil
+			}
 			emit(t, f.key, f.name, "."+f.name, qm.spec.File, qm.spec.Pos())
 		}
 	}
 
-	outputs := make([]gone.Output, 0, len(files))
-	for _, f := range files {
-		decls, err := gone.ParseGenerated(outByFile[f].String())
-		if err != nil {
-			sink.Errorf(f.Pos(), "ecs: generated accessors: %v", err)
-			continue
-		}
-		outputs = append(outputs, gone.Output{File: f, Decls: decls})
-	}
-	return outputs
+	return out.outputs("accessors", sink)
 }
 
 // inheritsAccessor reports whether em has from a base entity the method that
@@ -227,18 +179,14 @@ func (t *importedTypes) inheritsAccessor(em *entityMeta, user map[string]bool, n
 			}
 			continue
 		}
-		if t.imports == nil {
-			continue
-		}
-		st, ok := t.imports.Struct(a.meta.pkgPath, a.meta.name)
-		if !ok || !st.HasMethod(method) {
+		if !t.hasMethod(a.meta.pkgPath+"."+a.meta.name, method) {
 			continue
 		}
 		for _, f := range a.meta.fields {
 			if f.name != name {
 				continue
 			}
-			if sub, ok := superPath(t.supers, key, f.key); ok && strings.HasPrefix(path, sub+".") {
+			if sub, ok := t.comps.superPath(key, f.key); ok && strings.HasPrefix(path, sub+".") {
 				return true
 			}
 		}
@@ -251,6 +199,7 @@ func asReserved() map[string]bool {
 	return map[string]bool{
 		"Id":         true, // ecs.Archetype / ecs.Query
 		"Ref":        true,
+		"RefFromId":  true,
 		"EcsFields":  true,
 		"EcsLoad":    true, // ecs.Entity[T] (D40)
 		"EcsRelease": true,
@@ -258,132 +207,60 @@ func asReserved() map[string]bool {
 	}
 }
 
-// asFieldsOf collects the ecs:"a" fields of a component, descending into
-// components it embeds by value. It yields nothing for an imported embedding:
-// the field tags of a foreign type are not available here.
-func asFieldsOf(
-	st *syntax.StructType,
-	file *syntax.File,
-	structDecl map[string]*syntax.TypeDecl,
-	structFile map[string]*syntax.File,
-	base string,
-) []asField {
+// asFieldsOf collects the ecs:"a" fields of the local component key,
+// descending into the local components it embeds by value. The fields of an
+// embedded component of another package get no accessors: its own package
+// gives them to its entities, and here the component itself is reached by
+// its name.
+func asFieldsOf(comps *components, key, base string) []asField {
 	var out []asField
-	visiting := make(map[string]bool)
-	var walk func(st *syntax.StructType, file *syntax.File, base string)
-	walk = func(st *syntax.StructType, file *syntax.File, base string) {
-		for i, f := range st.FieldList {
-			if f == nil {
-				continue
+	st, file := comps.decl[key].Type.(*syntax.StructType), comps.file[key]
+	embedded := comps.embedded(key)
+	for i, f := range st.FieldList {
+		if len(embedded) > 0 && embedded[0].index == i {
+			e := embedded[0]
+			embedded = embedded[1:]
+			if !imported(e.key) {
+				out = append(out, asFieldsOf(comps, e.key, base+"."+e.field)...)
 			}
-			if f.Name == nil {
-				name, ok := embeddedName(f.Type)
-				if !ok || visiting[name] {
-					continue
-				}
-				td := structDecl[name]
-				if td == nil {
-					continue
-				}
-				sub, _ := td.Type.(*syntax.StructType)
-				if sub == nil {
-					continue
-				}
-				visiting[name] = true
-				walk(sub, structFile[name], base+"."+name)
-				delete(visiting, name)
-				continue
-			}
-			flags, alias := fieldTagAt(st, i)
-			if flags&flagA == 0 {
-				continue
-			}
-			method := alias
-			if method == "" {
-				// As gogen-ecs: an unexported field gets exported accessors
-				// (zoomFn: ZoomFn, SetZoomFn).
-				method = upperFirst(f.Name.Value)
-			}
-			out = append(out, asField{
-				field:  f.Name.Value,
-				method: method,
-				path:   base + "." + f.Name.Value,
-				expr:   f.Type,
-				typ:    syntax.String(f.Type),
-				file:   file,
-				pos:    f.Pos(),
-			})
+			continue
 		}
-	}
-	walk(st, file, base)
-	return out
-}
-
-// upperFirst capitalizes the first letter of a field name.
-func upperFirst(s string) string {
-	r, n := utf8.DecodeRuneInString(s)
-	return string(unicode.ToUpper(r)) + s[n:]
-}
-
-// embeddedName returns the local type of a field embedded by value, T:
-// not *T, p.T or T[A], which the walks that use it do not follow. It is not
-// embeddedFieldName, the field name of any embedded form.
-func embeddedName(t syntax.Expr) (string, bool) {
-	n, ok := t.(*syntax.Name)
-	if !ok {
-		return "", false
-	}
-	return n.Value, true
-}
-
-// asAlias is a non-generic type alias of the package and its file.
-type asAlias struct {
-	typ  syntax.Expr
-	file *syntax.File
-}
-
-// asAliasesOf returns the non-generic type aliases of the package by name.
-func asAliasesOf(files []*syntax.File) map[string]asAlias {
-	out := make(map[string]asAlias)
-	for _, f := range files {
-		for _, d := range f.DeclList {
-			td, ok := d.(*syntax.TypeDecl)
-			if ok && td.Alias && td.TParamList == nil && td.Name != nil {
-				out[td.Name.Value] = asAlias{typ: td.Type, file: f}
-			}
+		if f == nil || f.Name == nil {
+			continue
 		}
+		flags, method := fieldTagAt(st, i)
+		if flags&flagA == 0 {
+			continue
+		}
+		if method == "" {
+			// As gogen-ecs: an unexported field gets exported accessors
+			// (zoomFn: ZoomFn, SetZoomFn).
+			method = upperCamel(f.Name.Value)
+		}
+		out = append(out, asField{
+			field:  f.Name.Value,
+			method: method,
+			path:   base + "." + f.Name.Value,
+			expr:   f.Type,
+			typ:    gone.TypeString(f.Type),
+			file:   file,
+			pos:    f.Pos(),
+		})
 	}
 	return out
-}
-
-// resolveAsAlias returns what t stands for once the package's aliases are
-// looked through, and the file that spells it. Like the shared Id classifier
-// (D64), it sees ecs.Ref[T] and []T behind an alias; a defined type is its
-// own type and keeps the plain accessors.
-func resolveAsAlias(t syntax.Expr, file *syntax.File, aliases map[string]asAlias) (syntax.Expr, *syntax.File) {
-	seen := make(map[string]bool)
-	for {
-		t = unparen(t)
-		n, ok := t.(*syntax.Name)
-		if !ok || seen[n.Value] {
-			return t, file
-		}
-		a, ok := aliases[n.Value]
-		if !ok {
-			return t, file
-		}
-		seen[n.Value] = true
-		t, file = a.typ, a.file
-	}
 }
 
 // classifyAsField decides which methods the field gets. Behind an alias it
 // takes the slice or ref only if the element type is spelled the same in the
-// field's file, where the accessors are placed.
-func classifyAsField(af *asField, aliases map[string]asAlias) {
-	t, file := resolveAsAlias(af.expr, af.file, aliases)
+// field's file, where the accessors are placed. Like the shared Id classifier
+// (D64) it looks through aliases; a defined type is its own type and keeps the
+// plain accessors.
+func classifyAsField(af *asField, comps *components) {
+	src := comps.unalias(typeSource{af.expr, af.file})
+	t, file := src.typ, src.file
 	if st, ok := t.(*syntax.SliceType); ok {
-		et, efile := resolveAsAlias(st.Elem, file, aliases)
+		src := comps.unalias(typeSource{st.Elem, file})
+		et, efile := src.typ, src.file
 		if elem, ok := asRefElem(et, efile); ok {
 			if !asNameable(et.(*syntax.IndexExpr).Index, efile, af.file) {
 				return
@@ -397,7 +274,7 @@ func classifyAsField(af *asField, aliases map[string]asAlias) {
 			return
 		}
 		af.slice = true
-		af.elem = syntax.String(st.Elem)
+		af.elem = gone.TypeString(st.Elem)
 		return
 	}
 	if elem, ok := asRefElem(t, file); ok && asNameable(t.(*syntax.IndexExpr).Index, file, af.file) {
@@ -449,45 +326,7 @@ func asRefElem(t syntax.Expr, file *syntax.File) (string, bool) {
 	if importKey(file, pkg.Value, sel.Sel.Value) != runtimePath+".Ref" {
 		return "", false
 	}
-	return syntax.String(idx.Index), true
-}
-
-// userMethods returns "Type.Method" for every method declared in the package,
-// so a generated accessor steps aside for the user's own (as in gogen).
-func userMethods(files []*syntax.File) map[string]bool {
-	keys := make(map[string]bool)
-	for _, f := range files {
-		if f == nil {
-			continue
-		}
-		for _, d := range f.DeclList {
-			fd, ok := d.(*syntax.FuncDecl)
-			if !ok || fd.Recv == nil || fd.Name == nil {
-				continue
-			}
-			t := fd.Recv.Type
-			for {
-				switch x := t.(type) {
-				case *syntax.ParenExpr:
-					t = x.X
-					continue
-				case *syntax.Operation:
-					if x.Op == syntax.Mul && x.Y == nil {
-						t = x.X
-						continue
-					}
-				case *syntax.IndexExpr:
-					t = x.X
-					continue
-				}
-				break
-			}
-			if name, ok := t.(*syntax.Name); ok {
-				keys[name.Value+"."+fd.Name.Value] = true
-			}
-		}
-	}
-	return keys
+	return gone.TypeString(idx.Index), true
 }
 
 // asMethod is one generated accessor: the name the user may have overridden
@@ -547,73 +386,57 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 // declaration comes from export data, so the methods are emitted into the
 // entity's file and the field types must be nameable with that file's
 // imports (D38: the generator does not add imports).
-func importedAsFields(ext *importedTypes, key, base string, file *syntax.File, pos syntax.Pos, sink gone.Sink) []asField {
-	if ext == nil || ext.imports == nil || file == nil {
+func importedAsFields(comps *components, key, base string, file *syntax.File, pos syntax.Pos, sink gone.Sink) []asField {
+	st, ok := comps.ext.structOf(key)
+	if !ok || file == nil {
 		return nil
 	}
 	var out []asField
-	visiting := make(map[string]bool)
-	var walk func(key, base string)
-	walk = func(key, base string) {
-		if visiting[key] {
-			return
+	embedded := comps.embedded(key)
+	for i, f := range st.Fields {
+		e := embedding{index: -1}
+		if len(embedded) > 0 && embedded[0].index == i {
+			e, embedded = embedded[0], embedded[1:]
 		}
-		path, name, ok := splitKey(key)
-		if !ok {
-			return
+		if !f.Exported {
+			// Out of reach here: the component's own package has the
+			// accessor, or none (R70).
+			continue
 		}
-		st, ok := ext.imports.Struct(path, name)
-		if !ok {
-			return
+		if e.index == i {
+			out = append(out, importedAsFields(comps, e.key, base+"."+e.field, file, pos, sink)...)
+			continue
 		}
-		visiting[key] = true
-		defer delete(visiting, key)
-		for _, f := range st.Fields {
-			if !f.Exported {
-				// Out of reach here: the component's own package has the
-				// accessor, or none (R70).
-				continue
-			}
-			if f.Embedded {
-				if f.Pointer || f.TypePath == "" || f.TypeName == "" {
-					continue
-				}
-				walk(f.TypePath+"."+f.TypeName, base+"."+f.TypeName)
-				continue
-			}
-			flags, alias := parseFieldTag(strconv.Quote(f.Tag))
-			if flags&flagA == 0 {
-				continue
-			}
-			typ, err := importedFieldType(file, f.Type, f.TypePackages)
-			if err != nil {
-				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
-				continue
-			}
-			expr, err := parseTypeExpr(typ)
-			if err != nil {
-				sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
-				continue
-			}
-			if namesUnexported(expr) {
-				continue
-			}
-			method := alias
-			if method == "" {
-				method = upperFirst(f.Name)
-			}
-			out = append(out, asField{
-				field:  f.Name,
-				method: method,
-				path:   base + "." + f.Name,
-				expr:   expr,
-				typ:    typ,
-				file:   file,
-				pos:    pos,
-			})
+		flags, method := parseFieldTag(strconv.Quote(f.Tag))
+		if f.Embedded || flags&flagA == 0 {
+			continue
 		}
+		typ, err := importedFieldType(file, f.Type, f.TypePackages)
+		if err != nil {
+			sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
+			continue
+		}
+		expr, err := parseTypeExpr(typ)
+		if err != nil {
+			sink.Errorf(pos, "ecs: imported component %s field %s: %v", key, f.Name, err)
+			continue
+		}
+		if namesUnexported(expr) {
+			continue
+		}
+		if method == "" {
+			method = f.Name
+		}
+		out = append(out, asField{
+			field:  f.Name,
+			method: method,
+			path:   base + "." + f.Name,
+			expr:   expr,
+			typ:    typ,
+			file:   file,
+			pos:    pos,
+		})
 	}
-	walk(key, base)
 	return out
 }
 

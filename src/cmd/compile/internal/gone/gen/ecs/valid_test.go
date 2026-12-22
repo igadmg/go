@@ -119,7 +119,8 @@ func TestWorldListsEntityTwice(t *testing.T) {
 // R72: what a query does not do is an error, not a query without rows.
 func TestQueryErrors(t *testing.T) {
 	for _, tt := range []struct{ name, query, want string }{
-		{"absent", "Pos *Pos\n\tHP *HP `ecs:\"absent\"`", `ecs:"absent" is not implemented`},
+		{"absent and optional", "Pos *Pos\n\tHP *HP `ecs:\"absent, optional\"`", `query Q field HP is both ecs:"absent" and ecs:"optional"`},
+		{"blank", "Pos *Pos\n\t_ *HP", `query Q: only an ecs:"absent" field may be blank`},
 		{"by value", "Pos Pos", "query Q field Pos must be a pointer: *Pos"},
 		{"embedded query", "Other\n\tHP *HP", "query Q embeds Other"},
 		{"embedded component", "*Pos\n\tHP *HP", "query Q embeds *Pos"},
@@ -250,5 +251,55 @@ func TestComponentsOnlyPackage(t *testing.T) {
 	// Without the import the tags are only tags.
 	if New().Applicable([]*syntax.File{parse(t, "package demo"+src)}) {
 		t.Error("applicable without ecs")
+	}
+}
+
+// An absent field leaves out the entities with the component, embedded or
+// not. The row has nil there and no accessors of it.
+func TestQueryAbsent(t *testing.T) {
+	out, errs := eventSource(t, nil, "package demo\n\nimport \"ecs\"\n\ntype Pos struct{ X int }\n\ntype HP struct {\n\tN int `ecs:\"a\"`\n}\n\ntype Armor struct{ HP }\n\n"+
+		"type Plain entity { Pos *Pos }\n\ntype Alive entity {\n\tPos *Pos\n\tHP *HP\n}\n\ntype Tank entity {\n\tPos *Pos\n\tArmor *Armor\n}\n\n"+
+		"type Named query {\n\tPos *Pos\n\tHP *HP `ecs:\"absent\"`\n}\n\ntype Blank query {\n\tPos *Pos\n\t_ *HP `ecs:\"absent\"`\n\t_ *Armor `ecs:\"absent\"`\n}\n")
+	wantErrors(t, errs)
+	for _, name := range []string{"Named", "Blank"} {
+		if !strings.Contains(out, "func Each"+name+"(s0 *PlainStorage) ") {
+			t.Errorf("%s must find Plain only", name)
+		}
+	}
+	if strings.Contains(out, "func (q Named) N()") || !strings.Contains(out, "func (e Alive) N()") {
+		t.Error("an absent component has no accessors in the row")
+	}
+	if !strings.Contains(out, "return []any{q.Pos, (*HP)(nil), (*Armor)(nil)}") {
+		t.Errorf("EcsFields of Blank:\n%s", funcOf(out, "func (q Blank) EcsFields()"))
+	}
+}
+
+// Two fields of one component would share its column: a write to one changes
+// the other (D107). Another type, even one that only embeds the component, has
+// a column of its own.
+func TestEntityFieldsOfOneComponent(t *testing.T) {
+	const both = "entity Unit: fields Pos and Target are both *Pos"
+	for _, tt := range []struct {
+		name, decls string
+		want        []string
+	}{
+		{"two fields", "type Unit entity {\n\tPos *Pos\n\tTarget *Pos\n}", []string{both}},
+		{"one line", "type Unit entity { Pos, Target *Pos }", []string{both}},
+		{"three fields", "type Unit entity { Pos, Target, Home *Pos }", []string{both, "fields Pos and Home are both"}},
+		{"alias", "type Place = Pos\n\ntype Unit entity {\n\tPos *Pos\n\tTarget *Place\n}", []string{both}},
+		{"imported", "type Unit entity {\n\tA *base.C\n\tB *base.C\n}", []string{"entity Unit: fields A and B are both *base.C"}},
+		{"of the base", "type Base entity { Pos *Pos }\n\ntype Unit entity {\n\tBase\n\tTarget *Pos\n}", []string{both}},
+		{"once for a base", "type Unit entity { Pos, Target *Pos }\n\ntype Heir entity { Unit }", []string{both}},
+		{"fixed in an abstract base", "type Unit entity {\n\tPos, Target *Pos\n\tHP *HP `ecs:\"abstract\"`\n}\n\ntype Heir entity {\n\tUnit\n\tHP *HP\n}", []string{both}},
+		{"left by an abstract base", "type Base entity {\n\tPos *Pos\n\tTarget *Pos `ecs:\"virtual\"`\n\tHP *HP `ecs:\"abstract\"`\n}\n\ntype Unit entity {\n\tBase\n\tHP *HP\n}", []string{both}},
+
+		{"embeds it", "type Goal struct{ Pos }\n\ntype Unit entity {\n\tPos *Pos\n\tTarget *Goal\n}", nil},
+		{"two that embed it", "type Goal struct{ Pos }\n\ntype Home struct{ Pos }\n\ntype Unit entity {\n\tA *Goal\n\tB *Home\n}", nil},
+		{"override", "type Goal struct{ Pos }\n\ntype Base entity {\n\tPos *Pos\n\tTarget *Pos `ecs:\"abstract\"`\n}\n\ntype Unit entity {\n\tBase\n\tTarget *Goal\n}", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, errs := eventSource(t, baseImports, "package demo\n\nimport (\n\t\"ecs\"\n\t\"x/base\"\n)\n\nvar _ base.C\n\ntype Pos struct{ X int }\n\ntype HP struct{ N int }\n\n"+tt.decls+"\n")
+			wantErrors(t, errs, tt.want...)
+		})
 	}
 }

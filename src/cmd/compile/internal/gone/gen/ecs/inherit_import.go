@@ -20,13 +20,12 @@ import (
 	"cmd/compile/internal/syntax"
 )
 
-// importedTypes resolves imported entities and component supers once per
-// package compile.
+// importedTypes describes types of other packages; it resolves an imported
+// entity once per package compile.
 type importedTypes struct {
 	imports gone.Imports
 	sink    gone.Sink
-	supers  map[string][]superRef // shared with the local supers
-	memo    map[string][]superRef
+	comps   *components // the components of the package, which embed these
 	metas   map[string]*entityMeta
 }
 
@@ -34,7 +33,6 @@ func newImportedTypes(imports gone.Imports, sink gone.Sink) *importedTypes {
 	return &importedTypes{
 		imports: imports,
 		sink:    sink,
-		memo:    make(map[string][]superRef),
 		metas:   make(map[string]*entityMeta),
 	}
 }
@@ -48,69 +46,19 @@ func splitKey(key string) (path, name string, ok bool) {
 	return key[:i], key[i+1:], true
 }
 
-// supersOf returns the components embedded by value, transitively, in the
-// imported component key. An embedding through an unexported type name is
-// not reachable from this package and is left out.
-func (t *importedTypes) supersOf(key string) []superRef {
-	return t.supersVisit(key, map[string]bool{})
-}
-
-func (t *importedTypes) supersVisit(key string, visiting map[string]bool) []superRef {
-	if refs, ok := t.memo[key]; ok {
-		return refs
-	}
-	if t.imports == nil || visiting[key] {
-		return nil
-	}
+// structOf returns the imported struct type key ("path.Name").
+func (t *importedTypes) structOf(key string) (*gone.ImportedStruct, bool) {
 	path, name, ok := splitKey(key)
-	if !ok {
-		return nil
+	if !ok || t.imports == nil {
+		return nil, false
 	}
-	st, ok := t.imports.Struct(path, name)
-	if !ok {
-		t.memo[key] = nil
-		return nil
-	}
-	visiting[key] = true
-	defer delete(visiting, key)
-	var refs []superRef
-	for _, f := range st.Fields {
-		if !f.Embedded || f.Pointer || f.TypeName == "" || !f.Exported {
-			continue
-		}
-		sub := f.TypePath + "." + f.TypeName
-		refs = append(refs, superRef{key: sub, path: "." + f.TypeName})
-		for _, r := range t.supersVisit(sub, visiting) {
-			refs = append(refs, superRef{key: r.key, path: "." + f.TypeName + r.path})
-		}
-	}
-	t.memo[key] = refs
-	return refs
-}
-
-// fill makes supers[key] known for an imported component key, so that
-// superPath works for columns of imported components.
-func (t *importedTypes) fill(key string) {
-	if !strings.Contains(key, ".") {
-		return
-	}
-	if _, ok := t.supers[key]; ok {
-		return
-	}
-	t.supers[key] = t.supersOf(key)
+	return t.imports.Struct(path, name)
 }
 
 // hasMethod reports whether the imported struct type key declares the
 // method.
 func (t *importedTypes) hasMethod(key, method string) bool {
-	if t.imports == nil {
-		return false
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return false
-	}
-	st, ok := t.imports.Struct(path, name)
+	st, ok := t.structOf(key)
 	return ok && st.HasMethod(method)
 }
 
@@ -134,14 +82,11 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 		return em
 	}
 	t.metas[key] = nil // a cycle resolves to no base
-	path, name, ok := splitKey(key)
-	if !ok || t.imports == nil {
-		return nil
-	}
-	st, ok := t.imports.Struct(path, name)
+	st, ok := t.structOf(key)
 	if !ok || !isEntityStruct(st) {
 		return nil
 	}
+	path, name, _ := splitKey(key)
 	full := st.PkgName + "." + name // for errors
 	em := &entityMeta{name: name, pkgPath: path, imported: true, at: pos}
 	var own ownEntity
@@ -162,19 +107,15 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 			t.sink.Errorf(pos, "ecs: base entity %s field %s: unsupported type (use *Struct or *pkg.Struct)", full, f.Name)
 			continue
 		}
-		fkey := f.TypePath + "." + f.TypeName
-		t.fill(fkey)
 		own.fields = append(own.fields, entityField{
-			name:      f.Name,
-			expr:      f.TypePkgName + "." + f.TypeName,
-			key:       fkey,
-			pkg:       f.TypePath,
-			pointer:   true,
-			component: true,
-			flags:     parseFieldFlags(strconv.Quote(f.Tag)),
+			name:  f.Name,
+			expr:  f.TypePkgName + "." + f.TypeName,
+			key:   f.TypePath + "." + f.TypeName,
+			pkg:   f.TypePath,
+			flags: parseFieldFlags(strconv.Quote(f.Tag)),
 		})
 	}
-	flattenEntity(em, own, own.ext, t.supers, t.sink)
+	flattenEntity(em, own, own.ext, t.comps, t.sink)
 	em.abstract = hasAbstractField(em)
 	t.metas[key] = em
 	return em

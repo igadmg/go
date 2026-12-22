@@ -1102,7 +1102,16 @@ func (_gone_ecs_e Alpha) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Alpha] {
 func (Alpha) EcsLoad(_gone_ecs_id ecs.Id) (Alpha, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *AlphaStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Alpha{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Alpha{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+		}, true
 	case AlphaStorageI:
 		return _gone_ecs_s.AsAlpha(_gone_ecs_id)
 	}
@@ -1136,7 +1145,13 @@ func (_gone_ecs_s *AlphaStorage) load(_gone_ecs_id ecs.Id) (Alpha, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Alpha{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Alpha{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *AlphaStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -1404,7 +1419,16 @@ func (_gone_ecs_e Beta) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Beta] {
 func (Beta) EcsLoad(_gone_ecs_id ecs.Id) (Beta, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *BetaStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Beta{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Beta{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+		}, true
 	case BetaStorageI:
 		return _gone_ecs_s.AsBeta(_gone_ecs_id)
 	}
@@ -1438,7 +1462,13 @@ func (_gone_ecs_s *BetaStorage) load(_gone_ecs_id ecs.Id) (Beta, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Beta{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Beta{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Pos: _gone_ecs_s.compSharedPos.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *BetaStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -1529,7 +1559,7 @@ var _ButtonDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "Label",
 		Type:  "*FancyLabel",
-		Flags: 0,
+		Flags: 4,
 	}, {
 		Name:  "Clicks",
 		Type:  "*Clicks",
@@ -1702,7 +1732,17 @@ func (_gone_ecs_e Button) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Button] {
 func (Button) EcsLoad(_gone_ecs_id ecs.Id) (Button, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ButtonStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Button{}, false
+		}
+		_gone_ecs_e := Button{}
+		_gone_ecs_e.Id = _gone_ecs_id
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+		_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+		_gone_ecs_e.Clicks = _gone_ecs_s.compClicks.At(_gone_ecs_loc)
+		_gone_ecs_e.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+		return _gone_ecs_e, true
 	case ButtonStorageI:
 		return _gone_ecs_s.AsButton(_gone_ecs_id)
 	}
@@ -1744,7 +1784,14 @@ func (_gone_ecs_s *ButtonStorage) load(_gone_ecs_id ecs.Id) (Button, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Button{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_e := Button{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+	_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+	_gone_ecs_e.Clicks = _gone_ecs_s.compClicks.At(_gone_ecs_loc)
+	_gone_ecs_e.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+	return _gone_ecs_e, true
 }
 
 func (_gone_ecs_s *ButtonStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -1912,11 +1959,11 @@ var _DeepScreenDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "View",
 		Type:  "*DeepView",
-		Flags: 0,
+		Flags: 4,
 	}, {
 		Name:  "Model",
 		Type:  "*SubScreenModel",
-		Flags: 0,
+		Flags: 4,
 	}},
 	Base:    "gone.test/demo.SubScreen",
 	Hash:    "4d37000a631473537f10bca77621d7b1",
@@ -2087,7 +2134,19 @@ func (_gone_ecs_e DeepScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DeepScreen]
 func (DeepScreen) EcsLoad(_gone_ecs_id ecs.Id) (DeepScreen, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DeepScreenStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return DeepScreen{}, false
+		}
+		_gone_ecs_e := DeepScreen{}
+		_gone_ecs_e.Id = _gone_ecs_id
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+		_gone_ecs_e.View = _gone_ecs_s.compDeepView.At(_gone_ecs_loc)
+		_gone_ecs_e.Model = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc)
+		_gone_ecs_e.SubScreen.View = &_gone_ecs_e.View.SubScreenView
+		_gone_ecs_e.SubScreen.Screen.View = &_gone_ecs_e.View.SubScreenView.ScreenView
+		_gone_ecs_e.SubScreen.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+		return _gone_ecs_e, true
 	case DeepScreenStorageI:
 		return _gone_ecs_s.AsDeepScreen(_gone_ecs_id)
 	}
@@ -2137,7 +2196,16 @@ func (_gone_ecs_s *DeepScreenStorage) load(_gone_ecs_id ecs.Id) (DeepScreen, boo
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return DeepScreen{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_e := DeepScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compDeepView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.SubScreen.View = &_gone_ecs_e.View.SubScreenView
+	_gone_ecs_e.SubScreen.Screen.View = &_gone_ecs_e.View.SubScreenView.ScreenView
+	_gone_ecs_e.SubScreen.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+	return _gone_ecs_e, true
 }
 
 func (_gone_ecs_s *DeepScreenStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -2468,7 +2536,17 @@ func (_gone_ecs_e DemoEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DemoEntity]
 func (DemoEntity) EcsLoad(_gone_ecs_id ecs.Id) (DemoEntity, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DemoEntityStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return DemoEntity{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return DemoEntity{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+			When: _gone_ecs_s.compTime.At(_gone_ecs_loc),
+		}, true
 	case DemoEntityStorageI:
 		return _gone_ecs_s.AsDemoEntity(_gone_ecs_id)
 	}
@@ -2502,7 +2580,14 @@ func (_gone_ecs_s *DemoEntityStorage) load(_gone_ecs_id ecs.Id) (DemoEntity, boo
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return DemoEntity{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return DemoEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+		When: _gone_ecs_s.compTime.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *DemoEntityStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -2774,7 +2859,16 @@ func (_gone_ecs_e ImportedData) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[ImportedD
 func (ImportedData) EcsLoad(_gone_ecs_id ecs.Id) (ImportedData, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ImportedDataStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return ImportedData{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return ImportedData{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Data: _gone_ecs_s.compAccessComponent.At(_gone_ecs_loc),
+		}, true
 	case ImportedDataStorageI:
 		return _gone_ecs_s.AsImportedData(_gone_ecs_id)
 	}
@@ -2808,7 +2902,13 @@ func (_gone_ecs_s *ImportedDataStorage) load(_gone_ecs_id ecs.Id) (ImportedData,
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return ImportedData{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return ImportedData{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compAccessComponent.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *ImportedDataStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -2899,7 +2999,7 @@ var _KnobDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "Label",
 		Type:  "*FancyLabel",
-		Flags: 0,
+		Flags: 4,
 	}, {
 		Name:  "Power",
 		Type:  "*other.Data",
@@ -3073,7 +3173,18 @@ func (_gone_ecs_e Knob) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Knob] {
 func (Knob) EcsLoad(_gone_ecs_id ecs.Id) (Knob, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *KnobStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Knob{}, false
+		}
+		_gone_ecs_e := Knob{}
+		_gone_ecs_e.Id = _gone_ecs_id
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+		_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+		_gone_ecs_e.Power = _gone_ecs_s.compData.At(_gone_ecs_loc)
+		_gone_ecs_e.Gadget.Label = &_gone_ecs_e.Label.BigLabel
+		_gone_ecs_e.Gadget.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+		return _gone_ecs_e, true
 	case KnobStorageI:
 		return _gone_ecs_s.AsKnob(_gone_ecs_id)
 	}
@@ -3123,7 +3234,15 @@ func (_gone_ecs_s *KnobStorage) load(_gone_ecs_id ecs.Id) (Knob, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Knob{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_e := Knob{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Pos = _gone_ecs_s.compPos.At(_gone_ecs_loc)
+	_gone_ecs_e.Label = _gone_ecs_s.compFancyLabel.At(_gone_ecs_loc)
+	_gone_ecs_e.Power = _gone_ecs_s.compData.At(_gone_ecs_loc)
+	_gone_ecs_e.Gadget.Label = &_gone_ecs_e.Label.BigLabel
+	_gone_ecs_e.Gadget.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+	return _gone_ecs_e, true
 }
 
 func (_gone_ecs_s *KnobStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -3445,7 +3564,16 @@ func (_gone_ecs_e Linker) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Linker] {
 func (Linker) EcsLoad(_gone_ecs_id ecs.Id) (Linker, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *LinkerStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Linker{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Linker{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Link: _gone_ecs_s.compDemoLink.At(_gone_ecs_loc),
+		}, true
 	case LinkerStorageI:
 		return _gone_ecs_s.AsLinker(_gone_ecs_id)
 	}
@@ -3479,7 +3607,13 @@ func (_gone_ecs_s *LinkerStorage) load(_gone_ecs_id ecs.Id) (Linker, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Linker{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Linker{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Link: _gone_ecs_s.compDemoLink.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *LinkerStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -3748,7 +3882,16 @@ func (_gone_ecs_e Overlay) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Overlay] {
 func (Overlay) EcsLoad(_gone_ecs_id ecs.Id) (Overlay, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *OverlayStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Overlay{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Overlay{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+		}, true
 	case OverlayStorageI:
 		return _gone_ecs_s.AsOverlay(_gone_ecs_id)
 	}
@@ -3782,7 +3925,13 @@ func (_gone_ecs_s *OverlayStorage) load(_gone_ecs_id ecs.Id) (Overlay, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Overlay{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Overlay{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Data: _gone_ecs_s.compDemoComponent.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *OverlayStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -4059,7 +4208,17 @@ func (_gone_ecs_e PairEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PairEntity]
 func (PairEntity) EcsLoad(_gone_ecs_id ecs.Id) (PairEntity, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PairEntityStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return PairEntity{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return PairEntity{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			A: _gone_ecs_s.compPairA.At(_gone_ecs_loc),
+			B: _gone_ecs_s.compPairB.At(_gone_ecs_loc),
+		}, true
 	case PairEntityStorageI:
 		return _gone_ecs_s.AsPairEntity(_gone_ecs_id)
 	}
@@ -4093,7 +4252,14 @@ func (_gone_ecs_s *PairEntityStorage) load(_gone_ecs_id ecs.Id) (PairEntity, boo
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return PairEntity{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return PairEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		A: _gone_ecs_s.compPairA.At(_gone_ecs_loc),
+		B: _gone_ecs_s.compPairB.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *PairEntityStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -4238,7 +4404,7 @@ var _PlainScreenDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "Model",
 		Type:  "*ScreenModel",
-		Flags: 0,
+		Flags: 4,
 	}},
 	Base:    "gone.test/demo.Screen",
 	Hash:    "55af518c3416fa1f6d65d16a9e082c0b",
@@ -4407,7 +4573,17 @@ func (_gone_ecs_e PlainScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PlainScree
 func (PlainScreen) EcsLoad(_gone_ecs_id ecs.Id) (PlainScreen, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PlainScreenStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return PlainScreen{}, false
+		}
+		_gone_ecs_e := PlainScreen{}
+		_gone_ecs_e.Id = _gone_ecs_id
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+		_gone_ecs_e.View = _gone_ecs_s.compScreenView.At(_gone_ecs_loc)
+		_gone_ecs_e.Model = _gone_ecs_s.compScreenModel.At(_gone_ecs_loc)
+		_gone_ecs_e.Screen.Model = _gone_ecs_e.Model
+		return _gone_ecs_e, true
 	case PlainScreenStorageI:
 		return _gone_ecs_s.AsPlainScreen(_gone_ecs_id)
 	}
@@ -4449,7 +4625,14 @@ func (_gone_ecs_s *PlainScreenStorage) load(_gone_ecs_id ecs.Id) (PlainScreen, b
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return PlainScreen{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_e := PlainScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compScreenView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.Screen.Model = _gone_ecs_e.Model
+	return _gone_ecs_e, true
 }
 
 func (_gone_ecs_s *PlainScreenStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -4651,11 +4834,11 @@ var _SubScreenDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "View",
 		Type:  "*SubScreenView",
-		Flags: 8,
+		Flags: 12,
 	}, {
 		Name:  "Model",
 		Type:  "*SubScreenModel",
-		Flags: 0,
+		Flags: 4,
 	}},
 	Base:    "gone.test/demo.Screen",
 	Hash:    "590c5a5b560588fe990075ac0b9f28f6",
@@ -4863,7 +5046,15 @@ func (_gone_ecs_s *SubScreenStorage) load(_gone_ecs_id ecs.Id) (SubScreen, bool)
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return SubScreen{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_e := SubScreen{}
+	_gone_ecs_e.Id = _gone_ecs_id
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	_gone_ecs_e.Layout = _gone_ecs_s.compScreenLayout.At(_gone_ecs_loc)
+	_gone_ecs_e.View = _gone_ecs_s.compSubScreenView.At(_gone_ecs_loc)
+	_gone_ecs_e.Model = _gone_ecs_s.compSubScreenModel.At(_gone_ecs_loc)
+	_gone_ecs_e.Screen.View = &_gone_ecs_e.View.ScreenView
+	_gone_ecs_e.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+	return _gone_ecs_e, true
 }
 
 func (_gone_ecs_s *SubScreenStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -5185,7 +5376,16 @@ func (_gone_ecs_e TempEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[TempEntity]
 func (TempEntity) EcsLoad(_gone_ecs_id ecs.Id) (TempEntity, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *TempEntityStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return TempEntity{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return TempEntity{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			Link: _gone_ecs_s.compTempLink.At(_gone_ecs_loc),
+		}, true
 	case TempEntityStorageI:
 		return _gone_ecs_s.AsTempEntity(_gone_ecs_id)
 	}
@@ -5219,7 +5419,13 @@ func (_gone_ecs_s *TempEntityStorage) load(_gone_ecs_id ecs.Id) (TempEntity, boo
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return TempEntity{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return TempEntity{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		Link: _gone_ecs_s.compTempLink.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *TempEntityStorage) release(_gone_ecs_id ecs.Id) bool {
@@ -5464,7 +5670,16 @@ func (_gone_ecs_e Watcher) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Watcher] {
 func (Watcher) EcsLoad(_gone_ecs_id ecs.Id) (Watcher, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *WatcherStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Watcher{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Watcher{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			W: _gone_ecs_s.compWatched.At(_gone_ecs_loc),
+		}, true
 	case WatcherStorageI:
 		return _gone_ecs_s.AsWatcher(_gone_ecs_id)
 	}
@@ -5498,7 +5713,13 @@ func (_gone_ecs_s *WatcherStorage) load(_gone_ecs_id ecs.Id) (Watcher, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Watcher{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Watcher{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		W: _gone_ecs_s.compWatched.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *WatcherStorage) release(_gone_ecs_id ecs.Id) bool {

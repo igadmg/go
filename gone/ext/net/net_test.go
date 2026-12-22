@@ -94,6 +94,16 @@ func TestMerge(t *testing.T) {
 	if len(m[1]) != 2 || m[1][-1] == nil || m[2][1] == nil {
 		t.Fatalf("merged = %v", m)
 	}
+
+	var empty RpcTypeFuncsMap
+	empty.Merge(m)
+	if len(empty) != 2 || len(empty[1]) != 2 {
+		t.Fatalf("merged into nil = %v", empty)
+	}
+	delete(empty[1], 1)
+	if len(m[1]) != 2 {
+		t.Fatal("the merged table shares the one it came from")
+	}
 }
 
 type params struct{ A int }

@@ -7,9 +7,9 @@
 // It scans entity methods named rpc_<Name> (server methods) and
 // rpc_remote_<Name> (methods of the other peer) and generates a registration
 // table, a parameter struct per method, a Remote_<Entity> client proxy and
-// the wire ids. The entity is resolved by id through the generated
-// <Entity>Ref, so net works with the same storage registry as the rest of
-// GONE and needs no transport of its own.
+// the wire ids. The entity is resolved by id through ecs.MakeRef, so net works
+// with the same storage registry as the rest of GONE and needs no transport of
+// its own.
 //
 // # Ids
 //
@@ -52,14 +52,13 @@ package gen
 import (
 	"fmt"
 	"go/format"
+	"go/token"
 	"go/types"
 	"hash/fnv"
-	"reflect"
 	"sort"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
+	"gone.ext/internal/codegen"
 	"gone.ext/sdk"
 )
 
@@ -90,7 +89,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 		}
 		src, err := generatePackage(&packagesPackage{Name: pkg.Name, Types: pkg.Types, Generating: generating})
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
+			return nil, codegen.PackageError(pkg.PkgPath, pkg.Fset, err)
 		}
 		if src == "" {
 			continue
@@ -156,12 +155,12 @@ type loader struct {
 func (l *loader) load(named *types.Named) (*entity, error) {
 	if e, ok := l.seen[named.Obj()]; ok {
 		if e == nil {
-			return nil, fmt.Errorf("%s: cyclic entity inheritance", named.Obj().Name())
+			return nil, codegen.Errorf(named.Obj().Pos(), "%s: cyclic entity inheritance", named.Obj().Name())
 		}
 		return e, nil
 	}
 	st, ok := named.Underlying().(*types.Struct)
-	if !ok || !isEntity(st) {
+	if !ok || !codegen.IsEntity(st) {
 		return nil, nil
 	}
 	l.seen[named.Obj()] = nil // in progress
@@ -170,7 +169,7 @@ func (l *loader) load(named *types.Named) (*entity, error) {
 		name:     named.Obj().Name(),
 		typ:      named,
 		local:    pkg == l.local,
-		concrete: storageType(pkg, named.Obj().Name()) != nil,
+		concrete: codegen.StorageType(named) != nil,
 	}
 	for i := 0; i < named.NumMethods(); i++ {
 		fn := named.Method(i)
@@ -179,12 +178,17 @@ func (l *loader) load(named *types.Named) (*entity, error) {
 		}
 		// Both kinds are dispatched (D90): one result at most.
 		if fn.Type().(*types.Signature).Results().Len() > 1 {
-			return nil, fmt.Errorf("%s.%s: rpc methods must return at most one value", e.name, fn.Name())
+			return nil, codegen.Errorf(fn.Pos(), "%s.%s: rpc methods must return at most one value", e.name, fn.Name())
 		}
+		name := srvName(fn)
 		if strings.HasPrefix(fn.Name(), "rpc_remote_") {
+			name = remName(fn)
 			e.remote = append(e.remote, fn)
 		} else {
 			e.meth = append(e.meth, fn)
+		}
+		if !token.IsIdentifier(name) || name == "_" {
+			return nil, codegen.Errorf(fn.Pos(), "%s.%s: the proxy method cannot be named %q: write a Go identifier after rpc_ or rpc_remote_", e.name, fn.Name(), name)
 		}
 	}
 	sort.Slice(e.meth, func(i, j int) bool { return e.meth[i].Name() < e.meth[j].Name() })
@@ -250,51 +254,12 @@ func rpcEntities(pkg *types.Package) ([]*entity, error) {
 			for _, b := range e.bases {
 				names = append(names, b.Obj().Name())
 			}
-			return nil, fmt.Errorf("%s: rpc inheritance needs at most one base entity, have %s", name, strings.Join(names, ", "))
+			return nil, codegen.Errorf(named.Obj().Pos(), "%s: rpc inheritance needs at most one base entity, have %s", name, strings.Join(names, ", "))
 		}
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
 	return out, nil
-}
-
-// storageType returns the <Name>Storage of a concrete entity, or nil for an
-// abstract one, which has no storage and cannot be resolved by id.
-func storageType(pkg *types.Package, name string) *types.Named {
-	if pkg == nil {
-		return nil
-	}
-	tn, ok := pkg.Scope().Lookup(name + "Storage").(*types.TypeName)
-	if !ok || tn.IsAlias() {
-		return nil
-	}
-	named, _ := tn.Type().(*types.Named)
-	return named
-}
-
-// isEntity reports an entity: its struct, or the struct of an embedded base,
-// has the MetaTag marker tagged ecs:"archetype" that GONE lowering keeps.
-func isEntity(st *types.Struct) bool {
-	for i := 0; i < st.NumFields(); i++ {
-		f := st.Field(i)
-		if !f.Embedded() {
-			continue
-		}
-		named, ok := f.Type().(*types.Named)
-		if !ok {
-			continue
-		}
-		if named.Obj().Name() == "MetaTag" {
-			if tag := reflect.StructTag(st.Tag(i)).Get("ecs"); tag == "archetype" || strings.HasPrefix(tag, "archetype,") {
-				return true
-			}
-			continue
-		}
-		if bst, ok := named.Underlying().(*types.Struct); ok && isEntity(bst) {
-			return true
-		}
-	}
-	return false
 }
 
 func srvName(fn *types.Func) string { return strings.TrimPrefix(fn.Name(), "rpc_") }
@@ -305,23 +270,6 @@ func remName(fn *types.Func) string { return strings.TrimPrefix(fn.Name(), "rpc_
 // (an rpc method is unexported, so it cannot be called from there).
 func dispatchHelper(e *entity) bool {
 	return (len(e.meth) > 0 || len(e.remote) > 0) && e.typ.Obj().Exported()
-}
-
-// names records the generated top-level names of a package.
-type names struct {
-	scope *types.Scope
-	by    map[string]string // name -> who generated it
-}
-
-func (n *names) declare(name, owner string) error {
-	if n.scope.Lookup(name) != nil {
-		return fmt.Errorf("%s: generated name %s clashes with a declaration of the package", owner, name)
-	}
-	if prev, ok := n.by[name]; ok {
-		return fmt.Errorf("%s: generated name %s clashes with the name generated for %s", owner, name, prev)
-	}
-	n.by[name] = owner
-	return nil
 }
 
 // checkForeignBases reports a base entity of another package with rpc
@@ -338,7 +286,7 @@ func checkForeignBases(entities []*entity, generating map[string]bool) error {
 			if generating[p.Path()] || p.Scope().Lookup("Rpc_SchemaHash") != nil {
 				continue
 			}
-			return fmt.Errorf("%s: the base %s.%s has rpc methods, but %s has no code of gone.ext/net: add net to its gone.ext and generate it first", e.name, p.Name(), a.name, p.Path())
+			return codegen.Errorf(e.typ.Obj().Pos(), "%s: the base %s.%s has rpc methods, but %s has no code of gone.ext/net: add net to its gone.ext and generate it first", e.name, p.Name(), a.name, p.Path())
 		}
 	}
 	return nil
@@ -348,11 +296,10 @@ func checkForeignBases(entities []*entity, generating map[string]bool) error {
 // method must not shadow.
 var proxyReserved = []string{"Remote", "Id", "Epoch", "Caller", "Call", "EcsRemapIds", "EcsCloneIds"}
 
-// declareNames checks every name generated for pkg.
-func declareNames(pkg *types.Package, entities []*entity) error {
-	n := &names{scope: pkg.Scope(), by: map[string]string{}}
+// declareNames takes every name generated for pkg.
+func declareNames(n *codegen.Names, pkg *types.Package, entities []*entity) error {
 	for _, name := range []string{"Rpc_Register", "Rpc_TypeFuncsMap", "Rpc_SchemaHash"} {
-		if err := n.declare(name, "package "+pkg.Name()); err != nil {
+		if err := n.Declare(name, "package "+pkg.Name()); err != nil {
 			return err
 		}
 	}
@@ -368,8 +315,8 @@ func declareNames(pkg *types.Package, entities []*entity) error {
 			decls = append(decls, "Rpc_Dispatch_"+e.name)
 		}
 		for _, d := range decls {
-			if err := n.declare(d, e.name); err != nil {
-				return err
+			if err := n.Declare(d, e.name); err != nil {
+				return codegen.Errorf(e.typ.Obj().Pos(), "%v", err)
 			}
 		}
 		for _, fn := range e.meth {
@@ -379,8 +326,8 @@ func declareNames(pkg *types.Package, entities []*entity) error {
 				decls = append(decls, "rpc_"+e.name+"_"+srvName(fn)+"_params")
 			}
 			for _, d := range decls {
-				if err := n.declare(d, owner); err != nil {
-					return err
+				if err := n.Declare(d, owner); err != nil {
+					return codegen.Errorf(fn.Pos(), "%v", err)
 				}
 			}
 		}
@@ -391,8 +338,8 @@ func declareNames(pkg *types.Package, entities []*entity) error {
 				decls = append(decls, "rpc_"+e.name+"_remote_"+remName(fn)+"_params")
 			}
 			for _, d := range decls {
-				if err := n.declare(d, owner); err != nil {
-					return err
+				if err := n.Declare(d, owner); err != nil {
+					return codegen.Errorf(fn.Pos(), "%v", err)
 				}
 			}
 		}
@@ -421,11 +368,11 @@ func checkProxy(e *entity) error {
 			owner := a.name + "." + fn.Name()
 			if a == e {
 				if r, ok := reserved[name]; ok {
-					return fmt.Errorf("%s: proxy method Remote_%s.%s clashes with %s", owner, e.name, name, r)
+					return codegen.Errorf(fn.Pos(), "%s: proxy method Remote_%s.%s clashes with %s", owner, e.name, name, r)
 				}
 			}
 			if prev, ok := seen[name]; ok && kind[name] != remote {
-				return fmt.Errorf("%s: proxy method Remote_%s.%s clashes with %s: a server and a remote method must not share a name", owner, e.name, name, prev)
+				return codegen.Errorf(fn.Pos(), "%s: proxy method Remote_%s.%s clashes with %s: a server and a remote method must not share a name", owner, e.name, name, prev)
 			}
 			seen[name], kind[name] = owner, remote
 			return nil
@@ -455,17 +402,17 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 	if err := checkForeignBases(entities, pkg.Generating); err != nil {
 		return "", err
 	}
-	if err := declareNames(pkg.Types, entities); err != nil {
+	g := &pkgGen{p: codegen.NewPrinter(pkg.Types), local: pkg.Types}
+	if err := declareNames(g.p.Names, pkg.Types, entities); err != nil {
 		return "", err
 	}
 
-	g := &pkgGen{p: newPrinter(pkg.Types), local: pkg.Types}
 	// The runtime packages are qualified first so that they keep their
 	// names; a user package of the same name gets another alias.
-	g.net = g.p.qualify(types.NewPackage(netPath, "gonenet"))
+	g.net = g.p.Qualify(types.NewPackage(netPath, "gonenet"))
 	for _, e := range entities {
 		if e.concrete && e.listed() {
-			g.ecs = g.p.qualify(types.NewPackage(ecsPath, "ecs"))
+			g.ecs = g.p.Qualify(types.NewPackage(ecsPath, "ecs"))
 			break
 		}
 	}
@@ -496,7 +443,7 @@ func generatePackage(pkg *packagesPackage) (string, error) {
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", pkg.Name)
-	g.p.writeImports(&b)
+	g.p.WriteImports(&b)
 	b.WriteString("// Rpc_SchemaHash is the FNV-64a hash of the rpc schema of this package:\n")
 	b.WriteString("// entities, methods, ids, parameter and result types. Ids shift when a\n")
 	b.WriteString("// method is added, so peers must be built from the same schema;\n")
@@ -540,25 +487,22 @@ func (g *pkgGen) codecTypes(b *strings.Builder, entities []*entity) {
 				add(m.params(e))
 			}
 			if sig.Results().Len() == 1 && !types.IsInterface(sig.Results().At(0).Type()) {
-				add(g.p.typeString(sig.Results().At(0).Type()))
+				add(g.p.TypeString(sig.Results().At(0).Type()))
 			}
 		}
 	}
 }
 
 type pkgGen struct {
-	p     *printer
+	p     *codegen.Printer
 	local *types.Package
 	net   string // alias of gone.ext/net
 	ecs   string // alias of ecs
 }
 
-// qual returns the qualifier ("" or "alias.") of the package of e.
-func (g *pkgGen) qual(e *entity) string {
-	if e.local {
-		return ""
-	}
-	return g.p.qualify(e.typ.Obj().Pkg()) + "."
+// name returns the generated name of the package of e as the file calls it.
+func (g *pkgGen) name(e *entity, name string) string {
+	return g.p.Name(e.typ.Obj().Pkg(), name)
 }
 
 // field is a generated parameter struct field.
@@ -572,26 +516,19 @@ type field struct {
 // and unique proxy arguments (r is the proxy receiver).
 func paramFields(sig *types.Signature) []field {
 	var out []field
-	names := map[string]bool{}
-	args := map[string]bool{"r": true}
+	names, args := codegen.LocalNames(), codegen.LocalNames("r")
 	for i := 0; i < sig.Params().Len(); i++ {
 		v := sig.Params().At(i)
 		name := fmt.Sprintf("Arg%d", i)
 		arg := fmt.Sprintf("arg%d", i)
 		if v.Name() != "" && v.Name() != "_" {
-			name = exportName(v.Name())
+			name = codegen.ExportName(v.Name())
 			arg = v.Name()
 		}
-		if names[name] {
+		if names.Owner(name) != "" {
 			name = fmt.Sprintf("Arg%d", i)
 		}
-		for names[name] {
-			name += "_"
-		}
-		for args[arg] {
-			arg += "_"
-		}
-		names[name], args[arg] = true, true
+		name, arg = names.Fresh("", name, "_"), args.Fresh("", arg, "_")
 		out = append(out, field{name: name, arg: arg, typ: v.Type()})
 	}
 	return out
@@ -600,7 +537,7 @@ func paramFields(sig *types.Signature) []field {
 func (g *pkgGen) paramsStruct(b *strings.Builder, name string, sig *types.Signature) {
 	fmt.Fprintf(b, "\ntype %s struct {\n", name)
 	for _, f := range paramFields(sig) {
-		fmt.Fprintf(b, "\t%s %s\n", f.name, g.p.typeString(f.typ))
+		fmt.Fprintf(b, "\t%s %s\n", f.name, g.p.TypeString(f.typ))
 	}
 	b.WriteString("}\n")
 }
@@ -646,7 +583,7 @@ func (g *pkgGen) entity(b *strings.Builder, e *entity) error {
 	}
 	base := ""
 	if e.base != nil && e.base.hasRPC {
-		base = g.qual(e.base) + "Rpc_id_" + e.base.name + "_last"
+		base = g.name(e.base, "Rpc_id_"+e.base.name+"_last")
 	}
 	g.ids(b, "Rpc_id_"+e.name+"_", ms, base, false)
 	return nil
@@ -748,11 +685,10 @@ func pathString(vs []*types.Var) string {
 func (g *pkgGen) entry(b *strings.Builder, e *entity) error {
 	fmt.Fprintf(b, "\t\t_%sType.Id: %s.RpcFuncsMap{\n", e.name, g.net)
 	for _, a := range e.chain() {
-		q := g.qual(a)
 		for _, am := range a.methods() {
 			fn := am.fn
-			fmt.Fprintf(b, "\t\t\t%s%s: func(id %s.Id, data any) (any, bool) {\n", q, am.id(a), g.ecs)
-			fmt.Fprintf(b, "\t\t\t\te, ok := %s.MakeRef[%s](id).Load()\n", g.ecs, e.name)
+			fmt.Fprintf(b, "\t\t\t%s: func(id %s.Id, data any) (any, bool) {\n", g.name(a, am.id(a)), g.ecs)
+			fmt.Fprintf(b, "\t\t\t\te, ok := %s.MakeRef[%s](id).Load()\n", g.ecs, g.p.TypeString(e.typ))
 			fmt.Fprintf(b, "\t\t\t\tif !ok {\n\t\t\t\t\treturn nil, false\n\t\t\t\t}\n")
 			vs := path(e, a)
 			if a.local {
@@ -769,14 +705,14 @@ func (g *pkgGen) entry(b *strings.Builder, e *entity) error {
 				// An rpc method of another package is unexported: call it
 				// through the package's dispatch helper.
 				if !a.typ.Obj().Exported() {
-					return fmt.Errorf("%s.%s: inherited from the unexported entity %s of %s, which cannot be dispatched here", e.name, fn.Name(), a.name, a.typ.Obj().Pkg().Path())
+					return codegen.Errorf(e.typ.Obj().Pos(), "%s.%s: inherited from the unexported entity %s of %s, which cannot be dispatched here", e.name, fn.Name(), a.name, a.typ.Obj().Pkg().Path())
 				}
 				for _, v := range vs {
 					if !v.Exported() && v.Pkg() != g.local {
-						return fmt.Errorf("%s.%s: the base %s is reached through the unexported field %s of another package", e.name, fn.Name(), a.name, v.Name())
+						return codegen.Errorf(e.typ.Obj().Pos(), "%s.%s: the base %s is reached through the unexported field %s of another package", e.name, fn.Name(), a.name, v.Name())
 					}
 				}
-				fmt.Fprintf(b, "\t\t\t\treturn %sRpc_Dispatch_%s(e.%s, %s%s, data)\n", q, a.name, pathString(vs), q, am.id(a))
+				fmt.Fprintf(b, "\t\t\t\treturn %s(e.%s, %s, data)\n", g.name(a, "Rpc_Dispatch_"+a.name), pathString(vs), g.name(a, am.id(a)))
 			}
 			fmt.Fprintf(b, "\t\t\t},\n")
 		}
@@ -801,7 +737,7 @@ func indent(s, prefix string) string {
 func (g *pkgGen) proxy(b *strings.Builder, e *entity) error {
 	embed := g.net + ".Remote"
 	if e.base != nil && e.base.listed() {
-		embed = g.qual(e.base) + "Remote_" + e.base.name
+		embed = g.name(e.base, "Remote_"+e.base.name)
 	}
 	fmt.Fprintf(b, "\n// Remote_%s is the client proxy for %s rpc methods.\n", e.name, e.name)
 	fmt.Fprintf(b, "type Remote_%s struct{ %s }\n", e.name, embed)
@@ -810,12 +746,12 @@ func (g *pkgGen) proxy(b *strings.Builder, e *entity) error {
 		var args, inits []string
 		fields := paramFields(sig)
 		for i, f := range fields {
-			typ := g.p.typeString(f.typ)
+			typ := g.p.TypeString(f.typ)
 			// A variadic method gets a variadic proxy; inside it the
 			// argument is the slice the params field holds (R37).
 			if sig.Variadic() && i == len(fields)-1 {
 				if s, ok := f.typ.(*types.Slice); ok {
-					typ = "..." + g.p.typeString(s.Elem())
+					typ = "..." + g.p.TypeString(s.Elem())
 				}
 			}
 			args = append(args, f.arg+" "+typ)
@@ -846,7 +782,7 @@ func (g *pkgGen) proxy(b *strings.Builder, e *entity) error {
 	}
 	base := ""
 	if e.base != nil && e.base.hasRem {
-		base = g.qual(e.base) + "Rpc_id_" + e.base.name + "_remote_last"
+		base = g.name(e.base, "Rpc_id_"+e.base.name+"_remote_last")
 	}
 	g.ids(b, "Rpc_id_"+e.name+"_remote_", ms, base, true)
 	return nil
@@ -887,63 +823,4 @@ func schemaHash(entities []*entity) uint64 {
 		}
 	}
 	return h.Sum64()
-}
-
-// exportName returns an exported field name for the parameter s.
-func exportName(s string) string {
-	r, size := utf8.DecodeRuneInString(s)
-	if u := unicode.ToUpper(r); unicode.IsUpper(u) {
-		return string(u) + s[size:]
-	}
-	return "P" + s // _x, or a letter without case
-}
-
-// printer is shared with gog in spirit but kept local: the two generators are
-// independent modules.
-type printer struct {
-	pkg     *types.Package
-	imports map[string]string
-	aliases map[string]bool
-}
-
-func newPrinter(pkg *types.Package) *printer {
-	return &printer{pkg: pkg, imports: map[string]string{}, aliases: map[string]bool{}}
-}
-
-// qualify returns the import alias of q, adding the import. An alias is
-// unique and does not shadow a declaration of the package.
-func (p *printer) qualify(q *types.Package) string {
-	if q == nil || q == p.pkg {
-		return ""
-	}
-	if alias, ok := p.imports[q.Path()]; ok {
-		return alias
-	}
-	alias := q.Name()
-	for p.aliases[alias] || p.pkg.Scope().Lookup(alias) != nil {
-		alias += "x"
-	}
-	p.aliases[alias] = true
-	p.imports[q.Path()] = alias
-	return alias
-}
-
-func (p *printer) typeString(t types.Type) string {
-	return types.TypeString(t, p.qualify)
-}
-
-func (p *printer) writeImports(b *strings.Builder) {
-	if len(p.imports) == 0 {
-		return
-	}
-	var paths []string
-	for path := range p.imports {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	b.WriteString("import (\n")
-	for _, path := range paths {
-		fmt.Fprintf(b, "\t%s %q\n", p.imports[path], path)
-	}
-	b.WriteString(")\n\n")
 }

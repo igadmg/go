@@ -5,6 +5,7 @@
 package mathex
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -99,5 +100,27 @@ func TestScalar(t *testing.T) {
 	}
 	if got := DivideF(4, 1, 2); !slices.Equal(got, []float32{0.25, 0.5}) {
 		t.Errorf("DivideF = %v", got)
+	}
+}
+
+func TestMaxNegative(t *testing.T) {
+	if got := MaxA([]int{-3, -1, -2}); got != -1 {
+		t.Errorf("MaxA = %d, want -1", got)
+	}
+	if got := MaxA([]float64{math.NaN(), -3, -1}); got != -1 {
+		t.Errorf("MaxA with NaN = %v, want -1", got)
+	}
+	if got := MaxA([]int{1, 5, 5, 2}); got != 5 {
+		t.Errorf("MaxA = %d, want 5", got)
+	}
+	if got := MaxA[int](nil); got != 0 {
+		t.Errorf("MaxA(nil) = %d, want 0", got)
+	}
+	weights := []int{-3, -1, -2}
+	if got := MaxAF([]int{10, 20, 30}, func(i int) int { return weights[i] }); got != 20 {
+		t.Errorf("MaxAF = %d, want 20", got)
+	}
+	if got := BiggestF(weights, []int{10, 20, 30}); got != 20 {
+		t.Errorf("BiggestF = %d, want 20", got)
 	}
 }

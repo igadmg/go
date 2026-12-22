@@ -157,12 +157,10 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | Путь | Назначение |
 |---|---|
 | `gone/doc/` | документация `00`–`17`, см. ниже |
-| `gone/scripts/` | установка: `install.sh`, `uninstall.sh`, `install.ps1`, `uninstall.ps1`, `install-gonepls.sh`; дистрибутивы: `dist.sh`; сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`, `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen` (нужен `mengine`): `gogen-diff.sh`, `gogen-bench.sh` |
-| `gone/tools/querygen/` | глобальная query-фаза (`zz_gone_queries.go`); её запускает драйвер `gone` и `ecs-querygen.sh` |
+| `gone/scripts/` | установка: `install.sh`, `uninstall.sh`, `install.ps1`, `uninstall.ps1`, `install-gonepls.sh`; дистрибутивы: `dist.sh`; сборка и проверка: `rebuild.sh`, `test.sh`, `golden.sh`, `check-hooks.sh`, `check-scripts.sh`, `state-files.sh`, `sync-upstream.sh`; ECS: `ecs-demo.sh`; внешние генераторы: `ext-demo.sh`; сравнение с `gogen`: `gogen-diff.sh`. Ручные, `test.sh` их не вызывает: `ecs-dump.sh`, `ecs-bench.sh`, `ecs-querygen.sh`, `gogen-bench.sh` (нужен `mengine`) |
 | `gone/tools/gonedist/` | сборка дистрибутивов: кросс-сборка, архивы, msi/pkg/deb/rpm ([`doc/16.install.md`](doc/16.install.md)) |
 | `gone/ext/` | внешний модуль `gone.ext`: SDK, `gog`, `net`, `cmd/{gog,net}-gen` |
-| `gone/patches/` | снимки `git format-patch` коммитов `gone` (`sync-upstream.sh --snapshot`) |
-| `gone/hooks.manifest` | список всех правок upstream-файлов |
+| `gone/hooks.manifest` | список всех правок upstream-файлов с числом маркеров каждой |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |
 | `gone/THIRD_PARTY.md` | сторонний код, перенесённый в `GOROOT/src` |
 | `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы, материализация |
@@ -170,7 +168,8 @@ gone/scripts/golden.sh update # перезаписать golden (с ревью d
 | `src/cmd/compile/internal/syntax/gone*.go` | `GoneKind`, разбор/печать GONE-деклараций, директивы `//gone:`, AST-конструкторы |
 | `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
 | `src/cmd/compile/gonefmt/` | CLI: форматирует обычный Go; GONE-файлы пока отклоняет, lowering нет |
-| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `clean`, `list`, `overlay` |
+| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `clean`, `list`, `overlay`; глобальная query-фаза (`zz_gone_queries.go`) — `internal/querygen` |
+| `.vscode/refresh-extension.sh` | ставит расширение VS Code из `extensions/vscode-gone` в профиль; нужны `node` и `npm` |
 | `test/gone/` | e2e: `testdata/` (язык, ECS-демо), `golden/`, `extdemo/` (gog/net), `gogtest/` (gog-компоненты), `gogen-diff/` (сравнение с `gogen`) |
 
 ## Два режима генераторов

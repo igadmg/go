@@ -7,8 +7,12 @@ package gen
 import (
 	"fmt"
 	"go/token"
+	"go/types"
+	"slices"
 	"strings"
 	"unicode"
+
+	"gone.ext/internal/codegen"
 )
 
 // The gog struct tag is a YAML-like flow mapping without the outer braces,
@@ -20,7 +24,8 @@ import (
 //	gog:"new: { panel: '@.Draw' }"
 //
 // Order matters (positional `new` values, bare keys of a `new` map), so the
-// parser keeps entries in source order.
+// parser keeps entries in source order. The gog:"input" tags of input.go are
+// in the same syntax.
 
 // tagKind is the kind of one tag node.
 type tagKind int
@@ -41,6 +46,17 @@ type tagNode struct {
 	vals []*tagNode // tagMap, parallel to keys
 }
 
+// add appends an entry to a map node. A key has one value; the bare ones are
+// a list.
+func (n *tagNode) add(key string, v *tagNode) error {
+	if old, ok := n.get(key); ok && v.kind != tagBare && old.kind != tagBare {
+		return fmt.Errorf("%s: duplicate key", key)
+	}
+	n.keys = append(n.keys, key)
+	n.vals = append(n.vals, v)
+	return nil
+}
+
 // get returns the value of key in a map node.
 func (n *tagNode) get(key string) (*tagNode, bool) {
 	if n == nil || n.kind != tagMap {
@@ -54,55 +70,23 @@ func (n *tagNode) get(key string) (*tagNode, bool) {
 	return nil, false
 }
 
-// lookupStructTag returns the raw value of key in a Go struct tag. Unlike
-// reflect.StructTag it accepts a value spanning several lines, which gog tags
-// with maps do: `gog:"new: {\n\tpanel: '@.Draw',\n}"`.
-func lookupStructTag(tag, key string) (string, bool) {
-	for tag != "" {
-		i := 0
-		for i < len(tag) && (tag[i] == ' ' || tag[i] == '\t' || tag[i] == '\n' || tag[i] == '\r') {
-			i++
-		}
-		tag = tag[i:]
-		if tag == "" {
-			break
-		}
-		i = 0
-		for i < len(tag) && tag[i] > ' ' && tag[i] != ':' && tag[i] != '"' && tag[i] != 0x7f {
-			i++
-		}
-		if i == 0 || i+1 >= len(tag) || tag[i] != ':' || tag[i+1] != '"' {
-			break
-		}
-		name := tag[:i]
-		tag = tag[i+1:]
-		// Scan the quoted value; \" and \\ are escapes.
-		i = 1
-		var b strings.Builder
-		for i < len(tag) && tag[i] != '"' {
-			if tag[i] == '\\' && i+1 < len(tag) {
-				i++
-			}
-			b.WriteByte(tag[i])
-			i++
-		}
-		if i >= len(tag) {
-			break
-		}
-		tag = tag[i+1:]
-		if name == key {
-			return b.String(), true
-		}
-	}
-	return "", false
+// sorted returns the keys of a map node in alphabetical order.
+func (n *tagNode) sorted() []string {
+	return slices.Sorted(slices.Values(n.keys))
 }
 
-// parseGogTag parses the gog key of a struct tag. A missing key returns
-// (nil, false, nil).
+// at returns the value of key in a map node that has it.
+func (n *tagNode) at(key string) *tagNode {
+	v, _ := n.get(key)
+	return v
+}
+
+// parseGogTag parses the gog key of a struct tag. It reports whether the tag
+// has one.
 func parseGogTag(structTag string) (*tagNode, bool, error) {
-	value, ok := lookupStructTag(structTag, "gog")
-	if !ok {
-		return nil, false, nil
+	value, ok, err := codegen.LookupTag(structTag, "gog")
+	if err != nil || !ok {
+		return nil, false, err
 	}
 	n, err := parseTagBody(value)
 	if err != nil {
@@ -114,7 +98,24 @@ func parseGogTag(structTag string) (*tagNode, bool, error) {
 // parseTagBody parses `k: v, k2, ...` as a map node.
 func parseTagBody(s string) (*tagNode, error) {
 	p := &tagParser{s: s}
-	n, err := p.mapBody(0)
+	return p.end(p.mapBody(0))
+}
+
+// parseFlow parses one value: `{ k: v }`, `[a, b]` or a scalar. Every key has
+// a value, which may start on the next line.
+func parseFlow(s string) (*tagNode, error) {
+	p := &tagParser{s: s, values: true}
+	return p.end(p.value())
+}
+
+type tagParser struct {
+	s      string
+	i      int
+	values bool // a key without a value is an error
+}
+
+// end returns n if nothing but white space follows it.
+func (p *tagParser) end(n *tagNode, err error) (*tagNode, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -123,11 +124,6 @@ func parseTagBody(s string) (*tagNode, error) {
 		return nil, fmt.Errorf("unexpected %q", p.s[p.i:])
 	}
 	return n, nil
-}
-
-type tagParser struct {
-	s string
-	i int
 }
 
 // space skips white space and entry separators.
@@ -168,18 +164,33 @@ func (p *tagParser) mapBody(end byte) (*tagNode, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %v", key, err)
 			}
-			n.keys = append(n.keys, key)
-			n.vals = append(n.vals, v)
+			if err := n.add(key, v); err != nil {
+				return nil, err
+			}
 			continue
 		}
-		n.keys = append(n.keys, key)
-		n.vals = append(n.vals, &tagNode{kind: tagBare})
+		if p.values {
+			return nil, fmt.Errorf("%s: no value", key)
+		}
+		n.add(key, &tagNode{kind: tagBare})
 	}
 }
 
 func (p *tagParser) skipBlank() {
 	for p.i < len(p.s) && (p.s[p.i] == ' ' || p.s[p.i] == '\t') {
 		p.i++
+	}
+}
+
+// skipToValue skips to a value that starts on a line below its key: a map, a
+// list, a quoted string, or anything if keys have values.
+func (p *tagParser) skipToValue() {
+	i := p.i
+	for i < len(p.s) && strings.IndexByte(" \t\r\n", p.s[i]) >= 0 {
+		i++
+	}
+	if i < len(p.s) && (p.values || strings.IndexByte("{['\"", p.s[i]) >= 0) {
+		p.i = i
 	}
 }
 
@@ -211,8 +222,12 @@ func (p *tagParser) key() (string, error) {
 }
 
 func (p *tagParser) value() (*tagNode, error) {
+	p.skipToValue()
 	p.skipBlank()
 	if p.i >= len(p.s) {
+		if p.values {
+			return nil, fmt.Errorf("no value at the end")
+		}
 		return &tagNode{kind: tagBare}, nil
 	}
 	switch c := p.s[p.i]; c {
@@ -228,7 +243,10 @@ func (p *tagParser) value() (*tagNode, error) {
 			return nil, err
 		}
 		return &tagNode{kind: tagScalar, str: s}, nil
-	case ',', '}', '\n':
+	case ',', '}', ']', '\n':
+		if p.values {
+			return nil, fmt.Errorf("no value at %q", p.s[p.i:])
+		}
 		return &tagNode{kind: tagBare}, nil
 	}
 	start := p.i
@@ -237,6 +255,9 @@ func (p *tagParser) value() (*tagNode, error) {
 		c := p.s[p.i]
 		if depth == 0 && (c == ',' || c == '}' || c == ']' || c == '\n') {
 			break
+		}
+		if depth == 0 && c == ':' {
+			return nil, fmt.Errorf("unexpected : in the value %q (quote it, or put a comma before the key)", p.s[start:p.i])
 		}
 		switch c {
 		case '(', '[', '{':
@@ -260,9 +281,13 @@ func (p *tagParser) listBody() (*tagNode, error) {
 			p.i++
 			return n, nil
 		}
+		start := p.i
 		v, err := p.value()
 		if err != nil {
 			return nil, err
+		}
+		if p.i == start {
+			return nil, fmt.Errorf("unexpected %q in a list", p.s[p.i])
 		}
 		n.list = append(n.list, v)
 	}
@@ -411,26 +436,75 @@ func isIdent(s string) bool {
 	return true
 }
 
-// prepareOverrides returns `prepare: { Field: 'Expr', ... }` of the struct
-// tag of the field at pos. Expr is the end of a method name and its
-// arguments, whose names are marked (markNames).
-func prepareOverrides(structTag string, pos token.Pos) map[string]string {
+// prepareOverride is one entry of `prepare: { Field: 'Named(LayerUI)' }`.
+type prepareOverride struct {
+	field string
+	expr  string // the end of a method name and its arguments, their names marked
+}
+
+// prepareOverrides returns the prepare part of the struct tag of the field at
+// pos.
+func prepareOverrides(structTag string, pos token.Pos) ([]prepareOverride, error) {
 	n, ok, err := parseGogTag(structTag)
 	if err != nil || !ok {
-		return nil
+		return nil, err
 	}
 	v, ok := n.get("prepare")
-	if !ok || v.kind != tagMap {
-		return nil
+	if !ok {
+		return nil, nil
 	}
-	out := map[string]string{}
+	if v.kind != tagMap {
+		return nil, fmt.Errorf("prepare must be a map: { Field: 'Named(args)' }")
+	}
+	var out []prepareOverride
 	for i, k := range v.keys {
-		if val := v.vals[i]; val.kind == tagScalar && val.str != "" {
-			method, args, _ := strings.Cut(val.str, "(")
-			if out[k] = method; args != "" {
-				out[k] += "(" + markNames(args, pos)
-			}
+		if val := v.vals[i]; val.kind != tagScalar || val.str == "" {
+			return nil, fmt.Errorf("prepare: %s: the value must be the end of a method name: %s: 'Named(args)'", k, k)
+		}
+		method, args, call := strings.Cut(v.vals[i].str, "(")
+		if call {
+			method += "(" + markNames(args, pos)
+		}
+		out = append(out, prepareOverride{k, method})
+	}
+	return out, nil
+}
+
+// checkGogTag reports what gog would not read in the gog tags of the fields of
+// type t, an entity or a component. An unknown key without a value is left
+// alone: in `new: citizen, profession`, profession is one. So is a key with a
+// value that is switched off by a leading _ or no_.
+func checkGogTag(t *types.Named, entity bool) error {
+	st := t.Underlying().(*types.Struct)
+	for i := 0; i < st.NumFields(); i++ {
+		f := st.Field(i)
+		if err := checkFieldTag(t.Obj().Name(), st.Tag(i), f.Pos(), entity); err != nil {
+			return codegen.Errorf(f.Pos(), "%s.%s: %v", t.Obj().Name(), f.Name(), err)
 		}
 	}
-	return out
+	return nil
+}
+
+func checkFieldTag(owner, tag string, pos token.Pos, entity bool) error {
+	n, ok, err := parseGogTag(tag)
+	if err != nil || !ok {
+		return err
+	}
+	if _, err := newSpecOf(tag, pos); err != nil {
+		return err
+	}
+	if _, err := prepareOverrides(tag, pos); entity && err != nil {
+		return err
+	}
+	for i, k := range n.keys {
+		switch {
+		case k == "new" || k == "input" || k == "prepare" && entity:
+		case n.vals[i].kind == tagBare || strings.HasPrefix(k, "_") || strings.HasPrefix(k, "no_"):
+		case k == "prepare":
+			return fmt.Errorf("gog prepare is for the fields of an entity: write %s.Prepare", owner)
+		default:
+			return fmt.Errorf("unknown key %q in the gog tag (it has new, prepare, input)", k)
+		}
+	}
+	return nil
 }

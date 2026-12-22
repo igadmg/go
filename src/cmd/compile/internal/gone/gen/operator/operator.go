@@ -105,7 +105,6 @@ func (*Generator) Name() string { return "operator" }
 
 func (*Generator) Modes() gone.Mode { return gone.ModeAnnotation }
 
-
 // Applicable reports whether some file has a //gone: directive. The parser
 // keeps those of .gone files in File.Comments (SourceComment.Directive).
 func (*Generator) Applicable(files []*syntax.File) bool {
@@ -129,7 +128,7 @@ type directive struct {
 }
 
 func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
-	types := packageTypes(ctx.Files)
+	types := gone.PackageTypes(ctx.Files)
 	seen := make(map[string]syntax.Pos) // base|form|op|param -> first directive
 
 	var outputs []gone.Output
@@ -273,7 +272,7 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 		sink.Errorf(d.pos, "//gone:operator: method %s must have exactly one result", method)
 		return
 	}
-	result := syntax.String(results[0].Type)
+	result := gone.TypeString(results[0].Type)
 	if info.compare && result != "bool" {
 		sink.Errorf(d.pos, "//gone:operator: comparison method %s must return bool", method)
 		return
@@ -299,9 +298,9 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 		form = "u"
 	case d.right:
 		form = "r"
-		param = syntax.String(params[0].Type)
+		param = gone.TypeString(params[0].Type)
 	default:
-		param = syntax.String(params[0].Type)
+		param = gone.TypeString(params[0].Type)
 	}
 
 	key := base + "|" + form + "|" + d.op + "|" + param
@@ -344,7 +343,7 @@ func receiver(e syntax.Expr, pos syntax.Pos, sink gone.Sink) (base, recv string,
 				return "", "", false
 			}
 		}
-		return n.Value, syntax.String(t), true
+		return n.Value, gone.TypeString(t), true
 	case *syntax.Operation:
 		if t.Op == syntax.Mul && t.Y == nil {
 			sink.Errorf(pos, "//gone:operator: the method must have a value receiver, not %s", syntax.String(e))
@@ -355,43 +354,12 @@ func receiver(e syntax.Expr, pos syntax.Pos, sink gone.Sink) (base, recv string,
 	return "", "", false
 }
 
-// packageTypes maps package-level type names to their declarations.
-func packageTypes(files []*syntax.File) map[string]*syntax.TypeDecl {
-	m := make(map[string]*syntax.TypeDecl)
-	for _, f := range files {
-		if f == nil {
-			continue
-		}
-		for _, d := range f.DeclList {
-			if td, ok := d.(*syntax.TypeDecl); ok && td.Name != nil {
-				m[td.Name.Value] = td
-			}
-		}
-	}
-	return m
-}
-
 // underlyingBasic follows local type declarations from name and reports the
 // predeclared basic type it ends in. Types defined by struct, array, generic
 // or imported types are not basic (or not known here); the type checker still
 // prefers built-in operators for them.
 func underlyingBasic(types map[string]*syntax.TypeDecl, name string) (string, kind, bool) {
-	seen := make(map[string]bool)
-	for !seen[name] {
-		seen[name] = true
-		td := types[name]
-		if td == nil {
-			k, ok := basicKinds[name]
-			return name, k, ok
-		}
-		if td.Gone.IsGone() {
-			return "", 0, false
-		}
-		n, ok := syntax.Unparen(td.Type).(*syntax.Name)
-		if !ok {
-			return "", 0, false
-		}
-		name = n.Value
-	}
-	return "", 0, false
+	basic, last := gone.FollowType(types, name)
+	k, ok := basicKinds[basic]
+	return basic, k, ok && last == nil
 }

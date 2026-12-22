@@ -29,10 +29,15 @@ type DrawEntity entity {
 	Layer *LayerComponent
 }
 
+// One component of a type in an entity (D107); gogen had DrawComponent here.
+type DrawAgainComponent struct {
+	DrawCall DrawCallFn `gog:"new"`
+}
+
 type DoubleDrawEntity entity {
 	DrawEntity  `gog:"new"`
 
-	DrawAgain *DrawComponent `gog:"new: drawCall"`
+	DrawAgain *DrawAgainComponent `gog:"new: drawCall"`
 }
 
 type AnimatedSprite entity {
@@ -43,7 +48,7 @@ type AnimatedSprite entity {
 
 type AnimatedSpriteStrange entity {
 	DrawEntity  `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
-	DrawCall *DrawComponent `gog:"new"`
+	DrawCall *DrawAgainComponent `gog:"new"`
 	Bound *BoundComponent `gog:"new"`
 }
 

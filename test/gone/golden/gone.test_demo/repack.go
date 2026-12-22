@@ -221,7 +221,18 @@ func (_gone_ecs_e Squaddie) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Squaddie] {
 func (Squaddie) EcsLoad(_gone_ecs_id ecs.Id) (Squaddie, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *SquaddieStorage:
-		return _gone_ecs_s.load(_gone_ecs_id)
+		if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
+			return Squaddie{}, false
+		}
+		_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+		return Squaddie{
+			Archetype: ecs.Archetype{
+				Id: _gone_ecs_id,
+			},
+			S: _gone_ecs_s.compSquad.At(_gone_ecs_loc),
+			T: _gone_ecs_s.compTrail.At(_gone_ecs_loc),
+			R: _gone_ecs_s.compRoster.At(_gone_ecs_loc),
+		}, true
 	case SquaddieStorageI:
 		return _gone_ecs_s.AsSquaddie(_gone_ecs_id)
 	}
@@ -255,7 +266,15 @@ func (_gone_ecs_s *SquaddieStorage) load(_gone_ecs_id ecs.Id) (Squaddie, bool) {
 	if !_gone_ecs_s.BaseStorage.IsCurrent(_gone_ecs_id) {
 		return Squaddie{}, false
 	}
-	return _gone_ecs_s.entityAt(_gone_ecs_id), true
+	_gone_ecs_loc := _gone_ecs_s.Loc(_gone_ecs_id)
+	return Squaddie{
+		Archetype: ecs.Archetype{
+			Id: _gone_ecs_id,
+		},
+		S: _gone_ecs_s.compSquad.At(_gone_ecs_loc),
+		T: _gone_ecs_s.compTrail.At(_gone_ecs_loc),
+		R: _gone_ecs_s.compRoster.At(_gone_ecs_loc),
+	}, true
 }
 
 func (_gone_ecs_s *SquaddieStorage) release(_gone_ecs_id ecs.Id) bool {

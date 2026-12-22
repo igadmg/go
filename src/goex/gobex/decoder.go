@@ -302,12 +302,9 @@ func (dec *Decoder) DecodeValue(v reflect.Value) error {
 	return dec.err
 }
 
-// DecodeValue reads the next value from the input stream.
-// If v is the zero reflect.Value (v.Kind() == Invalid), DecodeValue discards the value.
-// Otherwise, it stores the value into v. In that case, v must represent
-// a non-nil pointer to data or be an assignable reflect.Value (v.CanSet())
-// If the input is at EOF, DecodeValue returns [io.EOF] and
-// does not modify v.
+// DecodeJson reads the next value from the input stream without a Go type to
+// store it in: structs become map[string]any, slices and arrays []any (see
+// decode_any.go). If the input is at EOF, DecodeJson returns [io.EOF].
 func (dec *Decoder) DecodeJson() (v any, err error) {
 	// Make sure we're single-threaded through here.
 	dec.mutex.Lock()
@@ -323,12 +320,11 @@ func (dec *Decoder) DecodeJson() (v any, err error) {
 	return v, dec.err
 }
 
-// DecodeValue reads the next value from the input stream.
-// If v is the zero reflect.Value (v.Kind() == Invalid), DecodeValue discards the value.
-// Otherwise, it stores the value into v. In that case, v must represent
-// a non-nil pointer to data or be an assignable reflect.Value (v.CanSet())
-// If the input is at EOF, DecodeValue returns [io.EOF] and
-// does not modify v.
+// DecodeType reads the type definitions before the next value and returns the
+// id of the type of the value, or -1 with an error; at the end of the input
+// the error is [io.EOF]. The value itself is lost: the next Decode starts with
+// the message after it. To read the value, decode the same bytes again with
+// this Decoder, which works only if they hold no type definitions.
 func (dec *Decoder) DecodeType() (int, error) {
 	dec.mutex.Lock()
 	defer dec.mutex.Unlock()

@@ -48,9 +48,6 @@ func goneParseMode(filename string) syntax.Mode {
 	if !gone.IsGoneFile(filename) && !gone.IsGoneFile(objabi.AbsFile(base.Ctxt.Pathname, filename, base.Flag.TrimPath)) {
 		return 0
 	}
-	if !gone.Enabled() {
-		return 0 // GONE disabled: the GONE syntax is reported as errors
-	}
 	gone.MarkGoneSource(filename)
 	return syntax.SaveComments | syntax.Gone
 }
@@ -65,15 +62,15 @@ var goneErrorCount = base.Errors
 //
 // It runs on the already parsed syntax tree, before types2: it builds the
 // plan, lowers GONE declarations, runs the generators (on syntax only, D81)
-// and writes the dumps requested by flags. For a package that uses neither GONE declarations nor
-// annotations, NewPlan returns an empty plan and nothing happens.
+// and writes the dumps requested by flags. A package that uses neither GONE
+// declarations nor annotations has an empty plan: only void and none are
+// lowered. It is dumped and materialized all the same: external generators
+// need the view of a .gone file with plain Go, or with annotations that no
+// generator of the compiler takes.
 //
 // The call site is marked with the hook comment in noder.go, next to
 // LoadPackage's call to unified.
 func goneProcess(m *posMap, noders []*noder) {
-	if !gone.Enabled() {
-		return
-	}
 	if goneErrorCount() != 0 {
 		// Parse errors were already reported, and the trees may contain
 		// BadExpr/BadStmt nodes. LoadPackage only stops on a nil file; the
@@ -96,43 +93,27 @@ func goneProcess(m *posMap, noders []*noder) {
 	plan.ReadOnly = base.Flag.GoneStateRO
 
 	sink := goneSink{m: m}
-	if plan.Empty() {
-		// void and none are lowered even without GONE declarations (D83).
-		gone.LowerValueKeywords(files, sink)
-		// A .gone file may contain only plain Go, or only annotations no
-		// active generator consumes. External generators still need the
-		// materialized view, so write it even when there is no GONE work.
-		if dir := base.Flag.GoneMaterialize; dir != "" {
-			// plan.PkgPath is "main" for a main package (DF14); the driver
-			// keys materialized packages by their real import path.
-			if err := gone.WriteMaterialized(files, nil, dir, materializePkgPath()); err != nil {
-				sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
-			} else {
-				materializeDone()
+	if !plan.Empty() {
+		// The schema describes the source declarations, before lowering adds
+		// runtime marker fields.
+		if dir := base.Flag.GoneDumpSchema; dir != "" {
+			// plan.PkgPath, not base.Ctxt.Pkgpath: dumps of a main package are
+			// named like its manifest ("main"), DF14.
+			if err := gone.WriteSchema(plan, dir, plan.PkgPath); err != nil {
+				sink.Errorf(syntax.Pos{}, "writing GONE schema: %v", err)
 			}
 		}
-		return
+
+		imports := &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}, files: plan.Files}
+		// Generated code names an unaliased import by the name its package
+		// declares, not by the last element of its path (O2).
+		gone.SetPackageNames(imports.PackageName)
+		plan.Lower(sink)
+		plan.Imports = imports
+
+		plan.Generate(sink)
+		goneSpecs = plan.Specs
 	}
-
-	// The schema describes the source declarations, before lowering adds
-	// runtime marker fields.
-	if dir := base.Flag.GoneDumpSchema; dir != "" {
-		// plan.PkgPath, not base.Ctxt.Pkgpath: dumps of a main package are
-		// named like its manifest ("main"), DF14.
-		if err := gone.WriteSchema(plan, dir, plan.PkgPath); err != nil {
-			sink.Errorf(syntax.Pos{}, "writing GONE schema: %v", err)
-		}
-	}
-
-	imports := &goneImports{imp: &goneImporter{packages: make(map[string]*types2.Package)}, files: plan.Files}
-	// Generated code names an unaliased import by the name its package
-	// declares, not by the last element of its path (O2).
-	gone.SetPackageNames(imports.PackageName)
-	plan.Lower(sink)
-	plan.Imports = imports
-
-	plan.Generate(sink)
-	goneSpecs = plan.Specs
 
 	// After generation, so generators and the schema see void and none as
 	// written; before the dumps, the materialized view and types2, which
@@ -152,6 +133,8 @@ func goneProcess(m *posMap, noders []*noder) {
 			// errors instead of a parse error in the view.
 			return
 		}
+		// plan.PkgPath is "main" for a main package (DF14); the driver
+		// keys materialized packages by their real import path.
 		if err := gone.WriteMaterialized(plan.Files, plan.Generated(), dir, materializePkgPath()); err != nil {
 			sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
 		} else {
@@ -202,13 +185,6 @@ var _ gone.Sink = goneSink{}
 
 func (s goneSink) Errorf(pos syntax.Pos, format string, args ...any) {
 	base.ErrorfAt(s.m.makeXPos(pos), 0, format, args...)
-}
-
-var _ gone.Warner = goneSink{}
-
-// Warnf reports a warning: it is printed, the build goes on.
-func (s goneSink) Warnf(pos syntax.Pos, format string, args ...any) {
-	base.WarnfAt(s.m.makeXPos(pos), "warning: "+format, args...)
 }
 
 // goneImports describes imported struct types for generators (gone.Imports)
@@ -285,8 +261,6 @@ func (g *goneImports) Struct(path, name string) (*gone.ImportedStruct, bool) {
 	}
 	return out, true
 }
-
-var _ gone.NamedTypes = (*goneImports)(nil)
 
 // Named describes any imported named type from its types2 type (R12).
 func (g *goneImports) Named(path, name string) (gone.ImportedNamed, bool) {
@@ -418,9 +392,10 @@ func goneCheckTypes(m *posMap) {
 			if t == nil {
 				continue
 			}
-			info := gone.BitsTypeInfo{Type: t.String()}
-			switch u := t.Underlying().(type) {
-			case *types2.Basic:
+			// The accessors compile for an integer or a floating-point type
+			// only.
+			info := gone.BitsTypeInfo{Type: t.String(), What: "non-integer"}
+			if u, ok := t.Underlying().(*types2.Basic); ok {
 				switch {
 				case u.Kind() == types2.Uintptr:
 					info.Platform = true
@@ -429,15 +404,7 @@ func goneCheckTypes(m *posMap) {
 					info.Size = int(sizes.Sizeof(u)) * 8
 				case u.Info()&types2.IsFloat != 0:
 					info.What = "floating-point"
-				case u.Info()&types2.IsComplex != 0:
-					info.What = "complex"
-				case u.Info()&types2.IsBoolean != 0:
-					info.What = "boolean (only the predeclared bool)"
-				default:
-					info.What = u.String()
 				}
-			default:
-				info.What = "non-integer"
 			}
 			gone.CheckBitsType(spec, f, info, sink)
 		}

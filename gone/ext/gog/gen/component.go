@@ -9,6 +9,8 @@ import (
 	"go/types"
 	"sort"
 	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // componentInfo is the lifecycle plan for a local component type.
@@ -119,15 +121,15 @@ func declaredComponent(st *types.Struct) bool {
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
 		if f.Embedded() && f.Name() == "MetaTag" {
-			if _, ok := lookupStructTag(st.Tag(i), "ecs"); !ok {
+			if _, ok, _ := codegen.LookupTag(st.Tag(i), "ecs"); !ok {
 				continue
 			}
-			return ecsTagHas(st.Tag(i), "component")
+			return codegen.EcsTagHas(st.Tag(i), "component")
 		}
 		if f.Embedded() && (f.Name() == "Archetype" || f.Name() == "Query") {
 			return false
 		}
-		if _, ok := lookupStructTag(st.Tag(i), "gog"); ok {
+		if _, ok, err := codegen.LookupTag(st.Tag(i), "gog"); ok || err != nil {
 			gogField = true
 		}
 	}
@@ -184,12 +186,11 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 		}
 	}
 	if ci.initUser == nil {
-		p := newPrinter(ci.typ.Obj().Pkg())
 		for _, f := range ci.fields {
 			where := ci.name + "." + f.name
 			spec, err := newSpecOf(f.tag, f.pos)
 			if err != nil {
-				fail(fmt.Errorf("%s: %v", where, err))
+				fail(codegen.Errorf(f.pos, "%s: %v", where, err))
 				return
 			}
 			// A base component is always initialized; its tag only binds
@@ -200,7 +201,7 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 			// Nested components are not allocated by the ECS storage (only
 			// entity-level component slots are); Init allocates them.
 			_, isPtr := f.typ.(*types.Pointer)
-			calls, exposed, err := memberInitCalls(p, where, f, spec, infos, memberModeOf(transient, f), isPtr && component(f.typ) != nil)
+			calls, exposed, err := memberInitCalls(ci.typ.Obj().Pkg(), where, f, spec, infos, memberModeOf(transient, f), isPtr && component(f.typ) != nil)
 			if err != nil {
 				fail(err)
 				return
@@ -217,13 +218,13 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 				}
 			}
 			if !ci.initPUser {
-				if err := mergeParams(ci.name, &cp.initParams, pp); err != nil {
+				if err := mergeParams(f.pos, ci.name, &cp.initParams, pp); err != nil {
 					fail(err)
 					return
 				}
 			}
 			if userInitT == nil {
-				if err := mergeParams(ci.name, &cp.initTParams, tp); err != nil {
+				if err := mergeParams(f.pos, ci.name, &cp.initTParams, tp); err != nil {
 					fail(err)
 					return
 				}
@@ -350,7 +351,7 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) {
 	if ci.initUser != nil {
 		return
 	}
-	if !ci.initPUser && ci.parts.initPCall == "InitPersistent" {
+	if ci.parts.initPCall == "InitPersistent" && p.newMethod(ci.typ, "InitPersistent") {
 		params := "rs " + ecsQual(p) + ".ReentrySet"
 		if len(ci.parts.initParams) != 0 {
 			params += ", " + paramList(p, ci.parts.initParams)
@@ -365,7 +366,7 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) {
 		}
 		b.WriteString("}\n")
 	}
-	if len(ci.initTCalls) != 0 {
+	if len(ci.initTCalls) != 0 && p.newMethod(ci.typ, "InitTransient") {
 		params := "rs " + ecsQual(p) + ".ReentrySet"
 		if len(ci.parts.initTParams) != 0 {
 			params += ", " + paramList(p, ci.parts.initTParams)
@@ -380,13 +381,13 @@ func generateComponentInit(p *printer, b *strings.Builder, ci *componentInfo) {
 // of a component that creates owned entities, itself or in nested components.
 // The world is the one of the entity that holds the component.
 func generateComponentConstruct(p *printer, b *strings.Builder, ci *componentInfo) {
-	if len(ci.consP) != 0 && ownMethod(ci.typ, "ConstructPersistent") == nil {
+	if len(ci.consP) != 0 && p.newMethod(ci.typ, "ConstructPersistent") {
 		q := ecsQual(p)
 		fmt.Fprintf(b, "\nfunc (e *%s) ConstructPersistent(rs %s.ReentrySet, world %s.WorldT) {\n%s", ci.name, q, q, onceGuard)
 		renderCalls(p, b, ci.consP)
 		b.WriteString("}\n")
 	}
-	if len(ci.consT) != 0 && ownMethod(ci.typ, "ConstructTransient") == nil {
+	if len(ci.consT) != 0 && p.newMethod(ci.typ, "ConstructTransient") {
 		q := ecsQual(p)
 		fmt.Fprintf(b, "\nfunc (e *%s) ConstructTransient(rs %s.ReentrySet, world %s.WorldT) {\n%s", ci.name, q, q, onceGuard)
 		renderCalls(p, b, ci.consT)
@@ -403,16 +404,13 @@ func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo,
 			gen.WriteString(s)
 			continue
 		}
-		if call, ok := componentLifecycleCall(infos, f, "Prepare"); ok {
+		if call, ok := prepareCall(infos, f); ok {
 			gen.WriteString(call)
 		}
 	}
 	userGen := hasOwnMethod(ci.typ, "GeneratedPrepare")
-	if !userGen && gen.Len() != 0 {
+	if gen.Len() != 0 && p.newMethod(ci.typ, "GeneratedPrepare") {
 		fmt.Fprintf(b, "\nfunc (e *%s) GeneratedPrepare() {\n%s}\n", ci.name, gen.String())
-	}
-	if ownMethod(ci.typ, "Prepare") != nil {
-		return
 	}
 	var body strings.Builder
 	if hasOwnMethod(ci.typ, "BeforePrepare") {
@@ -424,7 +422,7 @@ func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo,
 	if hasOwnMethod(ci.typ, "AfterPrepare") {
 		body.WriteString("\te.AfterPrepare()\n")
 	}
-	if body.Len() != 0 {
+	if body.Len() != 0 && p.newMethod(ci.typ, "Prepare") {
 		fmt.Fprintf(b, "\nfunc (e *%s) Prepare() {\n%s}\n", ci.name, body.String())
 	}
 }
@@ -443,12 +441,12 @@ func generateComponentDefer(p *printer, b *strings.Builder, ci *componentInfo) {
 	if !ci.splitDefer {
 		renderCalls(p, &body, ci.deferP)
 	} else {
-		if len(ci.deferP) != 0 && ownMethod(ci.typ, "DeferPersistent") == nil {
+		if len(ci.deferP) != 0 && p.newMethod(ci.typ, "DeferPersistent") {
 			fmt.Fprintf(b, "\nfunc (e *%s) DeferPersistent() {\n", ci.name)
 			renderCalls(p, b, ci.deferP)
 			b.WriteString("}\n")
 		}
-		if len(ci.deferT) != 0 && ownMethod(ci.typ, "DeferTransient") == nil {
+		if len(ci.deferT) != 0 && p.newMethod(ci.typ, "DeferTransient") {
 			fmt.Fprintf(b, "\nfunc (e *%s) DeferTransient() {\n", ci.name)
 			renderCalls(p, b, ci.deferT)
 			b.WriteString("}\n")
@@ -463,32 +461,37 @@ func generateComponentDefer(p *printer, b *strings.Builder, ci *componentInfo) {
 	if hasOwnMethod(ci.typ, "AfterDefer") {
 		body.WriteString("\te.AfterDefer()\n")
 	}
-	if body.Len() == 0 {
+	if body.Len() == 0 || !p.newMethod(ci.typ, "Defer") {
 		return
 	}
 	fmt.Fprintf(b, "\nfunc (e *%s) Defer() {\n%s}\n", ci.name, body.String())
 }
 
-// componentLifecycleCall renders a Prepare call from one component to a
-// child. A generated child method is known from its plan; an imported child
-// is checked through its method set.
-func componentLifecycleCall(infos map[*types.Named]*componentInfo, f *field, method string) (string, bool) {
+// prepareCall renders the Prepare call of an entity or a component to its
+// component f. A generated Prepare is known from the component's plan; an
+// imported component is checked through its method set.
+func prepareCall(infos map[*types.Named]*componentInfo, f *field) (string, bool) {
 	c := memberComponent(f)
 	if c == nil {
 		return "", false
 	}
-	if child := infos[c]; child != nil {
-		if method == "Prepare" && !child.parts.hasPrepare {
+	if ci := infos[c]; ci != nil {
+		if !ci.parts.hasPrepare {
 			return "", false
 		}
-	} else if !noArgMethod(c, method) {
+	} else if !noArgMethod(c, "Prepare") {
 		return "", false
 	}
-	access := "e." + f.name
+	return callOn(f, "Prepare()"), true
+}
+
+// callOn renders a call of a method of component f, if f is not nil.
+func callOn(f *field, call string) string {
+	call = "e." + f.name + "." + call
 	if _, ok := f.typ.Underlying().(*types.Pointer); ok {
-		return fmt.Sprintf("\tif %s != nil {\n\t\t%s.%s()\n\t}\n", access, access, method), true
+		return fmt.Sprintf("\tif e.%s != nil {\n\t\t%s\n\t}\n", f.name, call)
 	}
-	return fmt.Sprintf("\t%s.%s()\n", access, method), true
+	return "\t" + call + "\n"
 }
 
 func sortedComponents(infos map[*types.Named]*componentInfo) []*componentInfo {

@@ -72,7 +72,7 @@ func main() {
 func stuckModule(t *testing.T, files map[string]string) (string, func() *driver) {
 	t.Helper()
 	if testing.Short() {
-		t.Skip("builds a generator and querygen")
+		t.Skip("builds a generator")
 	}
 	root := tempDir(t)
 	setGoEnv(t)

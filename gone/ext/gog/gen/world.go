@@ -36,7 +36,7 @@ func checkWorlds(pkg *types.Package) error {
 			continue
 		}
 		world, ok := tn.Type().(*types.Named)
-		if !ok || method(world, "EcsWorldId") == nil {
+		if !ok || !hasMethod(world, "EcsWorldId") {
 			continue
 		}
 		st, ok := world.Underlying().(*types.Struct)

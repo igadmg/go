@@ -70,11 +70,8 @@ func PrefixLocals(d syntax.Decl, prefix string) {
 // package-level name or an import, never to a local: x in the conversion
 // x(v) where the package declares type x and the function has a local x.
 // PrefixLocals leaves a marked name to the package and removes the mark
-// (R31). Use Outer or OuterExpr to write one.
+// (R31). OuterExpr writes them.
 const OuterPrefix = "_gone_outer_"
-
-// Outer returns name marked as a package-level name (see OuterPrefix).
-func Outer(name string) string { return OuterPrefix + name }
 
 // OuterExpr prints the type expression t for generated code with every
 // name in it marked as package-level (see OuterPrefix): the generated
@@ -101,7 +98,7 @@ func OuterExpr(t syntax.Expr) string {
 	for _, n := range marked {
 		n.Value = OuterPrefix + n.Value
 	}
-	s := syntax.String(t)
+	s := TypeString(t)
 	for _, n := range marked {
 		n.Value = n.Value[len(OuterPrefix):]
 	}

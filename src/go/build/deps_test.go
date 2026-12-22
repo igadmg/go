@@ -927,7 +927,7 @@ var depsRules = `
 	constraints, iter, unsafe < goex/mapvector;
 	goex, iter < goex/maptree;
 	context, fmt, goex/contextex, iter, slices, sync < goex/async;
-	FMT, iter, math, regexp, slices, unicode < goex/stringsex;
+	FMT, iter, regexp, slices, unicode < goex/stringsex;
 	go/ast, goex/gx, goex/slicesex, goex/stringsex, iter, xiter
 	< goex/astex;
 	NONE < gamemath;
@@ -937,7 +937,7 @@ var depsRules = `
 	FMT, math < internal/testassert;
 	FMT, gamemath/vector2, goex/mathex < gamemath/aabb2;
 	gamemath/vector2, goex/mathex, iter, math, xiter < gamemath/line2;
-	FMT, gamemath/vector2, goex/mathex, iter, math/rand/v2 < gamemath/rect2;
+	FMT, gamemath/vector2, goex/mathex, iter < gamemath/rect2;
 	gamemath/vector2 < gamemath/projection2;
 	gamemath/vector2, goex/mathex < gamemath/transform2;
 	gamemath/line2, gamemath/rect2, gamemath/vector2, goex/mathex

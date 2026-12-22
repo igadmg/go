@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"cmd/internal/objabi"
 	"cmd/internal/quoted"
+	"cmd/internal/robustio"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -27,11 +28,18 @@ import (
 // materializedManifest is the driver's copy of the compiler's
 // materialize.json. The compiler's type is in cmd/compile/internal/gone; the
 // JSON is the contract between them.
+//
+// Every struct and constant that the driver shares with the compiler or the
+// SDK is copied, since they are in different modules: gone/doc/14 §5 is the
+// specification, protocol_test.go compares the copies.
 type materializedManifest struct {
 	Format  int                `json:"format"`
 	Package string             `json:"package"`
 	Files   []materializedFile `json:"files"`
 }
+
+// materializedFormat is the only format of materialize.json the driver reads.
+const materializedFormat = 2
 
 type materializedFile struct {
 	Source string `json:"source"`
@@ -309,7 +317,12 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked m
 	if err != nil {
 		return err
 	}
-	return writeAtomic(name, append(data, '\n'))
+	if err := writeFile(name, append(data, '\n')); err != nil {
+		return err
+	}
+	// A used overlay is fresh for collectCache.
+	now := time.Now()
+	return os.Chtimes(name, now, now)
 }
 
 // materializePackage builds one package with -gone-materialize and reads
@@ -328,7 +341,7 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 		return materializedManifest{}, err
 	}
 	build := func(overlay string) (string, error) {
-		if err := os.RemoveAll(dst); err != nil {
+		if err := robustio.RemoveAll(dst); err != nil {
 			return "", err
 		}
 		args := []string{"build"}
@@ -370,7 +383,7 @@ func parseManifest(name string, data []byte) (materializedManifest, error) {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return materializedManifest{}, fmt.Errorf("%s: %v", name, err)
 	}
-	if m.Format != 2 {
+	if m.Format != materializedFormat {
 		return materializedManifest{}, fmt.Errorf("%s: unsupported materialize format %d", name, m.Format)
 	}
 	return m, nil
@@ -569,6 +582,7 @@ func (d *driver) packageKeys(pkgs, todo []*listPackage, exports []string) (map[s
 	for _, key := range []string{"GOOS", "GOARCH", "CGO_ENABLED", "GOWORK"} {
 		fmt.Fprintf(header, "%s=%s\n", key, os.Getenv(key))
 	}
+	fmt.Fprintf(header, "goenv=%s\n", d.goenvFiles())
 	// The GOFLAGS the go commands of the driver get, including those of the
 	// go env config file.
 	fmt.Fprintf(header, "GOFLAGS=%s\n", d.goflags())
@@ -763,7 +777,7 @@ func (d *driver) toolchainID() string {
 	if out, err := d.goOutput("tool", "compile", "-V=full"); err == nil {
 		if line := strings.TrimSpace(string(out)); strings.Contains(line, "gone-content=") || strings.Contains(line, "buildID=") {
 			d.toolID = line
-			writeAtomic(idFile, []byte(stamp.String()+"\x00"+line))
+			writeFile(idFile, []byte(stamp.String()+"\x00"+line))
 			return d.toolID
 		}
 	}
@@ -850,7 +864,7 @@ func (d *driver) blankOverlay(blanked map[string]string) (string, error) {
 		return "", err
 	}
 	name := filepath.Join(d.cache, "blank-overlay.json")
-	if err := writeAtomic(name, append(data, '\n')); err != nil {
+	if err := writeFile(name, append(data, '\n')); err != nil {
 		return "", err
 	}
 	return name, nil
@@ -877,7 +891,7 @@ func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) 
 				return nil, err
 			}
 			empty := filepath.Join(dir, name)
-			if err := writeAtomic(empty, []byte("package "+p.Name+"\n")); err != nil {
+			if err := writeFile(empty, []byte("package "+p.Name+"\n")); err != nil {
 				return nil, err
 			}
 			replace[real] = empty
@@ -886,23 +900,31 @@ func (d *driver) blankGenerated(pkgs []*listPackage) (map[string]string, error) 
 	return replace, nil
 }
 
-func writeAtomic(name string, data []byte) error {
+// writeFile writes data to name unless name has it already: a file of the
+// cache that several runs share keeps its mtime then, and the fast path of
+// the other runs works on (R58). A reader never sees a part of the file.
+func writeFile(name string, data []byte) error {
+	if old, err := os.ReadFile(name); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(name), "."+filepath.Base(name)+".tmp*")
 	if err != nil {
-		return err
+		return fmt.Errorf("writing %s: %v", name, err)
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(0o644)
 	}
-	if err := tmp.Chmod(0o644); err != nil {
-		tmp.Close()
-		return err
+	if err1 := tmp.Close(); err == nil {
+		err = err1
 	}
-	if err := tmp.Close(); err != nil {
-		return err
+	if err == nil {
+		// A program may have the old file open for a moment.
+		err = robustio.Rename(tmp.Name(), name)
 	}
-	return os.Rename(tmpName, name)
+	if err != nil {
+		os.Remove(tmp.Name())
+		return fmt.Errorf("writing %s: %v", name, err)
+	}
+	return nil
 }

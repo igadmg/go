@@ -134,11 +134,11 @@ func Load(dec Decoder, worlds ...SavableWorld) error {
 	if header.Format != SaveFormat {
 		return fmt.Errorf("%w: format %d, want %d", ErrInvalidSave, header.Format, SaveFormat)
 	}
-	savedSchema := header.SavedSchema()
-	if err := CurrentSchema().Check(savedSchema); err != nil {
+	schemas := newLoadSchemas(header.SavedSchema())
+	if err := schemas.cur.Check(schemas.saved); err != nil {
 		return err
 	}
-	prevSchema := setLoadSchema(&savedSchema)
+	prevSchema := setLoadSchema(schemas)
 	defer setLoadSchema(prevSchema)
 
 	byName := make(map[string]SavableWorld, len(worlds))

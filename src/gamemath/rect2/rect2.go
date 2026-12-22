@@ -165,7 +165,7 @@ func (r Of[T]) VerticalLine(x T) (vector2.Of[T], vector2.Of[T]) {
 }
 
 func (r Of[T]) Center() vector2.Of[T] {
-	return r.Position.Add(r.Size.ScaleF(0.5))
+	return r.Position.AddXY(r.Size.X/2, r.Size.Y/2)
 }
 
 func (v Of[T]) ToFloat64() Of[float64] {
@@ -438,6 +438,9 @@ func (r Of[T]) ShrinkXYWH(left, top, right, bottom T) Of[T] {
 	}
 }
 
+// Centered moves the rectangle by the coordinates of its center: the new
+// position is Position + Center(), that is 2*Position + Size/2. It does not
+// center the rectangle on Position.
 func (r Of[T]) Centered() Of[T] {
 	return r.AddPosition(r.Center())
 }

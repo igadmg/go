@@ -193,7 +193,7 @@ func relevantEnv(env []string) string {
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
 		switch {
-		case k == "GONE_LIST":
+		case k == listEnv:
 		case strings.HasPrefix(k, "GO"), strings.HasPrefix(k, "CGO_"),
 			k == "CC", k == "CXX", k == "AR", k == "PKG_CONFIG":
 			keep = append(keep, kv)
@@ -201,6 +201,32 @@ func relevantEnv(env []string) string {
 	}
 	sort.Strings(keep)
 	return strings.Join(keep, "\n")
+}
+
+// buildEnv is relevantEnv of env with the variables that go env -w set, for
+// the keys of what depends on the environment of a go command.
+func (d *driver) buildEnv(env []string) string {
+	return relevantEnv(env) + "\n" + d.goenvFiles()
+}
+
+// goenvFiles returns the contents of the files the go command takes its
+// variables from when the environment has none: that of go env -w and
+// GOROOT/go.env (R65).
+func (d *driver) goenvFiles() string {
+	if d.goenvData == nil {
+		data := ""
+		names := []string{filepath.Join(d.goenv("GOROOT"), "go.env")}
+		if name := d.goenv("GOENV"); name != "" && name != "off" {
+			names = append(names, name)
+		}
+		for _, name := range names {
+			if b, err := os.ReadFile(name); err == nil {
+				data += name + "\n" + string(b) + "\n"
+			}
+		}
+		d.goenvData = &data
+	}
+	return *d.goenvData
 }
 
 // goCmdPath returns the go command as a file name, for its stamp.
@@ -272,7 +298,7 @@ func (d *driver) buildTool(bin, key, dir string, env []string, pkg string) error
 	}
 	st.Bin = statStamp(bin)
 	if data, err := json.Marshal(st); err == nil {
-		writeAtomic(bin+".stamp", data)
+		writeFile(bin+".stamp", data)
 	}
 	return nil
 }
@@ -365,7 +391,7 @@ func (d *driver) generatorKey(g GeneratorConfig, bin, overlayPath, listSum strin
 	fmt.Fprintf(h, "gone generator output 1\n")
 	fmt.Fprintf(h, "generator=%s bin=%s %v\n", g.Name, bin, statStamp(bin))
 	fmt.Fprintf(h, "cwd=%s\npatterns=%s\ngo=%s\n", d.cwd, strings.Join(round.patterns, ","), d.goCmd)
-	fmt.Fprintf(h, "env=%s\n", relevantEnv(d.env()))
+	fmt.Fprintf(h, "env=%s\n", d.buildEnv(d.env()))
 	fmt.Fprintf(h, "list=%s\n", listSum)
 
 	data, err := os.ReadFile(overlayPath)
@@ -458,16 +484,16 @@ func (d *driver) fastName(patterns []string) string {
 func (d *driver) fastKey(patterns []string) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "gone fast path 2\ncwd=%s\nroot=%s\npatterns=%s\n", d.cwd, d.root, strings.Join(patterns, "\n"))
-	fmt.Fprintf(h, "goflags=%s\nenv=%s\ngo=%s\n", d.goflags(), relevantEnv(d.env()), d.goCmd)
+	fmt.Fprintf(h, "goflags=%s\nenv=%s\ngo=%s\n", d.goflags(), d.buildEnv(d.env()), d.goCmd)
 	cfg, _ := json.Marshal(d.cfg)
 	fmt.Fprintf(h, "config=%s\n", cfg)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// fastPatterns reports whether the fast path can tell for patterns that no
+// fastWalkRoots returns the directories to walk, and reports whether the fast path can tell for patterns that no
 // package was added: a pattern without ... names its packages, which the
 // list of the last build has, and a directory pattern with ... is walked
-// (fastWalkRoots). An import path pattern with ... is not.
+// from them. An import path pattern with ... is not.
 func (d *driver) fastWalkRoots(patterns []string) ([]string, bool) {
 	var roots []string
 	for _, p := range patterns {
@@ -656,7 +682,7 @@ func (d *driver) saveFast(patterns []string, before map[string][]dirEntryStamp, 
 	if err != nil {
 		return
 	}
-	writeAtomic(name, data)
+	writeFile(name, data)
 }
 
 // goenv returns a variable of go env. The variables the driver needs come
@@ -667,7 +693,7 @@ func (d *driver) goenv(name string) string {
 		if d.goCmd == "" {
 			return ""
 		}
-		cmd := exec.Command(d.goCmd, "env", "-json", "GOMOD", "GOFLAGS", "GOROOT", "GOTOOLDIR", "GOWORK")
+		cmd := exec.Command(d.goCmd, "env", "-json", "GOENV", "GOMOD", "GOFLAGS", "GOROOT", "GOTOOLDIR", "GOWORK")
 		cmd.Dir = d.cwd
 		cmd.Env = baseEnv()
 		if out, err := cmd.Output(); err == nil {

@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"cmd/compile/internal/syntax"
@@ -191,7 +190,7 @@ const materializedGenDir = "_gen"
 //
 // generated are the declarations the generators added (Plan.Generated):
 // they are written as generated code whatever their position (see
-// writeMaterializedFile).
+// materializedFile).
 func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPath string) error {
 	pkgDir := filepath.Join(dir, objabi.GonePathName(pkgPath))
 	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
@@ -219,14 +218,11 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		if strings.HasSuffix(materializedSourceName(f, i), GoneFileExt) {
 			f = stubEmbedded(f, gen, embedded)
 		}
-		var buf strings.Builder
-		if err := writeMaterializedFile(&buf, f, gen); err != nil {
+		src, err := materializedFile(f, gen)
+		if err != nil {
 			return err
 		}
-		if !strings.HasSuffix(buf.String(), "\n") {
-			buf.WriteByte('\n')
-		}
-		if err := writeFileAtomic(filepath.Join(pkgDir, name), []byte(buf.String())); err != nil {
+		if err := writeFileAtomic(filepath.Join(pkgDir, name), []byte(src)); err != nil {
 			return err
 		}
 		mf := MaterializedFile{
@@ -234,15 +230,16 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 			Output: name,
 		}
 		if !strings.HasSuffix(mf.Source, GoneFileExt) {
-			var gb strings.Builder
-			if ok, err := writeGeneratedPart(&gb, stubEmbedded(f, gen, embedded), gen); err != nil {
+			src, err := generatedPart(stubEmbedded(f, gen, embedded), gen)
+			if err != nil {
 				return err
-			} else if ok {
+			}
+			if src != "" {
 				genDir := filepath.Join(pkgDir, materializedGenDir)
 				if err := os.MkdirAll(genDir, 0o777); err != nil {
 					return err
 				}
-				if err := writeFileAtomic(filepath.Join(genDir, name), []byte(gb.String())); err != nil {
+				if err := writeFileAtomic(filepath.Join(genDir, name), []byte(src)); err != nil {
 					return err
 				}
 				mf.Generated = materializedGenDir + "/" + name
@@ -259,50 +256,70 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 	return writeFileAtomic(filepath.Join(pkgDir, "materialize.json"), data)
 }
 
-// writeMaterializedFile prints a materialized file and preserves the doc
-// comments of top-level declarations. The syntax printer itself drops all
-// comments, but external generators such as gog:"input" read annotations from
-// doc comments, so those must survive materialization.
+// goWriter prints declarations as a Go file.
+type goWriter struct {
+	strings.Builder
+	open *syntax.Group // of the declaration printed last
+	err  error         // the first one
+}
+
+// group closes the group of the previous declaration and opens the one of d.
+// A grouped const, var or type declaration prints as its spec alone, so the
+// keyword and parentheses of the group are written here; the group keeps iota
+// and the implicit repetition of a const spec.
+func (w *goWriter) group(d syntax.Decl) {
+	kw, g := materializedGroup(d)
+	if g == w.open {
+		return
+	}
+	if w.open != nil {
+		w.WriteString(")\n")
+	}
+	if g != nil {
+		w.WriteString(kw + " (\n")
+	}
+	w.open = g
+}
+
+func (w *goWriter) decl(d syntax.Decl) {
+	if _, err := syntax.Fprint(w, d, 0); err != nil && w.err == nil {
+		w.err = err
+	}
+	w.WriteByte('\n')
+}
+
+func (w *goWriter) importDecl(d *syntax.ImportDecl) {
+	if d.LocalPkgName != nil {
+		fmt.Fprintf(w, "import %s %s\n", d.LocalPkgName.Value, d.Path.Value)
+	} else {
+		fmt.Fprintf(w, "import %s\n", d.Path.Value)
+	}
+}
+
+// finish returns the file.
+func (w *goWriter) finish() (string, error) {
+	w.group(nil)
+	return w.String(), w.err
+}
+
+// materializedFile prints a materialized file and preserves the doc comments
+// of top-level declarations (of the specs of a group, not of the group: the
+// syntax tree does not know where a group starts). The syntax printer itself
+// drops all comments, but external generators such as gog:"input" read
+// annotations from doc comments, so those must survive materialization.
 //
 // gen marks the declarations a generator added. Besides them, a declaration
 // at the position of one written before it is taken for generated code (the
 // declarations of lowering share the position of their entity).
-func writeMaterializedFile(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool) error {
-	if f == nil {
-		return nil
-	}
+func materializedFile(f *syntax.File, gen map[syntax.Decl]bool) (string, error) {
+	var w goWriter
 	if f.PkgName != nil {
-		if _, err := fmt.Fprintf(w, "package %s\n\n", f.PkgName.Value); err != nil {
-			return err
-		}
+		fmt.Fprintf(&w, "package %s\n\n", f.PkgName.Value)
 	}
-	// A grouped const, var or type declaration prints as its spec alone, so
-	// the group's keyword and parentheses are written here; the group keeps
-	// iota and the implicit repetition of a const spec.
 	seen := make(map[string]bool) // source positions of the user's declarations
 	genFile := ""
-	var open *syntax.Group
-	closeGroup := func() error {
-		if open == nil {
-			return nil
-		}
-		open = nil
-		_, err := fmt.Fprintln(w, ")")
-		return err
-	}
 	for _, d := range f.DeclList {
-		kw, g := materializedGroup(d)
-		if g != open {
-			if err := closeGroup(); err != nil {
-				return err
-			}
-			if g != nil {
-				if _, err := fmt.Fprintf(w, "%s (\n", kw); err != nil {
-					return err
-				}
-				open = g
-			}
-		}
+		w.group(d)
 		// Map the materialized declaration back to its .gone
 		// source. Generated declarations share the entity position, so they
 		// are kept out of the source line map: their directive names
@@ -314,103 +331,72 @@ func writeMaterializedFile(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool
 		// starts no declaration of the user. It is still generated code.
 		goneFile, goneLine, goneCol := "", 0, 0
 		generated := gen[d]
-		if g == nil {
-			// A generator that wrote no //line directive leaves its
-			// declaration in GeneratedFileName, at a line of its own text:
-			// no position of the source either.
-			if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" && !(generated && pos.RelFilename() == GeneratedFileName) {
-				goneFile, goneLine = pos.RelFilename(), int(pos.RelLine())
-				key := fmt.Sprintf("%s:%d", goneFile, goneLine)
-				if generated || seen[key] {
-					goneFile = goneFile + ".gen.go"
-					goneCol = int(pos.RelCol())
-					// A declaration on the line of a //line directive with a
-					// column (LineCol) is at that column: the directive
-					// names the identifier it was generated for, while the
-					// declaration's own position is past "func".
-					if b := pos.Base(); goneCol > 0 && b != nil && !b.IsFileBase() && pos.Line() == b.Pos().Line() {
-						goneCol = int(b.Col())
-					}
-				} else {
-					seen[key] = true
-					if genFile == "" {
-						genFile = goneFile
-					}
+		// A generator that wrote no //line directive leaves its
+		// declaration in GeneratedFileName, at a line of its own text:
+		// no position of the source either.
+		if pos := d.Pos(); pos.IsKnown() && pos.RelFilename() != "" && !(generated && pos.RelFilename() == GeneratedFileName) {
+			goneFile, goneLine = pos.RelFilename(), int(pos.RelLine())
+			// The specs of a group may stand on one line.
+			key := fmt.Sprintf("%s:%d", goneFile, goneLine)
+			if generated || seen[key] && w.open == nil {
+				goneFile = goneFile + ".gen.go"
+				goneCol = int(pos.RelCol())
+				// A declaration on the line of a //line directive with a
+				// column (LineCol) is at that column: the directive
+				// names the identifier it was generated for, while the
+				// declaration's own position is past "func".
+				if b := pos.Base(); goneCol > 0 && b != nil && !b.IsFileBase() && pos.Line() == b.Pos().Line() {
+					goneCol = int(b.Col())
 				}
-			} else if genFile != "" {
-				goneFile, goneLine = genFile+".gen.go", 1
+			} else {
+				seen[key] = true
+				if genFile == "" {
+					genFile = goneFile
+				}
 			}
-			if goneLine < 1 {
-				goneLine = 1
-			}
+		} else if genFile != "" {
+			goneFile, goneLine = genFile+".gen.go", 1
 		}
+		goneLine = max(goneLine, 1)
 		// The doc comment is looked up by the line of the declaration in
 		// the file it was parsed from; a generated declaration was parsed
 		// from the generator's text, and its line there would pick up an
 		// unrelated comment of the user's file.
 		if doc := DocText(f, d.Pos()); doc != "" && !generated {
 			for _, line := range strings.Split(doc, "\n") {
-				if line == "" {
-					if _, err := fmt.Fprintln(w, "//"); err != nil {
-						return err
-					}
-					continue
+				if line != "" {
+					line = " " + line
 				}
-				if _, err := fmt.Fprintf(w, "// %s\n", line); err != nil {
-					return err
-				}
+				w.WriteString("//" + line + "\n")
 			}
 		}
 		if goneFile != "" && goneCol > 0 {
-			if _, err := fmt.Fprintf(w, "//line %s:%d:%d\n", goneFile, goneLine, goneCol); err != nil {
-				return err
-			}
+			fmt.Fprintf(&w, "//line %s:%d:%d\n", goneFile, goneLine, goneCol)
 		} else if goneFile != "" {
-			if _, err := fmt.Fprintf(w, "//line %s:%d\n", goneFile, goneLine); err != nil {
-				return err
-			}
+			fmt.Fprintf(&w, "//line %s:%d\n", goneFile, goneLine)
 		}
-		if imp, ok := d.(*syntax.ImportDecl); ok {
-			if imp.Path == nil {
-				continue
-			}
-			if imp.LocalPkgName != nil {
-				if _, err := fmt.Fprintf(w, "import %s %s\n", imp.LocalPkgName.Value, imp.Path.Value); err != nil {
-					return err
-				}
-			} else {
-				if _, err := fmt.Fprintf(w, "import %s\n", imp.Path.Value); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		if _, err := syntax.Fprint(w, d, 0); err != nil {
-			return err
-		}
-		if _, err := fmt.Fprintln(w); err != nil {
-			return err
+		if imp, ok := d.(*syntax.ImportDecl); !ok {
+			w.decl(d)
+		} else if imp.Path != nil {
+			w.importDecl(imp)
 		}
 	}
-	return closeGroup()
+	return w.finish()
 }
 
-// writeGeneratedPart writes the declarations the generators added to f, a
-// plain .go source, with the imports of f they name, and reports whether
-// there were any. The editor reads the .go source from disk, not its
-// materialized copy: the methods generated for a type declared there are
-// added to the package as a file of their own.
-func writeGeneratedPart(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool) (bool, error) {
-	if f == nil || f.PkgName == nil {
-		return false, nil
+// generatedPart prints the declarations the generators added to f, a plain
+// .go source, with the imports of f they name; "" when there are none. The
+// editor reads the .go source from disk, not its materialized copy: the
+// methods generated for a type declared there are added to the package as a
+// file of their own.
+func generatedPart(f *syntax.File, gen map[syntax.Decl]bool) (string, error) {
+	if f.PkgName == nil {
+		return "", nil
 	}
 	var decls []syntax.Decl
 	used := make(map[string]bool)
 	for _, d := range f.DeclList {
-		if !gen[d] {
-			continue
-		}
-		if _, ok := d.(*syntax.ImportDecl); ok {
+		if _, ok := d.(*syntax.ImportDecl); ok || !gen[d] {
 			continue
 		}
 		decls = append(decls, d)
@@ -422,75 +408,26 @@ func writeGeneratedPart(w io.Writer, f *syntax.File, gen map[syntax.Decl]bool) (
 		})
 	}
 	if len(decls) == 0 {
-		return false, nil
+		return "", nil
 	}
-	if _, err := fmt.Fprintf(w, "package %s\n\n", f.PkgName.Value); err != nil {
-		return false, err
-	}
-	for _, d := range f.DeclList {
-		imp, ok := d.(*syntax.ImportDecl)
-		if !ok || imp.Path == nil {
-			continue
-		}
-		path, err := strconv.Unquote(imp.Path.Value)
-		if err != nil {
-			continue
-		}
-		name := ""
-		if imp.LocalPkgName != nil {
-			name = imp.LocalPkgName.Value
-		}
-		local := name
-		if local == "" {
-			local = PackageName(path)
-		}
+	var w goWriter
+	fmt.Fprintf(&w, "package %s\n\n", f.PkgName.Value)
+	for _, i := range ImportsOf(f) {
 		// Generated code names a package by the name the file imports it
 		// by, never through "." or "_".
+		local := i.LocalName()
 		if local == "_" || local == "." || !used[local] {
 			continue
 		}
-		if name != "" {
-			_, err = fmt.Fprintf(w, "import %s %s\n", name, imp.Path.Value)
-		} else {
-			_, err = fmt.Fprintf(w, "import %s\n", imp.Path.Value)
-		}
-		if err != nil {
-			return false, err
-		}
+		w.importDecl(i.Decl)
 		used[local] = false // once, if the file imports it twice
 	}
-	var open *syntax.Group
 	for _, d := range decls {
-		kw, g := materializedGroup(d)
-		if g != open {
-			if open != nil {
-				if _, err := fmt.Fprintln(w, ")"); err != nil {
-					return false, err
-				}
-			}
-			if g != nil {
-				if _, err := fmt.Fprintf(w, "%s (\n", kw); err != nil {
-					return false, err
-				}
-			}
-			open = g
-		}
-		if _, err := fmt.Fprintln(w); err != nil {
-			return false, err
-		}
-		if _, err := syntax.Fprint(w, d, 0); err != nil {
-			return false, err
-		}
-		if _, err := fmt.Fprintln(w); err != nil {
-			return false, err
-		}
+		w.group(d)
+		w.WriteByte('\n')
+		w.decl(d)
 	}
-	if open != nil {
-		if _, err := fmt.Fprintln(w, ")"); err != nil {
-			return false, err
-		}
-	}
-	return true, nil
+	return w.finish()
 }
 
 // materializedGroup returns the keyword and group of a grouped const, var or

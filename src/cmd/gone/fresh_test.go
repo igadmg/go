@@ -192,7 +192,7 @@ func TestGeneratorCache(t *testing.T) {
 // (D95); any change of them, a generated file included, does not.
 func TestFastPath(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds a generator and querygen")
+		t.Skip("builds a generator")
 	}
 	root, write, count := freshModule(t)
 	t.Setenv("GOCACHE", tempDir(t))

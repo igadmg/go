@@ -35,7 +35,7 @@ func ecsKind(tag string) string {
 
 // isEventDecl reports a struct declaration whose embedded MetaTag says
 // ecs:"event".
-func isEventDecl(td *syntax.TypeDecl) bool {
+func isEventDecl(file *syntax.File, td *syntax.TypeDecl) bool {
 	if td == nil || td.Name == nil {
 		return false
 	}
@@ -44,10 +44,7 @@ func isEventDecl(td *syntax.TypeDecl) bool {
 		return false
 	}
 	for i, f := range st.FieldList {
-		if f == nil || f.Name != nil || i >= len(st.TagList) || st.TagList[i] == nil {
-			continue
-		}
-		if sel, ok := f.Type.(*syntax.SelectorExpr); !ok || sel.Sel == nil || sel.Sel.Value != "MetaTag" {
+		if f == nil || f.Name != nil || i >= len(st.TagList) || st.TagList[i] == nil || gone.RuntimeMarker(file, f.Type) != "MetaTag" {
 			continue
 		}
 		raw, err := strconv.Unquote(st.TagList[i].Value)
@@ -67,7 +64,7 @@ func hasEventDecl(files []*syntax.File) bool {
 			continue
 		}
 		for _, d := range f.DeclList {
-			if td, ok := d.(*syntax.TypeDecl); ok && isEventDecl(td) {
+			if td, ok := d.(*syntax.TypeDecl); ok && isEventDecl(f, td) {
 				return true
 			}
 		}
@@ -77,19 +74,12 @@ func hasEventDecl(files []*syntax.File) bool {
 
 // isEvent reports that the imported type key ("path.Name") is an event.
 func (t *importedTypes) isEvent(key string) bool {
-	if t == nil || t.imports == nil {
-		return false
-	}
-	path, name, ok := splitKey(key)
-	if !ok {
-		return false
-	}
-	st, ok := t.imports.Struct(path, name)
+	st, ok := t.structOf(key)
 	if !ok {
 		return false
 	}
 	for _, f := range st.Fields {
-		if f.Embedded && f.TypeName == "MetaTag" && ecsKind(f.Tag) == "event" {
+		if f.Embedded && f.TypePath == runtimePath && f.TypeName == "MetaTag" && ecsKind(f.Tag) == "event" {
 			return true
 		}
 	}
@@ -97,7 +87,7 @@ func (t *importedTypes) isEvent(key string) bool {
 }
 
 // generateEvents declares <E>Storage for the package's event types.
-func generateEvents(structDecl map[string]*syntax.TypeDecl, structFile map[string]*syntax.File, events map[string]bool, sink gone.Sink) ([]gone.Output, error) {
+func generateEvents(comps *components, events map[string]bool, sink gone.Sink) ([]gone.Output, error) {
 	names := make([]string, 0, len(events))
 	for name := range events {
 		names = append(names, name)
@@ -105,7 +95,7 @@ func generateEvents(structDecl map[string]*syntax.TypeDecl, structFile map[strin
 	slices.Sort(names)
 	var outputs []gone.Output
 	for _, name := range names {
-		td, file := structDecl[name], structFile[name]
+		td, file := comps.decl[name], comps.file[name]
 		alias, ok := gone.CodeAlias(file, runtimePath, runtimeName)
 		if !ok {
 			sink.Errorf(td.Pos(), "ecs: event %s: add import %q", name, runtimePath)

@@ -5,6 +5,7 @@
 package gone
 
 import (
+	"strings"
 	"testing"
 
 	"cmd/compile/internal/syntax"
@@ -65,6 +66,26 @@ func TestParseGeneratedPinsLines(t *testing.T) {
 	lit := decls[1].(*syntax.ConstDecl).Values.(*syntax.BasicLit)
 	if want := "`one\n//line not.gone:1\nthree`"; lit.Value != want {
 		t.Errorf("raw string = %q, want %q", lit.Value, want)
+	}
+}
+
+// Line names the source line that a //line directive of the source gives,
+// as LineCol does, not the line in the file on disk (R100).
+func TestLineOfDirective(t *testing.T) {
+	f := mustParse(t, "package p\n\n//line x.y:70\nvar A int\n")
+	var b strings.Builder
+	Line(&b, f.DeclList[0].Pos())
+	if want := "//line x.y:70\n"; b.String() != want {
+		t.Errorf("Line wrote %q, want %q", b.String(), want)
+	}
+}
+
+func TestTypeString(t *testing.T) {
+	const src = "[len([2]int{1, 2})]struct{ A int }"
+	f := mustParse(t, "package p\n\ntype T "+src+"\n")
+	got := TypeString(f.DeclList[0].(*syntax.TypeDecl).Type)
+	if strings.Contains(got, "…") || !strings.Contains(got, "1, 2") {
+		t.Errorf("TypeString = %q, want %q", got, src)
 	}
 }
 

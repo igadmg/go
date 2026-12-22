@@ -23,6 +23,7 @@
 //	gone run [go run arguments]
 //	gone clean
 //	gone list
+//	gone overlay [packages]
 //
 // A package with .gone files is materialized with the compiler flag
 // -gone-materialize; the artifact is cached under $GOCACHE/gone (or
@@ -76,7 +77,7 @@ func main() {
 	case "list":
 		err = d.list()
 	case "overlay":
-		err = d.overlay(os.Args[2:])
+		err = d.overlay(args)
 	case "help", "-h", "-help", "--help":
 		usage()
 		return

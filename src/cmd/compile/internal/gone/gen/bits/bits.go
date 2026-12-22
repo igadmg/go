@@ -59,16 +59,15 @@ func (*Generator) Modes() gone.Mode { return gone.ModeSyntax }
 
 func (*Generator) Applicable([]*syntax.File) bool { return false }
 
-
 func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, error) {
 	var outputs []gone.Output
-	names := packageNames(ctx.Files)
+	names, methods := gone.TopLevelNames(ctx.Files), gone.MethodKeys(ctx.Files)
 	generated := make(map[string]string) // generated constant -> Type.Field
 	for _, spec := range ctx.Specs {
 		if spec == nil || spec.Kind != syntax.GoneBits || spec.Bits == nil || spec.File == nil {
 			continue
 		}
-		if !checkNames(spec, names, generated, sink) {
+		if !checkNames(spec, names, methods, generated, sink) {
 			continue
 		}
 		src := Render(spec)
@@ -145,7 +144,7 @@ func Render(spec *gone.Spec) string {
 		gone.Line(&b, f.Pos)
 		switch f.Kind {
 		case gone.BitsBool:
-			fmt.Fprintf(&b, "func (x %s) Get%s() bool { return %s&%s != 0 }\n\n", typ, f.Name, word, mask)
+			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s&%s != 0 }\n\n", typ, f.Name, ft, word, mask)
 		case gone.BitsSigned:
 			fmt.Fprintf(&b, "func (x %s) Get%s() %s { return %s }\n\n", typ, f.Name, ft, signed)
 		case gone.BitsUnchecked:
@@ -159,8 +158,8 @@ func Render(spec *gone.Spec) string {
 
 		gone.Line(&b, f.Pos)
 		if f.Kind == gone.BitsBool {
-			fmt.Fprintf(&b, "func (x %s) Set%s(v bool) %s {\n\tif v {\n\t\t%s |= %s\n\t} else {\n\t\t%s &^= %s\n\t}\n\treturn x\n}\n\n",
-				typ, f.Name, typ, word, mask, word, mask)
+			fmt.Fprintf(&b, "func (x %s) Set%s(v %s) %s {\n\tif v {\n\t\t%s |= %s\n\t} else {\n\t\t%s &^= %s\n\t}\n\treturn x\n}\n\n",
+				typ, f.Name, ft, typ, word, mask, word, mask)
 		} else {
 			fmt.Fprintf(&b, "func (x %s) Set%s(v %s) %s {\n\t%s = %s&^%s | (%s(v)<<%s)&%s\n\treturn x\n}\n\n",
 				typ, f.Name, ft, typ, word, word, mask, wordType, shift, mask)
@@ -176,74 +175,11 @@ func constNames(typ, field string) (bits, shift, mask string) {
 	return c + "Bits", c + "Shift", c + "Mask"
 }
 
-// pkgNames are the names a package declares: top-level names, and the
-// methods declared on each type.
-type pkgNames struct {
-	top     map[string]bool
-	methods map[string]map[string]bool // receiver base type -> method names
-}
-
-func packageNames(files []*syntax.File) pkgNames {
-	n := pkgNames{top: make(map[string]bool), methods: make(map[string]map[string]bool)}
-	for _, f := range files {
-		if f == nil {
-			continue
-		}
-		for _, d := range f.DeclList {
-			switch d := d.(type) {
-			case *syntax.FuncDecl:
-				if d.Recv == nil {
-					n.top[d.Name.Value] = true
-					continue
-				}
-				if recv := recvBase(d.Recv.Type); recv != "" {
-					if n.methods[recv] == nil {
-						n.methods[recv] = make(map[string]bool)
-					}
-					n.methods[recv][d.Name.Value] = true
-				}
-			case *syntax.TypeDecl:
-				n.top[d.Name.Value] = true
-			case *syntax.VarDecl:
-				for _, name := range d.NameList {
-					n.top[name.Value] = true
-				}
-			case *syntax.ConstDecl:
-				for _, name := range d.NameList {
-					n.top[name.Value] = true
-				}
-			}
-		}
-	}
-	return n
-}
-
-// recvBase returns the name of the receiver's base type: T of *T or T[P].
-func recvBase(t syntax.Expr) string {
-	for {
-		switch x := t.(type) {
-		case *syntax.ParenExpr:
-			t = x.X
-		case *syntax.Operation:
-			if x.Y != nil {
-				return ""
-			}
-			t = x.X
-		case *syntax.IndexExpr:
-			t = x.X
-		case *syntax.Name:
-			return x.Value
-		default:
-			return ""
-		}
-	}
-}
-
 // checkNames reports the generated names of spec that are taken: by a
 // name of the package, a method of the type, or a constant generated for
 // another field (A_B.C and A.B_C). It records the constants of spec and
 // reports whether all names are free.
-func checkNames(spec *gone.Spec, names pkgNames, generated map[string]string, sink gone.Sink) bool {
+func checkNames(spec *gone.Spec, names, methods map[string]bool, generated map[string]string, sink gone.Sink) bool {
 	typ := spec.Name()
 	ok := true
 	clash := func(f gone.BitField, name, with string) {
@@ -258,7 +194,7 @@ func checkNames(spec *gone.Spec, names pkgNames, generated map[string]string, si
 		}
 		bits, shift, mask := constNames(typ, f.Name)
 		for _, c := range []string{bits, shift, mask} {
-			if names.top[c] {
+			if names[c] {
 				clash(f, c, "a declaration of the package")
 				break
 			}
@@ -269,7 +205,7 @@ func checkNames(spec *gone.Spec, names pkgNames, generated map[string]string, si
 			generated[c] = typ + "." + f.Name
 		}
 		for _, m := range []string{"Get" + f.Name, "Set" + f.Name} {
-			if names.methods[typ][m] {
+			if methods[typ+"."+m] {
 				clash(f, m, "a method of "+typ)
 			}
 		}

@@ -64,6 +64,39 @@ func ParseECSTagLit(lit *syntax.BasicLit) ECSTag {
 	return ParseECSTag(tag)
 }
 
+// withECSTag returns the struct tag lit with value as its ecs key, first: a
+// tag may repeat a key, and the first one counts.
+func withECSTag(lit *syntax.BasicLit, value string) string {
+	out := "ecs:" + strconv.Quote(value)
+	if lit == nil {
+		return out
+	}
+	tag, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return out
+	}
+	for rest := strings.TrimSpace(tag); rest != ""; rest = strings.TrimSpace(rest) {
+		key, after, ok := strings.Cut(rest, ":")
+		quoted, err := strconv.QuotedPrefix(after)
+		if !ok || err != nil {
+			break // not a tag of keys: reflect reads no further either
+		}
+		if key != "ecs" {
+			out += " " + key + ":" + quoted
+		}
+		rest = after[len(quoted):]
+	}
+	return out
+}
+
+// quoteTag writes a struct tag as people do, in backquotes if it can.
+func quoteTag(tag string) string {
+	if strconv.CanBackquote(tag) {
+		return "`" + tag + "`"
+	}
+	return strconv.Quote(tag)
+}
+
 // Kind returns the name of the first option: the kind of an ecs.MetaTag.
 func (t ECSTag) Kind() string {
 	if len(t.Options) == 0 {

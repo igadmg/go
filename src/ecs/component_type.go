@@ -33,9 +33,6 @@ func RegisterComponents(p *Package, types []*TypeId) {
 		if t == nil || t.Name == "" || t.Id != 0 {
 			continue
 		}
-		if nextComponentID>>PkgIdMaskShift != 0 {
-			panic("ecs: component type id space exhausted")
-		}
 		t.Id = nextComponentID
 		nextComponentID++
 		componentTypes = append(componentTypes, t)
@@ -47,7 +44,7 @@ func RegisterComponents(p *Package, types []*TypeId) {
 
 // IsComponentType reports whether id is the id of a component type.
 func IsComponentType(id TypeT) bool {
-	return id >= ComponentTypeBase && id>>PkgIdMaskShift == 0
+	return id >= ComponentTypeBase && id != InvalidType
 }
 
 // componentTypeAt returns the registered component type of id, or nil.

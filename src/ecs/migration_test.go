@@ -39,7 +39,7 @@ func TestDecodeMigrated(t *testing.T) {
 	saved := Schema{Format: SchemaFormat, Types: map[string]TypeSchema{
 		name: {Name: name, Kind: KindComponent, Version: 1},
 	}}
-	prev := setLoadSchema(&saved)
+	prev := setLoadSchema(newLoadSchemas(saved))
 	defer setLoadSchema(prev)
 
 	var out []string
@@ -67,12 +67,38 @@ func TestDecodeMigratedNeedsMigration(t *testing.T) {
 	saved := Schema{Format: SchemaFormat, Types: map[string]TypeSchema{
 		name: {Name: name, Kind: KindComponent, Version: 1},
 	}}
-	prev := setLoadSchema(&saved)
+	prev := setLoadSchema(newLoadSchemas(saved))
 	defer setLoadSchema(prev)
 
 	var out []string
 	err := DecodeMigrated(gobex.NewDecoder(&buf), name, &out)
 	if _, ok := err.(*MigrationNeeded); !ok {
 		t.Fatalf("error = %v, want MigrationNeeded", err)
+	}
+}
+
+type nopDecoder struct{}
+
+func (nopDecoder) Decode(any) error { return nil }
+
+// A component section does not build the schema of the program again: that
+// made Load quadratic in the number of types (R90).
+func TestDecodeMigratedUsesOneSchema(t *testing.T) {
+	const name = "ecs.test/mig.Same"
+	RegisterPackage("ecs.test/migsame", []*TypeId{{Name: name, Version: 1}},
+		[]*TypeDesc{{Name: name, Kind: KindComponent, Version: 1}})
+	saved := Schema{Format: SchemaFormat, Types: map[string]TypeSchema{
+		name: {Name: name, Kind: KindComponent, Version: 1},
+	}}
+	defer setLoadSchema(setLoadSchema(newLoadSchemas(saved)))
+
+	var into []string
+	n := testing.AllocsPerRun(10, func() {
+		if err := DecodeMigrated(nopDecoder{}, name, &into); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if n != 0 {
+		t.Errorf("DecodeMigrated makes %v allocations, want 0", n)
 	}
 }

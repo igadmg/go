@@ -14,7 +14,6 @@ package main
 // source tree keeps only what the user wrote.
 
 import (
-	"bytes"
 	"cmd/internal/objabi"
 	"encoding/json"
 	"fmt"
@@ -106,8 +105,8 @@ func (d *driver) writeChanged(name string, f outputFile, sum string, old []byte,
 	if exists && hashBytes(old) == sum {
 		return nil
 	}
-	if err := writeAtomic(name, []byte(f.Content)); err != nil {
-		return fmt.Errorf("writing %s: %v", name, err)
+	if err := writeFile(name, []byte(f.Content)); err != nil {
+		return err
 	}
 	d.runListStale = true
 	d.changes++
@@ -223,18 +222,5 @@ func writeOverlayFile(name string, replace map[string]string) error {
 	if err != nil {
 		return err
 	}
-	return writeIfChanged(name, append(data, '\n'))
-}
-
-// writeIfChanged writes data to name unless name has it already. A file of
-// the cache that several runs share keeps its mtime then, and the fast path
-// of the other runs works on (R58).
-func writeIfChanged(name string, data []byte) error {
-	if old, err := os.ReadFile(name); err == nil && bytes.Equal(old, data) {
-		return nil
-	}
-	if err := writeAtomic(name, data); err != nil {
-		return fmt.Errorf("writing %s: %v", name, err)
-	}
-	return nil
+	return writeFile(name, append(data, '\n'))
 }

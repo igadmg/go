@@ -7,7 +7,7 @@ package ecs
 // Inheritance of entities and components (D35, doc/11.inheritance.md).
 //
 // A component embeds another component by value; an entity embeds one base
-// entity of the same package. A subclass entity has all fields of its base;
+// entity, of its package or another (inherit_import.go). A subclass entity has all fields of its base;
 // a field of the same name overrides a virtual or abstract field of the
 // base with the same component or a subclass of it. The storage of a
 // subclass keeps the overriding type in the column, and the embedded base
@@ -40,109 +40,12 @@ type ancestor struct {
 	prefix string
 }
 
-// superRef is a component embedded, directly or not, in another one, with
-// the selector path to it (".SubView.ScreenView").
-type superRef struct {
-	key  string
-	path string
-}
-
-// componentSupers returns, for every local struct, the components it embeds
-// by value, transitively. The embeddings of an imported struct come from
-// imported (export data); it may return nil when that is not available.
-func componentSupers(decls map[string]*syntax.TypeDecl, files map[string]*syntax.File, imported func(key string) []superRef) map[string][]superRef {
-	out := make(map[string][]superRef)
-	var visit func(name string, visiting map[string]bool) []superRef
-	visit = func(name string, visiting map[string]bool) []superRef {
-		if refs, ok := out[name]; ok {
-			return refs
-		}
-		td := decls[name]
-		if td == nil || visiting[name] {
-			return nil
-		}
-		visiting[name] = true
-		defer delete(visiting, name)
-		st, _ := td.Type.(*syntax.StructType)
-		var refs []superRef
-		if st != nil {
-			for _, f := range st.FieldList {
-				if f == nil || f.Name != nil {
-					continue
-				}
-				switch t := f.Type.(type) {
-				case *syntax.Name:
-					refs = append(refs, superRef{key: t.Value, path: "." + t.Value})
-					for _, r := range visit(t.Value, visiting) {
-						refs = append(refs, superRef{key: r.key, path: "." + t.Value + r.path})
-					}
-				case *syntax.SelectorExpr:
-					if pkg, ok := t.X.(*syntax.Name); ok && t.Sel != nil {
-						key := importKey(files[name], pkg.Value, t.Sel.Value)
-						refs = append(refs, superRef{key: key, path: "." + t.Sel.Value})
-						for _, r := range imported(key) {
-							refs = append(refs, superRef{key: r.key, path: "." + t.Sel.Value + r.path})
-						}
-					}
-				}
-			}
-		}
-		out[name] = refs
-		return refs
-	}
-	for name := range decls {
-		visit(name, map[string]bool{})
-	}
-	return out
-}
-
-// superPath reports whether component sub is sup or embeds it, and the
-// selector path from a sub value to the embedded sup.
-func superPath(supers map[string][]superRef, sub, sup string) (string, bool) {
-	if sub == sup {
-		return "", true
-	}
-	for _, r := range supers[sub] {
-		if r.key == sup {
-			return r.path, true
-		}
-	}
-	return "", false
-}
-
 // ownEntity is an entity before flattening: its own named fields and the
 // base it embeds.
 type ownEntity struct {
 	fields []entityField
 	base   string
 	ext    *entityMeta // a base entity of another package
-}
-
-// isRuntimeMarker reports an embedded ecs.MetaTag/ecs.Archetype/ecs.Query:
-// lowering adds them, and a package migrating from the annotated form may
-// have written them itself.
-func isRuntimeMarker(t syntax.Expr) bool {
-	var name string
-	switch t := t.(type) {
-	case *syntax.Name:
-		name = t.Value
-	case *syntax.SelectorExpr:
-		if t.Sel != nil {
-			name = t.Sel.Value
-		}
-	}
-	return name == "MetaTag" || name == "Archetype" || name == "Query"
-}
-
-// isMetaTag reports an embedded ecs.MetaTag (or MetaTag, dot-imported).
-func isMetaTag(t syntax.Expr) bool {
-	switch t := t.(type) {
-	case *syntax.Name:
-		return t.Value == "MetaTag"
-	case *syntax.SelectorExpr:
-		return t.Sel != nil && t.Sel.Value == "MetaTag"
-	}
-	return false
 }
 
 // checkEmbedded validates the embedded fields of an entity: runtime markers
@@ -152,7 +55,7 @@ func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, ext *importedTy
 	var bases []string
 	local, imported := "", (*entityMeta)(nil)
 	for _, f := range spec.Struct.FieldList {
-		if f == nil || f.Name != nil || isRuntimeMarker(f.Type) {
+		if f == nil || f.Name != nil || gone.RuntimeMarker(spec.File, f.Type) != "" {
 			continue
 		}
 		switch t := f.Type.(type) {
@@ -188,7 +91,7 @@ func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, ext *importedTy
 
 // flattenEntity sets em.fields to the fields of em's base followed by its
 // own new fields, applying overrides, and reports the rules of D35 §2.
-func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[string][]superRef, sink gone.Sink) {
+func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, comps *components, sink gone.Sink) {
 	var fields []entityField
 	index := map[string]int{}
 	if base != nil {
@@ -217,8 +120,8 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 				sink.Errorf(em.pos(), "ecs: entity %s field %s overrides non-virtual %s.%s (mark it ecs:\"virtual\" or ecs:\"abstract\") (D35)", em.name, o.name, base.name, o.name)
 				continue
 			}
-			if _, ok := superPath(supers, o.key, bf.key); !ok || !o.pointer || !bf.pointer {
-				sink.Errorf(em.pos(), "ecs: entity %s field %s: %s does not embed %s, cannot override %s.%s (D35)", em.name, o.name, fieldTypeString(o.expr, o.pointer), fieldTypeString(bf.expr, bf.pointer), base.name, o.name)
+			if _, ok := comps.superPath(o.key, bf.key); !ok {
+				sink.Errorf(em.pos(), "ecs: entity %s field %s: %s does not embed %s in one place, cannot override %s.%s (D35)", em.name, o.name, "*"+o.expr, "*"+bf.expr, base.name, o.name)
 				continue
 			}
 			o.overridable = true
@@ -240,6 +143,40 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, supers map[s
 	}
 }
 
+// checkOneComponent reports two fields of em with one component (D107). An
+// entity has one component of a type: queries, saves and accessors find it by
+// the type, and two fields were pointers to the same data.
+func checkOneComponent(em, base *entityMeta, sink gone.Sink) {
+	// clash reports whether the fields a and b of m stay of one component: a
+	// subclass of an abstract entity may still override one of them.
+	clash := func(m *entityMeta, a, b *entityField) bool {
+		abstract := m.abstract || hasAbstractField(m)
+		return a.key == b.key && !(abstract && (a.overridable || b.overridable))
+	}
+	first := map[string]int{}
+	for i := range em.fields {
+		b := &em.fields[i]
+		j, ok := first[b.key]
+		if !ok {
+			first[b.key] = i
+			continue
+		}
+		a := &em.fields[j]
+		if !clash(em, a, b) {
+			continue
+		}
+		// Both of the base: reported there, if it is of this package.
+		if base != nil && !base.imported && j < len(base.fields) && i < len(base.fields) && clash(base, &base.fields[j], &base.fields[i]) {
+			continue
+		}
+		pos := b.pos
+		if base != nil && i < len(base.fields) {
+			pos = em.pos()
+		}
+		sink.Errorf(pos, "ecs: entity %s: fields %s and %s are both *%s; an entity has one component of a type: declare another one for one of them, type T struct{ %s }", em.name, a.name, b.name, a.expr, a.expr)
+	}
+}
+
 func prefixed(chain []ancestor, prefix string) []ancestor {
 	out := make([]ancestor, len(chain))
 	for i, a := range chain {
@@ -258,30 +195,49 @@ func storeType(em *entityMeta) string {
 	return "*" + gone.StorageTypeName(em.name)
 }
 
-// renderBaseAssignments writes, into the body of entityAt, what fills the
-// embedded bases of e: the overridden fields, which point into the embedded
-// part of the overriding component.
-// renderEntityAtFields writes the body of entityAt for a derived entity:
-// its components, then the pointers along the base chain
-// (renderBaseAssignments), field by field.
-func renderEntityAtFields(b *strings.Builder, em *entityMeta, supers map[string][]superRef, name string) {
-	b.WriteString("\te := " + name + "{}\n\te.Id = id\n")
+// renderEntity writes the statements that return the entity em with the id
+// id of its storage s, and after it the text more. A base entity is one
+// composite literal: built field by field, the value goes through a stack
+// temporary whose copy-out reads the fresh 8-byte stores with 16-byte loads (a
+// store-forwarding stall on every entity of Enum). A derived one gets its
+// components, then the pointers along the base chain (renderBaseAssignments).
+func renderEntity(b *strings.Builder, em *entityMeta, alias string, comps *components, more string) {
+	if len(em.chain) == 0 {
+		if len(em.components) > 0 {
+			b.WriteString("\tloc := s.Loc(id)\n")
+		}
+		fmt.Fprintf(b, "\treturn %s{\n\t\tArchetype: %s.Archetype{Id: id},\n", em.name, alias)
+		for _, f := range em.fields {
+			fmt.Fprintf(b, "\t\t%s: s.%s.At(loc),\n", f.name, f.storage)
+		}
+		b.WriteString("\t}" + more + "\n")
+		return
+	}
+	b.WriteString("\te := " + em.name + "{}\n\te.Id = id\n")
 	if len(em.components) > 0 {
 		b.WriteString("\tloc := s.Loc(id)\n")
 		for _, f := range em.fields {
-			if f.component && f.pointer {
-				fmt.Fprintf(b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
-			}
+			fmt.Fprintf(b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
 		}
 	}
-	renderBaseAssignments(b, em, supers)
-	b.WriteString("\treturn e\n}\n\n")
+	renderBaseAssignments(b, em, comps)
+	b.WriteString("\treturn e" + more + "\n")
 }
 
-func renderBaseAssignments(b *strings.Builder, em *entityMeta, supers map[string][]superRef) {
+// renderLoad writes the statements that return the entity em with the id id
+// of its storage s and true, or false if id is not current.
+func renderLoad(b *strings.Builder, em *entityMeta, alias string, comps *components) {
+	fmt.Fprintf(b, "\tif !s.BaseStorage.IsCurrent(id) {\n\t\treturn %s{}, false\n\t}\n", em.name)
+	renderEntity(b, em, alias, comps, ", true")
+}
+
+// renderBaseAssignments writes, into the body of entityAt, what fills the
+// embedded bases of e: the overridden fields, which point into the embedded
+// part of the overriding component.
+func renderBaseAssignments(b *strings.Builder, em *entityMeta, comps *components) {
 	for _, f := range em.fields {
 		for _, d := range f.decls[1:] {
-			if path, _ := superPath(supers, f.decls[0].key, d.key); path != "" {
+			if path, _ := comps.superPath(f.decls[0].key, d.key); path != "" {
 				fmt.Fprintf(b, "\te%s.%s = &e.%s%s\n", d.prefix, f.name, f.name, path)
 			} else {
 				fmt.Fprintf(b, "\te%s.%s = e.%s\n", d.prefix, f.name, f.name)
@@ -324,7 +280,7 @@ func renderStorageAs(b *strings.Builder, em *entityMeta, alias string) {
 // GONE now: ecs.Ref[T]. The generated entity supplies EcsLoad/EcsRelease/
 // EcsHeldBy, and the storage is resolved through the dense (world, type)
 // table on every Get.
-func renderRef(b *strings.Builder, em *entityMeta, alias string) {
+func renderRef(b *strings.Builder, em *entityMeta, alias string, comps *components) {
 	name := em.name
 	store := storeType(em)
 	iface := em.info.HasStorageInterface()
@@ -346,7 +302,10 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 		fmt.Fprintf(b, "\treturn s.As%s(id)\n}\n\n", name)
 	} else {
 		fmt.Fprintf(b, "\tswitch s := %s.StorageFor(id.GetWorld(), id.GetType()).(type) {\n", alias)
-		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.load(id)\n", store)
+		// The body of load once more: every Load of a ref comes here, and a
+		// call would pass the entity by value through one more frame (E8).
+		fmt.Fprintf(b, "\tcase %s:\n", store)
+		renderLoad(b, em, alias, comps)
 		fmt.Fprintf(b, "\tcase %s:\n\t\treturn s.As%s(id)\n\t}\n", ifaceName, name)
 		b.WriteString("\treturn " + name + "{}, false\n}\n\n")
 	}
@@ -367,11 +326,11 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string) {
 
 // renderAbstract writes what an abstract entity has: no storage, only the
 // storage interface its subclasses implement.
-func renderAbstract(em *entityMeta, alias string) string {
+func renderAbstract(em *entityMeta, alias string, comps *components) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "package %s\n\n", packageName(em.spec))
 	gone.Line(&b, em.spec.Pos())
 	renderStorageInterface(&b, em, alias)
-	renderRef(&b, em, alias)
+	renderRef(&b, em, alias, comps)
 	return b.String()
 }

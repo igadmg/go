@@ -45,10 +45,11 @@ type View struct {
 	Draw func() ` + "`ecs:\"transient\" gog:\"new\"`" + `
 }
 ` + ecsEntity("Unit", "\tView *View `gog:\"new\"`")
-	pkg := check(t, src)
-	if _, err := generatePackage(&toolsPackage{Name: pkg.Name(), Types: pkg}, collectEntities(pkg)); err != nil {
-		t.Fatalf("transient parameter of an entity: %v", err)
-	}
+	wantError(t, src, "Unit.View: gog new: draw is a parameter, but the member is transient")
+
+	// The user's pass binds it, or a subclass of an abstract entity.
+	generate(t, src+"func (Unit) InitTransient(rs ecs.ReentrySet) {}\n")
+	generate(t, strings.Replace(src, "UnitStorage", "Other", -1))
 }
 
 func TestTransientOwnedRef(t *testing.T) {

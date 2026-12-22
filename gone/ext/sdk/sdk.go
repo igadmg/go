@@ -77,6 +77,7 @@ type Package struct {
 	Types     *types.Package
 	TypesInfo *types.Info
 	Syntax    []*ast.File
+	Fset      *token.FileSet // of the positions in Syntax and Types
 
 	// Errors are the type errors of the declarations. Names that are not
 	// generated yet are among them; Main prints them when a generator fails.
@@ -85,9 +86,9 @@ type Package struct {
 
 // File is one generated output file.
 type File struct {
-	Package string // import path
-	Name    string // base name, must end in .go
-	Content string
+	Package string `json:"package"` // import path
+	Name    string `json:"name"`    // base name, must end in .go
+	Content string `json:"content"`
 
 	// Generator is the name of the generator that made the file. Main
 	// sets it: a tool that runs several generators (Main with more than
@@ -120,7 +121,7 @@ func Main(gens ...Generator) {
 		*overlay = os.Getenv("GONE_OVERLAY")
 	}
 
-	ctx, err := loadRun(*root, *overlay, splitPatterns(*patterns), os.Getenv(ListEnv))
+	ctx, err := load(*root, *overlay, splitPatterns(*patterns), os.Getenv(ListEnv))
 	if err != nil {
 		fatal(err)
 	}
@@ -145,11 +146,11 @@ func run(ctx *Context, gens []Generator) ([]File, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", g.Name(), withTypeErrors(err, ctx.Packages))
 		}
-		prefix := LocalPrefix(g.Name())
+		prefix := localPrefix(g.Name())
 		for i := range gfiles {
 			// The locals of generated functions shadow no name of the
 			// package (D70).
-			src, err := PrefixFileLocals(gfiles[i].Content, prefix)
+			src, err := prefixFileLocals(gfiles[i].Content, prefix)
 			if err != nil {
 				err = fmt.Errorf("%s: %s: %v", gfiles[i].Package, gfiles[i].Name, err)
 				if strings.Contains(gfiles[i].Content, invalidType) {
@@ -204,17 +205,12 @@ func withTypeErrors(err error, pkgs []*Package) error {
 // ListEnv names the file in which the driver passes the output of
 // `go list -e -json -export -deps` for the patterns of the run. The
 // generators of one round share it instead of each running go list (plan 04,
-// E6). Without it, as for a generator run by hand, Load runs go list itself.
+// E6). Without it, as for a generator run by hand, load runs go list itself.
 const ListEnv = "GONE_LIST"
 
-// Load builds the package graph for the driver's patterns.
-func Load(root, overlay string, patterns []string) (*Context, error) {
-	return loadRun(root, overlay, patterns, "")
-}
-
-// loadRun is Load that takes the go list output from the file listFile when
-// it is not empty.
-func loadRun(root, overlay string, patterns []string, listFile string) (*Context, error) {
+// load builds the package graph for the driver's patterns. It takes the go
+// list output from the file listFile when it is not empty.
+func load(root, overlay string, patterns []string, listFile string) (*Context, error) {
 	ov, err := readOverlay(overlay)
 	if err != nil {
 		return nil, err
@@ -417,9 +413,6 @@ func readOverlay(name string) (*overlayFile, error) {
 
 // checkPackage parses the selected files and type-checks the package.
 func checkPackage(fset *token.FileSet, imp types.Importer, p *listPackage, replace, gone map[string]string) (*Package, error) {
-	if len(p.CgoFiles) > 0 {
-		return nil, fmt.Errorf("%s: cgo packages are not supported by gone.ext", p.ImportPath)
-	}
 	var files []*ast.File
 	for _, name := range p.GoFiles {
 		path := name
@@ -497,6 +490,7 @@ func checkPackage(fset *token.FileSet, imp types.Importer, p *listPackage, repla
 		Types:     pkg,
 		TypesInfo: info,
 		Syntax:    files,
+		Fset:      fset,
 		Errors:    typeErrors,
 	}, nil
 }
@@ -534,22 +528,58 @@ func envWithOverlay(overlay string) []string {
 			continue
 		}
 		var flags []string
-		for _, f := range strings.Fields(strings.TrimPrefix(kv, "GOFLAGS=")) {
-			if strings.HasPrefix(f, "-overlay=") || f == "-overlay" {
+		for _, f := range splitFlags(strings.TrimPrefix(kv, "GOFLAGS=")) {
+			if name, _, _ := strings.Cut(strings.Trim(f, `'"`), "="); name == "-overlay" || name == "--overlay" {
 				continue
 			}
 			flags = append(flags, f)
 		}
 		if overlay != "" {
-			flags = append(flags, "-overlay="+overlay)
+			flags = append(flags, quoteFlag("-overlay="+overlay))
 		}
 		env[i] = "GOFLAGS=" + strings.Join(flags, " ")
 		return env
 	}
 	if overlay != "" {
-		env = append(env, "GOFLAGS=-overlay="+overlay)
+		env = append(env, "GOFLAGS="+quoteFlag("-overlay="+overlay))
 	}
 	return env
+}
+
+const flagSpace = " \t\r\n"
+
+// splitFlags splits GOFLAGS as the go command does: a flag with a space in it
+// is in quotes, which it keeps here.
+func splitFlags(s string) []string {
+	var out []string
+	for {
+		s = strings.TrimLeft(s, flagSpace)
+		if s == "" {
+			return out
+		}
+		n := strings.IndexAny(s, flagSpace)
+		if s[0] == '\'' || s[0] == '"' {
+			if n = strings.IndexByte(s[1:], s[0]); n >= 0 {
+				n += 2
+			}
+		}
+		if n < 0 {
+			n = len(s)
+		}
+		out = append(out, s[:n])
+		s = s[n:]
+	}
+}
+
+// quoteFlag quotes a flag for GOFLAGS if it has a space.
+func quoteFlag(f string) string {
+	if !strings.ContainsAny(f, flagSpace) {
+		return f
+	}
+	if strings.Contains(f, "'") {
+		return `"` + f + `"`
+	}
+	return "'" + f + "'"
 }
 
 func splitPatterns(s string) []string {
@@ -566,7 +596,3 @@ func fatal(err error) {
 	fmt.Fprintf(os.Stderr, "%s: %v\n", os.Args[0], err)
 	os.Exit(1)
 }
-
-// GOROOT reports the toolchain the driver must use. It is exposed so a
-// generator can report a helpful error when it was built with the wrong Go.
-func GOROOT() string { return runtime.GOROOT() }

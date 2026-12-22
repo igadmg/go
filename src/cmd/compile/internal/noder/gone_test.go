@@ -88,14 +88,17 @@ type E entity {
 `
 	for _, tc := range []struct {
 		name   string
+		src    string
 		errors int // reported once lowering has started
 		want   bool
 	}{
-		{"clean", 0, true},
-		{"errors", 1, false},
+		{"clean", src, 0, true},
+		{"errors", src, 1, false},
+		{"plain clean", "package p\n\nvar X void\n", 0, true},
+		{"plain errors", "package p\n\nvar X void\n", 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, err := syntax.Parse(syntax.NewFileBase("p.gone"), strings.NewReader(src), nil, nil, syntax.CheckBranches|syntax.Gone)
+			f, err := syntax.Parse(syntax.NewFileBase("p.gone"), strings.NewReader(tc.src), nil, nil, syntax.CheckBranches|syntax.Gone)
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
@@ -120,6 +123,21 @@ type E entity {
 			// the type check reports them.
 			if done != tc.want {
 				t.Errorf("compile ended after the view = %v, want %v", done, tc.want)
+			}
+
+			// A plain package is dumped like any other (R97).
+			base.Flag.GoneMaterialize = ""
+			dump := t.TempDir()
+			base.Flag.GoneDumpGen = dump
+			f, err = syntax.Parse(syntax.NewFileBase("p.gone"), strings.NewReader(tc.src), nil, nil, syntax.CheckBranches|syntax.Gone)
+			if err != nil {
+				t.Fatalf("parse: %v", err)
+			}
+			calls = 0
+			goneProcess(new(posMap), []*noder{{file: f}})
+			base.Flag.GoneDumpGen = ""
+			if files, _ := filepath.Glob(filepath.Join(dump, "*")); len(files) == 0 {
+				t.Error("-gone-dump-gen wrote nothing")
 			}
 		})
 	}

@@ -135,6 +135,14 @@ var filemap = map[string]action{
 		renameSelectorExprs(f, "syntax.Name->ast.Ident", "rhs.Value->rhs.Name")
 		renameSelectors(f, "Trace->_Trace")
 	},
+	"gone_overload.go": func(f *ast.File) { // GONE-HOOK: generate operator overloading
+		insertImportPath(f, `"go/token"`)
+		renameImportPath(f, `"cmd/compile/internal/syntax"->"go/ast"`)
+		renameSelectorExprs(f, "syntax.Name->ast.Ident", "syntax.Operator->token.Token", "syntax.Operation->ast.UnaryExpr", "e.Value->e.Name", "x.Value->x.Name") // must happen before renaming identifiers
+		renameIdents(f, "syntax->ast", "poser->positioner")
+		renameSelectors(f, "ArgList->Args")
+		fixSelValue(f)
+	},
 	"errors_test.go":  func(f *ast.File) { renameIdents(f, "nopos->noposn") },
 	"errsupport.go":   nil,
 	"gccgosizes.go":   nil,

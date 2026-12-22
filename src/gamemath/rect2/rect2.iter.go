@@ -7,7 +7,6 @@ package rect2
 
 import (
 	"iter"
-	"math/rand/v2"
 
 	"gamemath/vector2"
 )
@@ -21,11 +20,5 @@ func (r Of[T]) EachUnitCell() iter.Seq[vector2.Of[T]] {
 				}
 			}
 		}
-	}
-}
-
-func (r Of[T]) EachRandomGrid(rnd *rand.Rand) iter.Seq[vector2.Of[T]] {
-	return func(yield func(vector2.Of[T]) bool) {
-
 	}
 }

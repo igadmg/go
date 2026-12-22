@@ -51,7 +51,6 @@ func (*Generator) Name() string { return "lazy" }
 
 func (*Generator) Modes() gone.Mode { return gone.ModeAnnotation }
 
-
 func (*Generator) Applicable(files []*syntax.File) bool {
 	for _, f := range files {
 		if !isGoneFile(f) {
@@ -91,7 +90,7 @@ func (*Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, er
 				continue
 			}
 
-			returns, ok := resultTypes(ctx, fd)
+			returns, ok := resultTypes(fd)
 			if !ok || len(returns) == 0 || len(returns) > 2 {
 				errf(sink, fd.Pos(), "lazy: %s must return one or two values", fd.Name.Value)
 				continue
@@ -337,14 +336,14 @@ func render(lt *lazyType, alias string) (string, error) {
 	return b.String(), nil
 }
 
-func resultTypes(_ *gone.Context, fd *syntax.FuncDecl) ([]string, bool) {
+func resultTypes(fd *syntax.FuncDecl) ([]string, bool) {
 	if fd.Type == nil {
 		return nil, false
 	}
 	var out []string
 	for _, f := range fd.Type.ResultList {
 		if f.Type != nil {
-			out = append(out, syntax.String(f.Type))
+			out = append(out, gone.TypeString(f.Type))
 		}
 	}
 	return out, true
@@ -387,7 +386,7 @@ func tags(doc string) (set, ref bool) {
 }
 
 func receiver(e syntax.Expr) (base, recv string, ok bool) {
-	recv = syntax.String(e)
+	recv = gone.TypeString(e)
 	switch t := e.(type) {
 	case *syntax.Name:
 		return t.Value, recv, true

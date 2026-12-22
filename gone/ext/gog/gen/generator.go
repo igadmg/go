@@ -30,9 +30,11 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"slices"
 	"sort"
 	"strings"
 
+	"gone.ext/internal/codegen"
 	"gone.ext/sdk"
 )
 
@@ -54,7 +56,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
 		}
 		if err := checkWorlds(pkg.Types); err != nil {
-			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
+			return nil, codegen.PackageError(pkg.PkgPath, pkg.Fset, err)
 		}
 		// A package without entities may still have components that entities
 		// of other packages use (ui.LayoutComponent); generatePackage returns
@@ -67,7 +69,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 			Syntax:    pkg.Syntax,
 		}, entities)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %v", pkg.PkgPath, err)
+			return nil, codegen.PackageError(pkg.PkgPath, pkg.Fset, err)
 		}
 		if src == "" {
 			continue
@@ -89,8 +91,17 @@ type entity struct {
 	storage   *types.Named // nil for an abstract entity
 	base      *types.Named // embedded base entity, if any
 	baseField string
-	prepare   map[string]string // prepare overrides from the embedded base tag
 	fields    []*field
+}
+
+// typeVar returns the variable with the lowered type id of e, which GONE
+// declares in the package of the entity, or "" without one.
+func (e *entity) typeVar() string {
+	name := "_" + e.name + "Type"
+	if _, ok := e.pkg.Scope().Lookup(name).(*types.Var); !ok {
+		return ""
+	}
+	return name
 }
 
 // field is one flattened field of an entity: the most derived declaration
@@ -131,80 +142,15 @@ func collectEntities(pkg *types.Package) []*entity {
 			continue
 		}
 		st, ok := named.Underlying().(*types.Struct)
-		if !ok || !isEntityStruct(st) {
+		if !ok || !codegen.IsEntity(st) {
 			continue
 		}
 		e := &entity{pkg: pkg, name: name, typ: named}
-		e.storage = storageType(pkg, named)
+		e.storage = codegen.StorageType(named)
 		e.fields, e.base, e.baseField = flattenFields(named, st)
-		for i := 0; i < st.NumFields(); i++ {
-			f := st.Field(i)
-			if !f.Embedded() {
-				continue
-			}
-			if b, ok := f.Type().(*types.Named); ok {
-				if bst, ok := b.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
-					e.prepare = prepareOverrides(st.Tag(i), f.Pos())
-					break
-				}
-			}
-		}
 		out = append(out, e)
 	}
 	return out
-}
-
-// isEntityStruct reports an entity, including a concrete subclass that only
-// embeds its base: GONE lowering does not repeat the MetaTag marker in the
-// subclass.
-func isEntityStruct(st *types.Struct) bool {
-	if hasMetaTag(st, "archetype") {
-		return true
-	}
-	for i := 0; i < st.NumFields(); i++ {
-		f := st.Field(i)
-		if !f.Embedded() {
-			continue
-		}
-		if named, ok := f.Type().(*types.Named); ok {
-			if bst, ok := named.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hasMetaTag reports whether st has an embedded ecs.MetaTag whose tag
-// contains word. GONE lowering keeps the marker in the materialized package,
-// so this works without parsing .gone sources.
-func hasMetaTag(st *types.Struct, word string) bool {
-	for i := 0; i < st.NumFields(); i++ {
-		f := st.Field(i)
-		if !f.Embedded() {
-			continue
-		}
-		typ := f.Type().String()
-		if typ != "MetaTag" && !strings.HasSuffix(typ, ".MetaTag") {
-			continue
-		}
-		tag := st.Tag(i)
-		if strings.Contains(tag, `ecs:"`) && strings.Contains(tag, word) {
-			return true
-		}
-	}
-	return false
-}
-
-// storageType returns the XStorage of a concrete entity, a base with
-// subclasses included. An abstract entity has no XStorage and returns nil.
-func storageType(pkg *types.Package, named *types.Named) *types.Named {
-	tn, ok := pkg.Scope().Lookup(named.Obj().Name() + "Storage").(*types.TypeName)
-	if !ok || tn.IsAlias() {
-		return nil
-	}
-	storage, _ := tn.Type().(*types.Named)
-	return storage
 }
 
 // flattenFields walks embedded entities and returns the effective field list
@@ -234,13 +180,13 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 		f := st.Field(i)
 		if f.Embedded() {
 			if b, ok := f.Type().(*types.Named); ok {
-				if bst, ok := b.Underlying().(*types.Struct); ok && isEntityStruct(bst) {
+				if bst, ok := b.Underlying().(*types.Struct); ok && codegen.IsEntity(bst) {
 					if base == nil {
 						base = b
 						baseField = f.Name()
 					}
 					baseFields, _, _ := flattenFields(b, bst)
-					baseT := ecsTagHas(st.Tag(i), "transient") || isTransientType(b)
+					baseT := codegen.EcsTagHas(st.Tag(i), "transient") || isTransientType(b)
 					for _, bf := range baseFields {
 						if baseT {
 							bf.viaTransient = true
@@ -260,7 +206,13 @@ func flattenFields(named *types.Named, st *types.Struct) ([]*field, *types.Named
 // column for it and a subclass must override it (11.inheritance.md). The
 // entity's passes leave it to the override; an override replaces the field,
 // and its tag, in the subclass (flattenFields).
-func isAbstractField(f *field) bool { return ecsTagHas(f.tag, "abstract") }
+func isAbstractField(f *field) bool { return codegen.EcsTagHas(f.tag, "abstract") }
+
+// hasAbstractField reports an entity with an abstract field, own or inherited.
+func hasAbstractField(named *types.Named) bool {
+	fields, _, _ := flattenFields(named, named.Underlying().(*types.Struct))
+	return slices.ContainsFunc(fields, isAbstractField)
+}
 
 // isRef reports a struct with an ecs.Id field named Id (ecs.Ref[T],
 // ecs.Archetype): it holds an id, it is not a component.
@@ -308,16 +260,22 @@ func hasMethod(t types.Type, name string) bool {
 // an embedded base. Generated lifecycle methods must not be suppressed by a
 // promoted base method: the subclass still has its own fields to handle.
 func hasOwnMethod(named *types.Named, name string) bool {
-	for i := 0; i < named.NumMethods(); i++ {
-		if named.Method(i).Name() == name {
-			return true
-		}
-	}
-	return false
+	return ownMethod(named, name) != nil
 }
 
-// method returns the method with the given name on t or *t.
-func method(t types.Type, name string) *types.Func {
+// ownMethod returns a method declared on named itself, not promoted.
+func ownMethod(named *types.Named, name string) *types.Func {
+	for i := 0; i < named.NumMethods(); i++ {
+		if fn := named.Method(i); fn.Name() == name {
+			return fn
+		}
+	}
+	return nil
+}
+
+// methodOf returns the method, own or promoted, with the given name on t or
+// *t.
+func methodOf(t types.Type, name string) *types.Func {
 	if sel := types.NewMethodSet(t).Lookup(nil, name); sel != nil {
 		return sel.Obj().(*types.Func)
 	}

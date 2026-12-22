@@ -14,7 +14,7 @@ import (
 // emitRegisterWorld emits RegisterWorld. It is false when the package
 // cannot name the runtime: then nothing more is generated.
 func (p *pkgState) emitRegisterWorld() (bool, error) {
-	ctx, sink := p.ctx, p.sink
+	sink := p.sink
 	entities, firstSpec, worldSpecs := p.entities, p.firstSpec, p.worldSpecs
 	// RegisterWorld registers the package's types and assigns the ids of its
 	// worlds. A package whose worlds hold only imported entities has no types
@@ -38,16 +38,12 @@ func (p *pkgState) emitRegisterWorld() (bool, error) {
 			sink.Errorf(regSpec.Pos(), "ecs: %s: add import %q", regSpec.Name(), runtimePath)
 			return false, nil
 		}
-		pkgPath := ctx.PkgPath
-		if pkgPath == "" {
-			pkgPath = packageName(regSpec)
-		}
 		var b strings.Builder
 		fmt.Fprintf(&b, "package %s\n\n", packageName(regSpec))
 		gone.Line(&b, regSpec.Pos())
 		fmt.Fprintf(&b, "var EcsPackage *%s.Package\n\n", alias)
 		b.WriteString("func RegisterWorld() {\n")
-		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, pkgPath, alias)
+		fmt.Fprintf(&b, "\tEcsPackage = %s.RegisterPackage(%q, []*%s.TypeId{\n", alias, p.pkg, alias)
 		for _, em := range entities {
 			if !em.abstract {
 				fmt.Fprintf(&b, "\t\t&_%sType,\n", em.name)
@@ -72,7 +68,7 @@ func (p *pkgState) emitRegisterWorld() (bool, error) {
 			if _, ok := gone.ImportAlias(ws.File, runtimePath, runtimeName); !ok {
 				continue
 			}
-			fmt.Fprintf(&b, "\t_%sId = %s.RegisterWorld(%q)\n", ws.Name(), alias, pkgPath+"."+ws.Name())
+			fmt.Fprintf(&b, "\t_%sId = %s.RegisterWorld(%q)\n", ws.Name(), alias, p.pkg+"."+ws.Name())
 		}
 		b.WriteString("}\n\n")
 		b.WriteString("func init() { RegisterWorld() }\n")

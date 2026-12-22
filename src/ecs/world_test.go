@@ -71,3 +71,41 @@ func TestWorldRemoveSystemUnschedulesItsTask(t *testing.T) {
 		t.Fatalf("expected system to stop running after RemoveSystem, got %d", s.updates)
 	}
 }
+
+// Defer takes the tasks of its systems out of the queue: a later Update ran
+// systems that were released already (R87).
+func TestWorldDeferUnschedulesSystems(t *testing.T) {
+	w := MakeWorld()
+	s := &worldTestSystem{}
+	w.AddSystem(s)
+	w.Update(time.Millisecond)
+	w.Defer()
+	w.Update(time.Millisecond)
+	if s.updates != 1 {
+		t.Fatalf("the system ran %d times, want 1: it was released before the second Update", s.updates)
+	}
+	if len(w.Systems) != 0 || len(w.systemTasks) != 0 {
+		t.Fatalf("Defer left %d systems and %d tasks", len(w.Systems), len(w.systemTasks))
+	}
+}
+
+// A system added twice got two tasks, and RemoveSystem knew only the second
+// one: the first ran forever (R87). It is a mistake of the program.
+func TestWorldAddSystemTwicePanics(t *testing.T) {
+	w := MakeWorld()
+	s := &worldTestSystem{}
+	w.AddSystem(s)
+	wantPanic(t, "AddSystem", func() { w.AddSystem(s) })
+
+	// The first registration is whole, and a removed system may come back.
+	w.RemoveSystem(s)
+	w.Update(time.Millisecond)
+	if s.updates != 0 {
+		t.Fatalf("the removed system ran %d times", s.updates)
+	}
+	w.AddSystem(s)
+	w.Update(time.Millisecond)
+	if s.updates != 1 {
+		t.Fatalf("the system added again ran %d times, want 1", s.updates)
+	}
+}

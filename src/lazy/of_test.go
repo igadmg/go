@@ -33,7 +33,7 @@ func TestOfFnPublishOrder(t *testing.T) {
 
 	var of2 Of2Fn[int, string]
 	of2.New = func(...any) (int, string) {
-		if of2.done.Load() == stateDone {
+		if of2.of.done.Load() == stateDone {
 			t.Errorf("Of2Fn: done is set while New is running")
 		}
 		return 1, "a"
@@ -272,7 +272,7 @@ func TestResetDuringNew(t *testing.T) {
 	t.Run("Of2", func(t *testing.T) {
 		step := make(chan string)
 		f := newFunc(step)
-		of := New2Fn(func() (string, int) { return f(), 0 })
+		of := Make2Fn(func() (string, int) { return f(), 0 })
 		test(t, func() string { s, _ := of.Value(); return s }, of.Reset, step)
 	})
 }

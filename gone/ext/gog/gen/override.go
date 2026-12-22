@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"go/types"
 	"strings"
+
+	"gone.ext/internal/codegen"
 )
 
 // An override of a virtual field of a base entity whose passes the subclass
@@ -129,7 +131,7 @@ func ownPart(p *printer, infos map[*types.Named]*componentInfo, where, access st
 				b.WriteString(s)
 				continue
 			}
-			if s, ok := componentLifecycleCall(infos, &g, "Prepare"); ok {
+			if s, ok := prepareCall(infos, &g); ok {
 				b.WriteString(s)
 			}
 		}
@@ -169,8 +171,11 @@ func overrideCall(p *printer, infos map[*types.Named]*componentInfo, e *entity, 
 		return "", nil
 	}
 	s, err := ownPart(p, infos, e.name+"."+f.name, "e."+f.name, c, base, method)
-	if err != nil || s == "" {
-		return "", err
+	if err != nil {
+		return "", codegen.Errorf(f.pos, "%v", err)
+	}
+	if s == "" {
+		return "", nil
 	}
 	if _, ok := types.Unalias(f.typ).(*types.Pointer); ok {
 		return fmt.Sprintf("\tif e.%s != nil {\n%s\t}\n", f.name, s), nil

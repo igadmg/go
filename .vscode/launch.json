@@ -24,8 +24,7 @@
     {
       "id": "projectFolder",
       "type": "promptString",
-      "description": "Проект, в котором открыть окно расширения",
-      "default": "/home/igadmg/Workspace/mengine.gone"
+      "description": "Проект, в котором открыть окно расширения (полный путь)"
     }
   ]
 }
