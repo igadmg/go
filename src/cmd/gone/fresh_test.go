@@ -55,7 +55,7 @@ func main() {
 // function that counts the generator runs so far.
 func freshModule(t *testing.T) (string, func(name, data string), func() int) {
 	t.Helper()
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -71,7 +71,7 @@ func freshModule(t *testing.T) (string, func(name, data string), func() int) {
 	write("a/a.go", "package a\n")
 	write("b/b.go", "package b\n\nimport _ \"example.com/m/a\"\n")
 	setGoEnv(t)
-	runs := filepath.Join(t.TempDir(), "runs")
+	runs := filepath.Join(tempDir(t), "runs")
 	t.Setenv("GONE_TEST_RUNS", runs)
 	count := func() int {
 		data, _ := os.ReadFile(runs)
@@ -107,7 +107,7 @@ func TestToolStamp(t *testing.T) {
 		t.Skip("builds a generator")
 	}
 	root, write, _ := freshModule(t)
-	cache := t.TempDir()
+	cache := tempDir(t)
 	d := newFreshDriver(t, root, cache)
 	g := d.cfg.Generators[0]
 	bin, err := d.buildGenerator(g)
@@ -152,7 +152,7 @@ func TestGeneratorCache(t *testing.T) {
 		t.Skip("builds a generator")
 	}
 	root, write, count := freshModule(t)
-	cache := t.TempDir()
+	cache := tempDir(t)
 	gen := func() {
 		t.Helper()
 		if err := newFreshDriver(t, root, cache).generate([]string{"./..."}); err != nil {
@@ -195,8 +195,8 @@ func TestFastPath(t *testing.T) {
 		t.Skip("builds a generator and querygen")
 	}
 	root, write, count := freshModule(t)
-	t.Setenv("GOCACHE", t.TempDir())
-	cache := t.TempDir()
+	t.Setenv("GOCACHE", tempDir(t))
+	cache := tempDir(t)
 	patterns := []string{"./..."}
 	build := func() {
 		t.Helper()

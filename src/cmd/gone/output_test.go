@@ -60,7 +60,7 @@ func TestCacheOutput(t *testing.T) {
 	write("c/c.go", "package c\n")
 	treeConfig := `{"generators":[{"name":"x","tool":"./internal/gen"}]}`
 	cacheConfig := `{"output":"cache","generators":[{"name":"x","tool":"./internal/gen"}]}`
-	cache := t.TempDir()
+	cache := tempDir(t)
 	pkgs := []string{"a", "b", "c"}
 	generate := func() *driver {
 		t.Helper()
@@ -183,7 +183,7 @@ func TestCacheOutput(t *testing.T) {
 }
 
 func TestLoadConfigOutput(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	for _, tc := range []struct {
 		output string
 		cache  bool

@@ -19,7 +19,7 @@ import (
 )
 
 func TestLoadConfig(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	write := func(s string) {
 		if err := os.WriteFile(filepath.Join(dir, configFile), []byte(s), 0o644); err != nil {
 			t.Fatal(err)
@@ -56,7 +56,7 @@ func TestLoadConfig(t *testing.T) {
 }
 
 func TestCheckWritable(t *testing.T) {
-	name := filepath.Join(t.TempDir(), "0.gen_x.go")
+	name := filepath.Join(tempDir(t), "0.gen_x.go")
 	if err := checkWritable(name, nil, os.ErrNotExist); err != nil {
 		t.Fatalf("missing file rejected: %v", err)
 	}
@@ -93,8 +93,8 @@ func TestValidateGenerated(t *testing.T) {
 }
 
 func TestBuildOverlay(t *testing.T) {
-	cache := t.TempDir()
-	pkgDir := t.TempDir()
+	cache := tempDir(t)
+	pkgDir := tempDir(t)
 
 	// A materialized package with one .gone source and one generated .go
 	// file that must be hidden from the analysis view.
@@ -172,8 +172,8 @@ func TestBuildOverlay(t *testing.T) {
 // miss the methods its .gone files call (EcsCloneIds of a struct of a .go
 // file). The .go source itself is not replaced and gets no Gone entry.
 func TestBuildOverlayGeneratedPart(t *testing.T) {
-	cache := t.TempDir()
-	pkgDir := t.TempDir()
+	cache := tempDir(t)
+	pkgDir := tempDir(t)
 	matDir := filepath.Join(cache, "mat")
 	if err := os.MkdirAll(filepath.Join(matDir, "_gen"), 0o777); err != nil {
 		t.Fatal(err)
@@ -234,7 +234,7 @@ func TestBuildOverlayGeneratedPart(t *testing.T) {
 // or with a package of the round it does not import; an undone edit gives
 // the old key back.
 func TestPackageKeys(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -322,7 +322,7 @@ func TestPackageKeys(t *testing.T) {
 // its own packages. An edit to the export data of a dependency changes its
 // ID; an edit that leaves the export data as it was does not.
 func TestDepExports(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -335,7 +335,7 @@ func TestDepExports(t *testing.T) {
 	write("go.mod", "module example.com/m\n\ngo 1.27\n")
 	write("dep/dep.go", "package dep\n\nconst A = 1\n")
 	setGoEnv(t)
-	t.Setenv("GOCACHE", t.TempDir())
+	t.Setenv("GOCACHE", tempDir(t))
 	d := &driver{goCmd: testGoCmd(), cwd: root, root: root}
 	own := []*listPackage{
 		{ImportPath: "example.com/m/p", GoneFiles: []string{"p.gone"}, Imports: []string{"example.com/m/dep", "example.com/m/q"}},
@@ -406,7 +406,7 @@ func TestContentID(t *testing.T) {
 // to one package rebuilds that package and its importers only, and an
 // undone edit finds the old entry.
 func TestMaterializeCache(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -421,8 +421,8 @@ func TestMaterializeCache(t *testing.T) {
 	write("b/b.gone", "package b\n\nimport \"example.com/m/a\"\n\nfunc B() int { return a.A() }\n")
 	write("c/c.gone", "package c\n\nfunc C() int { return 3 }\n")
 	setGoEnv(t)
-	t.Setenv("GOCACHE", t.TempDir())
-	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir()}
+	t.Setenv("GOCACHE", tempDir(t))
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: tempDir(t)}
 	patterns := []string{"example.com/m/a", "example.com/m/b", "example.com/m/c"}
 
 	// dirs materializes the round and returns each package's cache entry
@@ -687,7 +687,7 @@ func TestChdirFlag(t *testing.T) {
 // quoted as the go command splits it.
 func TestDriverEnvFlags(t *testing.T) {
 	t.Setenv("GOFLAGS", "-trimpath")
-	cwd := t.TempDir()
+	cwd := tempDir(t)
 	abs := filepath.Join(cwd, "abs.mod")
 	d := &driver{cwd: cwd}
 	d.setFlags([]string{"-tags", "a b", "--modfile", "my dir/go.mod", "-mod=mod", "./..."})
@@ -728,7 +728,7 @@ func envGOFLAGS(t *testing.T, env []string) []string {
 // go commands the driver runs in the module root (removeStale, clean).
 func TestRelativeModfileInRoot(t *testing.T) {
 	setGoEnv(t)
-	root := t.TempDir()
+	root := tempDir(t)
 	sub := filepath.Join(root, "sub")
 	if err := os.MkdirAll(sub, 0o777); err != nil {
 		t.Fatal(err)
@@ -770,7 +770,7 @@ func TestRelativeModfileInRoot(t *testing.T) {
 // GOFLAGS from the go env config file (go env -w) must survive the flags the
 // driver adds: a non-empty GOFLAGS variable replaces the file's GOFLAGS.
 func TestDriverEnvConfigGOFLAGS(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	cfg := filepath.Join(dir, "go.env")
 	if err := os.WriteFile(cfg, []byte("GOFLAGS=-trimpath -mod=mod\n"), 0o666); err != nil {
 		t.Fatal(err)
@@ -820,7 +820,7 @@ func TestToolNameExe(t *testing.T) {
 // an absolute path fails when the module root is reached through a symlink
 // (t.TempDir() on darwin is /var/... while getcwd() says /private/var/...).
 func TestBuildArg(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	sub := filepath.Join(root, "sub")
 	tool := filepath.Join(root, "internal", "gen")
 	for _, c := range []struct {
@@ -886,7 +886,7 @@ func TestGenerationScope(t *testing.T) {
 }
 
 func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
 			t.Fatal(err)
@@ -928,8 +928,8 @@ func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
 // The materialization fallback overlay blanks generated files only, and is
 // not written when there are none.
 func TestBlankOverlay(t *testing.T) {
-	cache := t.TempDir()
-	pkgDir := t.TempDir()
+	cache := tempDir(t)
+	pkgDir := tempDir(t)
 	for name, data := range map[string]string{
 		"0.gen_tool.go": generatedHeader + "tool\n\npackage p\n\nbroken(\n",
 		"p.go":          "package p\n",
@@ -1065,7 +1065,7 @@ func TestGenerateFailureKeepsState(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a generator")
 	}
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -1087,7 +1087,7 @@ func TestGenerateFailureKeepsState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir(), cfg: cfg}
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: tempDir(t), cfg: cfg}
 	if err := d.generate([]string{"./..."}); err == nil || !strings.Contains(err.Error(), "b fails") {
 		t.Fatalf("generate = %v, want the failure of package b", err)
 	}
@@ -1113,7 +1113,7 @@ func TestGenerateFailureKeepsState(t *testing.T) {
 // D11: a state of another version is refused, and gone clean still removes
 // the cache (the files it lists are not known).
 func TestStateVersion(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	cache := filepath.Join(root, "cache")
 	if err := os.MkdirAll(cache, 0o777); err != nil {
 		t.Fatal(err)
@@ -1150,7 +1150,7 @@ func TestSetFlagsBothQuotes(t *testing.T) {
 // The rounds take their export data and generator list from the run's list
 // (D92): what they take must be what their own go list would print.
 func TestRunListStandsIn(t *testing.T) {
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -1164,8 +1164,8 @@ func TestRunListStandsIn(t *testing.T) {
 	write("a/a.gone", "package a\n\nimport \"fmt\"\n\nfunc A() string { return fmt.Sprint(1) }\n")
 	write("b/b.gone", "package b\n\nimport \"example.com/m/a\"\n\nfunc B() string { return a.A() }\n")
 	setGoEnv(t)
-	t.Setenv("GOCACHE", t.TempDir())
-	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir()}
+	t.Setenv("GOCACHE", tempDir(t))
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: tempDir(t)}
 	listed, err := d.listRunPackages([]string{"./..."})
 	if err != nil {
 		t.Fatal(err)
@@ -1250,7 +1250,7 @@ func TestEarlyQueries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds querygen")
 	}
-	root := t.TempDir()
+	root := tempDir(t)
 	write := func(name, data string) {
 		name = filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
@@ -1266,12 +1266,12 @@ func TestEarlyQueries(t *testing.T) {
 	write("lib/lib.gone", "package lib\n\nimport \"ecs\"\n\ntype H struct{ HP int }\n\ntype LibQuery query {\n\tH *H\n}\n")
 	write("app/app.gone", "package app\n\nimport (\n\t\"ecs\"\n\n\t\"example.com/m/lib\"\n)\n\ntype E entity {\n\tH *lib.H\n}\n\ntype W world {\n\tE\n}\n")
 	setGoEnv(t)
-	t.Setenv("GOCACHE", t.TempDir())
+	t.Setenv("GOCACHE", tempDir(t))
 	cfg, err := loadConfig(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: t.TempDir(), cfg: cfg, earlyQueries: true}
+	d := &driver{goCmd: testGoCmd(), cwd: root, root: root, cache: tempDir(t), cfg: cfg, earlyQueries: true}
 
 	// No meta file is on disk yet: the go list writes them, and the run
 	// makes the overlay again and lists with it.
@@ -1388,7 +1388,7 @@ func TestMultiGenerator(t *testing.T) {
 	root, write, _ := freshModule(t)
 	write(configFile, `{"generators":[{"name":"both","tool":"./internal/gen","generators":["x","y"]}]}`)
 	write("internal/gen/main.go", genMultiSource)
-	cache := t.TempDir()
+	cache := tempDir(t)
 	if err := newFreshDriver(t, root, cache).generate([]string{"./..."}); err != nil {
 		t.Fatal(err)
 	}
@@ -1407,7 +1407,7 @@ func TestMultiGenerator(t *testing.T) {
 }
 
 func TestLoadConfigGenerators(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	write := func(s string) {
 		if err := os.WriteFile(filepath.Join(dir, configFile), []byte(s), 0o644); err != nil {
 			t.Fatal(err)

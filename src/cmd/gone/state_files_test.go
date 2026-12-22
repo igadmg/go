@@ -30,7 +30,7 @@ func TestQuerygenMetaFileName(t *testing.T) {
 // Round entries of the cache that no run used for cacheMaxAge are removed;
 // fresh ones and other files stay (D12).
 func TestCollectCache(t *testing.T) {
-	dir := t.TempDir()
+	dir := tempDir(t)
 	old := time.Now().Add(-cacheMaxAge - time.Hour)
 	files := map[string]bool{
 		"materialize-old.hash": false,
@@ -112,7 +112,7 @@ func TestWithoutOverlayFlag(t *testing.T) {
 // TestGeneratorListReused checks that the generators of a round share one
 // go list (GONE_LIST) until a generated file changes.
 func TestGeneratorListReused(t *testing.T) {
-	d := &driver{cache: t.TempDir(), goCmd: filepath.Join(t.TempDir(), "no-go")}
+	d := &driver{cache: tempDir(t), goCmd: filepath.Join(t.TempDir(), "no-go")}
 	d.genList, d.genListPatterns, d.genListChanges = "list.json", []string{"p"}, 0
 	if got, err := d.generatorList([]string{"p"}); err != nil || got != "list.json" {
 		t.Fatalf("generatorList = %q, %v; want the saved list", got, err)

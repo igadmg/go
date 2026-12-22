@@ -146,12 +146,8 @@ go build -o bin/gone cmd/gone   # драйвер внешних генерато
 Проверка:
 
 ```sh
-gone/scripts/test.sh          # unit gone, syntax, noder/gonefmt, std-пакеты GONE,
-                              # querygen, go/types+types2, go/build, gonefmt,
-                              # export data .gone-пакета, cmd/gone, gone/ext,
-                              # gog/net (ext-demo.sh), gog-компоненты
-                              # (test/gone/gogtest), golden, testdata/mod,
-                              # state-files.sh, ECS-демо, gogen-diff/full
+gone/scripts/test.sh          # все проверки, параллельно; состав — doc/05 §6
+gone/scripts/test.sh lang ext # только эти части; список — test.sh -l
 gone/scripts/golden.sh        # только golden (дамп, детерминизм, сравнение)
 gone/scripts/golden.sh update # перезаписать golden (с ревью diff)
 ```
