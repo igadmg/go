@@ -313,6 +313,49 @@ func TestUserOverlayIsAnError(t *testing.T) {
 	}
 }
 
+// The same for -overlay in GOFLAGS and the query files, with the generator
+// output in the tree: the driver's flag won silently. A module without query
+// files is built with the user's overlay.
+func TestUserOverlayInGOFLAGS(t *testing.T) {
+	for _, tt := range []struct {
+		name, main string
+		wantErr    bool
+	}{
+		{"queries", queryModuleGone, true},
+		{"none", "package main\n\nfunc main() {}\n", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root, driver := stuckModule(t, map[string]string{
+				"main.gone": tt.main,
+				"y.go":      "package main\n\nvar _ = fromOverlay\n",
+				"z.go":      "package main\n",
+			})
+			dir := tempDir(t)
+			other := filepath.Join(dir, "other.go")
+			if err := os.WriteFile(other, []byte("package main\n\nvar fromOverlay int\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(map[string]map[string]string{"Replace": {filepath.Join(root, "z.go"): other}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			name := filepath.Join(dir, "o.json")
+			if err := os.WriteFile(name, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("GOFLAGS", "-overlay="+name)
+			err = driver().build([]string{"."})
+			if !tt.wantErr {
+				if err != nil {
+					t.Errorf("gone build: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "GOFLAGS has -overlay") {
+				t.Errorf("gone build: error %v, want one about -overlay in GOFLAGS", err)
+			}
+		})
+	}
+}
+
 // querygen leaves out a query whose name the world has already and says so;
 // the build must show it (R62).
 func TestQueryWarningsAreShown(t *testing.T) {

@@ -1438,6 +1438,10 @@ func (d *driver) generateAndRun(verb string, args []string, mode argMode) error 
 // the next run generates again rather than take the fast path: the failure
 // may be of what was generated (R53, R54).
 func (d *driver) runFinal(patterns, goArgs, args []string) error {
+	if d.queryOverlay != "" && hasOverlayFlag([]string{"GOFLAGS=" + d.goflags()}) {
+		// The driver's flag on the command line would win over GOFLAGS.
+		return fmt.Errorf("GOFLAGS has -overlay: the query files need the driver's %s, and the go command takes only one", d.queryOverlay)
+	}
 	if d.queryOverlay != "" && hasFlag(goArgs, "-overlay") {
 		// The go command takes the last -overlay only.
 		return fmt.Errorf("-overlay on the command line would replace the overlay %s of the driver, with the query files and the generator output in the cache", d.queryOverlay)
