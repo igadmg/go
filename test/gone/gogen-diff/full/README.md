@@ -1,7 +1,7 @@
-# Full gogen-test GONE port (work in progress)
+# Full gogen-test GONE port
 
-The `gone` tree is the `.gone` port of the ECS packages of
-`mengine/pkg/gogen-test`: `gfx`, `ui`, `ui/uix`, `input`, `game`, `np` and
+The `gone` tree is the `.gone` port of the ECS packages of gogen-test, the test
+packages of gogen: `gfx`, `ui`, `ui/uix`, `input`, `game`, `np` and
 `dbg`, plus a minimal `raylib` stub. It builds with
 
     cd test/gone/gogen-diff/full/gone && go build ./...
@@ -29,10 +29,9 @@ Recorded differences:
   the adjusted save tag on `TestEmptyModelEntity`);
 - `known-storage-diff.txt` — 38 gogen `XStorageI` methods that GONE exposes
   under a different storage API (`XItem` vs `Get/As` etc.);
-- `known-extra.txt` — 835 GONE-only lines, mostly the concrete `XStorage`
+- `known-extra.txt` — GONE-only lines, mostly the concrete `XStorage`
   surface and accessors inherited from embedded components.
 
-The baseline was generated from `mengine/pkg/gogen-test` with the gogen
-binary. The live gogen build is not wired yet: that external module needs
-`gamemath v0.1.1`, which is absent from the read-only module cache. The
-smaller live differential remains in [`../README.md`](../README.md).
+`check.sh` is part of the `gogen-diff` job of `test.sh`. It fails on a missing
+accessor and on an extra one that these files do not list. gogen itself is not
+run; the smaller fixture is described in [`../README.md`](../README.md).

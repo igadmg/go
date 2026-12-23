@@ -9,7 +9,18 @@
 // dependency. Its supporting packages are also part of this standard library
 // fork: goex/..., gamemath/vector2 and xiter.
 //
-// The package provides entity ids, typed storages, archetype blocks, queries,
-// references, events, systems, tasks and a world. See gone/doc/09.id-layout.md
-// for the 64-bit Id layout.
+// The package provides entity ids (Id), typed storages (BaseStorage,
+// ComponentStorage), blocks of entities, references (Ref), event queues
+// (Events), systems and tasks. The entities, components, queries and worlds
+// of a program are declared in GONE, and the compiler generates their code
+// over this package. A declared world only holds storages; the type World of
+// this package is a scheduler of systems, which generated code does not use.
+//
+// Save and Load write and read whole worlds. Every saved type has a version
+// and a hash of its structure (Schema); a component that changed since the
+// save needs a function given to RegisterMigration. Save, Load and PackWorlds
+// renumber entities and run only between frames (BetweenFrames).
+//
+// See gone/doc/09.id-layout.md for the 64-bit Id layout, 12.defects.md there
+// for what the runtime does not check and 13.save-format.md for the saves.
 package ecs

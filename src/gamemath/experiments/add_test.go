@@ -3,6 +3,10 @@
 // Use of this source code is governed by the MIT license
 // that can be found in the LICENSE file at the root of this tree.
 
+// Benchmarks that informed the design of the vector types, ported from
+// github.com/EliCDavis/vector: a method that takes and returns the struct by
+// value is as fast as any other, one that goes through a pointer is slower,
+// and an accessor costs nothing over a field.
 package experiments_test
 
 import (

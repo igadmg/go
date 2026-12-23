@@ -120,8 +120,8 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	// No registration here: New<X>Storage() makes a storage outside any
 	// world, and registering it under world 0 would take over the binding of
 	// the real world 0 (store-less refs would resolve into it). A world binds
-	// its storages through SetWorld, once, on creation: RegisterStorage goes
-	// through sync.Map and allocates, so it must stay off the Make path.
+	// its storages through SetWorld, once, on creation: RegisterStorage copies
+	// the storage table of the world, so it must stay off the Make path.
 	// A rare entity (D41) gets pages sized for its expected count, set
 	// before any component is reserved.
 	if em.rare > 0 {

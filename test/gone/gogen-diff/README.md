@@ -1,6 +1,6 @@
 # gogen-ecs differential
 
-Accessor declarations extracted from `mengine/pkg/gogen-test`:
+Accessor declarations extracted from gogen-test, the test packages of gogen:
 
 - `game`: `NationModelComponent`/`NationEntity` with `ecs:"a"` and
   `ecs:"a: NationId"`;
@@ -11,11 +11,13 @@ Accessor declarations extracted from `mengine/pkg/gogen-test`:
   as well;
 - an empty `TargetEntity` for the ref target.
 
-The `gogen` tree is plain Go for `gogen-ecs`; the `gone` tree is the same
-declarations in `.gone`. `gone/scripts/gogen-diff.sh` generates both, filters
-to entity/query accessor methods (the standard ECS API and gogen's implicit
-`<Entity>Query` rows are excluded), normalizes `ecs.Seq`/`iter.Seq`, and
-compares. It uses `MENGINE`
-(default `../mengine`) to build `gogen`; without it, the GONE output is
-checked against `expected.txt`, the gogen baseline. The fixture is not part of
-`test.sh`: it needs the external mengine module cache.
+The `gone` tree has the declarations in `.gone`. `gone/scripts/gogen-diff.sh`
+builds it, takes the entity/query accessor methods of the generated code (the
+standard ECS API is left out, `ecs.Seq` counts as gogen's `iter.Seq`) and
+compares them with `expected.txt`, the recorded gogen-ecs output. It is part of
+the `gogen-diff` job of `test.sh`, together with `full/check.sh`
+([`full/README.md`](full/README.md)).
+
+gogen itself is not run: mengine has no `cmd/gogen`. The `gogen` tree
+is the input the baseline was recorded from, the same declarations as plain Go.
+`bench-gogen` is the gogen side of `gone/scripts/gogen-bench.sh`.

@@ -2,14 +2,13 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Command gonefmt formats Go source with the compiler's syntax printer and, in
-// later milestones, will format GONE source and lower it to plain Go for
-// tooling.
+// Command gonefmt formats Go source with the compiler's syntax printer. It
+// does not format GONE source yet.
 //
 // It is built from the compiler's own syntax package on purpose: it must
 // understand exactly the same grammar as the compiler. The command lives under
-// cmd/compile so that it may import cmd/compile/internal/syntax; it is not
-// part of the default toolchain install.
+// cmd/compile so that it may import cmd/compile/internal/syntax. rebuild.sh
+// and gonedist build it into bin/.
 //
 // Current limitations: the syntax printer does not preserve comments,
 // including //go:build lines and other directives. Files with GONE

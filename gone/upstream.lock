@@ -1,6 +1,7 @@
-# Upstream base of the `gone` branch.
+# Upstream base of the current gone-A.B.C branch.
 #
-# Update this file in the same commit that performs an upstream rebase.
+# sync-upstream.sh rewrites this file and leaves it uncommitted; after a
+# rebase finished by hand update it before running test.sh.
 # Format: key=value, comments with '#'.
 
 branch=release-branch.go1.27

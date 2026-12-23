@@ -20,8 +20,8 @@ package ecs
 // IdRemapper is implemented by every struct of a GONE package that holds
 // refs, through a generated EcsRemapIds (D60, D62): it rewrites every
 // ecs.Ref in the value in place, unexported and transient fields included.
-// A raw ecs.Id is not rewritten (D64). A storage that has such components implements it too and
-// rewrites every slot.
+// A raw ecs.Id is not rewritten (D64). A storage that has such components
+// implements it too and rewrites every slot.
 //
 // fn must keep the null id: a free slot is zero and is rewritten as well.
 // A map key that fn turns into InvalidId is dropped with its value.
@@ -30,10 +30,10 @@ type IdRemapper interface {
 }
 
 // IdCloner is implemented next to IdRemapper (D62). EcsCloneIds replaces
-// every slice, map and pointer through which the value reaches an id with a
-// copy, so a following EcsRemapIds changes this value only. Save calls it on
-// a DTO, which shares them with the live component, before it filters the
-// ids of the DTO.
+// every slice and map through which the value reaches an id with a copy
+// (pointers are not followed, D76), so a following EcsRemapIds changes this
+// value only. Save calls it on a DTO, which shares them with the live
+// component, before it filters the ids of the DTO.
 type IdCloner interface {
 	EcsCloneIds()
 }
@@ -89,8 +89,8 @@ func RemapKeyFunc(fn func(Id) Id, rewrite func(fn func(Id) Id)) (ok bool) {
 // FilterSaved filters the ids of the DTOs a storage is about to write
 // (generated Save): a ref into a world the save does not write becomes
 // InvalidId, and every id gets its saved (dense) number. The DTOs share
-// their slices, maps and pointers with the live components, so they are unshared first (EcsCloneIds) and the live world
-// keeps its refs.
+// their slices and maps with the live components, so those are unshared
+// first (EcsCloneIds) and the live world keeps its refs.
 func FilterSaved[T any](vals []T, f *SaveFilter) {
 	if len(vals) == 0 {
 		return

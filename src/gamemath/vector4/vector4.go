@@ -35,7 +35,7 @@ type (
 	Int8    = Of[int8]
 )
 
-// Make creates a new vector with corresponding 3 components
+// Make creates a new vector with corresponding 4 components
 func Make[T mathex.SignedNumber](x, y, z, w T) Of[T] {
 	return Of[T]{
 		X: x,

@@ -18,7 +18,7 @@ func NearZero[T Number](v T) bool {
 	return math.Abs(float64(v)) < s
 }
 
-// Npot - Find neares power of two greater than v
+// Npot - Find the smallest power of two not less than v
 func Npot[T Number](v T) T {
 	r := 1
 	for T(r) < v {
@@ -26,10 +26,6 @@ func Npot[T Number](v T) T {
 	}
 	return T(r)
 }
-
-// Lerp, NormalizeF, Normalize, Remap and Wrap follow the raymath helpers
-// of raylib (as in github.com/gen2brain/raylib-go, zlib license); see
-// gone/THIRD_PARTY.md.
 
 // Lerp - Calculate linear interpolation between two floats
 func Lerp[T Number](time float32, start, end T) T {

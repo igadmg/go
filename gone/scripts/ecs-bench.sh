@@ -4,7 +4,7 @@
 # license that can be found in the LICENSE file.
 #
 # Run the ECS console-project benchmark (10k entities) with the forked
-# toolchain. This is a baseline for the real ecs-storage comparison in slice E.
+# toolchain. gogen-bench.sh compares the same components with gogen.
 # Run by hand: test.sh does not call this script.
 #
 # Usage: gone/scripts/ecs-bench.sh [benchtime] [go test flags...]
@@ -17,7 +17,7 @@ root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 gobin="$root/bin/go"
 mod="$root/test/gone/testdata/ecs-demo"
 benchtime="${1:-300ms}"
-shift || true
+[ $# -eq 0 ] || shift
 
 if [ ! -x "$gobin" ]; then
 	echo "ecs-bench.sh: toolchain is not built: $gobin" >&2

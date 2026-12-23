@@ -44,7 +44,8 @@ import (
 // slice or map shared by two components) keeps its entity (R21). An id
 // kept outside world data is not rewritten and is invalid after the pack:
 // it may name no entity or another one. That is the program's error (D60);
-// a network peer is told to drop its ids instead (D61).
+// a network peer is not told, but its call with an id of an older epoch is
+// refused (IdEpoch, D80).
 //
 // Entity values and component pointers taken before the pack point into the
 // old slots: PackWorlds runs between frames, when no system holds one.

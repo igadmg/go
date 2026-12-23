@@ -64,3 +64,5 @@ applied|src/cmd/go/internal/modload/init.go|GONE-HOOK: gone files|go mod init: .
 applied|src/cmd/go/internal/list/list.go|GONE-HOOK: gone files|go list -export/-compiled builds a package of .gone files only, so its export data is listed (D50)
 applied|src/cmd/go/internal/work/action.go|GONE-HOOK: gone imports|build transitive imports of .gone packages, so a generator-added import has an archive and is in the compiler import config (D56)
 applied|.gitignore|GONE-HOOK: gone tasks checkout|ignore the local checkout of the task backlog (gone.tasks/, tasks-project/)
+applied|.gitignore|GONE-HOOK: gone driver caches|ignore .cache/: materialized .gone sources and the go build cache of the gone driver
+applied|.gitignore|GONE-HOOK: gone overlay manifest|ignore .gone/, where the driver writes the GONE_OVERLAY manifest

@@ -29,9 +29,10 @@ type SaveStorage struct {
 	Version int
 	Hash    [16]byte
 	// Components are the full names of the saved component DTO sections,
-	// in data order (format 6). A component added to the entity after the
-	// save has no entry and stays zero; a saved component missing from the
-	// current storage is an invalid save.
+	// in data order. A component added to the entity after the save has no
+	// entry and stays zero; the section of a saved component that the
+	// entity no longer has goes to its migration, and without one Load
+	// returns MigrationNeeded (SkipMigrated, D110).
 	Components []string
 }
 

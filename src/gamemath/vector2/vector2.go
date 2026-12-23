@@ -896,8 +896,8 @@ func (v Of[T]) RoundToInt() Of[int] {
 	)
 }
 
-// RoundToInt takes each component of the vector and rounds it to the nearest
-// whole number, and then casts it to a int
+// RoundToVector rounds each component of the vector to the nearest multiple of
+// 1/scale of that component
 func (v Of[T]) RoundToVector(scale Of[T]) Of[T] {
 	return Make(
 		mathex.Round(v.X*scale.X)/scale.X,

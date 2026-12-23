@@ -3,8 +3,8 @@
 // license that can be found in the LICENSE file.
 
 // Package gamemath contains the game math library used by GONE and mengine:
-// generic vectors, rectangles, lines, circles, AABBs, a BVH, matrices,
-// transforms and projections.
+// generic vectors, rectangles, lines, circles, AABBs, a BVH, transforms and
+// projections.
 //
 // The tree is ported from mengine/pkg/gamemath (MIT, see LICENSE in this
 // directory). The goex/mathex helpers are part of this standard library fork.

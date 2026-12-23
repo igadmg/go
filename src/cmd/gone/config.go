@@ -20,9 +20,9 @@ const configFile = "gone.ext"
 // Config lists the external generators of a module.
 //
 // A generator is an ordinary program; it is built with this toolchain and run
-// once per `gone generate`. The name is used in diagnostics and must be
-// unique. The tool is an import path or a directory relative to the module
-// root.
+// once per round of packages (generationRound). The name is used in
+// diagnostics and must be unique. The tool is an import path or a directory
+// relative to the module root.
 type Config struct {
 	Generators []GeneratorConfig `json:"generators"`
 

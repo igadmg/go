@@ -83,8 +83,9 @@ type delayedId struct {
 }
 
 // DefaultFreeDelay is the free delay (SetFreeDelay) of every new storage.
-// A freed id is not reused before it passes, so a slot's 4-bit generation
-// wraps at most once per 16 delays (80 s at 5 s), not once per 16 frees.
+// A freed id is not reused before it passes, so a slot's generation, which
+// goes through 0..13 (D76), wraps at most once per 14 delays (70 s at 5 s),
+// not once per 14 frees.
 // Set it before storages are created; 0 reuses freed ids at once.
 var DefaultFreeDelay = 5 * time.Second
 

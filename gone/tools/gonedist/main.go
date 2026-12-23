@@ -32,7 +32,7 @@
 // on the first build).
 //
 // Packages are built with external tools, found on PATH or given by flags:
-// msi with WiX (wix, v4 or later), deb and rpm with nfpm, pkg with macOS's
+// msi with WiX (wix, v5 or later), deb and rpm with nfpm, pkg with macOS's
 // pkgbuild and productbuild (on a Mac only). A format whose tool is missing
 // fails with the command to install it; -formats picks the formats.
 //
@@ -759,7 +759,7 @@ func lookTool(name, install string) (string, error) {
 	return p, nil
 }
 
-// msi: WiX v4 or later. Per-machine install into Program Files\Gone; bin\
+// msi: WiX v5 or later. Per-machine install into Program Files\Gone; bin\
 // goes first on the system PATH, as the Go installer puts Go's bin on it.
 
 // upgradeCodes keep one product per architecture across versions: a new msi

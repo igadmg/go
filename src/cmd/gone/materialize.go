@@ -62,9 +62,10 @@ type materializedPackage struct {
 	manifest materializedManifest
 }
 
-// overlay is the JSON understood by go build and go/packages. Virtual paths
-// do not exist on disk; both the go command and packages.Config.Overlay are
-// given the same map.
+// overlay is the overlay file of the driver: Replace is that of go build
+// -overlay, the other fields are the driver's own. The generators and the
+// editor read the sources of the packages through it; the go commands get
+// only the part in Build. Virtual paths do not exist on disk.
 type overlay struct {
 	Replace map[string]string `json:"Replace"`
 	// Gone maps an absolute .gone source to the virtual .go path that
@@ -795,9 +796,8 @@ func (d *driver) toolchainID() string {
 }
 
 // buildOverlay maps a virtual .go path in each package directory to the
-// materialized file. The virtual path is what makes the go command and
-// go/packages see the file at all; the .gone source stays in place and is
-// ignored by stock tooling.
+// materialized file. The SDK reads the file under that path in place of the
+// .gone source, which stays where it is; Gone leads from one to the other.
 //
 // External generators must never see their own previous output: it would
 // either duplicate declarations or hide a type that the next run has to

@@ -8,7 +8,7 @@
 # (install-gonepls.sh).
 #
 # bin/ is git-ignored, so git pull/rebase never updates bin/go. After a pull
-# that touches cmd/compile or the GONE standard packages (ecs, bits, ...) the
+# that touches cmd/compile or the GONE standard packages (ecs, lazy, ...) the
 # demo and test scripts would silently keep using the old compiler. Run this
 # script after such a pull, before ecs-demo.sh/test.sh.
 #

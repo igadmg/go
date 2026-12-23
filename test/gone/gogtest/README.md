@@ -1,6 +1,6 @@
 # gog component conformance
 
-A GONE-adapted subset of `mengine/pkg/gogen-test/gfx`. It exercises the gog
+A GONE-adapted subset of the `gfx` package of gogen-test. It exercises the gog
 features that bunnymark does not:
 
 - gogen-gog's protocol: `NewX` = `Make`, `Construct()`, `Init(rs, params)`;
@@ -21,10 +21,12 @@ features that bunnymark does not:
   `Render` (gogen-gog's `'@.Draw'` with the method renamed, since a GONE
   entity cannot have a `Draw` field and a `Draw` method);
 - a nested component (`NestedComponent.Child`) with generated `InitPersistent`;
-- an owned entity (`TrailComponent.Segment DrawEntityRef \`gog:"new"\``):
+- an owned entity (`TrailComponent.Segment`, an `ecs.Ref[DrawEntity]` with
+  `gog:"new: drawCall"`):
   `ConstructPersistent` allocates and constructs it in the owner's world
   (`GogAllocate`), `InitPersistent` calls `DrawEntity.Init(ecs.ReentrySet{},
-  drawCall)`, `Defer` releases it; `ecs:"reference"` (`Peer`) is left alone;
+  drawCall)`, `Defer` releases it, `Store` and `Restore` of the owner put it to
+  sleep and wake it; `ecs:"reference"` (`Peer`) is left alone;
 - persistent/transient (`ViewComponent`): `ecs:"transient"` fields go to
   `InitTransient`/`ConstructTransient`/`DeferTransient`; `ecs.Ref.Store`
   releases the transient owned entity, `Restore` rebuilds it and the draw
@@ -43,7 +45,8 @@ features that bunnymark does not:
   round, also from a clean checkout), so the derived entity calls them
   (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
   of handling the base's fields itself;
-- `AnimatedSpriteStrange` adapted to pointer components;
+- `AnimatedSpriteStrange`: the original has value components (`DrawCall
+  DrawComponent`), which GONE entity fields do not support, so it uses pointers;
 - base `DrawEntity` gets `NewDrawEntity`: it has subclasses, but the concrete
   `DrawEntityStorage` exists and is looked up by name;
 - `MarksComponent` owns a slice of entity refs: gog does not make them, but
@@ -63,7 +66,7 @@ features that bunnymark does not:
   `e.View.OwnView`'s, so each user pass runs once;
 - `var _ interface{ GeneratedPrepare() } = MarkEntity{}` uses gog output
   before gog has written it: materialization still passes (clean checkout);
-- no empty lifecycle methods.
+- no empty passes are generated (`Store` and `Restore` are empty on purpose).
 
 Run:
 
@@ -72,10 +75,6 @@ cd test/gone/gogtest
 GOROOT=/path/to/gone PATH=/path/to/gone/bin:$PATH gone test ./...
 ```
 
-Not covered yet (adaptations from the original gfx):
-
-- value component fields (`DrawCall DrawComponent`) are not supported by
-  GONE entity fields; `AnimatedSpriteStrange` uses pointers instead;
-- input codegen (`gog:"input"`) needs an engine-like input package (item
-  templates, `InputScheme`, `rect2`, raylib); it is covered by the mengine
-  build for now, not by this module.
+Input codegen (`gog:"input"`) has a module of its own, `../goginput`. The rules
+themselves are in
+[`14.external-generators.md`](../../../gone/doc/14.external-generators.md) §6.

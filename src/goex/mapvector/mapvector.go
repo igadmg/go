@@ -14,7 +14,7 @@ const (
 )
 
 // MapVector is a paged container where the int key is split into page number (upper 8 bits)
-// and index within page (lower 56 bits). Each page is a slice of T.
+// and index within page (the other bits). Each page is a slice of T.
 type MapVector[K constraints.Integer, T any] struct {
 	pages     map[K][]T
 	pageShift int
@@ -49,7 +49,8 @@ func (mv MapVector[K, T]) Assign(key K, array []T) {
 	mv.pages[page] = array
 }
 
-// Assign assigns the entire slice at the given key's page.
+// Page returns the slice of the given page, making it, of size PageSize, if
+// there is none.
 func (mv MapVector[K, T]) Page(page K) []T {
 	slice, ok := mv.pages[page]
 	if !ok {

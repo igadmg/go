@@ -15,7 +15,7 @@
 #
 # benchstat compares the two sides when it is on PATH; without it the script
 # prints the minimum of each benchmark. On a hybrid CPU pin the run to the
-# P-cores (see gone/doc/07.ecs-plan.md, section F).
+# P-cores (see gone/doc/07.performance.md).
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 gobin="$root/bin/go"

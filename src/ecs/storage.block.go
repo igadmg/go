@@ -33,7 +33,7 @@ type block struct {
 	free    bool      // freed through its first entity; ids are not current
 	serial  uint32    // idState.blockSerial when it was made: a loop leaves out the newer ones
 	freedAt time.Time // when it was freed, for SetFreeDelay; the latest one for a merged window
-	stale   uint16    // generations that stale ids into these numbers may have; only grows (16 set bits: wrap, as for ordinary ids)
+	stale   uint16    // generations that stale ids into these numbers may have; only grows until a pack (all of 0..13 set: wrap, as for ordinary ids)
 	page    int       // the components page of a live block in every column (1-based, D63); 0 for a free window
 }
 

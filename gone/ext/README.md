@@ -6,7 +6,8 @@ of the GONE toolchain; `cmd/compile` does not import it.
 ```
 sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output,
             generated header, _gone_<gen>_ prefix for locals (D70)
-gog/        runtime contract for generated code (Init/Prepare/Defer)
+gog/        the contract of the generated code; a package comment only, the
+            code uses package ecs
 gog/gen/    the gog generator: New/Construct/Init/Prepare/Defer, gog:"input"
             (entity templates on the item types, generated Go, no runtime contract)
 net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
@@ -16,10 +17,10 @@ net/gen/    the net generator: rpc_ methods → params, ids continued along the
 cmd/        gen (gog and net on one load of the packages), gog-gen, net-gen
 ```
 
-The driver (`src/cmd/gone`) materializes every `.gone` package with
-`-gone-materialize` and gives the generators a plain-Go package plus an
-overlay and export data for `go/types`. Generators return files as JSON; the driver
-validates and writes them.
+The driver `gone` (`src/cmd/gone`) runs the generators and writes their files.
+How it works, the protocol, the tags and their limits, and how to use
+`gone.ext` in a module of your own (§8):
+[`../doc/14.external-generators.md`](../doc/14.external-generators.md).
 
 Build and test (GONE toolchain required):
 
@@ -30,33 +31,3 @@ export PATH="$GOROOT/bin:$PATH"
 cd gone/ext
 GOPROXY=off GOSUMDB=off go test ./...
 ```
-
-Use it from a module with a `gone.ext` file:
-
-```json
-{
-  "generators": [
-    {"name": "gen", "tool": "gone.ext/cmd/gen", "generators": ["gog", "net"]}
-  ]
-}
-```
-
-(`gone.ext/cmd/gog-gen` and `gone.ext/cmd/net-gen` run one generator each,
-with a configuration entry `{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}`
-apiece.)
-
-and a module requirement for the generator (a `tools.go` with a `tools` build
-tag keeps it through `go mod tidy`):
-
-```go
-//go:build tools
-
-package demo
-
-import _ "gone.ext/cmd/gen"
-```
-
-Then `gone generate` / `gone build` / `gone test`.
-
-Contracts and limitations are in
-[`../doc/14.external-generators.md`](../doc/14.external-generators.md).

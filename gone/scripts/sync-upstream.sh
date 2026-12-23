@@ -11,7 +11,7 @@
 # from it and rebases that one; the current branch stays as it was.
 #
 # The script never fetches from the network: run `git fetch upstream --tags`
-# yourself first. This is deliberate, see the user's global rules.
+# yourself first.
 #
 # Usage:
 #   gone/scripts/sync-upstream.sh upstream/release-branch.go1.28          # dry run
@@ -161,6 +161,7 @@ sync-upstream: rebase failed.
 Resolve conflicts, finish the rebase, update gone/upstream.lock
 (commit=$new_commit) and run:
   $root/gone/scripts/check-hooks.sh --enforce --base $new_commit
+  $root/gone/scripts/rebuild.sh --quiet
   $root/gone/scripts/test.sh
 or abort and go back:
   git -C $root rebase --abort

@@ -10,13 +10,13 @@ import "strings"
 //
 // The description is deliberately flat: a field carries only its name, its
 // declared Go type and a bit mask of the ecs tags it was written with. Values
-// are not part of it — they are returned by the generated Fields() method of
+// are not part of it — they are returned by the generated EcsFields() method of
 // the same type, and the position of a field in TypeDesc.Fields matches the
 // position of its value in that slice.
 //
 // Keeping names apart from values means the strings exist once per type
-// instead of once per dump, and Fields() is only paid for when something
-// actually asks for the values.
+// instead of once per dump, and EcsFields() is only paid for when
+// something actually asks for the values.
 
 // TypeKind is what an ecs type is: an archetype, a component and so on.
 type TypeKind uint8
@@ -107,7 +107,7 @@ func (f FieldFlags) String() string {
 // FieldDesc describes one field of an ecs type.
 //
 // Its index in TypeDesc.Fields is the index of the field's value in the
-// generated Fields() []any of the same type.
+// generated EcsFields() []any of an entity or a query.
 type FieldDesc struct {
 	Name  string // as declared, unexported fields included
 	Type  string // Go type as declared, e.g. "*UnitModelComponent", "ecs.Ref[NationEntity]"
@@ -116,7 +116,7 @@ type FieldDesc struct {
 
 // TypeDesc is the compact description of a single ecs type.
 type TypeDesc struct {
-	Name    string // qualified: "colonization.UnitEntity"
+	Name    string // qualified by the import path: "example.com/game.Mover"
 	Kind    TypeKind
 	Version int
 	// Fields of an archetype include the inherited ones; an overridden

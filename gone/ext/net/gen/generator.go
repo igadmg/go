@@ -5,11 +5,11 @@
 // Package gen implements the net generator.
 //
 // It scans entity methods named rpc_<Name> (server methods) and
-// rpc_remote_<Name> (methods of the other peer) and generates a registration
-// table, a parameter struct per method, a Remote_<Entity> client proxy and
-// the wire ids. The entity is resolved by id through ecs.MakeRef, so net works
-// with the same storage registry as the rest of GONE and needs no transport of
-// its own.
+// rpc_remote_<Name> (methods another peer calls through its proxy) and
+// generates a registration table, a parameter struct per method, a
+// Remote_<Entity> client proxy and the wire ids. The entity is resolved by id
+// through ecs.MakeRef, so net works with the same storage registry as the rest
+// of GONE and needs no transport of its own.
 //
 // # Ids
 //

@@ -42,9 +42,9 @@ type Generator interface {
 	// Name is a stable identifier used in diagnostics and golden tests.
 	Name() string
 
-	// Modes reports the modes the generator supports. ECS supports both
-	// during migration: annotated structs and GONE declarations must
-	// produce the same specs.
+	// Modes reports the modes the generator supports. ECS supports both:
+	// ModeSyntax for entities, queries and worlds, ModeAnnotation for a
+	// package that declares only event types or components with a DTO.
 	Modes() Mode
 
 	// Applicable is a cheap, side-effect-free check for annotation work in

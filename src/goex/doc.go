@@ -8,8 +8,8 @@
 // Subpackages cover slices, maps, bits, unsafe, synchronization, contexts,
 // deques, caches, math, errors, binary encoding, AST and code generation,
 // files, networking, profiling, randomness, reflection, runtime, strings,
-// time and a gob fork (goex/gobex).
+// time, colors and a gob fork (goex/gobex).
 //
-// csvex, image/colorex and yamlex are not part of this tree: they depend on
-// modules that GOROOT cannot import.
+// csvex and yamlex are not part of this tree: they depend on modules that
+// GOROOT cannot import.
 package goex

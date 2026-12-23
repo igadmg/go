@@ -954,8 +954,8 @@ func hasStale(prev, next *generatorState, scope map[string]*listPackage) bool {
 }
 
 // buildGenerator builds one generator with this toolchain and returns its
-// path. The generator is rebuilt only when the source or its dependencies
-// change, as decided by the go command itself.
+// path. The generator is rebuilt only when what it is built from changed,
+// as its stamp says (buildTool, D95).
 func (d *driver) buildGenerator(g GeneratorConfig) (string, error) {
 	dir := filepath.Join(d.cache, "tools")
 	if err := os.MkdirAll(dir, 0o777); err != nil {

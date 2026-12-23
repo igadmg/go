@@ -8,7 +8,7 @@
 // gog and net are ordinary programs, not part of the compiler. This command
 // gives them a stable input: it materializes every .gone package after the
 // in-compiler generators have run (plain Go plus materialize.json), builds an
-// overlay that makes the package tree look like ordinary Go to go/packages,
+// overlay from which the generators read it in place of the .gone sources,
 // runs the configured generators, and writes their files before go build/test.
 //
 // The compiler does not know any generator. The driver does not know any
@@ -30,7 +30,15 @@
 // $GONE_CACHE). Generators are built from gone.ext, a JSON file in the main
 // module root:
 //
-//	{"generators": [{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}]}
+//	{
+//	  "output": "tree",
+//	  "generators": [
+//	    {"name": "gen", "tool": "gone.ext/cmd/gen", "generators": ["gog", "net"]}
+//	  ]
+//	}
+//
+// The fields are described at Config. The driver, the protocol and the
+// generators are documented in gone/doc/14.external-generators.md.
 package main
 
 import (
@@ -97,13 +105,21 @@ func usage() {
   gone build  [arguments]    generate the named packages and run go build
   gone test   [arguments]    generate the named packages and run go test
   gone run    [arguments]    generate the named package and run go run
-  gone clean                 remove the GONE cache and generated files
+  gone clean                 remove the GONE cache, the generated files and .gone
   gone list                  show the active generators and packages
   gone overlay [packages]    write the editor overlay (GONE_OVERLAY) and exit
 
 As with the go command, -C dir must be the first flag after the command.
 
 The driver reads gone.ext from the main module root:
-  {"generators": [{"name": "gog", "tool": "gone.ext/cmd/gog-gen"}]}
+  {"generators": [{"name": "gen", "tool": "gone.ext/cmd/gen", "generators": ["gog", "net"]}]}
+"generators" of an entry lists the generators of a tool that has several.
+A top-level "output": "cache" keeps the generated files in the cache instead
+of the package directories ("tree", the default).
+
+Environment:
+  GONE_CACHE   the cache (default: $GOCACHE/gone, or gone in the user cache directory)
+  GONE_GO      the go command (default: the one next to gone, then of its GOROOT, then in PATH)
+  GONE_ROOT    the module root (default: the directory of go env GOMOD)
 `)
 }

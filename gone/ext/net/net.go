@@ -5,8 +5,8 @@
 // Package net is the transport-neutral runtime of the net generator.
 //
 // The generated Rpc_Register function builds a table from an entity type id
-// and an rpc method id to a function that decodes parameters, finds the
-// entity by its ecs.Id and calls the method. The actual codec and transport
+// and an rpc method id to a function that takes the decoded parameters, finds
+// the entity by its ecs.Id and calls the method. The actual codec and transport
 // are engine concerns: Codec is opaque here and the caller owns the wire
 // format.
 package net
@@ -103,6 +103,10 @@ func (m *RpcTypeFuncsMap) Merge(others ...RpcTypeFuncsMap) {
 // a base entity, so they shift when a method is added: peers must be built
 // from the same rpc schema. A transport sends SchemaHash in its handshake
 // and refuses a peer whose hash CheckSchema rejects.
+//
+// The hash does not cover the numbers of the entity types, which an Id
+// carries and Dispatch looks up: ecs.RegisterPackage gives them out in the
+// order of registration, so peers must also have the same ECS packages.
 type Codec struct {
 	schemas map[string]uint64 // package path -> Rpc_SchemaHash
 	types   []reflect.Type
