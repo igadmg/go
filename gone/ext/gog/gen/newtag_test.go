@@ -41,6 +41,36 @@ type DrawComponent struct {
 }
 `
 
+// A nested component with nothing to initialize is allocated as well: the
+// ECS storage allocates only the components of the entity itself.
+func TestNewNestedWithoutInit(t *testing.T) {
+	src := `package p
+` + marker + `
+type Plain struct{ N int }
+
+type Holder struct {
+	MetaTag ` + "`ecs:\"component\"`" + `
+	Nested *Plain ` + "`gog:\"new\"`" + `
+	Later  *Plain
+}
+type E struct {
+	MetaTag ` + "`ecs:\"archetype\"`" + `
+	Archetype
+	H *Holder ` + "`gog:\"new\"`" + `
+	P *Plain  ` + "`gog:\"new\"`" + `
+}
+type EStorage struct{}
+`
+	out := generate(t, src)
+	wantAll(t, out,
+		"\tif e.Nested == nil {\n\t\te.Nested = new(Plain)\n\t}\n",
+		"func (e E) InitPersistent(rs ecs.ReentrySet) {\n\te.H.InitPersistent(rs)\n}",
+	)
+	if strings.Contains(out, "e.Later") || strings.Contains(out, "e.P ") {
+		t.Errorf("a field without new, or of the entity, is allocated:\n%s", out)
+	}
+}
+
 // gog:"new: '#LayerGoods, @.Draw'": both values are expressions, bound in
 // order; the entity exposes no parameter for them.
 func TestNewPositionalExpressions(t *testing.T) {

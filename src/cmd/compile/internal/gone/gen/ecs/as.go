@@ -21,7 +21,14 @@ package ecs
 // setter, a slice gets Get/Set/Append/Delete/Reset, ecs.Ref[T] gets
 // With/Ref/Set/Defer/Reset, and []ecs.Ref[T] gets a Seq iterator.
 //
-// ecs:"a: Name" renames the methods, ecs:"a_" disables them. A method the
+// ecs:"a: Name" renames the methods, ecs:"a_" disables them. On a field of an
+// entity or a query ecs:"a_" disables the accessors of the whole component
+// there (D112): with
+//
+//	type Goal struct { Position }
+//	type Mover entity { Pos *Position; Goal *Goal `ecs:"a_"` }
+//
+// both components have the field X, and e.X() is the one of Pos. A method the
 // user declared wins over the generated one (Plan.Generate), as in gogen.
 //
 // The flag adds methods only: it does not describe the stored data, and the
@@ -101,7 +108,7 @@ func (p *pkgState) generateAs() []gone.Output {
 					continue
 				}
 				if prev, ok := t.generated[m.name]; ok {
-					sink.Errorf(af.pos, "ecs: %s: method %s for %s.%s is already generated for %s; rename one of them with ecs:\"a: Name\"", t.receiver, m.name, field, af.field, prev)
+					sink.Errorf(af.pos, "ecs: %s: method %s for %s.%s is already generated for %s; rename one of them with ecs:\"a: Name\", or tag a field of %s with ecs:\"a_\" to leave out its accessors", t.receiver, m.name, field, af.field, prev, t.receiver)
 					continue
 				}
 				t.generated[m.name] = field + "." + af.field
@@ -132,6 +139,9 @@ func (p *pkgState) generateAs() []gone.Output {
 			t.reserved[a.meta.name] = true
 		}
 		for _, f := range em.fields {
+			if f.noAs {
+				continue
+			}
 			t.inherits = func(method, key, path string) bool {
 				return ext.inheritsAccessor(em, user, f.name, method, key, path)
 			}
@@ -154,8 +164,8 @@ func (p *pkgState) generateAs() []gone.Output {
 			t.reserved[f.name] = true
 		}
 		for _, f := range qm.fields {
-			if f.flags&flagAbsent != 0 {
-				continue // always nil
+			if f.flags&flagAbsent != 0 || f.noAs {
+				continue // absent: always nil
 			}
 			emit(t, f.key, f.name, "."+f.name, qm.spec.File, qm.spec.Pos())
 		}
@@ -384,8 +394,7 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 
 // importedAsFields collects the ecs:"a" fields of an imported component. The
 // declaration comes from export data, so the methods are emitted into the
-// entity's file and the field types must be nameable with that file's
-// imports (D38: the generator does not add imports).
+// entity's file; importedFieldType adds the imports the field types need.
 func importedAsFields(comps *components, key, base string, file *syntax.File, pos syntax.Pos, sink gone.Sink) []asField {
 	st, ok := comps.ext.structOf(key)
 	if !ok || file == nil {

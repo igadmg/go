@@ -113,6 +113,7 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 			key:   f.TypePath + "." + f.TypeName,
 			pkg:   f.TypePath,
 			flags: parseFieldFlags(strconv.Quote(f.Tag)),
+			noAs:  accessorsOff(strconv.Quote(f.Tag)),
 		})
 	}
 	flattenEntity(em, own, own.ext, t.comps, t.sink)

@@ -83,6 +83,25 @@ func optionalGroupAt(st *syntax.StructType, i int) string {
 	return o.Value
 }
 
+// accessorsOffAt reports an entity or query field tagged ecs:"a_": the
+// entity gets no accessors of that component (D112). It is not a flag: it
+// describes no data, and the descriptors do not carry it.
+func accessorsOffAt(st *syntax.StructType, i int) bool {
+	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {
+		return false
+	}
+	return accessorsOff(st.TagList[i].Value)
+}
+
+func accessorsOff(lit string) bool {
+	value, err := strconv.Unquote(lit)
+	if err != nil {
+		return false
+	}
+	_, off := gone.ParseECSTag(value).Lookup("a_")
+	return off
+}
+
 // fieldTagAt returns the flags and the a:"Name" alias of field i.
 func fieldTagAt(st *syntax.StructType, i int) (flags uint32, alias string) {
 	if st == nil || i < 0 || i >= len(st.TagList) || st.TagList[i] == nil {

@@ -187,6 +187,67 @@ type Unit entity {
 	}
 }
 
+// TestGenerateAsOffOnField checks ecs:"a_" on a field of an entity or a query:
+// two components of one shape, declared as D107 asks, do not clash (D112). The
+// override of a base field keeps the tag of the base.
+func TestGenerateAsOffOnField(t *testing.T) {
+	src := strings.ReplaceAll(`package demo
+
+import "ecs"
+
+type Position struct {
+	X int 'ecs:"a"'
+}
+
+type Goal struct{ Position }
+
+type FarGoal struct{ Goal }
+
+type Unit entity {
+	Pos  *Position
+	Goal *Goal 'ecs:"a_, virtual"'
+}
+
+type Scout entity {
+	Unit
+	Goal *FarGoal
+}
+
+type UnitQuery query {
+	Goal *Goal
+	Pos  *Position 'ecs:"a_"'
+}
+`, "'", "`")
+	sink := new(testSink)
+	src = generatedSource(t, src, sink)
+	if sink.err != "" {
+		t.Fatalf("sink error = %q", sink.err)
+	}
+	for _, want := range []string{
+		"return e.Pos.X",
+		"return q.Goal.Position.X",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("generated source does not contain %q:\n%s", want, src)
+		}
+	}
+	for _, bad := range []string{"e.Goal.X", "e.Goal.Position", "e.Goal.Goal.Position", "q.Pos.X"} {
+		if strings.Contains(src, bad) {
+			t.Errorf("an a_ field got accessors (%s):\n%s", bad, src)
+		}
+	}
+}
+
+// A world in a file that does not import ecs is reported, wherever the
+// entities are: nothing of the world can be generated there.
+func TestWorldFileWithoutImport(t *testing.T) {
+	_, errs := generateFiles(t, nil, "package demo\n\nimport \"ecs\"\n\ntype A struct{ N int }\n\ntype Unit entity { A *A }\n\nvar _ ecs.Id\n",
+		"package demo\n\ntype W world { Unit }\n")
+	if len(errs) != 1 || !strings.Contains(errs[0], `world W: add import "ecs"`) {
+		t.Fatalf("errors = %q, want the missing import", errs)
+	}
+}
+
 // TestGenerateAsThroughAlias checks that a field whose type is an alias of a
 // ref or of a slice gets the accessors of what the alias stands for, like
 // the shared Id classifier (D64), and a defined type keeps the plain ones.

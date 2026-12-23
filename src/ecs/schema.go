@@ -208,9 +208,12 @@ func (e *MigrationNeeded) Error() string {
 
 // Check verifies the save direction.
 //
-// A newer save must never be loaded into an older binary. An older save is
-// allowed only if the caller provides forward migrators for the listed types.
-// Version-only mismatches and same-version/hash mismatches are errors.
+// A newer save must never be loaded into an older binary. An older component
+// is allowed only if the caller provides a forward migrator for it. An older
+// entity needs none (D111): its section lists the components it holds, and
+// each of them is checked by itself: an added one loads as zero, a removed
+// one goes through SkipMigrated. Version-only mismatches and
+// same-version/hash mismatches are errors.
 func (s Schema) Check(saved Schema) error {
 	if saved.Format != s.Format {
 		return fmt.Errorf("ecs: unsupported save schema format %d (current %d)", saved.Format, s.Format)
@@ -227,7 +230,7 @@ func (s Schema) Check(saved Schema) error {
 		case old.Version > cur.Version:
 			return fmt.Errorf("ecs: save is newer than this build for %s: %d > %d", name, old.Version, cur.Version)
 		case old.Version < cur.Version:
-			if !HasMigration(name) {
+			if cur.Kind != KindArchetype && !HasMigration(name) {
 				migrate = append(migrate, name)
 			}
 		case !cur.same(old):

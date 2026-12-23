@@ -128,6 +128,7 @@ type entityField struct {
 	storage string // generated ComponentStorage field
 	flags   uint32
 	save    bool       // ecs:"save" here or on an overridden base field
+	noAs    bool       // ecs:"a_" here or on an overridden base field: no accessors
 	pos     syntax.Pos // unset for a field of an imported base
 
 	// Inheritance (D35). decls lists the levels of the chain that declare
@@ -187,6 +188,7 @@ type queryField struct {
 	expr          string
 	key           string
 	flags         uint32
+	noAs          bool   // ecs:"a_": no accessors
 	optionalGroup string // ecs:"optional: <group>": at least one field of the group must be present
 }
 

@@ -125,9 +125,26 @@ func TestSchemaGobexRoundTrip(t *testing.T) {
 	}
 }
 
+// An entity whose components changed needs no migration of its own (D111);
+// a component does.
+func TestSchemaCheckEntity(t *testing.T) {
+	saved := schemaOf([]PackageI{testPackage("string", 1)})
+	if err := schemaOf([]PackageI{testPackage("int", 2)}).Check(saved); err != nil {
+		t.Fatalf("Check of a changed entity: %v", err)
+	}
+	if err := saved.Check(schemaOf([]PackageI{testPackage("int", 2)})); err == nil {
+		t.Fatal("newer save was accepted by an older build")
+	}
+}
+
 func TestSchemaCheckDirection(t *testing.T) {
-	old := schemaOf([]PackageI{testPackage("string", 1)})
-	newer := schemaOf([]PackageI{testPackage("string", 2)})
+	component := func(fieldType string, version int) *Package {
+		p := testPackage(fieldType, version)
+		p.Descs[0].Kind = KindComponent
+		return p
+	}
+	old := schemaOf([]PackageI{component("string", 1)})
+	newer := schemaOf([]PackageI{component("string", 2)})
 	if err := newer.Check(old); err == nil {
 		t.Fatal("older save did not request migration")
 	} else if _, ok := err.(*MigrationNeeded); !ok {
@@ -137,12 +154,12 @@ func TestSchemaCheckDirection(t *testing.T) {
 		t.Fatal("newer save was accepted by an older build")
 	}
 
-	same := schemaOf([]PackageI{testPackage("string", 1)})
+	same := schemaOf([]PackageI{component("string", 1)})
 	if err := same.Check(old); err != nil {
 		t.Fatalf("same schema rejected: %v", err)
 	}
 
-	changedSameVersion := schemaOf([]PackageI{testPackage("int", 1)})
+	changedSameVersion := schemaOf([]PackageI{component("int", 1)})
 	if err := changedSameVersion.Check(old); err == nil {
 		t.Fatal("same-version structure change was accepted")
 	}

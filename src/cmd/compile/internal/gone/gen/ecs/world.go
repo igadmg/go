@@ -65,7 +65,9 @@ func (p *pkgState) emitRegisterWorld() (bool, error) {
 			if ws.File == nil {
 				continue
 			}
-			if _, ok := gone.ImportAlias(ws.File, runtimePath, runtimeName); !ok {
+			if _, ok := gone.CodeAlias(ws.File, runtimePath, runtimeName); !ok {
+				// The code of a world goes to its own file (emitWorldSaves).
+				sink.Errorf(ws.Pos(), "ecs: world %s: add import %q", ws.Name(), runtimePath)
 				continue
 			}
 			fmt.Fprintf(&b, "\t_%sId = %s.RegisterWorld(%q)\n", ws.Name(), alias, p.pkg+"."+ws.Name())

@@ -152,6 +152,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 					key:   key,
 					pkg:   pkg,
 					flags: fieldFlagsAt(spec.Struct, i),
+					noAs:  accessorsOffAt(spec.Struct, i),
 					pos:   f.Pos(),
 				})
 			}
@@ -376,7 +377,7 @@ func queryFields(spec *gone.Spec, structs map[string]*syntax.TypeDecl, component
 			sink.Errorf(f.Pos(), "ecs: query %s field %s must be a pointer: *%s", spec.Name(), f.Name.Value, expr)
 			continue
 		}
-		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, flags: flags, optionalGroup: optionalGroupAt(spec.Struct, i)})
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, flags: flags, noAs: accessorsOffAt(spec.Struct, i), optionalGroup: optionalGroupAt(spec.Struct, i)})
 	}
 	return fields
 }

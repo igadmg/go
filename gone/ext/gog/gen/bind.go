@@ -196,6 +196,7 @@ const (
 	callWakeOwned                    // e.F.Restore(): and wake with it
 	callRaw                          // expr: steps rendered already (override.go)
 	callZero                         // e.F = its zero value
+	callAllocNested                  // only the allocation (call.alloc): a nested component with nothing to initialize
 )
 
 // call is one lifecycle step of an entity or component.
@@ -319,8 +320,12 @@ func memberInitCalls(pkg *types.Package, where string, f *field, spec newSpec, c
 			if len(spec.positional) > 0 || len(spec.keys) > 0 {
 				return nil, nil, codegen.Errorf(f.pos, "%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
 			}
-			// Make (or the parent) allocates the component; a component
-			// without Init has nothing to initialize.
+			if allocNested && !cp.consP && !cp.consT {
+				// No pass of the component runs that would allocate it.
+				return []call{{kind: callAllocNested, field: f.name, alloc: c, transient: mode == modeFullT}}, nil, nil
+			}
+			// Make allocates the component of an entity, and one without
+			// Init has nothing to initialize.
 			return nil, nil, nil
 		}
 		// The values bind InitPersistent's parameters, then InitTransient's.

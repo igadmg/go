@@ -90,7 +90,8 @@ func checkEmbedded(spec *gone.Spec, entityNames map[string]bool, ext *importedTy
 }
 
 // flattenEntity sets em.fields to the fields of em's base followed by its
-// own new fields, applying overrides, and reports the rules of D35 §2.
+// own new fields, applying overrides, and reports the broken rules
+// (gone/doc/11.inheritance.md §2).
 func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, comps *components, sink gone.Sink) {
 	var fields []entityField
 	index := map[string]int{}
@@ -128,6 +129,7 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, comps *compo
 			// An override keeps the base field saved (mengine: the tag
 			// is repeated on overrides, but forgetting it loses data).
 			o.save = o.save || bf.save
+			o.noAs = o.noAs || bf.noAs
 			o.decls = append([]fieldDecl{{key: o.key}}, bf.decls...)
 			fields[i] = o
 			continue
