@@ -16,7 +16,10 @@
 #   - with -overlay the files stay in the package directory, not next to
 #     the overlay copy (cmd/go passes -gone-pkgdir, DF14);
 #   - a build with -gone-dump-gen writes its dump again after the dump was
-#     deleted (such a build is never a cache hit, DF14).
+#     deleted (such a build is never a cache hit, DF14);
+#   - a build brings the files up to date when an old copy of them is put
+#     back or they are deleted, though it has compiled the same sources
+#     before: from the cache, and with an up-to-date binary (D116).
 #
 # Usage: gone/scripts/state-files.sh
 
@@ -135,5 +138,61 @@ grep -q '"version": 3' "$schema" || fail "-overlay: the manifest in foo/ was not
 rm -rf dump
 "$gobin" build -gcflags=gone.test/state/foo=-gone-dump-gen=dump ./...
 [ -d dump ] || fail "-gone-dump-gen wrote no dump on the second build (cache hit)"
+
+# D116: every combination of sources and state files below has been built
+# before, so only a build that knows its result rewrote them compiles again.
+mkdir app
+cat >app/app.gone <<'EOF'
+package main
+
+import "ecs"
+
+type Hp struct{ N int }
+
+type Unit entity {
+	Hp *Hp
+}
+
+type W world {
+	Unit
+}
+
+func main() {
+	w := NewW()
+	w.Unit.Make()
+}
+EOF
+for pkg in foo app; do
+	out=
+	[ $pkg = foo ] || out="-o app.exe"
+	"$gobin" build $out ./$pkg
+	"$gobin" build $out ./$pkg
+	mkdir "$work/old-$pkg"
+	cp $pkg/0.gone_*.json "$work/old-$pkg"
+	sed 's/^type \(Pos\|Hp\) struct{/type \1 struct{ Q string; /' $pkg/$pkg.gone >$pkg/$pkg.gone.new
+	mv $pkg/$pkg.gone.new $pkg/$pkg.gone
+	"$gobin" build $out ./$pkg
+	mkdir "$work/new-$pkg"
+	cp $pkg/0.gone_*.json "$work/new-$pkg"
+	if cmp -s "$work/old-$pkg/0.gone_schema.json" "$work/new-$pkg/0.gone_schema.json"; then
+		fail "$pkg: the versions were not bumped"
+	fi
+	cp "$work/old-$pkg/"* $pkg
+	"$gobin" build $out ./$pkg
+	diff -r "$work/new-$pkg/0.gone_schema.json" $pkg/0.gone_schema.json >&2 ||
+		fail "$pkg: a build left the old manifest that was put back (D116)"
+	diff -r "$work/new-$pkg/0.gone_meta.json" $pkg/0.gone_meta.json >&2 ||
+		fail "$pkg: a build left the old 0.gone_meta.json that was put back (D116)"
+	# Up to date now: the second build with these files compiles nothing.
+	"$gobin" build $out ./$pkg
+	n=$("$gobin" build $out -v ./$pkg 2>&1 | wc -l)
+	[ "$n" -eq 0 ] || fail "$pkg: a build with nothing changed compiled again"
+done
+rm -f app/0.gone_*.json app.exe
+"$gobin" build ./app
+rm -f app/0.gone_*.json
+"$gobin" build ./app
+[ -f app/0.gone_schema.json ] && [ -f app/0.gone_meta.json ] ||
+	fail "a build did not write the deleted state files again (D116)"
 
 echo "state-files.sh: ok"

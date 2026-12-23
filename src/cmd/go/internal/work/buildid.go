@@ -702,6 +702,7 @@ func (b *Builder) updateBuildID(a *Action, target string) error {
 	if len(newID) != len(a.buildID) {
 		return fmt.Errorf("internal error: build ID length mismatch %q vs %q", a.buildID, newID)
 	}
+	newID = goneOutputID(a, newID) // GONE-HOOK: gone state files
 
 	// Replace with new content-based ID.
 	a.buildID = newID

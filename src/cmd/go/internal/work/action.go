@@ -108,6 +108,7 @@ type Action struct {
 	cachedExecutable string         // the cached executable, if CacheExecutable was set
 	actionID         cache.ActionID // cache ID of action input
 	buildID          string         // build ID of action output
+	goneState        string         // GONE-HOOK: gone state files - as actionID hashed them
 
 	VetxOnly   bool       // Mode=="vet": only being called to supply info about dependencies
 	needVet    bool       // Mode=="build": need to fill in vet config

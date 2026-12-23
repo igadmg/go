@@ -43,6 +43,8 @@ applied|src/go/types/expr.go|GONE-HOOK: operator overloading (unary)|type op x t
 applied|src/go/types/generate_test.go|GONE-HOOK: generate operator overloading|generate gone_overload.go from types2 with the other shared files (D105)
 applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone package dir|pass -gone-pkgdir (the package source directory, where the ECS state files are kept) to the compiler (D47)
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone state files|hash 0.gone_schema.json/0.gone_meta.json of the package into the compile action ID (see cmd/go/internal/work/gone.go)
+applied|src/cmd/go/internal/work/action.go|GONE-HOOK: gone state files|Action keeps the state files as its action ID hashed them (D116)
+applied|src/cmd/go/internal/work/buildid.go|GONE-HOOK: gone state files|the output of a compile that rewrote the state files gets an action ID that no build computes (D116)
 applied|src/cmd/internal/objabi/flag.go|GONE-HOOK: tool build ID in the cache key|-V=full always prints the build ID, so a rebuilt GONE compiler misses the build cache (the release version does not change)
 applied|src/go/types/check.go|GONE-HOOK: operator overloading (state)|per-checker record of operations resolved to operator methods, for the op= left-operand check (DF1)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone keywords|entity, query, world, bits are keywords in .gone files: report them used as names (D50)

@@ -6,12 +6,14 @@ package work
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"cmd/go/internal/load"
 	"cmd/go/internal/modinfo"
+	"cmd/internal/buildid"
 	"cmd/internal/gonetest"
 )
 
@@ -45,6 +47,49 @@ func TestGoneActionInputsRehash(t *testing.T) {
 	}
 	if second := inputs(); second == first {
 		t.Fatal("a rewritten manifest hashes as before")
+	}
+}
+
+// D116: the output of a compile that rewrote the state files is not filed
+// under the action ID that was computed from the old ones.
+func TestGoneOutputID(t *testing.T) {
+	dir := gonetest.TempDir(t)
+	p := &load.Package{}
+	p.Dir = dir
+	meta := filepath.Join(dir, "0.gone_meta.json")
+	write := func(s string) {
+		if err := os.WriteFile(meta, []byte(s), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		compile func()
+		moved   bool
+	}{
+		{"unchanged", func() {}, false},
+		{"rewritten", func() { write("new") }, true},
+		{"written for the first time", func() { os.Remove(meta); write("new") }, true},
+	} {
+		if tc.name == "written for the first time" {
+			os.Remove(meta)
+		} else {
+			write("old")
+		}
+		check := &Action{Mode: "build check cache", Package: p}
+		check.goneState = new(Builder).goneActionInputs(io.Discard, p)
+		// An imported package is of no interest, whatever its state files are.
+		dep := &Action{Mode: "build check cache", Package: &load.Package{}, goneState: "x"}
+		a := &Action{Mode: "build", Package: p, Deps: []*Action{dep, check}}
+		old := buildid.HashToString(a.actionID)
+		tc.compile()
+		id := goneOutputID(a, old+"/content")
+		if contentID(id) != "content" || actionID(id) != buildid.HashToString(a.actionID) {
+			t.Errorf("%s: build ID = %q, action ID = %s", tc.name, id, buildid.HashToString(a.actionID))
+		}
+		if moved := actionID(id) != old; moved != tc.moved {
+			t.Errorf("%s: the action ID changed = %v, want %v", tc.name, moved, tc.moved)
+		}
 	}
 }
 

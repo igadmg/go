@@ -13,9 +13,11 @@ import (
 	"strings"
 	"time"
 
+	"cmd/go/internal/cache"
 	"cmd/go/internal/cfg"
 	"cmd/go/internal/load"
 	"cmd/go/internal/str"
+	"cmd/internal/buildid"
 	"cmd/internal/objabi"
 )
 
@@ -24,15 +26,17 @@ import (
 // to number type versions and rewrites both files after generation.
 var goneStateFiles = objabi.GoneStateFiles()
 
-// goneActionInputs adds the GONE state files of p to the compile action ID.
+// goneActionInputs adds the GONE state files of p to the compile action ID
+// and returns what it added for them, for goneOutputID.
 //
 // The compiler reads 0.gone_schema.json, so the compiled package depends on
 // it like on a source file: a changed manifest (a merge, a checkout of only
 // the manifest) must not reuse an object built with other versions. Both
 // files are also outputs of the compile, which a cache hit skips: hashing
 // them (or their absence) recompiles a package whose file was deleted or is
-// stale, and so writes it again. After a compile changes a file, the next
-// build recompiles once and is stable from then on.
+// stale, and so writes it again; goneOutputID sees to it that this is never
+// a cache hit. After a compile changes a file, the next build recompiles
+// once and is stable from then on.
 //
 // The files are read and hashed on every call, not through b.fileHash
 // (DF3): cache.FileHash remembers a hash per path for the life of the go
@@ -42,17 +46,48 @@ var goneStateFiles = objabi.GoneStateFiles()
 // A compile with a GONE dump flag (goneDumpFlags: -gone-dump-gen,
 // -gone-dump-schema, -gone-materialize) is never a cache hit: a hit skips
 // the compiler, so the dump would not be written (DF14).
-func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) {
+func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) string {
+	state := goneStateSums(p)
+	io.WriteString(h, state)
+	if goneDumps(p.Internal.Gcflags) {
+		fmt.Fprintf(h, "gone dump %d\n", time.Now().UnixNano())
+	}
+	return state
+}
+
+// goneStateSums describes the content of the state files of p, or their
+// absence.
+func goneStateSums(p *load.Package) string {
+	var sums strings.Builder
 	for _, name := range goneStateFiles {
 		data, err := os.ReadFile(filepath.Join(p.Dir, name))
 		if err != nil {
 			continue
 		}
-		fmt.Fprintf(h, "gone %s %x\n", name, sha256.Sum256(data))
+		fmt.Fprintf(&sums, "gone %s %x\n", name, sha256.Sum256(data))
 	}
-	if goneDumps(p.Internal.Gcflags) {
-		fmt.Fprintf(h, "gone dump %d\n", time.Now().UnixNano())
+	return sums.String()
+}
+
+// goneOutputID returns the build ID for the output of a, which is newID
+// unless a compiled a package and its state files changed since its action ID
+// was computed (D116). Such an output must not be found by that action ID: if
+// the old files come back (git checkout, a deleted file), a hit would leave
+// them so, next to a package compiled with other versions. So the output gets
+// an action ID that no build computes, in the cache, in the package and in
+// the binary linked from it. The content ID, all that other packages depend
+// on, stays.
+func goneOutputID(a *Action, newID string) string {
+	if a.Mode != "build" || a.Package == nil {
+		return newID
 	}
+	for _, dep := range a.Deps {
+		if dep.Mode == "build check cache" && dep.Package == a.Package && dep.goneState != goneStateSums(a.Package) {
+			a.actionID = cache.Subkey(a.actionID, "gone state rewritten")
+			return buildid.HashToString(a.actionID) + buildIDSeparator + contentID(newID)
+		}
+	}
+	return newID
 }
 
 // goneDumpFlags are the compiler flags that write GONE dumps.
