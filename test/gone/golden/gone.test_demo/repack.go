@@ -177,12 +177,38 @@ func (_gone_ecs_s *SquaddieStorage) entityAt(_gone_ecs_id ecs.Id) Squaddie {
 
 func (_gone_ecs_s *SquaddieStorage) Enum() func(yield func(Squaddie) bool) {
 	return func(_gone_ecs_yield func(Squaddie) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Squaddie{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					S: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+					T: ecs.PageItem(_gone_ecs_c1, _gone_ecs_j),
+					R: ecs.PageItem(_gone_ecs_c2, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *SquaddieStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []Squad, _gone_ecs_c1 []Trail, _gone_ecs_c2 []Roster) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compSquad.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compTrail.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compRoster.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *SquaddieStorage) Len() int {

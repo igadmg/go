@@ -142,12 +142,32 @@ func (_gone_ecs_s *ShadowEntityStorage) entityAt(_gone_ecs_id c.Id) ShadowEntity
 
 func (_gone_ecs_s *ShadowEntityStorage) Enum() func(yield func(ShadowEntity) bool) {
 	return func(_gone_ecs_yield func(ShadowEntity) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(ShadowEntity{
+					Archetype: c.Archetype{
+						Id: _gone_ecs_id,
+					},
+					S: c.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *ShadowEntityStorage) pagesAt(_gone_ecs_l c.Loc) (_gone_ecs_n int, _gone_ecs_c0 []Shadowed) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compShadowed.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *ShadowEntityStorage) Len() int {

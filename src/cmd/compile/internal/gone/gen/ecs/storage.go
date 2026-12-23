@@ -199,8 +199,14 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
-	b.WriteString("\t\tfor id := range s.EntityIds() {\n")
-	b.WriteString("\t\t\tif !yield(s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
+	if len(em.components) > 0 {
+		renderEnumRuns(&b, em, alias, p.comps)
+		b.WriteString("\t}\n}\n\n")
+		renderPagesAt(&b, em, alias)
+	} else {
+		b.WriteString("\t\tfor id := range s.EntityIds() {\n")
+		b.WriteString("\t\t\tif !yield(s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
+	}
 
 	fmt.Fprintf(&b, "func (s *%s) Len() int {\n", storage)
 	b.WriteString("\treturn int(s.EntitiesCount())\n}\n\n")

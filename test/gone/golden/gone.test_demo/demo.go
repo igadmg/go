@@ -1058,12 +1058,32 @@ func (_gone_ecs_s *AlphaStorage) entityAt(_gone_ecs_id ecs.Id) Alpha {
 
 func (_gone_ecs_s *AlphaStorage) Enum() func(yield func(Alpha) bool) {
 	return func(_gone_ecs_yield func(Alpha) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Alpha{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Pos: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *AlphaStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []SharedPos) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compSharedPos.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *AlphaStorage) Len() int {
@@ -1375,12 +1395,32 @@ func (_gone_ecs_s *BetaStorage) entityAt(_gone_ecs_id ecs.Id) Beta {
 
 func (_gone_ecs_s *BetaStorage) Enum() func(yield func(Beta) bool) {
 	return func(_gone_ecs_yield func(Beta) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Beta{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Pos: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *BetaStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []SharedPos) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compSharedPos.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *BetaStorage) Len() int {
@@ -1687,12 +1727,37 @@ func (_gone_ecs_s *ButtonStorage) entityAt(_gone_ecs_id ecs.Id) Button {
 
 func (_gone_ecs_s *ButtonStorage) Enum() func(yield func(Button) bool) {
 	return func(_gone_ecs_yield func(Button) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := Button{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Pos = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.Label = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Clicks = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *ButtonStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []other.Pos, _gone_ecs_c1 []FancyLabel, _gone_ecs_c2 []Clicks) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compPos.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compFancyLabel.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compClicks.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *ButtonStorage) Len() int {
@@ -2089,12 +2154,39 @@ func (_gone_ecs_s *DeepScreenStorage) entityAt(_gone_ecs_id ecs.Id) DeepScreen {
 
 func (_gone_ecs_s *DeepScreenStorage) Enum() func(yield func(DeepScreen) bool) {
 	return func(_gone_ecs_yield func(DeepScreen) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := DeepScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.SubScreen.View = &_gone_ecs_e.View.SubScreenView
+				_gone_ecs_e.SubScreen.Screen.View = &_gone_ecs_e.View.SubScreenView.ScreenView
+				_gone_ecs_e.SubScreen.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *DeepScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []ScreenLayout, _gone_ecs_c1 []DeepView, _gone_ecs_c2 []SubScreenModel) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compScreenLayout.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compDeepView.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compSubScreenModel.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *DeepScreenStorage) Len() int {
@@ -2492,12 +2584,35 @@ func (_gone_ecs_s *DemoEntityStorage) entityAt(_gone_ecs_id ecs.Id) DemoEntity {
 
 func (_gone_ecs_s *DemoEntityStorage) Enum() func(yield func(DemoEntity) bool) {
 	return func(_gone_ecs_yield func(DemoEntity) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(DemoEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+					When: ecs.PageItem(_gone_ecs_c1, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *DemoEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []DemoComponent, _gone_ecs_c1 []time.Time) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compDemoComponent.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compTime.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1
 }
 
 func (_gone_ecs_s *DemoEntityStorage) Len() int {
@@ -2815,12 +2930,32 @@ func (_gone_ecs_s *ImportedDataStorage) entityAt(_gone_ecs_id ecs.Id) ImportedDa
 
 func (_gone_ecs_s *ImportedDataStorage) Enum() func(yield func(ImportedData) bool) {
 	return func(_gone_ecs_yield func(ImportedData) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(ImportedData{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *ImportedDataStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []other.AccessComponent) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compAccessComponent.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *ImportedDataStorage) Len() int {
@@ -3128,12 +3263,38 @@ func (_gone_ecs_s *KnobStorage) entityAt(_gone_ecs_id ecs.Id) Knob {
 
 func (_gone_ecs_s *KnobStorage) Enum() func(yield func(Knob) bool) {
 	return func(_gone_ecs_yield func(Knob) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := Knob{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Pos = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.Label = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Power = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Gadget.Label = &_gone_ecs_e.Label.BigLabel
+				_gone_ecs_e.Gadget.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *KnobStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []other.Pos, _gone_ecs_c1 []FancyLabel, _gone_ecs_c2 []other.Data) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compPos.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compFancyLabel.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compData.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *KnobStorage) Len() int {
@@ -3520,12 +3681,32 @@ func (_gone_ecs_s *LinkerStorage) entityAt(_gone_ecs_id ecs.Id) Linker {
 
 func (_gone_ecs_s *LinkerStorage) Enum() func(yield func(Linker) bool) {
 	return func(_gone_ecs_yield func(Linker) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Linker{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Link: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *LinkerStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []DemoLink) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compDemoLink.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *LinkerStorage) Len() int {
@@ -3838,12 +4019,32 @@ func (_gone_ecs_s *OverlayStorage) entityAt(_gone_ecs_id ecs.Id) Overlay {
 
 func (_gone_ecs_s *OverlayStorage) Enum() func(yield func(Overlay) bool) {
 	return func(_gone_ecs_yield func(Overlay) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Overlay{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *OverlayStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []DemoComponent) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compDemoComponent.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *OverlayStorage) Len() int {
@@ -4164,12 +4365,35 @@ func (_gone_ecs_s *PairEntityStorage) entityAt(_gone_ecs_id ecs.Id) PairEntity {
 
 func (_gone_ecs_s *PairEntityStorage) Enum() func(yield func(PairEntity) bool) {
 	return func(_gone_ecs_yield func(PairEntity) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(PairEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					A: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+					B: ecs.PageItem(_gone_ecs_c1, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *PairEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []PairA, _gone_ecs_c1 []PairB) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compPairA.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compPairB.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1
 }
 
 func (_gone_ecs_s *PairEntityStorage) Len() int {
@@ -4528,12 +4752,37 @@ func (_gone_ecs_s *PlainScreenStorage) entityAt(_gone_ecs_id ecs.Id) PlainScreen
 
 func (_gone_ecs_s *PlainScreenStorage) Enum() func(yield func(PlainScreen) bool) {
 	return func(_gone_ecs_yield func(PlainScreen) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := PlainScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Screen.Model = _gone_ecs_e.Model
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *PlainScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []ScreenLayout, _gone_ecs_c1 []ScreenView, _gone_ecs_c2 []ScreenModel) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compScreenLayout.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compScreenView.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compScreenModel.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *PlainScreenStorage) Len() int {
@@ -4963,12 +5212,38 @@ func (_gone_ecs_s *SubScreenStorage) entityAt(_gone_ecs_id ecs.Id) SubScreen {
 
 func (_gone_ecs_s *SubScreenStorage) Enum() func(yield func(SubScreen) bool) {
 	return func(_gone_ecs_yield func(SubScreen) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := SubScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Screen.View = &_gone_ecs_e.View.ScreenView
+				_gone_ecs_e.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *SubScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []ScreenLayout, _gone_ecs_c1 []SubScreenView, _gone_ecs_c2 []SubScreenModel) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compScreenLayout.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	_gone_ecs_c1 = _gone_ecs_s.compSubScreenView.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
+	_gone_ecs_c2 = _gone_ecs_s.compSubScreenModel.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
+	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
 }
 
 func (_gone_ecs_s *SubScreenStorage) Len() int {
@@ -5332,12 +5607,32 @@ func (_gone_ecs_s *TempEntityStorage) entityAt(_gone_ecs_id ecs.Id) TempEntity {
 
 func (_gone_ecs_s *TempEntityStorage) Enum() func(yield func(TempEntity) bool) {
 	return func(_gone_ecs_yield func(TempEntity) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(TempEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Link: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *TempEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []TempLink) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compTempLink.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *TempEntityStorage) Len() int {
@@ -5626,12 +5921,32 @@ func (_gone_ecs_s *WatcherStorage) entityAt(_gone_ecs_id ecs.Id) Watcher {
 
 func (_gone_ecs_s *WatcherStorage) Enum() func(yield func(Watcher) bool) {
 	return func(_gone_ecs_yield func(Watcher) bool) {
-		for _gone_ecs_id := range _gone_ecs_s.EntityIds() {
-			if !_gone_ecs_yield(_gone_ecs_s.entityAt(_gone_ecs_id)) {
-				return
+		for _gone_ecs_r := _gone_ecs_s.EntityRuns(); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Watcher{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					W: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *WatcherStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _gone_ecs_c0 []Watched) {
+	_gone_ecs_n = _gone_ecs_l.Len
+	_gone_ecs_c0 = _gone_ecs_s.compWatched.Page(_gone_ecs_l)
+	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
+	return _gone_ecs_n, _gone_ecs_c0
 }
 
 func (_gone_ecs_s *WatcherStorage) Len() int {

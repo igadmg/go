@@ -163,6 +163,21 @@ func (d Of[T]) Item(index int) *T {
 	return nil
 }
 
+// PageFrom returns the items from index to the end of its page, or nil if
+// index is out of range. A loop over them looks the page up once.
+func (d Of[T]) PageFrom(index int) []T {
+	if index < 0 {
+		return nil
+	}
+	i := index + d.first_page_offset
+	if pi := i >> d.shift; pi < len(d.pages) {
+		if off := i & (d.perPage() - 1); off < len(d.pages[pi]) {
+			return d.pages[pi][off:]
+		}
+	}
+	return nil
+}
+
 func (d Of[T]) Last() *T {
 	if d.Len() == 0 {
 		return nil

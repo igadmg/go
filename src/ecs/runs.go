@@ -1,0 +1,139 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package ecs
+
+// Runs is a loop over the live entities of a storage by stretches, whose
+// components lie in a row in every column. It is what the generated Enum is
+// made of: a page of a column is looked up once per run, not once per entity
+// (D115). It yields what EntityIds yields, in the same order and under the
+// same rules.
+//
+//	for r := s.EntityRuns(); r.Next(); {
+//		n, c0, c1 := pages of the columns from r.Loc()
+//		for j := range r.Take(n) {
+//			if id := r.Id(j); !id.IsNull() {
+//				... PageItem(c0, j), PageItem(c1, j); r.Stop() before leaving the loop
+//			}
+//		}
+//	}
+type Runs struct {
+	s      *BaseStorage
+	loc    Loc        // the entities left from here on; Len is their number
+	first  Id         // the first id of the block the loop is in
+	len    int        // the length of the run
+	resets uint32     // s.resets when the loop started
+	serial uint32     // s.blockSerial when the loop started
+	block  int        // the index in s.blocks of the next block
+	start  int        // the first number of the block the loop is in
+	loop   *blockLoop // nil before the blocks
+}
+
+// EntityRuns starts a loop over the runs of s.
+func (s *BaseStorage) EntityRuns() Runs {
+	return Runs{s: s, loc: Loc{Len: len(s.States)}, resets: s.resets, serial: s.blockSerial}
+}
+
+// Loc returns where the components of the first entity of the run are. Len
+// is the largest length the run can have.
+func (r *Runs) Loc() Loc { return r.loc }
+
+// Take sets the length of the run to n, the number of entities from Loc on
+// whose components lie in a row in every column, and returns it. An entity
+// with no component reserved, n = 0, is a run of its own.
+func (r *Runs) Take(n int) int {
+	r.len = max(n, 1)
+	return r.len
+}
+
+// Id returns the id of the entity j of the run, or a null one if there is
+// no live entity. It is asked for right before the entity is yielded: the
+// body of the loop may have freed it. It is written to be inlined.
+func (r *Runs) Id(j int) Id {
+	if r.loop != nil { // the block is whole until the loop leaves it
+		return Id{Value: r.first.Value + uint64(r.loc.Index+j)}
+	}
+	// States is read again every time: the body may replace it by a longer
+	// slice (R80).
+	if i, s := r.loc.Index+j, r.s; i < len(s.States) && s.resets == r.resets {
+		if id := s.States[i]; id.Value&(Id_Allocated_Mask|Id_Stored_Mask) == Id_Allocated_Mask {
+			return id
+		}
+	}
+	return Id{}
+}
+
+// Next goes to the next run and reports whether there is one.
+func (r *Runs) Next() bool {
+	r.loc.Index += r.len
+	r.loc.Len -= r.len
+	r.len = 0
+	if r.loc.Len > 0 && (r.loop != nil || r.s.resets == r.resets) {
+		return true
+	}
+	return r.nextBlock()
+}
+
+// nextBlock goes to the next live block that is not newer than the loop, see
+// blockMembers.
+func (r *Runs) nextBlock() bool {
+	s := r.s
+	if r.loop == nil {
+		if len(s.blocks) == 0 {
+			return false
+		}
+		r.loop = s.loops.enter()
+	} else if i := r.block - 1; i >= len(s.blocks) || s.blocks[i].start != r.start {
+		// Other blocks the body made or freed moved this one in the list
+		// (R79).
+		r.block = s.BlockIndex(r.start) + 1
+	}
+	for ; r.block < len(s.blocks); r.block++ {
+		b := &s.blocks[r.block]
+		if b.free || int32(b.serial-r.serial) > 0 { // made by the body
+			continue
+		}
+		r.block++
+		r.start = b.start
+		r.loop.start = b.start
+		r.first = s.blockId(b, b.start)
+		r.loc = Loc{Page: b.page, Len: b.length}
+		return true
+	}
+	r.Stop()
+	return false
+}
+
+// Stop ends a loop that is left before Next returns false. A loop whose body
+// panics needs no Stop, see blockLoops.
+func (r *Runs) Stop() {
+	if r.loop != nil {
+		r.s.loops.leave(r.loop)
+		r.loop = nil
+	}
+}
+
+// Page returns the components from l to the end of its page, the one of l
+// first; it is empty if l is not reserved.
+func (s *ComponentStorage[T]) Page(l Loc) []T {
+	if l.Page == 0 {
+		if s.d == nil {
+			return nil
+		}
+		return s.d.PageFrom(l.Index)
+	}
+	if p := l.Page - 1; p < len(s.blocks) && uint(l.Index) < uint(len(s.blocks[p])) {
+		return s.blocks[p][l.Index:]
+	}
+	return nil
+}
+
+// PageItem returns the component i of a page (ComponentStorage.Page), or nil
+// past its end: a component that is not reserved, as in ComponentStorage.At.
+func PageItem[T any](page []T, i int) *T {
+	if i < len(page) {
+		return &page[i]
+	}
+	return nil
+}

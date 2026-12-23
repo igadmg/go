@@ -29,6 +29,8 @@ type BaseStorage struct {
 
 	loops blockLoops // the running loops over blocks
 
+	resets uint32 // the number of FreeAll calls: the pages a loop holds are gone (Runs)
+
 	deferring []Id // the entities whose Ref.Defer runs, the innermost last
 
 	pack       []packEntry // the pack table while PackWorlds runs
@@ -296,7 +298,7 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 
 // EntityIds yields the live entities: the ordinary ones by number, then the
 // members of every block. The generated Enum, Each and the queries walk a
-// storage with it.
+// storage in the same order and by the same rules (Runs).
 //
 // The loop body may make and free entities of s:
 //   - an entity that lives from the start of the loop to its turn is yielded
@@ -541,6 +543,7 @@ func (s *BaseStorage) FreeAll() {
 	if start := s.loops.in(0); start != 0 {
 		s.panicFreeInLoop(start)
 	}
+	s.resets++
 	var now time.Time
 	if s.freeDelay > 0 {
 		now = time.Now()

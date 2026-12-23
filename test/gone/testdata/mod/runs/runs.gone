@@ -1,0 +1,49 @@
+// Package runs has entities whose components have pages of different lengths
+// (D115).
+package runs
+
+import "ecs"
+
+type Small struct{ V int }
+type Mid struct{ V [5]int }
+type Big struct{ V [60]int }
+type SubBig struct {
+	Big
+	W int
+}
+
+type Mixed entity {
+	Mid   *Mid
+	Big   *Big `ecs:"virtual"`
+	Small *Small
+}
+
+// Heir adds a component and overrides one of the base.
+type Heir entity {
+	Mixed
+	Big  *SubBig
+	More *More
+}
+
+type More struct{ V [2]int }
+
+// Lone has pages of one component.
+type Lone entity {
+	ecs.MetaTag `ecs:"rare"`
+	Small       *Small
+	Mid         *Mid
+}
+
+type Bare entity {
+}
+
+type RunsWorld world {
+	Mixed
+	Heir
+	Lone
+	Bare
+}
+
+type SmallQuery query {
+	Small *Small
+}

@@ -91,7 +91,7 @@ func BenchmarkMoverIterate(b *testing.B) {
 
 // BenchmarkMoverUpdateComponents is BenchmarkMoverUpdate without the entity
 // value: the id iterator plus Loc/At for the two touched components. It
-// separates storage access from building the four-pointer Mover.
+// is the price of looking up every component, which Enum does not pay (D115).
 func BenchmarkMoverUpdateComponents(b *testing.B) {
 	store := newBenchStore()
 	b.ResetTimer()
@@ -108,8 +108,8 @@ func BenchmarkMoverUpdateComponents(b *testing.B) {
 }
 
 // BenchmarkMoverUpdateEnum is BenchmarkMoverUpdate with the storage iterator
-// instead of Each's callback: the same EntityIds/entityAt path without one
-// indirect call per entity.
+// instead of Each's callback: the same loop over the pages of the columns
+// without one indirect call per entity (D115).
 func BenchmarkMoverUpdateEnum(b *testing.B) {
 	store := newBenchStore()
 	b.ReportAllocs()

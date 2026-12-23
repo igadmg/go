@@ -31,9 +31,51 @@ func wantPanic(t *testing.T, what string, f func()) string {
 	return fmt.Sprint(got)
 }
 
+// The two loops over a storage: EntityIds and the runs the generated Enum is
+// made of (Runs). They have the same rules, so the tests run on both.
+var loops = map[string]func(*BaseStorage) iter.Seq[Id]{
+	"EntityIds": (*BaseStorage).EntityIds,
+	"Runs":      func(s *BaseStorage) iter.Seq[Id] { return runIds(s, 3) },
+	"LongRuns":  func(s *BaseStorage) iter.Seq[Id] { return runIds(s, 1000) },
+	"NoPages":   func(s *BaseStorage) iter.Seq[Id] { return runIds(s, 0) },
+}
+
+// runIds is the generated Enum for columns with pages of the given length.
+func runIds(s *BaseStorage, page int) iter.Seq[Id] {
+	return func(yield func(Id) bool) {
+		for r := s.EntityRuns(); r.Next(); {
+			n := r.Loc().Len
+			if page == 0 {
+				n = 0
+			} else if r.Loc().Page == 0 {
+				n = min(n, page-r.Loc().Index%page)
+			}
+			for j := range r.Take(n) {
+				id := r.Id(j)
+				if id.IsNull() {
+					continue
+				}
+				if !yield(id) {
+					r.Stop()
+					return
+				}
+			}
+		}
+	}
+}
+
+// eachLoop runs the test f on every loop.
+func eachLoop(t *testing.T, f func(t *testing.T, ids func(*BaseStorage) iter.Seq[Id])) {
+	for name, ids := range loops {
+		t.Run(name, func(t *testing.T) { f(t, ids) })
+	}
+}
+
 // The block a loop is in cannot be freed: the rest of its members would be
 // gone. Free panics and changes nothing (D101).
-func TestFreeOfBlockInLoop(t *testing.T) {
+func TestFreeOfBlockInLoop(t *testing.T) { eachLoop(t, testFreeOfBlockInLoop) }
+
+func testFreeOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := MakeBaseStorageWorld(3, 1)
 	s.SetFreeDelay(0)
 	var firsts []Id
@@ -41,7 +83,7 @@ func TestFreeOfBlockInLoop(t *testing.T) {
 		firsts = append(firsts, s.ForgeBlock(4))
 	}
 	n := 0
-	for id := range s.EntityIds() {
+	for id := range ids(s.EcsBase()) {
 		n++
 		first := firsts[(n-1)/4]
 		for what, free := range map[string]func(){
@@ -61,15 +103,15 @@ func TestFreeOfBlockInLoop(t *testing.T) {
 		t.Fatalf("the loop yields %d members, want 12", n)
 	}
 	// Free works again once the loop is over, however it ended.
-	for range s.EntityIds() {
+	for range ids(s.EcsBase()) {
 		break
 	}
 	wantPanic(t, "the body", func() {
-		for range s.EntityIds() {
+		for range ids(s.EcsBase()) {
 			panic("body")
 		}
 	})
-	next, stop := iter.Pull(s.EntityIds())
+	next, stop := iter.Pull(ids(s.EcsBase()))
 	next()
 	wantPanic(t, "Free between two calls of next", func() { s.FreeEntity(firsts[0]) })
 	stop()
@@ -80,7 +122,9 @@ func TestFreeOfBlockInLoop(t *testing.T) {
 
 // Ref.Defer panics before it calls the Defer of the entity: that one
 // releases what the entity owns, and would run again after the loop.
-func TestDeferOfBlockInLoop(t *testing.T) {
+func TestDeferOfBlockInLoop(t *testing.T) { eachLoop(t, testDeferOfBlockInLoop) }
+
+func testDeferOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := newStaleStorage(t, 7031, 3)
 	first := s.ForgeBlock(2)
 	for _, stored := range []bool{false, true} {
@@ -89,7 +133,7 @@ func TestDeferOfBlockInLoop(t *testing.T) {
 			r.Id = r.Id.Store()
 		}
 		sleepCalls = nil
-		for range s.EntityIds() {
+		for range ids(s.EcsBase()) {
 			msg := wantPanic(t, "Defer", func() { r.Defer() })
 			if !strings.Contains(msg, "inside a loop over its members") {
 				t.Fatalf("Defer panics with %q", msg)
@@ -106,15 +150,17 @@ func TestDeferOfBlockInLoop(t *testing.T) {
 }
 
 // A loop inside a loop holds its own block.
-func TestFreeOfBlockInNestedLoops(t *testing.T) {
+func TestFreeOfBlockInNestedLoops(t *testing.T) { eachLoop(t, testFreeOfBlockInNestedLoops) }
+
+func testFreeOfBlockInNestedLoops(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := MakeBaseStorageWorld(3, 1)
 	s.SetFreeDelay(0)
 	a, b := s.ForgeBlock(2), s.ForgeBlock(2)
-	for x := range s.EntityIds() {
+	for x := range ids(s.EcsBase()) {
 		if x != a {
 			break
 		}
-		for y := range s.EntityIds() {
+		for y := range ids(s.EcsBase()) {
 			if y != b {
 				continue
 			}
@@ -131,14 +177,16 @@ func TestFreeOfBlockInNestedLoops(t *testing.T) {
 
 // Blocks made in the loop do not change it, wherever their numbers are
 // (D101).
-func TestForgeBlockInLoop(t *testing.T) {
+func TestForgeBlockInLoop(t *testing.T) { eachLoop(t, testForgeBlockInLoop) }
+
+func testForgeBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := MakeBaseStorageWorld(3, 1)
 	s.SetFreeDelay(0)
 	a, free, c := s.ForgeBlock(2), s.ForgeBlock(6), s.ForgeBlock(2)
 	s.FreeEntity(free) // a window between a and c, to be cut
 	want := []Id{a, a.Next(), c, c.Next()}
 	var got []Id
-	for id := range s.EntityIds() {
+	for id := range ids(s.EcsBase()) {
 		got = append(got, id)
 		s.ForgeBlock(1)
 		s.ForgeBlock(3)
@@ -149,7 +197,9 @@ func TestForgeBlockInLoop(t *testing.T) {
 }
 
 // Loops over one storage may run at the same time.
-func TestEntityIdsConcurrent(t *testing.T) {
+func TestEntityIdsConcurrent(t *testing.T) { eachLoop(t, testEntityIdsConcurrent) }
+
+func testEntityIdsConcurrent(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := MakeBaseStorageWorld(3, 1)
 	for range 50 {
 		s.ForgeBlock(4)
@@ -159,7 +209,7 @@ func TestEntityIdsConcurrent(t *testing.T) {
 		wg.Go(func() {
 			for range 20 {
 				n := 0
-				for range s.EntityIds() {
+				for range ids(s.EcsBase()) {
 					n++
 				}
 				if n != 200 {
@@ -173,11 +223,13 @@ func TestEntityIdsConcurrent(t *testing.T) {
 
 // An entity freed before its turn is not yielded, even when the state slice
 // was replaced by a longer one meanwhile (R80).
-func TestEntityIdsFreedWhileGrowing(t *testing.T) {
+func TestEntityIdsFreedWhileGrowing(t *testing.T) { eachLoop(t, testEntityIdsFreedWhileGrowing) }
+
+func testEntityIdsFreedWhileGrowing(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := MakeBaseStorageWorld(3, 1)
 	a, b := s.ForgeId(), s.ForgeId()
 	var got []Id
-	for id := range s.EntityIds() {
+	for id := range ids(s.EcsBase()) {
 		got = append(got, id)
 		if id == a {
 			for range 100 {
@@ -194,7 +246,9 @@ func TestEntityIdsFreedWhileGrowing(t *testing.T) {
 // The rules of EntityIds under random changes inside the loop: what lives
 // from the start to its turn is yielded once, what is yielded is live, and
 // the loop ends.
-func TestEntityIdsRandomChanges(t *testing.T) {
+func TestEntityIdsRandomChanges(t *testing.T) { eachLoop(t, testEntityIdsRandomChanges) }
+
+func testEntityIdsRandomChanges(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	for seed := range uint64(300) {
 		r := rand.New(rand.NewPCG(seed, 1))
 		s := MakeBaseStorageWorld(3, 1)
@@ -229,27 +283,27 @@ func TestEntityIdsRandomChanges(t *testing.T) {
 			live[s.ForgeId()] = 1
 			change()
 		}
-		start := slices.Collect(s.EntityIds())
+		start := slices.Collect(ids(s.EcsBase()))
 		inStart := map[Id]bool{}
 		for _, id := range start {
 			inStart[id] = true
 		}
 		died := map[Id]bool{}
 		seen := map[Id]bool{}
-		for id := range s.EntityIds() {
+		for id := range ids(s.EcsBase()) {
 			if !s.IsCurrent(id) {
-				t.Fatalf("seed %d: EntityIds yields the dead %v", seed, id)
+				t.Fatalf("seed %d: the loop yields the dead %v", seed, id)
 			}
 			if seen[id] {
-				t.Fatalf("seed %d: EntityIds yields %v twice", seed, id)
+				t.Fatalf("seed %d: the loop yields %v twice", seed, id)
 			}
 			seen[id] = true
 			current = id
 			if s.IsBlock(int(id.GetId())) && !inStart[id] {
-				t.Fatalf("seed %d: EntityIds yields %v of a block made in the loop", seed, id)
+				t.Fatalf("seed %d: the loop yields %v of a block made in the loop", seed, id)
 			}
 			if len(seen) > 10*len(start)+100 {
-				t.Fatalf("seed %d: EntityIds does not end", seed)
+				t.Fatalf("seed %d: the loop does not end", seed)
 			}
 			for range r.IntN(3) {
 				change()
@@ -262,7 +316,7 @@ func TestEntityIdsRandomChanges(t *testing.T) {
 		}
 		for _, id := range start {
 			if !seen[id] && !died[id] {
-				t.Fatalf("seed %d: EntityIds missed the live %v", seed, id)
+				t.Fatalf("seed %d: the loop missed the live %v", seed, id)
 			}
 		}
 	}
@@ -289,5 +343,31 @@ func BenchmarkEntityIdsBlocks(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// Reset in the body of a loop over ordinary entities ends the loop: the
+// pages of the columns a run holds are gone, and an entity made after it is
+// in a new page.
+func TestResetInLoop(t *testing.T) {
+	s := MakeBaseStorageWorld(3, 1)
+	s.SetFreeDelay(0)
+	for range 10 {
+		s.ForgeId()
+	}
+	n := 0
+	for range runIds(&s, 100) {
+		n++
+		s.FreeAll()
+		for range 10 {
+			s.ForgeId()
+		}
+		s.ForgeBlock(3)
+	}
+	if n != 1 {
+		t.Fatalf("the loop goes on for %d entities after Reset", n-1)
+	}
+	if n := len(slices.Collect(runIds(&s, 100))); n != 13 {
+		t.Fatalf("the next loop yields %d entities, want 13", n)
 	}
 }

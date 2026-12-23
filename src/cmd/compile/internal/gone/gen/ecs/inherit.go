@@ -201,7 +201,7 @@ func storeType(em *entityMeta) string {
 // id of its storage s, and after it the text more. A base entity is one
 // composite literal: built field by field, the value goes through a stack
 // temporary whose copy-out reads the fresh 8-byte stores with 16-byte loads (a
-// store-forwarding stall on every entity of Enum). A derived one gets its
+// store-forwarding stall on every entity of a loop). A derived one gets its
 // components, then the pointers along the base chain (renderBaseAssignments).
 func renderEntity(b *strings.Builder, em *entityMeta, alias string, comps *components, more string) {
 	if len(em.chain) == 0 {
