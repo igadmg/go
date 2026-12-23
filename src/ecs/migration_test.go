@@ -77,6 +77,45 @@ func TestDecodeMigratedNeedsMigration(t *testing.T) {
 	}
 }
 
+// A migration that reads nothing leaves the decoder after the section all
+// the same: the next one is read from its place (D110).
+func TestEmptyMigration(t *testing.T) {
+	const name = "ecs.test/mig.Empty"
+	RegisterPackage("ecs.test/migempty", []*TypeId{{Name: name, Version: 2}},
+		[]*TypeDesc{{Name: name, Kind: KindComponent, Version: 2}})
+	calls := 0
+	RegisterMigration(name, func(Decoder, int, any) error { calls++; return nil })
+	saved := Schema{Format: SchemaFormat, Types: map[string]TypeSchema{
+		name: {Name: name, Kind: KindComponent, Version: 1},
+	}}
+	defer setLoadSchema(setLoadSchema(newLoadSchemas(saved)))
+
+	var into []string
+	for what, read := range map[string]func(Decoder) error{
+		"SkipMigrated":   func(dec Decoder) error { return SkipMigrated(dec, name) },
+		"DecodeMigrated": func(dec Decoder) error { return DecodeMigrated(dec, name, &into) },
+	} {
+		var buf bytes.Buffer
+		enc := gobex.NewEncoder(&buf)
+		for _, v := range [][]string{{"old"}, {"next"}} {
+			if err := enc.Encode(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		dec := gobex.NewDecoder(&buf)
+		if err := read(dec); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		var next []string
+		if err := dec.Decode(&next); err != nil || !reflect.DeepEqual(next, []string{"next"}) {
+			t.Errorf("%s: the section after = %v, %v; want [next]", what, next, err)
+		}
+	}
+	if calls != 2 || into != nil {
+		t.Errorf("migration calls=%d into=%v, want 2 and nil", calls, into)
+	}
+}
+
 type nopDecoder struct{}
 
 func (nopDecoder) Decode(any) error { return nil }

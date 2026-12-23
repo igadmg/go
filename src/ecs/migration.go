@@ -16,9 +16,36 @@ import (
 //
 // A migration is registered for a type name (the same full name as in
 // TypeDesc.Name); Load calls it instead of dec.Decode when the saved version
-// is older than the current one. The generated storage section is still read
-// by DecodeMigrated, so the migration must consume exactly one gob value.
+// is older than the current one. The section is one gob value: a migration
+// reads it with one dec.Decode, or not at all, and then it is skipped (D110).
+//
+// For a component the entity no longer has into is nil, and the migration may
+// be empty: it says that the saved data is dropped on purpose.
 type MigrationFunc func(dec Decoder, fromVersion int, into any) error
+
+// readDecoder notes whether a migration has read its section.
+type readDecoder struct {
+	Decoder
+	read bool
+}
+
+func (d *readDecoder) Decode(v any) error {
+	d.read = true
+	return d.Decoder.Decode(v)
+}
+
+// migrate calls fn for the next section of dec and skips the section if fn
+// did not read it: otherwise the next one would be read from its data.
+func migrate(fn MigrationFunc, dec Decoder, fromVersion int, into any) error {
+	d := &readDecoder{Decoder: dec}
+	if err := fn(d, fromVersion, into); err != nil {
+		return err
+	}
+	if !d.read {
+		return dec.Decode(nil)
+	}
+	return nil
+}
 
 var (
 	migrationMu sync.RWMutex
@@ -85,7 +112,7 @@ func DecodeMigrated(dec Decoder, typeName string, into any) error {
 	if fn == nil {
 		return &MigrationNeeded{Types: []string{typeName}}
 	}
-	return fn(dec, old.Version, into)
+	return migrate(fn, dec, old.Version, into)
 }
 
 // setLoadSchema installs s for the duration of Load and returns the previous
@@ -100,8 +127,9 @@ func setLoadSchema(s *loadSchemas) *loadSchemas {
 }
 
 // SkipMigrated consumes the section of a saved component that no longer
-// exists in the current build. A registered migration decodes the old DTO
-// and discards it (into is nil); without one the save cannot be read.
+// exists in the current build. Its registered migration is called with a nil
+// into and may be empty; without one the save is not loaded, so that the data
+// of a renamed component is not lost silently (D110).
 func SkipMigrated(dec Decoder, typeName string) error {
 	loadSchemaMu.Lock()
 	load := loadSchema
@@ -120,7 +148,7 @@ func SkipMigrated(dec Decoder, typeName string) error {
 	if fn == nil {
 		return &MigrationNeeded{Types: []string{typeName}}
 	}
-	return fn(dec, from, nil)
+	return migrate(fn, dec, from, nil)
 }
 
 // removedStorages are the entity types removed from the program whose saved

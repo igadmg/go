@@ -2,6 +2,7 @@ package demo
 
 import (
 	"bytes"
+	"errors"
 	"testing"
 
 	"ecs"
@@ -77,5 +78,42 @@ func TestRemovedSavedComponent(t *testing.T) {
 	e = s.entityAt(e.Id)
 	if e.A.X != 5 || e.B == nil || e.B.Y != 0 {
 		t.Fatalf("loaded A=%+v B=%+v", e.A, e.B)
+	}
+}
+
+// The migration of a removed component may be empty: a section it did not
+// read is skipped, and the sections after it are read from their place (D110).
+func TestRemovedSavedComponentEmptyMigration(t *testing.T) {
+	const removed = "gone.test/demo.PairEmptyGone"
+	s := NewPairEntityStorage()
+	e := s.Make()
+	load := func() error {
+		var buf bytes.Buffer
+		enc := gobex.NewEncoder(&buf)
+		for _, v := range []any{[]ecs.Id{e.Id}, []int{}, []string{"removed"}, []PairADto{{X: 7}}} {
+			if err := enc.Encode(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		commit, err := s.EcsLoadPrepareNamed(gobex.NewDecoder(&buf), nil,
+			ecs.SaveStorage{Components: []string{removed, "gone.test/demo.PairA"}})
+		if err == nil {
+			commit()
+		}
+		return err
+	}
+
+	// Without a migration the data is not dropped silently.
+	var needed *ecs.MigrationNeeded
+	if err := load(); !errors.As(err, &needed) {
+		t.Fatalf("load without a migration = %v, want MigrationNeeded", err)
+	}
+
+	ecs.RegisterMigration(removed, func(ecs.Decoder, int, any) error { return nil })
+	if err := load(); err != nil {
+		t.Fatalf("load with an empty migration: %v", err)
+	}
+	if e = s.entityAt(e.Id); e.A.X != 7 {
+		t.Fatalf("loaded A=%+v, want X 7", e.A)
 	}
 }
