@@ -113,13 +113,13 @@ func TestTrackedFiles(t *testing.T) {
 		t.Skip("no git")
 	}
 	setRoot(t, map[string]string{
-		".gitignore":            "*.tmp\n",
-		".github/x.yml":         "x",
-		"refactoring/a.md":      "x",
-		"src/a.go":              "x",
-		"src/b c.go":            "x",
-		"src/junk.tmp":          "x",
-		"src/refactoring/ok.go": "x",
+		".gitignore":        "*.tmp\n",
+		".github/x.yml":     "x",
+		".vscode/a.json":    "x",
+		"src/a.go":          "x",
+		"src/b c.go":        "x",
+		"src/junk.tmp":      "x",
+		"src/.vscode/ok.go": "x",
 	})
 	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v\n%s", err, out)
@@ -129,7 +129,7 @@ func TestTrackedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	slices.Sort(got)
-	if want := []string{"src/a.go", "src/b c.go", "src/refactoring/ok.go"}; !slices.Equal(got, want) {
+	if want := []string{"src/.vscode/ok.go", "src/a.go", "src/b c.go"}; !slices.Equal(got, want) {
 		t.Errorf("trackedFiles = %q, want %q", got, want)
 	}
 }

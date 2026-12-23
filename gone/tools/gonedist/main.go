@@ -102,7 +102,6 @@ var excluded = []string{
 	".gitignore",
 	".gitmodules",
 	".vscode/",
-	"refactoring/",
 }
 
 // Install locations of the native packages. The extension looks for gonepls

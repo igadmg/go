@@ -315,5 +315,6 @@ gone/scripts/sync-upstream.sh upstream/release-branch.go1.28 --apply
 - [`doc/16.install.md`](doc/16.install.md) — установка, архивы и пакеты
   msi/pkg/deb/rpm, `gonedist`.
 - [`doc/17.gonepls.md`](doc/17.gonepls.md) — как собрать gonepls.
+- [`doc/18.refactoring-log.md`](doc/18.refactoring-log.md) — лог рефакторинга.
 
 Оглавление с краткими описаниями — [`doc/README.md`](doc/README.md).
