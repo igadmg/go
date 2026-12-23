@@ -31,6 +31,9 @@ package ecs
 // both components have the field X, and e.X() is the one of Pos. A method the
 // user declared wins over the generated one (Plan.Generate), as in gogen.
 //
+// A query field tagged ecs:"read" gets only the methods that change nothing
+// (D114).
+//
 // The flag adds methods only: it does not describe the stored data, and the
 // schema hashes ignore it (D38), so tagging a field bumps no type version.
 
@@ -86,7 +89,8 @@ func (p *pkgState) generateAs() []gone.Output {
 	// A local component places them in the file that declares its fields; an
 	// imported one has no syntax here, so they go in the entity's file and
 	// its field types must be nameable with that file's imports.
-	emit := func(t *asTarget, key, field, base string, file *syntax.File, pos syntax.Pos) {
+	// Those that change the component are left out if it is only read.
+	emit := func(t *asTarget, key, field, base string, read bool, file *syntax.File, pos syntax.Pos) {
 		var fields []asField
 		if imported(key) {
 			fields = importedAsFields(comps, key, base, file, pos, sink)
@@ -100,6 +104,9 @@ func (p *pkgState) generateAs() []gone.Output {
 				alias = runtimeName
 			}
 			for _, m := range asMethods(t.receiver, t.recv, alias, af) {
+				if read && m.writes {
+					continue
+				}
 				if t.reserved[m.name] {
 					sink.Errorf(af.pos, "ecs: %s: method %s for %s.%s clashes with a field or method of the entity; rename it with ecs:\"a: Name\"", t.receiver, m.name, field, af.field)
 					continue
@@ -145,7 +152,7 @@ func (p *pkgState) generateAs() []gone.Output {
 			t.inherits = func(method, key, path string) bool {
 				return ext.inheritsAccessor(em, user, f.name, method, key, path)
 			}
-			emit(t, f.key, f.name, f.decls[0].prefix+"."+f.name, em.spec.File, em.spec.Pos())
+			emit(t, f.key, f.name, f.decls[0].prefix+"."+f.name, false, em.spec.File, em.spec.Pos())
 		}
 	}
 
@@ -160,6 +167,7 @@ func (p *pkgState) generateAs() []gone.Output {
 			generated: make(map[string]string),
 		}
 		t.reserved["EcsDesc"] = true
+		t.reserved["EcsAccess"] = true
 		for _, f := range qm.fields {
 			t.reserved[f.name] = true
 		}
@@ -167,7 +175,7 @@ func (p *pkgState) generateAs() []gone.Output {
 			if f.flags&flagAbsent != 0 || f.noAs {
 				continue // absent: always nil
 			}
-			emit(t, f.key, f.name, "."+f.name, qm.spec.File, qm.spec.Pos())
+			emit(t, f.key, f.name, "."+f.name, f.flags&flagRead != 0, qm.spec.File, qm.spec.Pos())
 		}
 	}
 
@@ -342,8 +350,9 @@ func asRefElem(t syntax.Expr, file *syntax.File) (string, bool) {
 // asMethod is one generated accessor: the name the user may have overridden
 // and the method source.
 type asMethod struct {
-	name string
-	src  string
+	name   string
+	src    string
+	writes bool // it changes the component
 }
 
 // asMethods renders the accessors of one component field. Every method is
@@ -354,6 +363,10 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 	add := func(name, format string, args ...any) {
 		out = append(out, asMethod{name: name, src: fmt.Sprintf(format, args...)})
 	}
+	set := func(name, format string, args ...any) {
+		add(name, format, args...)
+		out[len(out)-1].writes = true
+	}
 	val := recv + af.path
 	refType := alias + ".Ref[" + af.elem + "]"
 
@@ -363,30 +376,30 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 		add(af.method+"Seq", "func (%s %s) %sSeq() %s.Seq[%s] {\n\treturn func(yield func(%s) bool) {\n\t\tfor _, u := range %s {\n\t\t\tif !yield(u.Get()) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n", recv, receiver, af.method, alias, af.elem, af.elem, val)
 		add("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i].Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
 		add("Get"+af.method+"Ref", "func (%s %s) Get%sRef(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, refType, val)
-		add("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, refType, val)
-		add("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, refType, val, val)
-		add("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i].Id == v.Id {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, refType, val, val)
-		add("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
+		set("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, refType, val)
+		set("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, refType, val, val)
+		set("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i].Id == v.Id {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, refType, val, val)
+		set("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
 
 	case af.ref:
 		add(af.method, "func (%s %s) %s() %s {\n\treturn %s.Get()\n}\n\n", recv, receiver, af.method, af.elem, val)
 		add(af.method+"Ref", "func (%s %s) %sRef() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
 		add("With"+af.method, "func (%s %s) With%s(fn func(%s)) bool {\n\treturn %s.With(fn)\n}\n\n", recv, receiver, af.method, af.elem, val)
-		add("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
-		add("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s = %s.Defer()\n}\n\n", recv, receiver, af.method, val, val)
-		add("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s.Id = %s.InvalidId\n}\n\n", recv, receiver, af.method, val, alias)
+		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
+		set("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s = %s.Defer()\n}\n\n", recv, receiver, af.method, val, val)
+		set("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s.Id = %s.InvalidId\n}\n\n", recv, receiver, af.method, val, alias)
 
 	case af.slice:
 		add(af.method, "func (%s %s) %s() []%s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.elem, val)
 		add("Get"+af.method, "func (%s %s) Get%s(i int) %s {\n\treturn %s[i]\n}\n\n", recv, receiver, af.method, af.elem, val)
-		add("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, af.elem, val)
-		add("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, af.elem, val, val)
-		add("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i] == v {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, af.elem, val, val)
-		add("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.elem, val)
+		set("Set"+af.method, "func (%s %s) Set%s(i int, v %s) {\n\t%s[i] = v\n}\n\n", recv, receiver, af.method, af.elem, val)
+		set("Append"+af.method, "func (%s %s) Append%s(v %s) {\n\t%s = append(%s, v)\n}\n\n", recv, receiver, af.method, af.elem, val, val)
+		set("Delete"+af.method, "func (%s %s) Delete%s(v %s) bool {\n\tr := %s\n\tfor i := range r {\n\t\tif r[i] == v {\n\t\t\t%s = append(r[:i], r[i+1:]...)\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n", recv, receiver, af.method, af.elem, val, val)
+		set("Reset"+af.method, "func (%s %s) Reset%s(v []%s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.elem, val)
 
 	default:
 		add(af.method, "func (%s %s) %s() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, af.typ, val)
-		add("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.typ, val)
+		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, af.typ, val)
 	}
 
 	return out

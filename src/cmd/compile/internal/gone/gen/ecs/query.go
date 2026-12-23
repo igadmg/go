@@ -35,7 +35,7 @@ func (p *pkgState) emitQueries() error {
 		full := p.pkg + "." + spec.Name()
 		entry, _ := p.schema.add(full, kindQuery, queryDescFields(p.pkg, fields), refs)
 		matches := p.matchQuery(qm)
-		decls, err := gone.ParseGenerated(renderQuery(qm, matches, alias, full, entry))
+		decls, err := gone.ParseGenerated(renderQuery(qm, matches, alias, full, entry, p.accessOf(qm)))
 		if err != nil {
 			return fmt.Errorf("ecs: generated query %s: %w", spec.Name(), err)
 		}
@@ -74,7 +74,41 @@ func (p *pkgState) matchQuery(qm *queryMeta) []queryMatch {
 	return matches
 }
 
-func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, entry schemaEntry) string {
+// accessOf returns the components that a task running the query qm reads and
+// writes, by full name (D114). A query of a component finds it in others that
+// embed it too, so whoever uses a component also uses the parts embedded in it.
+func (p *pkgState) accessOf(qm *queryMeta) []componentAccess {
+	var out []componentAccess
+	add := func(key string, write, part bool) {
+		name := canonicalMetaKey(p.pkg, key)
+		for i := range out {
+			if out[i].name == name && out[i].part == part {
+				out[i].write = out[i].write || write
+				return
+			}
+		}
+		out = append(out, componentAccess{name, write, part})
+	}
+	for _, f := range qm.fields {
+		if f.flags&flagAbsent != 0 {
+			continue
+		}
+		write := f.flags&flagRead == 0
+		add(f.key, write, false)
+		for _, r := range p.comps.supersOf(f.key) {
+			add(r.key, write, true)
+		}
+	}
+	return out
+}
+
+type componentAccess struct {
+	name  string
+	write bool
+	part  bool // embedded in a component of the query
+}
+
+func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, entry schemaEntry, access []componentAccess) string {
 	spec, fields, name := qm.spec, qm.fields, qm.spec.Name()
 	q := metaOfQuery("", qm)
 
@@ -103,6 +137,12 @@ func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, en
 		}
 		b.WriteString("}\n}\n\n")
 	}
+
+	fmt.Fprintf(&b, "func (q %s) EcsAccess() []%s.Access {\n\treturn []%s.Access{\n", name, alias, alias)
+	for _, a := range access {
+		fmt.Fprintf(&b, "\t\t{Component: %q, Write: %t, Part: %t},\n", a.name, a.write, a.part)
+	}
+	b.WriteString("\t}\n}\n\n")
 
 	params := make([]string, len(matches))
 	for i, m := range matches {

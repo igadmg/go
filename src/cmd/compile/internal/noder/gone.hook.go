@@ -91,6 +91,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	plan.PkgDir = base.Flag.GonePkgDir
 	plan.DumpOnly = base.Flag.GoneDumpGen != "" || base.Flag.GoneMaterialize != ""
 	plan.ReadOnly = base.Flag.GoneStateRO
+	plan.Checked = func(f func()) { goneChecked = append(goneChecked, f) }
 
 	sink := goneSink{m: m}
 	if !plan.Empty() {
@@ -113,6 +114,7 @@ func goneProcess(m *posMap, noders []*noder) {
 
 		plan.Generate(sink)
 		goneSpecs = plan.Specs
+		goneGenerated = plan.Generated()
 	}
 
 	// After generation, so generators and the schema see void and none as
@@ -375,11 +377,21 @@ func goneHoldsRefs(t types2.Type, seen map[*types2.Named]bool) bool {
 // for the checks that need the full type check (goneCheckTypes).
 var goneSpecs []*gone.Spec
 
+// goneGenerated are the declarations the generators added to the package.
+var goneGenerated []syntax.Decl
+
+// goneChecked are the functions to run once the package has passed the type
+// check (gone.Context.AfterCheck).
+var goneChecked []func()
+
 // goneCheckTypes runs the GONE checks that need types2 information, after
 // the full type check of the package. A bit field of an imported type is
-// known only here (gone.CheckBitsType).
-func goneCheckTypes(m *posMap) {
+// known only here (gone.CheckBitsType), and so is what is done with a query
+// field that is only read (checkReadFields). If all is well, it runs what the
+// generators left for after the check (goneChecked).
+func goneCheckTypes(m *posMap, files []*syntax.File, info *types2.Info) {
 	sink := goneSink{m: m}
+	checkReadFields(files, info, goneGenerated, sink)
 	sizes := types2.SizesFor("gc", buildcfg.GOARCH)
 	for _, spec := range goneSpecs {
 		if spec == nil || spec.Kind != syntax.GoneBits {
@@ -410,6 +422,12 @@ func goneCheckTypes(m *posMap) {
 			gone.CheckBitsType(spec, f, info, sink)
 		}
 	}
+	if goneErrorCount() == 0 {
+		for _, f := range goneChecked {
+			f()
+		}
+	}
+	goneChecked = nil
 }
 
 // materializeDone ends a -gone-materialize compile once the view is written

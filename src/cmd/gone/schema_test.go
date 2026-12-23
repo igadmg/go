@@ -184,6 +184,33 @@ func TestSchemaOldManifest(t *testing.T) {
 	}
 }
 
+// A package that does not type-check leaves its versions alone (D113). The
+// type of a field may be what is missing: one written by a generator (the
+// Remote_<Entity> of net) is not there in the first build of a clean
+// checkout, and every such build raised the version twice.
+func TestSchemaNotWrittenOnErrors(t *testing.T) {
+	m := newSchemaModule(t)
+	m.edit("w.gone", "	Cache Cache\n", "	Cache Cache\n	Peer  Remote_E\n")
+	m.write("gen.go", "package m\n\ntype Remote_E struct{}\n")
+	first := m.build()
+	name := filepath.Join(m.root, "gen.go")
+	if err := os.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(testGoCmd(), "build", "./...")
+	cmd.Dir = m.root
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "undefined: Remote_E") {
+		t.Fatalf("go build without the generated type: %v\n%s", err, out)
+	}
+	m.write("gen.go", m.src["gen.go"])
+	second := m.build()
+	for _, name := range []string{"example.com/m.Pos", "example.com/m.E"} {
+		if first[name] != second[name] {
+			t.Errorf("%s: %+v, was %+v", name, second[name], first[name])
+		}
+	}
+}
+
 // D108: the version of a component with a DTO written by hand follows the
 // DTO, not the component.
 func TestSchemaHandDto(t *testing.T) {

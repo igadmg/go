@@ -98,6 +98,21 @@ type Context struct {
 	// Imports reads the export data of imported packages. It may be nil
 	// (unit tests); a generator that needs it reports an error then.
 	Imports Imports
+
+	// Checked is Plan.Checked.
+	Checked func(f func())
+}
+
+// AfterCheck runs f once the package has passed the type check, and never if
+// it does not pass. Generators run before the check, on declarations that may
+// name types which do not exist (yet): what they record for later builds from
+// those declarations must wait for it (D113).
+func (ctx *Context) AfterCheck(f func()) {
+	if ctx.Checked == nil {
+		f() // a unit test
+		return
+	}
+	ctx.Checked(f)
 }
 
 // Embed adds an embedded field of type fieldName to the named package-level

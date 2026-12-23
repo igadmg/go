@@ -52,6 +52,10 @@ type Plan struct {
 	// files are read, never written.
 	ReadOnly bool
 
+	// Checked takes the functions to run after the type check
+	// (Context.AfterCheck). Nil runs them at once.
+	Checked func(f func())
+
 	// Test marks GONE declarations that go build does not see: one is in a
 	// test file, or the package is an external p_test. cmd/go rejects
 	// _test.gone files, so this guards direct compiler invocations. Such a build
@@ -176,6 +180,7 @@ func (p *Plan) Generate(sink Sink) {
 		ReadOnly: p.ReadOnly,
 		Test:     p.Test,
 		Imports:  p.Imports,
+		Checked:  p.Checked,
 	}
 
 	p.checkReservedNames(sink)

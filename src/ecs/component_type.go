@@ -17,6 +17,7 @@ var (
 	// id - ComponentTypeBase.
 	componentTypes   []*TypeId
 	componentPackage []int
+	componentByName  = map[string]*TypeId{}
 )
 
 // RegisterComponents gives the generated component type ids of package p
@@ -33,13 +34,43 @@ func RegisterComponents(p *Package, types []*TypeId) {
 		if t == nil || t.Name == "" || t.Id != 0 {
 			continue
 		}
-		t.Id = nextComponentID
-		nextComponentID++
-		componentTypes = append(componentTypes, t)
-		componentPackage = append(componentPackage, p.Id)
+		if named := componentByName[t.Name]; named != nil {
+			// A task named it before its package was registered.
+			t.Id = named.Id
+			componentTypes[t.Id-ComponentTypeBase] = t
+			componentPackage[t.Id-ComponentTypeBase] = p.Id
+			componentByName[t.Name] = t
+		} else {
+			addComponentType(t, p.Id)
+		}
 		p.Components = append(p.Components, t)
 		p.ComponentsByName[t.Name] = t
 	}
+}
+
+// addComponentType gives t the next id. registerMu must be held.
+func addComponentType(t *TypeId, pkg int) {
+	t.Id = nextComponentID
+	nextComponentID++
+	componentTypes = append(componentTypes, t)
+	componentPackage = append(componentPackage, pkg)
+	componentByName[t.Name] = t
+}
+
+// componentTypeNamed returns the id of the component of the full name name.
+// Not every component has an X_Type: a package that only declares the struct
+// knows nothing of the entities of others. Such a component gets its id here,
+// the same for every task that names it.
+func componentTypeNamed(name string) TypeT {
+	registerMu.Lock()
+	defer registerMu.Unlock()
+
+	t := componentByName[name]
+	if t == nil {
+		t = &TypeId{Name: name}
+		addComponentType(t, 0)
+	}
+	return t.Id
 }
 
 // IsComponentType reports whether id is the id of a component type.

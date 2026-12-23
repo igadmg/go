@@ -240,7 +240,7 @@ func (g *Generator) Generate(ctx *gone.Context, sink gone.Sink) ([]gone.Output, 
 	// and go mod verify would fail.
 	if !ctx.DumpOnly && !ctx.Test && !ctx.ReadOnly {
 		if p.schema != nil {
-			p.schema.write()
+			ctx.AfterCheck(p.schema.write)
 		}
 		if len(p.entities)+len(p.queries)+len(p.worldSpecs) > 0 {
 			p.writePackageMeta()

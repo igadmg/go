@@ -58,7 +58,7 @@ applied|src/cmd/go/internal/load/pkg.go|GONE-HOOK: gone files|7|Package.GoneFile
 applied|src/cmd/go/internal/work/build.go|GONE-HOOK: gone files|a package of .gone files is not test-only (D50)
 applied|src/cmd/go/internal/work/exec.go|GONE-HOOK: gone files|4|compile .gone files with the package's Go files; skip vet for packages with .gone files (D50)
 applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone overlay rewrite|-trimpath rewrite for an overlaid .gone file, so the compiler sees its package name (D50)
-applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE checks that need the full type check: the type of a bits field of an imported type (D51)
+applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE steps after the full type check: the type of a bits field of an imported type (D51), writes to ecs:"read" query fields (D114), writing the schema manifest (D113)
 applied|src/cmd/go/internal/fsys/fsys.go|GONE-HOOK: gone files|IsGoDir: a directory of .gone files is a package directory (D50)
 applied|src/cmd/go/internal/modload/init.go|GONE-HOOK: gone files|go mod init: .gone files make the module root non-empty (D50)
 applied|src/cmd/go/internal/list/list.go|GONE-HOOK: gone files|go list -export/-compiled builds a package of .gone files only, so its export data is listed (D50)

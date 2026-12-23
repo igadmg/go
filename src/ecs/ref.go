@@ -177,7 +177,7 @@ func (r Ref[T]) Get() T {
 	return t
 }
 
-func (r *Ref[T]) With(fn func(t T)) bool {
+func (r Ref[T]) With(fn func(t T)) bool {
 	if t, ok := r.Load(); ok {
 		fn(t)
 		return true

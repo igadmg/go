@@ -144,6 +144,9 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 				if !imported(key) {
 					componentNames[key] = true
 				}
+				if fieldFlagsAt(spec.Struct, i)&flagRead != 0 {
+					sink.Errorf(f.Pos(), "ecs: entity %s field %s: ecs:\"read\" applies to query fields (D114)", em.name, f.Name.Value)
+				}
 				_, spelled, _, _ := typeRef(f.Type, spec.File)
 				pkg, _, _ := splitKey(spelled)
 				own.fields = append(own.fields, entityField{
@@ -366,6 +369,10 @@ func queryFields(spec *gone.Spec, structs map[string]*syntax.TypeDecl, component
 		}
 		if flags&flagAbsent != 0 && flags&flagOptional != 0 {
 			sink.Errorf(f.Pos(), "ecs: query %s field %s is both ecs:\"absent\" and ecs:\"optional\"", spec.Name(), f.Name.Value)
+			continue
+		}
+		if flags&flagAbsent != 0 && flags&flagRead != 0 {
+			sink.Errorf(f.Pos(), "ecs: query %s field %s is both ecs:\"absent\" and ecs:\"read\": there is nothing to read", spec.Name(), f.Name.Value)
 			continue
 		}
 		if f.Name.Value == "_" && flags&flagAbsent == 0 {

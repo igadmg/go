@@ -116,10 +116,32 @@ func TestWorldListsEntityTwice(t *testing.T) {
 	wantErrors(t, errs, "world W lists entity E twice, as A and as B", "world W lists entity base.Widget twice, as U and as V")
 }
 
+// D114: a query says what it only reads: the accessors that write are left
+// out, and a task gets its barriers from EcsAccess.
+func TestQueryRead(t *testing.T) {
+	out, errs := eventSource(t, nil, "package demo\n\nimport \"ecs\"\n\ntype Place struct{ X int `ecs:\"a\"` }\n\ntype Goal struct{ Place }\n\ntype HP struct {\n\tN int `ecs:\"a\"`\n\tL []int `ecs:\"a\"`\n\tR ecs.Ref[E] `ecs:\"a\"`\n}\n\ntype Bag struct{}\n\ntype E entity {\n\tGoal *Goal\n\tHP *HP\n}\n\ntype Q query {\n\tGoal *Goal\n\tHP *HP `ecs:\"read\"`\n\t_ *Bag `ecs:\"absent\"`\n}\n")
+	wantErrors(t, errs)
+	for want, there := range map[string]bool{
+		"func (q Q) X()": true, "func (q Q) SetX(": true,
+		"func (q Q) N()": true, "func (q Q) SetN(": false,
+		"func (q Q) GetL(": true, "func (q Q) AppendL(": false, "func (q Q) ResetL(": false,
+		"func (q Q) WithR(": true, "func (q *Q) DeferR(": false,
+		"func (e E) SetN(":                true,
+		`Goal", Write: true, Part: false`: true, `Place", Write: true, Part: true`: true, `HP", Write: false, Part: false`: true, `Bag", Write`: false,
+	} {
+		if strings.Contains(out, want) != there {
+			t.Errorf("%s generated: %v, want %v\n%s", want, !there, there, out)
+		}
+	}
+	_, errs = eventSource(t, nil, "package demo\n\nimport \"ecs\"\n\ntype HP struct{ N int }\n\ntype E entity { HP *HP `ecs:\"read\"` }\n")
+	wantErrors(t, errs, `entity E field HP: ecs:"read" applies to query fields`)
+}
+
 // R72: what a query does not do is an error, not a query without rows.
 func TestQueryErrors(t *testing.T) {
 	for _, tt := range []struct{ name, query, want string }{
 		{"absent and optional", "Pos *Pos\n\tHP *HP `ecs:\"absent, optional\"`", `query Q field HP is both ecs:"absent" and ecs:"optional"`},
+		{"absent and read", "Pos *Pos\n\tHP *HP `ecs:\"absent, read\"`", `query Q field HP is both ecs:"absent" and ecs:"read"`},
 		{"blank", "Pos *Pos\n\t_ *HP", `query Q: only an ecs:"absent" field may be blank`},
 		{"by value", "Pos Pos", "query Q field Pos must be a pointer: *Pos"},
 		{"embedded query", "Other\n\tHP *HP", "query Q embeds Other"},

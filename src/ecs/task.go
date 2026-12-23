@@ -8,6 +8,7 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"goex/mapsex"
@@ -31,8 +32,15 @@ func nextTaskId() TaskId {
 func PackageOf(id TypeT) int {
 	registerMu.Lock()
 	defer registerMu.Unlock()
-	if _, pkg := componentTypeAt(id); pkg != 0 {
+	if t, pkg := componentTypeAt(id); pkg != 0 {
 		return pkg
+	} else if t != nil {
+		// Named by a task only (componentTypeNamed): it is of the package
+		// of its name, if that one has ecs types.
+		if p, ok := EcsPackagesByName[t.Name[:max(0, strings.LastIndexByte(t.Name, '.'))]].(*Package); ok {
+			return p.Id
+		}
+		return 0
 	}
 	if int(id) < len(typePackage) {
 		return typePackage[id]
@@ -48,6 +56,12 @@ type barriers struct {
 	block     map[TypeT]void
 	readWall  map[int]void
 	blockWall map[int]void
+
+	// The components embedded in those of read and block. Such a part is
+	// the same data as a row of a query of its type, but not as the part of
+	// another component: Goal{Place} and Dest{Place} do not conflict.
+	readPart  map[TypeT]void
+	blockPart map[TypeT]void
 }
 
 func makeBarriers() barriers {
@@ -56,6 +70,8 @@ func makeBarriers() barriers {
 		block:     map[TypeT]void{},
 		readWall:  map[int]void{},
 		blockWall: map[int]void{},
+		readPart:  map[TypeT]void{},
+		blockPart: map[TypeT]void{},
 	}
 }
 
@@ -64,6 +80,8 @@ func (b barriers) clear() {
 	clear(b.block)
 	clear(b.readWall)
 	clear(b.blockWall)
+	clear(b.readPart)
+	clear(b.blockPart)
 }
 
 func (b barriers) merge(o barriers) {
@@ -71,6 +89,8 @@ func (b barriers) merge(o barriers) {
 	maps.Copy(b.block, o.block)
 	maps.Copy(b.readWall, o.readWall)
 	maps.Copy(b.blockWall, o.blockWall)
+	maps.Copy(b.readPart, o.readPart)
+	maps.Copy(b.blockPart, o.blockPart)
 }
 
 func hasPackage(m map[TypeT]void, pkg int) bool {
@@ -91,7 +111,8 @@ func (b barriers) touchesPackage(pkg int) bool {
 	if _, ok := b.readWall[pkg]; ok {
 		return true
 	}
-	return hasPackage(b.read, pkg) || hasPackage(b.block, pkg)
+	return hasPackage(b.read, pkg) || hasPackage(b.block, pkg) ||
+		hasPackage(b.readPart, pkg) || hasPackage(b.blockPart, pkg)
 }
 
 // writesPackage reports whether b writes anything in pkg.
@@ -99,7 +120,7 @@ func (b barriers) writesPackage(pkg int) bool {
 	if _, ok := b.blockWall[pkg]; ok {
 		return true
 	}
-	return hasPackage(b.block, pkg)
+	return hasPackage(b.block, pkg) || hasPackage(b.blockPart, pkg)
 }
 
 // wallConflicts reports whether b's whole-package walls conflict with o:
@@ -129,7 +150,16 @@ func (b barriers) conflictsWith(o barriers) bool {
 		return true
 	}
 
-	return b.wallConflicts(o) || o.wallConflicts(b)
+	return b.partConflicts(o) || o.partConflicts(b) ||
+		b.wallConflicts(o) || o.wallConflicts(b)
+}
+
+// partConflicts reports whether b uses a component that is a part of one that
+// o uses, and one of them writes it.
+func (b barriers) partConflicts(o barriers) bool {
+	return mapsex.Intersect(b.block, o.readPart) ||
+		mapsex.Intersect(b.block, o.blockPart) ||
+		mapsex.Intersect(b.read, o.blockPart)
 }
 
 type Task struct {
@@ -209,6 +239,60 @@ func (t Task) WallRead(pkgId int) Task {
 func (t Task) WallBlock(pkgId int) Task {
 	t.barriers.blockWall[pkgId] = none
 	return t
+}
+
+// Access is a component that a query gives to its user, by full name.
+type Access struct {
+	Component string
+	Write     bool // false for a field tagged ecs:"read"
+	Part      bool // embedded in a component of the query, not a field of it
+}
+
+// HasAccess is implemented by every query.
+type HasAccess interface {
+	EcsAccess() []Access
+}
+
+// Uses adds the barriers of the query q (D114): the task reads the components
+// of its ecs:"read" fields and blocks those of the others. Only the type of q
+// matters:
+//
+//	ecs.MakeTask(phase, fn).Uses(MoverQuery{})
+//
+// What the task reaches in another way (through a Ref, a global) and the
+// entities it creates or frees are not known from a query: name them with
+// Read and Block.
+func (t Task) Uses(q HasAccess) Task {
+	for _, a := range q.EcsAccess() {
+		id := componentTypeNamed(a.Component)
+		switch {
+		case a.Part && a.Write:
+			t.barriers.blockPart[id] = none
+		case a.Part:
+			t.barriers.readPart[id] = none
+		case a.Write:
+			t.Block(id)
+		default:
+			t.Read(id)
+		}
+	}
+	return t
+}
+
+// QueryTask returns a task that calls fn for every row of a query in the
+// world w and has the barriers of the query (Uses). seq is the generated
+// function of a query over the entities of its package, or QuerySeq for one
+// over the entities of all packages:
+//
+//	ecs.QueryTask(phase, w, EachMoverQueryIn, UpdateMover)
+//	ecs.QueryTask(phase, w, ecs.QuerySeq[MoverQuery], UpdateMover)
+func QueryTask[Q HasAccess](phase int, w WorldT, seq func(WorldT) Seq[Q], fn func(Q)) Task {
+	var q Q
+	return MakeTask(phase, func() {
+		for row := range seq(w) {
+			fn(row)
+		}
+	}).Uses(q)
 }
 
 type TaskQueue []Task

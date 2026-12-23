@@ -68,6 +68,9 @@ const (
 	// fields as a plain numeric id and never follow them: reference graphs in
 	// game data are cyclic by nature.
 	FlagRef
+
+	// FlagRead marks a query field whose component is only read (D114).
+	FlagRead
 )
 
 var fieldFlagNames = []struct {
@@ -85,6 +88,7 @@ var fieldFlagNames = []struct {
 	{FlagAbsent, "absent"},
 	{FlagSelf, "self"},
 	{FlagRef, "ref"},
+	{FlagRead, "read"},
 }
 
 // Has reports whether every flag of o is set.

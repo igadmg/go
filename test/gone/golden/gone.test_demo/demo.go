@@ -5817,6 +5817,18 @@ func (_gone_ecs_q DemoQuery) EcsFields() []any {
 	return []any{_gone_ecs_q.Data, _gone_ecs_q.When}
 }
 
+func (_gone_ecs_q DemoQuery) EcsAccess() []ecs.Access {
+	return []ecs.Access{{
+		Component: "gone.test/demo.DemoComponent",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "time.Time",
+		Write:     true,
+		Part:      false,
+	}}
+}
+
 func EachDemoQuery(_gone_ecs_s0 *DemoEntityStorage, _gone_ecs_s1 *OverlayStorage) ecs.Seq[DemoQuery] {
 	return func(_gone_ecs_yield func(DemoQuery) bool) {
 		if _gone_ecs_s0 != nil {
@@ -5875,6 +5887,14 @@ func (_gone_ecs_q LabelQuery) EcsDesc() *ecs.TypeDesc {
 
 func (_gone_ecs_q LabelQuery) EcsFields() []any {
 	return []any{_gone_ecs_q.Label}
+}
+
+func (_gone_ecs_q LabelQuery) EcsAccess() []ecs.Access {
+	return []ecs.Access{{
+		Component: "gone.test/demo/other.Label",
+		Write:     true,
+		Part:      false,
+	}}
 }
 
 func EachLabelQuery(_gone_ecs_s0 *ButtonStorage, _gone_ecs_s1 *KnobStorage) ecs.Seq[LabelQuery] {
@@ -5937,6 +5957,18 @@ func (_gone_ecs_q ScreenQuery) EcsDesc() *ecs.TypeDesc {
 
 func (_gone_ecs_q ScreenQuery) EcsFields() []any {
 	return []any{_gone_ecs_q.View, _gone_ecs_q.Model}
+}
+
+func (_gone_ecs_q ScreenQuery) EcsAccess() []ecs.Access {
+	return []ecs.Access{{
+		Component: "gone.test/demo.ScreenView",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenModel",
+		Write:     true,
+		Part:      false,
+	}}
 }
 
 func EachScreenQuery(_gone_ecs_s0 *DeepScreenStorage, _gone_ecs_s1 *PlainScreenStorage, _gone_ecs_s2 *SubScreenStorage) ecs.Seq[ScreenQuery] {
@@ -6013,6 +6045,14 @@ func (_gone_ecs_q SharedQuery) EcsDesc() *ecs.TypeDesc {
 
 func (_gone_ecs_q SharedQuery) EcsFields() []any {
 	return []any{_gone_ecs_q.Pos}
+}
+
+func (_gone_ecs_q SharedQuery) EcsAccess() []ecs.Access {
+	return []ecs.Access{{
+		Component: "gone.test/demo.SharedPos",
+		Write:     true,
+		Part:      false,
+	}}
 }
 
 func EachSharedQuery(_gone_ecs_s0 *AlphaStorage, _gone_ecs_s1 *BetaStorage) ecs.Seq[SharedQuery] {

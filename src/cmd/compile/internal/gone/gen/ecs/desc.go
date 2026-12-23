@@ -58,6 +58,7 @@ const (
 	flagAbsent
 	flagSelf
 	flagRef
+	flagRead
 )
 
 func fieldFlagsAt(st *syntax.StructType, i int) uint32 {
@@ -149,6 +150,8 @@ func parseFieldTag(lit string) (uint32, string) {
 			flags |= flagSelf
 		case "ref":
 			flags |= flagRef
+		case "read":
+			flags |= flagRead
 		}
 	}
 	return flags, alias
