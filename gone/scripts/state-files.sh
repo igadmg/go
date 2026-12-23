@@ -169,7 +169,7 @@ for pkg in foo app; do
 	"$gobin" build $out ./$pkg
 	mkdir "$work/old-$pkg"
 	cp $pkg/0.gone_*.json "$work/old-$pkg"
-	sed 's/^type \(Pos\|Hp\) struct{/type \1 struct{ Q string; /' $pkg/$pkg.gone >$pkg/$pkg.gone.new
+	sed -E 's/^type (Pos|Hp) struct\{/type \1 struct{ Q string; /' $pkg/$pkg.gone >$pkg/$pkg.gone.new
 	mv $pkg/$pkg.gone.new $pkg/$pkg.gone
 	"$gobin" build $out ./$pkg
 	mkdir "$work/new-$pkg"
@@ -189,9 +189,9 @@ for pkg in foo app; do
 	[ "$n" -eq 0 ] || fail "$pkg: a build with nothing changed compiled again"
 done
 rm -f app/0.gone_*.json app.exe
-"$gobin" build ./app
+"$gobin" build -o app.exe ./app
 rm -f app/0.gone_*.json
-"$gobin" build ./app
+"$gobin" build -o app.exe ./app
 [ -f app/0.gone_schema.json ] && [ -f app/0.gone_meta.json ] ||
 	fail "a build did not write the deleted state files again (D116)"
 

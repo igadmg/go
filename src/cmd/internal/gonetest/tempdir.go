@@ -8,6 +8,7 @@ package gonetest
 
 import (
 	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -22,6 +23,13 @@ import (
 func TempDir(t testing.TB) string {
 	t.Helper()
 	dir := t.TempDir()
+	// The go command reports the real path of a directory. On macOS TMPDIR
+	// is /var/..., a symlink to /private/var/..., so a test that joins the
+	// result with a path from go list would otherwise compare two spellings
+	// of the same directory.
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
 	if runtime.GOOS == "windows" {
 		t.Cleanup(func() {
 			for wait := 10 * time.Millisecond; wait < 3*time.Second; wait *= 2 {

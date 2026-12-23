@@ -10,6 +10,18 @@ import (
 	"testing"
 )
 
+// realTempDir is t.TempDir with the real path of the directory: the go
+// command reports Dir as /private/var/... on macOS while t.TempDir returns
+// /var/..., and an overlay keyed by the other spelling does not match.
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	return dir
+}
+
 func TestReadList(t *testing.T) {
 	dir := t.TempDir()
 	name := filepath.Join(dir, "list.json")
@@ -46,10 +58,10 @@ func TestGoListBuildOverlay(t *testing.T) {
 	if testing.Short() {
 		t.Skip("runs go list")
 	}
-	root := t.TempDir()
-	out := t.TempDir()
+	root := realTempDir(t)
+	out := realTempDir(t)
 	// The overlay file is made here: the user's name may have a space in it.
-	tmp := filepath.Join(t.TempDir(), "a b")
+	tmp := filepath.Join(realTempDir(t), "a b")
 	if err := os.Mkdir(tmp, 0o777); err != nil {
 		t.Fatal(err)
 	}
