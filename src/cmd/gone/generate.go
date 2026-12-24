@@ -1414,7 +1414,13 @@ func (d *driver) build(args []string) error { return d.generateAndRun("build", a
 
 func (d *driver) test(args []string) error {
 	d.testDeps = true
-	return d.generateAndRun("test", args, testArgs)
+	err := d.generateAndRun("test", args, testArgs)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		for _, msg := range d.explainTestCycles(packagesOrCurrent(packageArgs(args, testArgs))) {
+			fmt.Fprintln(os.Stderr, "gone:", msg)
+		}
+	}
+	return err
 }
 
 // generateAndRun generates the packages of args, then runs go verb args with
