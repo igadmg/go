@@ -130,6 +130,11 @@ type TypeDesc struct {
 	// for an entity without one (D35).
 	Base string
 
+	// Components are the components of an archetype by full name, with the
+	// parts embedded in them. The barriers of a task that names the entity
+	// are made of them (Task.Block, D117).
+	Components []Access
+
 	// Hash identifies the structure of the saved data, in hex, with that of
 	// the types the fields hold (D102). The generator knows them, a
 	// descriptor does not: without Hash the fields alone are hashed.

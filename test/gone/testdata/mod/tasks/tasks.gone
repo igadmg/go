@@ -17,4 +17,12 @@ type Engine entity {
 	Heat  *Heat
 }
 
+type heatQuery query {
+	Heat *Heat `ecs:"read"`
+}
+
+type anyQuery query {
+	Heat *Heat `ecs:"optional, read"`
+}
+
 var _ = ecs.MetaTag{}

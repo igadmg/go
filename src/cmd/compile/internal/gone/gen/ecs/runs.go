@@ -18,10 +18,16 @@ import (
 // the compiler would not inline the body of the user's loop. The entity is a
 // literal in that call, not a variable assigned before it: the compiler then
 // keeps it in registers, and the loop is several times faster.
-func renderEnumRuns(b *strings.Builder, em *entityMeta, alias string, comps *components) {
+//
+// runs is what starts the loop, a call of a method of s.
+func renderEnumRuns(b *strings.Builder, em *entityMeta, alias string, comps *components, runs string) {
 	pages := pageNames(em)
-	b.WriteString("\t\tfor r := s.EntityRuns(); r.Next(); {\n")
-	fmt.Fprintf(b, "\t\t\tn, %s := s.pagesAt(r.Loc())\n", strings.Join(pages, ", "))
+	fmt.Fprintf(b, "\t\tfor r := s.%s; r.Next(); {\n", runs)
+	if len(pages) > 0 {
+		fmt.Fprintf(b, "\t\t\tn, %s := s.pagesAt(r.Loc())\n", strings.Join(pages, ", "))
+	} else {
+		b.WriteString("\t\t\tn := r.Loc().Len\n")
+	}
 	b.WriteString("\t\t\tfor j := range r.Take(n) {\n")
 	b.WriteString("\t\t\t\tid := r.Id(j)\n")
 	b.WriteString("\t\t\t\tif id.IsNull() {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n")

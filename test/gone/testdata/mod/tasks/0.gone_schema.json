@@ -14,6 +14,14 @@
       "version": 1,
       "hash": "2:45c22db8cda3c9616df2c2c049b40f6c",
       "old": "45c22db8cda3c9616df2c2c049b40f6c"
+    },
+    "gone.test/demo/tasks.anyQuery": {
+      "version": 1,
+      "hash": "2:90c860527ee2e5bde1e5ef0736bb6e98"
+    },
+    "gone.test/demo/tasks.heatQuery": {
+      "version": 1,
+      "hash": "2:a2090d2548cab38ba05eadc5be62968b"
     }
   }
 }

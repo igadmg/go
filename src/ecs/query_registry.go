@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"iter"
+	"maps"
 	"reflect"
 	"sync"
 )
@@ -22,14 +23,28 @@ import (
 // The registry is keyed by the query Go type and keeps the iterators in
 // registration order. It knows nothing about what a query means.
 
-// querySource is one registered iterator, widened to any so that iterators of
-// different query types can share the registry. It walks the storages of the
-// world its consumer passes: the registry keeps no main world of its own.
-type querySource func(w WorldT, yield func(any) bool)
+// querySource is one registered iterator. seq is a
+// func(w WorldT, yield func(Q) bool) for the query type Q it is registered
+// under. It is kept as it is, and not widened to yield any: that allocated
+// every row. It walks the storages of the world its consumer passes: the
+// registry keeps no main world of its own.
+type querySource struct {
+	seq any
+
+	// Of a source that walks a storage of one entity type, and can walk a
+	// part of it (RegisterQueryPart): a func(WorldT, Part, func(Q) bool).
+	part   any
+	entity TypeT
+}
 
 var (
-	queryRegistryMu     sync.RWMutex
+	queryRegistryMu sync.RWMutex
+	// The slices only grow, so a consumer walks the one it found unlocked.
 	queryRegistryByType = map[reflect.Type][]querySource{}
+	// queryRows holds, by the query type and the type of the entity, the
+	// func(WorldT, Id) (Q, bool) that RegisterQueryRow got. An inner map is
+	// replaced and never changed: a reader keeps the one it got.
+	queryRows = map[reflect.Type]map[TypeT]any{}
 )
 
 // RegisterQuery adds the iterator of one package for the query type Q and
@@ -46,17 +61,58 @@ func RegisterQuery[Q any](seq func(w WorldT, yield func(Q) bool)) bool {
 	if seq == nil {
 		return false
 	}
+	registerQuerySource[Q](querySource{seq: seq})
+	return true
+}
 
-	t := reflect.TypeFor[Q]()
-	src := querySource(func(w WorldT, yield func(any) bool) {
-		seq(w, func(q Q) bool { return yield(q) })
+// RegisterQueryPart is RegisterQuery for an iterator of the storage of one
+// entity type, which can walk a part of it: Each walks several parts at the
+// same time. The generated code calls it.
+func RegisterQueryPart[Q any](entity TypeT, seq func(w WorldT, part Part, yield func(Q) bool)) bool {
+	registerQuerySource[Q](querySource{
+		seq:    func(w WorldT, yield func(Q) bool) { seq(w, Part{}, yield) },
+		part:   seq,
+		entity: entity,
 	})
+	return true
+}
+
+func registerQuerySource[Q any](src querySource) {
+	t := reflect.TypeFor[Q]()
 
 	queryRegistryMu.Lock()
 	queryRegistryByType[t] = append(queryRegistryByType[t], src)
 	queryRegistryMu.Unlock()
+}
 
-	return true
+// querySourcesOf returns the iterators of Q in registration order.
+func querySourcesOf[Q any]() []querySource {
+	queryRegistryMu.RLock()
+	defer queryRegistryMu.RUnlock()
+	return queryRegistryByType[reflect.TypeFor[Q]()]
+}
+
+// RegisterQueryRow adds the function that makes the row of Q of one entity of
+// the type entity, for Rows.At. The generated code calls it next to
+// RegisterQuery. The id that at gets is of that type and may be stale.
+func RegisterQueryRow[Q any](entity TypeT, at func(w WorldT, id Id) (Q, bool)) {
+	t := reflect.TypeFor[Q]()
+
+	queryRegistryMu.Lock()
+	defer queryRegistryMu.Unlock()
+	rows := maps.Clone(queryRows[t])
+	if rows == nil {
+		rows = map[TypeT]any{}
+	}
+	rows[entity] = at
+	queryRows[t] = rows
+}
+
+// queryRowsOf returns the functions of RegisterQueryRow for Q.
+func queryRowsOf[Q any]() map[TypeT]any {
+	queryRegistryMu.RLock()
+	defer queryRegistryMu.RUnlock()
+	return queryRows[reflect.TypeFor[Q]()]
 }
 
 // QuerySeq returns every registered iterator of Q in registration order, each
@@ -64,20 +120,18 @@ func RegisterQuery[Q any](seq func(w WorldT, yield func(Q) bool)) bool {
 // decides whether that is an error.
 func QuerySeq[Q any](w WorldT) iter.Seq[Q] {
 	return func(yield func(Q) bool) {
-		queryRegistryMu.RLock()
-		srcs := append([]querySource(nil), queryRegistryByType[reflect.TypeFor[Q]()]...)
-		queryRegistryMu.RUnlock()
+		srcs := querySourcesOf[Q]()
 
 		// A source does not say whether it was stopped: remember it, not to
 		// go on with the next one.
 		stopped := false
-		for _, src := range srcs {
-			src(w, func(value any) bool {
-				q, ok := value.(Q)
-				if !ok {
-					return true
-				}
-
+		for i, src := range srcs {
+			seq := src.seq.(func(WorldT, func(Q) bool))
+			if i == len(srcs)-1 {
+				seq(w, yield) // nothing to go on with, and a call less per row
+				return
+			}
+			seq(w, func(q Q) bool {
 				stopped = !yield(q)
 				return !stopped
 			})
@@ -112,6 +166,7 @@ func QuerySources[Q any]() int {
 func ResetQueryRegistry() {
 	queryRegistryMu.Lock()
 	queryRegistryByType = map[reflect.Type][]querySource{}
+	queryRows = map[reflect.Type]map[TypeT]any{}
 	queryRegistryMu.Unlock()
 
 	queryPackagesMu.Lock()

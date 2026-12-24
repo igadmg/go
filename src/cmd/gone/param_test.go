@@ -1,0 +1,1102 @@
+// Copyright 2026 The GONE Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// testModule runs gone test args in a module of files.
+func testModule(t *testing.T, files map[string]string, args ...string) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("runs go build")
+	}
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range files {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := newFreshDriver(t, root, tempDir(t)).test(args); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// D118: the parameters of a task say what it uses. The entities are of a
+// package that the one with the queries does not know.
+func TestTaskParameters(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"phys/phys.gone": `package phys
+
+import "ecs"
+
+type Place struct{ X int }
+
+type Vel struct{ X int }
+
+type Body struct {
+	Place
+	Mass int
+}
+
+type Window struct {
+	ecs.MainThread
+	Drawn int ` + "`ecs:\"dto\"`" + `
+}
+
+type Arrived struct {
+	ecs.MetaTag ` + "`ecs:\"event\"`" + `
+	X int
+}
+
+type MoveQuery query {
+	Place *Place
+	Vel   *Vel ` + "`ecs:\"read\"`" + `
+}
+
+type PlaceQuery query {
+	Place *Place ` + "`ecs:\"read\"`" + `
+}
+
+// Nobody has a Ghost.
+type Ghost struct{ X int }
+
+type GhostQuery query { Ghost *Ghost }
+`,
+		"game/game.gone": `package game
+
+import (
+	"ecs"
+
+	"example.com/m/phys"
+)
+
+type Input struct{ Speed int }
+
+// Settings is a component that no entity of the world has.
+type Settings struct{ N int }
+
+type Score struct{ N int }
+
+type Unit entity {
+	Place *phys.Place
+	Vel   *phys.Vel
+}
+
+type Truck entity {
+	Body *phys.Body
+	Vel  *phys.Vel
+}
+
+type Rock entity {
+	Place *phys.Place
+}
+
+type Engine entity {
+	ecs.MetaTag ` + "`ecs:\"rare\"`" + `
+	Input  *Input
+	Window *phys.Window ` + "`ecs:\"save\"`" + `
+	Score  *Score
+}
+
+type W world {
+	Unit
+	Truck
+	Rock
+	Engine
+	phys.Arrived
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"bytes"
+	"runtime"
+	"strings"
+	"testing"
+
+	"ecs"
+	"example.com/m/phys"
+	"goex/gobex"
+)
+
+func goid() string {
+	b := make([]byte, 64)
+	return strings.Fields(string(b[:runtime.Stack(b, false)]))[1]
+}
+
+func readInput(in ecs.Write[Input]) { in.Get().Speed++ }
+
+func move(units ecs.Rows[phys.MoveQuery], in ecs.Read[Input], out ecs.Send[phys.Arrived]) {
+	for u := range units.All() {
+		u.Place.X += u.Vel.X * in.Get().Speed
+		if u.Place.X >= 10 {
+			out.Send(phys.Arrived{X: u.Place.X})
+		}
+	}
+}
+
+func count(in ecs.Inbox[phys.Arrived], score ecs.Write[Score]) {
+	for e := range in.All() {
+		score.Get().N += e.X
+	}
+}
+
+var drawnOn string
+
+func draw(places ecs.Rows[phys.PlaceQuery], win ecs.Write[phys.Window]) {
+	drawnOn = goid()
+	for range places.All() {
+		win.Get().Drawn++
+	}
+}
+
+func ghosts(g ecs.Rows[phys.GhostQuery]) {
+	for range g.All() {
+		panic("a ghost")
+	}
+}
+
+func alone() {}
+
+func TestFrame(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	u, tr, r, e := w.Unit.Make(), w.Truck.Make(), w.Rock.Make(), w.Engine.Make()
+	u.Vel.X, tr.Vel.X, r.Place.X = 1, 5, 7
+
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(readInput, move, count, draw, ghosts, ecs.TaskOf(w.EcsWorldId(), alone).Named("Alone"))
+	run.Update(1)
+	run.Update(1)
+	// The speed is 1, then 2: the unit is at 1 and 3, the truck at 5 and 15.
+	if u.Place.X != 3 || tr.Body.X != 15 || r.Place.X != 7 {
+		t.Errorf("places %d %d %d, want 3 15 7", u.Place.X, tr.Body.X, r.Place.X)
+	}
+	if e.Score.N != 15 {
+		t.Errorf("score %d, want that of the truck, 15", e.Score.N)
+	}
+	if e.Window.Drawn != 6 || drawnOn != goid() {
+		t.Errorf("drawn %d on %s, want 6 on the goroutine of Update, %s", e.Window.Drawn, drawnOn, goid())
+	}
+	want := ` + "`" + `game.readInput  starts at once
+game.move       <- game.readInput (game.Input)
+game.count      <- game.move (phys.Arrived)
+game.draw       (main thread) <- game.move (phys.Place)
+game.ghosts     (no entity has what phys.GhostQuery asks for) starts at once
+Alone           (alone) <- game.count <- game.draw <- game.ghosts
+` + "`" + `
+	if got := run.Explain(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// At finds the entity whatever package and type it is of, and only a live
+// one that has what the query asks for.
+func TestAt(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	u, tr, r := w.Unit.Make(), w.Truck.Make(), w.Rock.Make()
+	block := w.Unit.Make(3)
+	u.Vel.X, tr.Vel.X = 1, 2
+	gone := w.Unit.Make()
+	goneId := gone.Id
+	w.Unit.Free(gone)
+
+	ecs.TaskOf(w.EcsWorldId(), func(rows ecs.Rows[phys.MoveQuery]) {
+		if q, ok := rows.At(u.Ref().Id); !ok || q.Id != u.Id || q.Place != u.Place || q.Vel != u.Vel {
+			t.Errorf("At(unit) = %v, %v", q, ok)
+		}
+		if q, ok := rows.At(tr.Id); !ok || q.Place != &tr.Body.Place {
+			t.Errorf("At(truck) = %v, %v", q, ok)
+		}
+		if q, ok := rows.At(block.Id.Next()); !ok || q.Id != block.Id.Next() || q.Place == block.Place {
+			t.Errorf("At(a member of a block) = %v, %v", q, ok)
+		}
+		for what, id := range map[string]ecs.Id{"a rock, which does not move": r.Id, "a freed unit": goneId, "no id": {}} {
+			if q, ok := rows.At(id); ok {
+				t.Errorf("At(%s) = %v", what, q)
+			}
+		}
+		if n := testing.AllocsPerRun(100, func() { rows.At(u.Id) }); n != 0 {
+			t.Errorf("At allocates %v times", n)
+		}
+	}).Run()
+}
+
+func panicOf(f func()) (msg string) {
+	defer func() {
+		if v := recover(); v != nil {
+			msg = v.(string)
+		}
+	}()
+	f()
+	return ""
+}
+
+func TestSingle(t *testing.T) {
+	w := NewW()
+	id := w.EcsWorldId()
+	task := ecs.TaskOf(id, func(in ecs.Read[Input], none ecs.Read[Settings]) {
+		if _, ok := none.Load(); ok {
+			t.Error("found Settings")
+		}
+		in.Get()
+	})
+	const missing = "ecs: no entity of the world game.W has a game.Input"
+	if got := panicOf(task.Run); got != missing {
+		t.Errorf("no Input: %q", got)
+	}
+	e := w.Engine.Make()
+	if got := panicOf(task.Run); got != "" {
+		t.Errorf("one Input: %q", got)
+	}
+	e2 := w.Engine.Make()
+	if got := panicOf(task.Run); !strings.Contains(got, "several entities of the world game.W have a game.Input") {
+		t.Errorf("two Inputs: %q", got)
+	}
+	w.Engine.Free(e)
+	e2.Input.Speed = 42
+	ecs.TaskOf(id, func(in ecs.Read[Input]) {
+		if c := in.Get(); c.Speed != 42 {
+			t.Errorf("the Input left is %v", c)
+		}
+	}).Run()
+
+	// The same task, in the next world of the name.
+	w.Destroy()
+	if got := panicOf(task.Run); got != missing {
+		t.Errorf("the world is gone: %q", got)
+	}
+	send := ecs.TaskOf(id, func(out ecs.Send[phys.Arrived]) { out.Send(phys.Arrived{}) })
+	if got := panicOf(send.Run); !strings.Contains(got, "does not list the event phys.Arrived, or is not alive") {
+		t.Errorf("Send to a world that is gone: %q", got)
+	}
+	w = NewW()
+	defer w.Destroy()
+	w.Engine.Make()
+	if got := panicOf(task.Run); got != "" {
+		t.Errorf("the next world: %q", got)
+	}
+	send.Run()
+	if w.Arrived.Len() != 1 {
+		t.Error("Send did not queue the event in the next world")
+	}
+}
+
+// A component with a MainThread in it is saved like any other.
+func TestMainThreadIsSaved(t *testing.T) {
+	defer ecs.BetweenFrames()()
+	var buf bytes.Buffer
+	w := NewW()
+	w.Engine.Make().Window.Drawn = 5
+	if err := w.Save(gobex.NewEncoder(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	w.Destroy()
+	w = NewW()
+	defer w.Destroy()
+	if err := w.Load(gobex.NewDecoder(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	ecs.TaskOf(w.EcsWorldId(), func(win ecs.Read[phys.Window]) {
+		if win.Get().Drawn != 5 {
+			t.Errorf("loaded %v", win.Get())
+		}
+	}).Run()
+}
+`,
+	}, "./...")
+}
+
+// D121: a task makes and frees entities next to the tasks that walk them, and
+// those below it see what it did.
+func TestTaskCommands(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Fuse struct{ Left int }
+
+type Base entity { Pos *Pos }
+
+type Bullet entity {
+	Base
+	Fuse *Fuse
+}
+
+type Gun entity { Fuse *Fuse }
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type GunQuery query {
+	Fuse *Fuse
+	_    *Pos ` + "`ecs:\"absent\"`" + `
+}
+
+type W world {
+	Base
+	Bullet
+	Gun
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"ecs"
+)
+
+var made ecs.Ref[Bullet]
+
+func shoot(guns ecs.Rows[GunQuery], cmd ecs.Commands[Bullet]) {
+	for g := range guns.All() {
+		g.Fuse.Left--
+		left := g.Fuse.Left
+		cmd.Make(func(b Bullet) { b.Pos.X = left; made = b.Ref() })
+	}
+	cmd.Make(nil)
+}
+
+func count(n *[]int) func(ecs.Rows[PosQuery]) {
+	return func(all ecs.Rows[PosQuery]) {
+		*n = (*n)[:0]
+		for p := range all.All() {
+			*n = append(*n, p.Pos.X)
+		}
+	}
+}
+
+func TestFrame(t *testing.T) {
+	ecs.DefaultFreeDelay = 0
+	w := NewW()
+	defer w.Destroy()
+	w.Gun.Make().Fuse.Left = 10
+	w.Gun.Make().Fuse.Left = 20
+	first := w.Bullet.Make().Ref()
+
+	var above, below, last []int
+	cull := func(cmd ecs.Commands[Base]) { // of the base, twice, and a stale one
+		cmd.Free(ecs.MakeRef[Base](first.Id))
+		cmd.Free(ecs.MakeRef[Base](first.Id))
+		cmd.Free(ecs.Ref[Base]{})
+	}
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(
+		ecs.TaskOf(w.EcsWorldId(), count(&above)).Named("above"),
+		shoot,
+		ecs.TaskOf(w.EcsWorldId(), count(&below)).Named("below"),
+		ecs.TaskOf(w.EcsWorldId(), cull).Named("cull"),
+		ecs.TaskOf(w.EcsWorldId(), count(&last)).Named("last"),
+	)
+	run.Update(1)
+	for _, c := range []struct {
+		what      string
+		got, want []int
+	}{{"above", above, []int{0}}, {"below", below, []int{0, 9, 19, 0}}, {"last", last, []int{9, 19, 0}}} {
+		if !slices.Equal(c.got, c.want) {
+			t.Errorf("%s: %v, want %v", c.what, c.got, c.want)
+		}
+	}
+	if b, ok := made.Load(); !ok || b.Pos.X != 19 {
+		t.Errorf("the last bullet: %v %v", b.Pos, ok)
+	}
+	want := ` + "`" + `above                         starts at once
+game.shoot                    starts at once
+game.shoot: Commands[game.Bullet]  <- above (game.Pos) <- game.shoot (game.Fuse)
+below                         <- game.shoot: Commands[game.Bullet] (game.Pos)
+cull                          starts at once
+cull: Commands[game.Base]     <- below (game.Pos) <- cull
+last                          <- cull: Commands[game.Base] (game.Pos)
+` + "`" + `
+	fields := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	if got := run.Explain(); fields(got) != fields(want) {
+		t.Errorf("Explain:\n%s\nwant\n%s", got, want)
+	}
+
+	// Run carries the commands out too.
+	n := w.Bullet.Len()
+	ecs.TaskOf(w.EcsWorldId(), shoot).Run()
+	if w.Bullet.Len() != n+3 {
+		t.Errorf("%d bullets after Run, want %d", w.Bullet.Len(), n+3)
+	}
+}
+`,
+	}, "./...")
+}
+
+// D122: a component keeps a Handler, a task that finds that its event happened
+// queues the call, and Dispatch makes it.
+func TestTaskHandlers(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import "ecs"
+
+type Press struct{ Key int }
+
+type Button struct {
+	Key     int
+	OnPress ecs.Handler[Press]
+}
+
+type Label struct{ N int }
+
+type ButtonEntity entity { Button *Button }
+
+type LabelEntity entity { Label *Label }
+
+type ButtonQuery query { Button *Button ` + "`ecs:\"read\"`" + ` }
+
+type LabelQuery query { Label *Label }
+
+type W world {
+	ButtonEntity
+	LabelEntity
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"strings"
+	"testing"
+
+	"ecs"
+)
+
+func press(keys ecs.Rows[ButtonQuery], calls ecs.Calls) {
+	for b := range keys.All() {
+		calls.Add(b.Id, b.Button.OnPress, Press{Key: b.Button.Key})
+	}
+}
+
+func TestFrame(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	var buttons [4]ButtonEntity
+	for i := range buttons {
+		buttons[i] = w.ButtonEntity.Make()
+		buttons[i].Button.Key = i + 1
+	}
+	label := w.LabelEntity.Make().Ref()
+	closed := false
+	// The first button closes the second; the third has the parameters of a
+	// task; the last has no handler.
+	buttons[0].Button.OnPress = ecs.On(func(Press) { w.ButtonEntity.Free(buttons[1]) })
+	buttons[1].Button.OnPress = ecs.On(func(Press) { closed = true })
+	buttons[2].Button.OnPress = ecs.OnTask[Press](func(e Press, labels ecs.Rows[LabelQuery], more ecs.Commands[LabelEntity]) {
+		for l := range labels.All() {
+			l.Label.N += e.Key
+		}
+		more.Make(func(l LabelEntity) { l.Label.N = 100 })
+	})
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(press, ecs.Dispatch)
+	run.Update(1)
+	if closed {
+		t.Error("the handler of a freed button was called")
+	}
+	if n := label.Get().Label.N; n != 3 || w.LabelEntity.Len() != 2 {
+		t.Errorf("label %d, %d labels, want 3 and 2", n, w.LabelEntity.Len())
+	}
+	run.Update(1)
+	if n := label.Get().Label.N; n != 6 || w.LabelEntity.Len() != 3 {
+		t.Errorf("label %d, %d labels, want 6 and 3", n, w.LabelEntity.Len())
+	}
+	if s := run.Explain(); !strings.Contains(s, "ecs.Dispatch  (alone) (main thread) <- game.press") {
+		t.Error(s)
+	}
+
+	// The queue outlives a pack, which gives the owner another id.
+	calls := ecs.CallsOf(w.EcsWorldId())
+	n := 0
+	count := ecs.On(func(Press) { n++ })
+	calls.Add(buttons[2].Id, count, Press{})
+	calls.Add(buttons[1].Id, count, Press{}) // freed
+	func() {
+		defer ecs.BetweenFrames()()
+		ecs.PackWorlds()
+	}()
+	ecs.TaskOf(w.EcsWorldId(), ecs.Dispatch).Run()
+	if n != 1 {
+		t.Errorf("%d calls after a pack, want 1", n)
+	}
+
+	calls.Add(ecs.Id{}, count, Press{})
+	w.Destroy()
+	if calls.Len() != 0 {
+		t.Error("the queue outlives its world")
+	}
+	w = NewW()
+}
+`,
+	}, "./...")
+}
+
+// D123: with -tags ecscheck a task that uses, makes or frees an entity it said
+// nothing of panics with its name.
+func TestTaskChecks(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Fuse struct{ Left int }
+
+type Bullet entity {
+	Pos  *Pos
+	Fuse *Fuse
+}
+
+type Gun entity { Fuse *Fuse }
+
+type Rock entity { Pos *Pos }
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type W world {
+	Bullet
+	Gun
+	Rock
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"ecs"
+)
+
+func TestChecks(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	id := w.EcsWorldId()
+	bullet, gun := w.Bullet.Make().Ref(), w.Gun.Make().Ref()
+	block := w.Gun.Make(4).Ref()
+	type rows = ecs.Rows[PosQuery]
+	for _, c := range []struct {
+		what string
+		task ecs.Task
+		want string
+	}{
+		{"a Ref to what the query walks", ecs.TaskOf(id, func(rows) { bullet.Get() }), ""},
+		{"a Ref to something else", ecs.TaskOf(id, func(rows) { gun.Get() }), "uses a game.Gun, and"},
+		{"IsValid", ecs.TaskOf(id, func(rows) { gun.IsValid() }), "uses a game.Gun, and"},
+		{"a block", ecs.TaskOf(id, func(rows) { block.Get() }), "uses a game.Gun, and"},
+		{"a loop", ecs.TaskOf(id, func(rows) { for range w.Gun.Enum() { break } }), "uses a game.Gun, and"},
+		{"Len of another", ecs.TaskOf(id, func(rows) { w.Rock.Make() }), "makes or frees a game.Rock, and does not say so: take an ecs.Commands[game.Rock]"},
+		{"Make of a block", ecs.TaskOf(id, func(rows) { w.Rock.Make(2) }), "makes or frees a game.Rock"},
+		{"Free", ecs.TaskOf(id, func(rows) { w.Bullet.Free(bullet.Get()) }), "makes or frees a game.Bullet"},
+		{"Defer", ecs.TaskOf(id, func(rows) { bullet.Defer() }), "makes or frees a game.Bullet"},
+		{"Reset", ecs.TaskOf(id, func(rows) { w.Rock.Reset() }), "makes or frees a game.Rock"},
+		{"Block", ecs.TaskOf(id, func(rows) { w.Rock.Make() }).BlockType(Rock_Type), ""},
+		{"Block, and a Ref", ecs.TaskOf(id, func(rows) { gun.Get() }).BlockType(Rock_Type), "uses a game.Gun, and"},
+		{"a wall", ecs.MakeTask(0, func() { w.Rock.Make(); gun.Get() }).WallBlock(EcsPackage.Id), ""},
+		{"a wall to read", ecs.MakeTask(0, func() { w.Rock.Make() }).WallRead(EcsPackage.Id), "makes or frees a game.Rock"},
+		{"alone", ecs.TaskOf(id, func(rows) { w.Rock.Make(); gun.Get() }).Alone(), ""},
+		{"no barriers", ecs.TaskOf(id, func() { w.Rock.Make(); gun.Get() }), ""},
+		{"Commands", ecs.TaskOf(id, func(c ecs.Commands[Rock]) { c.Make(nil) }), ""},
+		{"init of Commands", ecs.TaskOf(id, func(c ecs.Commands[Rock]) { c.Make(func(Rock) { gun.Get() }) }), "uses a game.Gun, and"},
+		{"a goroutine", ecs.TaskOf(id, func(rows) {
+			var v any
+			done := make(chan bool)
+			go func() {
+				defer close(done)
+				defer func() { v = recover() }()
+				gun.Get()
+			}()
+			<-done
+			if v != nil {
+				panic(v)
+			}
+		}), "uses a game.Gun, and"},
+		{"a handler", ecs.TaskOf(id, func(calls ecs.Calls) {
+			calls.Add(ecs.Id{}, ecs.On(func(int) { gun.Get(); w.Rock.Make() }), 1)
+		}), ""},
+	} {
+		run := ecs.MakeWorldIn(id)
+		run.Tasks(c.task.Named("culprit"), ecs.Dispatch)
+		var got string
+		func() {
+			defer func() {
+				if err, _ := recover().(error); err != nil {
+					var p *ecs.TaskPanic
+					errors.As(err, &p)
+					got = p.Value.(string)
+				}
+			}()
+			run.Update(1)
+		}()
+		if !checked {
+			c.want = ""
+		}
+		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) || got != "" && !strings.Contains(got, "culprit") {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+		if !bullet.IsValid() {
+			bullet = w.Bullet.Make().Ref()
+		}
+	}
+}
+`,
+		"game/on_test.go":  "//go:build ecscheck\n\npackage game\n\nconst checked = true\n",
+		"game/off_test.go": "//go:build !ecscheck\n\npackage game\n\nconst checked = false\n",
+	}
+	t.Run("on", func(t *testing.T) { testModule(t, files, "-tags", "ecscheck", "./...") })
+	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
+}
+
+// D124: a function of one row is called for several rows at a time, and what
+// comes of it is what comes of one row after another.
+func TestTaskEach(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"phys/phys.gone": `package phys
+
+import "ecs"
+
+type Pos struct{ X, Y int }
+
+type Vel struct{ X int }
+
+type Goal struct{ Pos }
+
+type MoveQuery query {
+	Pos *Pos
+	Vel *Vel ` + "`ecs:\"read\"`" + `
+}
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type VelQuery query { Vel *Vel ` + "`ecs:\"read\"`" + ` }
+
+type VelWrite query { Vel *Vel }
+
+type AnyQuery query { Pos *Pos ` + "`ecs:\"read, optional\"`" + ` }
+`,
+		"game/game.gone": `package game
+
+import (
+	"ecs"
+	"example.com/m/phys"
+)
+
+type Unit entity {
+	Pos *phys.Pos
+	Vel *phys.Vel
+}
+
+type Rock entity {
+	Vel *phys.Vel
+	Pos *phys.Pos
+	Big *Big
+}
+
+type Shot entity { Goal *phys.Goal }
+
+type Input entity { Speed *Speed }
+
+type Speed struct{ N int }
+
+type Big struct{ Data [300]byte }
+
+type Screen struct {
+	ecs.MainThread
+	N int
+}
+
+type Window entity { Screen *Screen }
+
+type Moved struct {
+	ecs.MetaTag ` + "`ecs:\"event\"`" + `
+	N int
+}
+
+type W world {
+	Unit
+	Rock
+	Shot
+	Input
+	Window
+	Moved
+}
+
+// W2 is W again. A world gives the numbers and generations of the one before
+// it on, so the runs that are compared are in the same places of two worlds.
+type W2 world {
+	Unit
+	Rock
+	Shot
+	Input
+	Window
+	Moved
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ecs"
+	"example.com/m/phys"
+)
+
+
+var slow = 0
+
+// work takes some time, for the walk to be worth splitting.
+func work() {
+	for i := 0; i < slow; i++ {
+		if i%97 == 98 {
+			runtime.Gosched()
+		}
+	}
+}
+
+func move(m phys.MoveQuery, in ecs.Read[Speed], out ecs.Send[Moved], cmd ecs.Commands[Shot]) {
+	work()
+	m.Pos.X += m.Vel.X * in.Get().N
+	m.Pos.Y++
+	if m.Pos.X%7 == 0 {
+		out.Send(Moved{N: int(m.Id.GetId())})
+	}
+	if x := m.Pos.X; x%11 == 0 {
+		cmd.Make(func(s Shot) { s.Goal.X = x })
+	}
+}
+
+// play runs frames in a world made at random by seed.
+func play(seed uint64, frames int, each bool) (out string, n int) {
+	r := rand.New(rand.NewPCG(seed, 1))
+	if each {
+		w := NewW2()
+		defer w.Destroy()
+		return playIn(r, w.EcsWorldId(), &w.Unit, &w.Rock, &w.Shot, &w.Input, frames, each)
+	}
+	w := NewW()
+	defer w.Destroy()
+	return playIn(r, w.EcsWorldId(), &w.Unit, &w.Rock, &w.Shot, &w.Input, frames, each)
+}
+
+func playIn(r *rand.Rand, id ecs.WorldT, unit *UnitStorage, rock *RockStorage, shot *ShotStorage, input *InputStorage, frames int, each bool) (out string, n int) {
+	input.Make().Speed.N = 3
+	for range 3 {
+		var units []Unit
+		for range 50 + r.IntN(300) {
+			u := unit.Make()
+			u.Pos.X, u.Vel.X = r.IntN(100), r.IntN(10)
+			units = append(units, u)
+			o := rock.Make()
+			o.Vel.X = units[len(units)/2].Vel.X
+		}
+		for i, u := range units {
+			if i%5 == 3 {
+				unit.Free(u)
+			}
+		}
+		b := unit.Make(1 + r.IntN(400))
+		rock.Make(1 + r.IntN(100))
+		if r.IntN(2) == 0 {
+			unit.Free(b)
+		}
+	}
+	var log []string
+	run := ecs.MakeWorldIn(id)
+	var task any = ecs.Each3(move)
+	if !each {
+		task = func(rows ecs.Rows[phys.MoveQuery], in ecs.Read[Speed], out ecs.Send[Moved], cmd ecs.Commands[Shot]) {
+			for m := range rows.All() {
+				move(m, in, out, cmd)
+			}
+		}
+	}
+	run.Tasks(task, func(in ecs.Inbox[Moved]) {
+		for m := range in.All() {
+			log = append(log, fmt.Sprint(m.N))
+		}
+	})
+	for range frames {
+		run.Update(time.Millisecond)
+	}
+	for u := range unit.Enum() {
+		log = append(log, fmt.Sprint(u.Id.GetId(), *u.Pos))
+	}
+	for u := range rock.Enum() {
+		log = append(log, fmt.Sprint(u.Id.GetId(), *u.Pos))
+	}
+	for s := range shot.Enum() {
+		log = append(log, fmt.Sprint(s.Id.GetId(), s.Goal.X))
+	}
+	return strings.Join(log, "\n"), len(log)
+}
+
+func TestSame(t *testing.T) {
+	slow = 2000
+	defer func() { slow = 0 }()
+	for seed := range uint64(6) {
+		want, n := play(seed, 8, false)
+		got, _ := play(seed, 8, true)
+		if got != want || n < 500 {
+			t.Errorf("seed %d: another result (%d lines)", seed, n)
+		}
+	}
+}
+
+func goid() string {
+	b := make([]byte, 64)
+	return strings.Fields(string(b[:runtime.Stack(b, false)]))[1]
+}
+
+// Whether a walk is split, seen from the goroutines the rows are on.
+func TestSplit(t *testing.T) {
+	if runtime.GOMAXPROCS(0) == 1 {
+		t.Skip("one thread")
+	}
+	w := NewW()
+	defer w.Destroy()
+	w.Unit.Make(1000)
+	w.Window.Make()
+	on := func(task func(func(phys.MoveQuery)) ecs.Task) int {
+		ids := make(chan string, 1000)
+		run := ecs.MakeWorldIn(w.EcsWorldId())
+		run.Tasks(task(func(m phys.MoveQuery) { work(); ids <- goid() }))
+		seen := map[string]bool{}
+		for range 20 {
+			clear(seen)
+			run.Update(1)
+			for range 1000 {
+				seen[<-ids] = true
+			}
+		}
+		return len(seen)
+	}
+	each := func(f func(phys.MoveQuery)) ecs.Task { return ecs.TaskOf(w.EcsWorldId(), ecs.Each(f)) }
+
+	slow = 20000
+	defer func() { slow = 0 }()
+	if n := on(each); n < 2 {
+		t.Errorf("a long walk was on %d goroutines", n)
+	}
+	if n := on(func(f func(phys.MoveQuery)) ecs.Task { return each(f).OnMainThread() }); n != 1 {
+		t.Errorf("a walk of the main thread was on %d goroutines", n)
+	}
+	if n := on(func(f func(phys.MoveQuery)) ecs.Task {
+		return ecs.TaskOf(w.EcsWorldId(), ecs.Each1(func(m phys.MoveQuery, _ ecs.Read[Screen]) { f(m) }))
+	}); n != 1 {
+		t.Errorf("a walk with a component of the main thread was on %d goroutines", n)
+	}
+}
+
+func explode(m phys.MoveQuery) {
+	work()
+	if m.Pos.X == 1 {
+		panic("boom")
+	}
+}
+
+func TestPanic(t *testing.T) {
+	slow = 20000
+	defer func() { slow = 0 }()
+	w := NewW()
+	defer w.Destroy()
+	w.Unit.Make(1000)
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(ecs.Each(explode))
+	for range 5 {
+		run.Update(1)
+	}
+	i := 0
+	for u := range w.Unit.Enum() {
+		if i++; i == 700 {
+			u.Pos.X = 1
+		}
+	}
+	defer func() {
+		err, _ := recover().(error)
+		var p *ecs.TaskPanic
+		if !errors.As(err, &p) || p.Task != "game.explode" || p.Value != "boom" || !strings.Contains(string(p.Stack), "game.explode(") {
+			t.Errorf("panicked with %v", err)
+		}
+	}()
+	run.Update(1)
+}
+
+func TestRejects(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	for want, fn := range map[string]any{
+		"":                               ecs.Each1(func(phys.VelQuery, ecs.Rows[phys.PosQuery]) {}),
+		"parameter 2 of game.TestRejects.func2 is ecs.Write[": ecs.Each1(func(phys.MoveQuery, ecs.Write[Speed]) {}),
+		"is ecs.Inbox[":                  ecs.Each1(func(phys.MoveQuery, ecs.Inbox[Moved]) {}),
+		"is ecs.Calls,":                  ecs.Each2(func(phys.MoveQuery, ecs.Send[Moved], ecs.Calls) {}),
+		"parameter 3 of game.TestRejects.func5 is int": ecs.Each2(func(phys.MoveQuery, ecs.Send[Moved], int) {}),
+		"uses the phys.Pos of other rows": ecs.Each1(func(phys.MoveQuery, ecs.Rows[phys.PosQuery]) {}),
+		"uses the phys.Vel of other rows": ecs.Each1(func(phys.VelQuery, ecs.Rows[phys.VelWrite]) {}),
+		"writes a phys.Vel for several":   ecs.Each1(func(phys.PosQuery, ecs.Rows[phys.VelWrite]) {}),
+		" of other rows, which":           ecs.Each1(func(phys.MoveQuery, ecs.Rows[phys.AnyQuery]) {}),
+	} {
+		got := ""
+		func() {
+			defer func() {
+				if v := recover(); v != nil {
+					got = v.(string)
+				}
+			}()
+			ecs.TaskOf(w.EcsWorldId(), fn)
+		}()
+		if (got == "") != (want == "") || !strings.Contains(got, want) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// Every way to cut the storage gives its entities once, in order.
+func TestParts(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	for range 100 {
+		w.Unit.Make()
+	}
+	var blocks []Unit
+	for i := range 6 {
+		blocks = append(blocks, w.Unit.Make(1+i*13))
+	}
+	w.Unit.Free(blocks[2])
+	n := 0
+	for u := range w.Unit.Enum() {
+		if n++; n%9 == 0 && n < 100 {
+			w.Unit.Free(u)
+		}
+	}
+	var all []ecs.Id
+	for u := range w.Unit.Enum() {
+		all = append(all, u.Id)
+		u.Pos.Y = int(u.Id.GetId())
+	}
+	const end = 2000 // the states grow with a margin
+	for size := 1; size < end; size = size*3/2 + 1 {
+		var got []ecs.Id
+		for from := 0; from < end; from += size {
+			for u := range w.Unit.EnumPart(ecs.Part{From: from, To: from + size}) {
+				got = append(got, u.Id)
+				if u.Pos.Y != int(u.Id.GetId()) {
+					t.Fatalf("size %d: the Pos of another entity", size)
+				}
+			}
+		}
+		if !slices.Equal(got, all) {
+			t.Errorf("parts of %d: %d entities, want %d", size, len(got), len(all))
+		}
+	}
+	for u := range w.Unit.EnumPart(ecs.Part{From: 1, To: end}) {
+		if u.Id == blocks[4].Id {
+			break
+		}
+	}
+	w.Unit.Free(blocks[4]) // no loop is in it
+}
+`,
+	}, "./...")
+}
+
+// The generated code calls a package main "main", but its test is compiled
+// under the import path. The parameters have to find their components there
+// too, and conflict with the queries that name the same ones.
+func TestTaskParametersOfMain(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"prog/main.gone": `package main
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Moved struct {
+	ecs.MetaTag ` + "`ecs:\"event\"`" + `
+	X int
+}
+
+type Unit entity { Pos *Pos }
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type Game world {
+	Unit
+	Moved
+}
+
+func main() {}
+`,
+		"prog/main_test.go": `package main
+
+import (
+	"ecs"
+	"testing"
+	"time"
+)
+
+func TestFrame(t *testing.T) {
+	g := NewGame()
+	defer g.Destroy()
+	g.Unit.Make()
+	w := ecs.MakeWorldIn(g.EcsWorldId())
+	var rows, sent []int
+	w.Tasks(
+		func(p ecs.Write[Pos], out ecs.Send[Moved]) {
+			time.Sleep(20 * time.Millisecond)
+			p.Get().X++
+			out.Send(Moved{X: p.Get().X})
+		},
+		func(units ecs.Rows[PosQuery]) {
+			for u := range units.All() {
+				rows = append(rows, u.Pos.X)
+			}
+		},
+		func(in ecs.Inbox[Moved]) {
+			for e := range in.All() {
+				sent = append(sent, e.X)
+			}
+		},
+	)
+	for range 2 {
+		w.Update(time.Millisecond)
+	}
+	if len(rows) != 2 || rows[0] != 1 || rows[1] != 2 || len(sent) != 2 || sent[1] != 2 {
+		t.Errorf("the rows are %v and the events %v, want [1 2]:\n%s", rows, sent, w.Explain())
+	}
+}
+`,
+	}, "./...")
+}

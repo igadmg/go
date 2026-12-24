@@ -63,13 +63,14 @@ type LoadHook interface {
 // the ordinary ones first and the block members after them. Entity
 // values and component pointers taken before Save are stale after it, so
 // it runs only in a BetweenFrames window: outside one it returns
-// ErrNotBetweenFrames and changes nothing, and so does Load (D77).
+// ErrNotBetweenFrames and changes nothing, and so does Load (D77). While a
+// process runs (World.Go) both return ErrProcessRuns.
 //
 // Passing the same world twice, an unregistered world or a world that is
 // not the live instance of its world (destroyed, D48) is an error.
 func Save(enc Encoder, worlds ...SavableWorld) error {
-	if !IsBetweenFrames() {
-		return fmt.Errorf("%w: save", ErrNotBetweenFrames)
+	if err := checkFrame(); err != nil {
+		return fmt.Errorf("%w: save", err)
 	}
 	f := &SaveFilter{saved: map[WorldT]bool{}}
 	header := SaveHeader{
@@ -124,8 +125,8 @@ func Save(enc Encoder, worlds ...SavableWorld) error {
 // entities saved in its storage is ErrInvalidSave: a broken number does
 // not size a storage by itself.
 func Load(dec Decoder, worlds ...SavableWorld) error {
-	if !IsBetweenFrames() {
-		return fmt.Errorf("%w: load", ErrNotBetweenFrames)
+	if err := checkFrame(); err != nil {
+		return fmt.Errorf("%w: load", err)
 	}
 	var header SaveHeader
 	if err := dec.Decode(&header); err != nil {

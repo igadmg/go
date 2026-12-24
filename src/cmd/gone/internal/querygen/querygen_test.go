@@ -221,8 +221,8 @@ func TestRegistrationsWithoutWorld(t *testing.T) {
 		"func RegisterQueries() bool",
 		"ecs.RegisterQueryPackage(RegisterQueries)",
 		"ecs.StorageFor(w, AEnt_Type.Id).(*AEntStorage)",
-		"ecs.RegisterQuery(querySource_AEnt_q0_PosQuery)",
-		"ecs.RegisterQuery(querySource_AEnt_local_LocalQuery)",
+		"ecs.RegisterQueryPart(AEnt_Type.Id, querySource_AEnt_q0_PosQuery)",
+		"ecs.RegisterQueryPart(AEnt_Type.Id, querySource_AEnt_local_LocalQuery)",
 		"q0.PosQuery",
 		"Query: ecs.Query{Id: e.Id}",
 	} {
@@ -286,8 +286,8 @@ func TestRegistrationsWithWorld(t *testing.T) {
 		"func (w *AWorld) AQuery() ecs.Seq[AQuery]",
 		"func (w *AWorld) PosQuery() ecs.Seq[q0.PosQuery]",
 		"func RegisterQueries() bool",
-		"ecs.RegisterQuery(querySource_AEnt_q0_PosQuery)",
-		"ecs.RegisterQuery(querySource_AEnt_local_AQuery)",
+		"ecs.RegisterQueryPart(AEnt_Type.Id, querySource_AEnt_q0_PosQuery)",
+		"ecs.RegisterQueryPart(AEnt_Type.Id, querySource_AEnt_local_AQuery)",
 		"ecs.RegisterQueryPackage(RegisterQueries)",
 		`q0 "example.test/lib"`,
 	} {

@@ -196,7 +196,7 @@ func queryDescFields(pkg string, fields []queryField) []descField {
 	return out
 }
 
-func renderDesc(alias, varName, fullName, kind string, entry schemaEntry, fields []descField, base string) string {
+func renderDesc(alias, varName, fullName, kind string, entry schemaEntry, fields []descField, base string, components []componentAccess) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "var %s = &%s.TypeDesc{\n", varName, alias)
 	fmt.Fprintf(&b, "\tName: %q,\n", fullName)
@@ -208,6 +208,11 @@ func renderDesc(alias, varName, fullName, kind string, entry schemaEntry, fields
 	b.WriteString("\t},\n")
 	if base != "" {
 		fmt.Fprintf(&b, "\tBase: %q,\n", base)
+	}
+	if len(components) > 0 {
+		fmt.Fprintf(&b, "\tComponents: []%s.Access{\n", alias)
+		writeAccess(&b, components)
+		b.WriteString("\t},\n")
 	}
 	if kind != "KindQuery" { // a query is not saved
 		fmt.Fprintf(&b, "\tHash: %q,\n", strings.TrimPrefix(entry.Hash, hashPrefix))
@@ -387,7 +392,7 @@ func (p *pkgState) emitComponents() error {
 				entry, hash := schema.add(full, kindComponent, p.savedFields(name, map[string]bool{}), p.superHashes(name, map[string]bool{}))
 				cd := &componentDesc{name: name, fullName: full, fields: fields, version: entry.Version, hash: hash}
 				p.componentByName[name] = cd
-				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", entry, fields, ""))
+				b.WriteString(renderDesc(alias, "_"+name+"Desc", full, "KindComponent", entry, fields, "", nil))
 				p.descVars = append(p.descVars, "_"+name+"Desc")
 				// The component's type id for task barriers (D54):
 				// task.Read(X_Type.Id), task.ReadType(X_Type).

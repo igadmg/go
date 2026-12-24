@@ -63,3 +63,27 @@ func TestTaskBarriers(t *testing.T) {
 		t.Errorf("order %v, want [a b]", order)
 	}
 }
+
+// D117: an entity in a barrier stands for its components, so a task that makes
+// or frees entities does not run next to a query that walks them. A query
+// with only optional fields walks everything.
+func TestEntityBarriers(t *testing.T) {
+	batches := func(a, b ecs.Task) int {
+		n := 0
+		for range (ecs.TaskQueue{}).Schedule(a).Schedule(b).BatchTasks() {
+			n++
+		}
+		return n
+	}
+	free := ecs.MakeTask(0, nil).BlockType(Engine_Type)
+	if n := batches(free, ecs.MakeTask(0, nil).Uses(heatQuery{})); n != 2 {
+		t.Errorf("a task that frees engines and a query of their heat: %d batches, want 2", n)
+	}
+	if n := batches(free, ecs.MakeTask(0, nil).ReadType(other.Data_Type)); n != 1 {
+		t.Errorf("a task that frees engines and a reader of other data: %d batches, want 1", n)
+	}
+	data := ecs.MakeTask(0, nil).ReadType(other.Data_Type)
+	if n := batches(ecs.MakeTask(0, nil).Uses(anyQuery{}), data); n != 2 {
+		t.Errorf("a query with only optional fields and any reader: %d batches, want 2", n)
+	}
+}

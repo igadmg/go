@@ -73,6 +73,7 @@ func ReleaseWorld(id WorldT, w any) bool {
 		return false
 	}
 	delete(worldLive, id)
+	CallsOf(id).q.Reset()
 	return true
 }
 

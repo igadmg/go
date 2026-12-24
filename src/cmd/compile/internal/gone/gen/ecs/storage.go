@@ -81,7 +81,7 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	// The exported type id, for task barriers (D54): task.Read(X_Type.Id).
 	fmt.Fprintf(&b, "var %s_Type = &_%sType\n\n", name, name)
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entry, entityDescFields(p.pkg, em), baseFullName(em, p.pkg)))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindArchetype", entry, entityDescFields(p.pkg, em), baseFullName(em, p.pkg), p.componentsOf(em)))
 
 	fmt.Fprintf(&b, "func (s *%s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", storage, alias, name)
 
@@ -200,13 +200,20 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
 	if len(em.components) > 0 {
-		renderEnumRuns(&b, em, alias, p.comps)
+		renderEnumRuns(&b, em, alias, p.comps, "EntityRuns()")
 		b.WriteString("\t}\n}\n\n")
 		renderPagesAt(&b, em, alias)
 	} else {
 		b.WriteString("\t\tfor id := range s.EntityIds() {\n")
 		b.WriteString("\t\t\tif !yield(s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
 	}
+
+	// Enum of a part of the storage, for the query sources that ecs.Each
+	// walks from several goroutines (D124).
+	fmt.Fprintf(&b, "func (s *%s) EnumPart(part %s.Part) func(yield func(%s) bool) {\n", storage, alias, name)
+	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
+	renderEnumRuns(&b, em, alias, p.comps, "EntityRunsOf(part)")
+	b.WriteString("\t}\n}\n\n")
 
 	fmt.Fprintf(&b, "func (s *%s) Len() int {\n", storage)
 	b.WriteString("\treturn int(s.EntitiesCount())\n}\n\n")

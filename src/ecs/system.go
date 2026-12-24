@@ -20,9 +20,11 @@ type OsSystemI interface {
 }
 
 type System struct {
-	phase int // what is phase?
+	phase int // the number of the system in the world, see Phase
 }
 
+// Phase returns how many systems were added to the world before this one. It
+// is for tools: the order of the tasks does not depend on it (D117).
 func (s *System) Phase() int {
 	return s.phase
 }

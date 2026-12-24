@@ -79,7 +79,27 @@ func (p *pkgState) matchQuery(qm *queryMeta) []queryMatch {
 // embed it too, so whoever uses a component also uses the parts embedded in it.
 func (p *pkgState) accessOf(qm *queryMeta) []componentAccess {
 	var out []componentAccess
-	add := func(key string, write, part bool) {
+	for _, f := range qm.fields {
+		if f.flags&flagAbsent == 0 {
+			out = p.addAccess(out, f.key, f.flags&flagRead == 0)
+		}
+	}
+	return out
+}
+
+// componentsOf returns the components of the entity em with their parts, as
+// written ones: whoever makes or frees an entity changes all of them (D117).
+func (p *pkgState) componentsOf(em *entityMeta) []componentAccess {
+	var out []componentAccess
+	for _, f := range em.fields {
+		out = p.addAccess(out, f.key, true)
+	}
+	return out
+}
+
+// addAccess adds the component key and its parts to out.
+func (p *pkgState) addAccess(out []componentAccess, key string, write bool) []componentAccess {
+	add := func(key string, part bool) {
 		name := canonicalMetaKey(p.pkg, key)
 		for i := range out {
 			if out[i].name == name && out[i].part == part {
@@ -89,15 +109,9 @@ func (p *pkgState) accessOf(qm *queryMeta) []componentAccess {
 		}
 		out = append(out, componentAccess{name, write, part})
 	}
-	for _, f := range qm.fields {
-		if f.flags&flagAbsent != 0 {
-			continue
-		}
-		write := f.flags&flagRead == 0
-		add(f.key, write, false)
-		for _, r := range p.comps.supersOf(f.key) {
-			add(r.key, write, true)
-		}
+	add(key, false)
+	for _, r := range p.comps.supersOf(key) {
+		add(r.key, true)
 	}
 	return out
 }
@@ -108,6 +122,13 @@ type componentAccess struct {
 	part  bool // embedded in a component of the query
 }
 
+// writeAccess writes the elements of an []ecs.Access literal.
+func writeAccess(b *strings.Builder, access []componentAccess) {
+	for _, a := range access {
+		fmt.Fprintf(b, "\t\t{Component: %q, Write: %t, Part: %t},\n", a.name, a.write, a.part)
+	}
+}
+
 func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, entry schemaEntry, access []componentAccess) string {
 	spec, fields, name := qm.spec, qm.fields, qm.spec.Name()
 	q := metaOfQuery("", qm)
@@ -116,7 +137,7 @@ func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, en
 	fmt.Fprintf(&b, "package %s\n\n", packageName(spec))
 	gone.Line(&b, spec.Pos())
 
-	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", entry, queryDescFields("", fields), ""))
+	b.WriteString(renderDesc(alias, "_"+name+"Desc", fullName, "KindQuery", entry, queryDescFields("", fields), "", nil))
 
 	fmt.Fprintf(&b, "func (q %s) EcsDesc() *%s.TypeDesc {\n\treturn _%sDesc\n}\n\n", name, alias, name)
 
@@ -139,9 +160,7 @@ func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, en
 	}
 
 	fmt.Fprintf(&b, "func (q %s) EcsAccess() []%s.Access {\n\treturn []%s.Access{\n", name, alias, alias)
-	for _, a := range access {
-		fmt.Fprintf(&b, "\t\t{Component: %q, Write: %t, Part: %t},\n", a.name, a.write, a.part)
-	}
+	writeAccess(&b, access)
 	b.WriteString("\t}\n}\n\n")
 
 	params := make([]string, len(matches))

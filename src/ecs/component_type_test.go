@@ -116,7 +116,7 @@ func TestQueryTask(t *testing.T) {
 	rows := 0
 	task := QueryTask(3, 2, seq, func(usesQuery) { rows++ })
 	task.fn()
-	if task.phase != 3 || rows != 2 || len(got) != 1 || got[0] != 2 {
-		t.Errorf("phase %d, rows %d, worlds %v", task.phase, rows, got)
+	if rows != 2 || len(got) != 1 || got[0] != 2 {
+		t.Errorf("rows %d, worlds %v", rows, got)
 	}
 }

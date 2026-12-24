@@ -11,6 +11,7 @@ func (dbg.DbgSystemEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap,
 func (dbg.DbgSystemEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (dbg.DbgSystemEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (dbg.DbgSystemEntityStorage) Enum() func(func(DbgSystemEntity) bool)
+func (dbg.DbgSystemEntityStorage) EnumPart(ecs.Part) func(func(DbgSystemEntity) bool)
 func (dbg.DbgSystemEntityStorage) Free(DbgSystemEntity) bool
 func (dbg.DbgSystemEntityStorage) Len() int
 func (dbg.DbgSystemEntityStorage) Load(ecs.Decoder) error
@@ -34,6 +35,7 @@ func (dbg.OverlayEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(
 func (dbg.OverlayEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (dbg.OverlayEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (dbg.OverlayEntityStorage) Enum() func(func(OverlayEntity) bool)
+func (dbg.OverlayEntityStorage) EnumPart(ecs.Part) func(func(OverlayEntity) bool)
 func (dbg.OverlayEntityStorage) Free(OverlayEntity) bool
 func (dbg.OverlayEntityStorage) Len() int
 func (dbg.OverlayEntityStorage) Load(ecs.Decoder) error
@@ -58,6 +60,7 @@ func (dbg.SystemEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ec
 func (dbg.SystemEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (dbg.SystemEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (dbg.SystemEntityStorage) Enum() func(func(SystemEntity) bool)
+func (dbg.SystemEntityStorage) EnumPart(ecs.Part) func(func(SystemEntity) bool)
 func (dbg.SystemEntityStorage) Free(SystemEntity) bool
 func (dbg.SystemEntityStorage) Len() int
 func (dbg.SystemEntityStorage) Load(ecs.Decoder) error
@@ -83,6 +86,7 @@ func (game.BaseTestMapInfoViewEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *e
 func (game.BaseTestMapInfoViewEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.BaseTestMapInfoViewEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.BaseTestMapInfoViewEntityStorage) Enum() func(func(BaseTestMapInfoViewEntity) bool)
+func (game.BaseTestMapInfoViewEntityStorage) EnumPart(ecs.Part) func(func(BaseTestMapInfoViewEntity) bool)
 func (game.BaseTestMapInfoViewEntityStorage) Free(BaseTestMapInfoViewEntity) bool
 func (game.BaseTestMapInfoViewEntityStorage) Len() int
 func (game.BaseTestMapInfoViewEntityStorage) Load(ecs.Decoder) error
@@ -128,6 +132,7 @@ func (game.Colony2ScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdR
 func (game.Colony2ScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.Colony2ScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.Colony2ScreenEntityStorage) Enum() func(func(Colony2ScreenEntity) bool)
+func (game.Colony2ScreenEntityStorage) EnumPart(ecs.Part) func(func(Colony2ScreenEntity) bool)
 func (game.Colony2ScreenEntityStorage) Free(Colony2ScreenEntity) bool
 func (game.Colony2ScreenEntityStorage) Len() int
 func (game.Colony2ScreenEntityStorage) Load(ecs.Decoder) error
@@ -152,6 +157,7 @@ func (game.ColonyEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, e
 func (game.ColonyEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.ColonyEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.ColonyEntityStorage) Enum() func(func(ColonyEntity) bool)
+func (game.ColonyEntityStorage) EnumPart(ecs.Part) func(func(ColonyEntity) bool)
 func (game.ColonyEntityStorage) Free(ColonyEntity) bool
 func (game.ColonyEntityStorage) Len() int
 func (game.ColonyEntityStorage) Load(ecs.Decoder) error
@@ -176,6 +182,7 @@ func (game.ColonyScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRe
 func (game.ColonyScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.ColonyScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.ColonyScreenEntityStorage) Enum() func(func(ColonyScreenEntity) bool)
+func (game.ColonyScreenEntityStorage) EnumPart(ecs.Part) func(func(ColonyScreenEntity) bool)
 func (game.ColonyScreenEntityStorage) Free(ColonyScreenEntity) bool
 func (game.ColonyScreenEntityStorage) Len() int
 func (game.ColonyScreenEntityStorage) Load(ecs.Decoder) error
@@ -200,6 +207,7 @@ func (game.ComplexScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdR
 func (game.ComplexScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.ComplexScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.ComplexScreenEntityStorage) Enum() func(func(ComplexScreenEntity) bool)
+func (game.ComplexScreenEntityStorage) EnumPart(ecs.Part) func(func(ComplexScreenEntity) bool)
 func (game.ComplexScreenEntityStorage) Free(ComplexScreenEntity) bool
 func (game.ComplexScreenEntityStorage) Len() int
 func (game.ComplexScreenEntityStorage) Load(ecs.Decoder) error
@@ -224,6 +232,7 @@ func (game.ControlEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, 
 func (game.ControlEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.ControlEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.ControlEntityStorage) Enum() func(func(ControlEntity) bool)
+func (game.ControlEntityStorage) EnumPart(ecs.Part) func(func(ControlEntity) bool)
 func (game.ControlEntityStorage) Free(ControlEntity) bool
 func (game.ControlEntityStorage) Len() int
 func (game.ControlEntityStorage) Load(ecs.Decoder) error
@@ -248,6 +257,7 @@ func (game.CursorEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, e
 func (game.CursorEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.CursorEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.CursorEntityStorage) Enum() func(func(CursorEntity) bool)
+func (game.CursorEntityStorage) EnumPart(ecs.Part) func(func(CursorEntity) bool)
 func (game.CursorEntityStorage) Free(CursorEntity) bool
 func (game.CursorEntityStorage) Len() int
 func (game.CursorEntityStorage) Load(ecs.Decoder) error
@@ -270,6 +280,7 @@ func (game.PlayerEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(
 func (game.PlayerEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (game.PlayerEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.PlayerEntityStorage) Enum() func(func(PlayerEntity) bool)
+func (game.PlayerEntityStorage) EnumPart(ecs.Part) func(func(PlayerEntity) bool)
 func (game.PlayerEntityStorage) Free(PlayerEntity) bool
 func (game.PlayerEntityStorage) Len() int
 func (game.PlayerEntityStorage) Load(ecs.Decoder) error
@@ -294,6 +305,7 @@ func (game.ScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, e
 func (game.ScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.ScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.ScreenEntityStorage) Enum() func(func(ScreenEntity) bool)
+func (game.ScreenEntityStorage) EnumPart(ecs.Part) func(func(ScreenEntity) bool)
 func (game.ScreenEntityStorage) Free(ScreenEntity) bool
 func (game.ScreenEntityStorage) Len() int
 func (game.ScreenEntityStorage) Load(ecs.Decoder) error
@@ -337,6 +349,7 @@ func (game.SubScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap
 func (game.SubScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.SubScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.SubScreenEntityStorage) Enum() func(func(SubScreenEntity) bool)
+func (game.SubScreenEntityStorage) EnumPart(ecs.Part) func(func(SubScreenEntity) bool)
 func (game.SubScreenEntityStorage) Free(SubScreenEntity) bool
 func (game.SubScreenEntityStorage) Len() int
 func (game.SubScreenEntityStorage) Load(ecs.Decoder) error
@@ -361,6 +374,7 @@ func (game.SystemControlEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdR
 func (game.SystemControlEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.SystemControlEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.SystemControlEntityStorage) Enum() func(func(SystemControlEntity) bool)
+func (game.SystemControlEntityStorage) EnumPart(ecs.Part) func(func(SystemControlEntity) bool)
 func (game.SystemControlEntityStorage) Free(SystemControlEntity) bool
 func (game.SystemControlEntityStorage) Len() int
 func (game.SystemControlEntityStorage) Load(ecs.Decoder) error
@@ -385,6 +399,7 @@ func (game.SystemScreenEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRe
 func (game.SystemScreenEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.SystemScreenEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.SystemScreenEntityStorage) Enum() func(func(SystemScreenEntity) bool)
+func (game.SystemScreenEntityStorage) EnumPart(ecs.Part) func(func(SystemScreenEntity) bool)
 func (game.SystemScreenEntityStorage) Free(SystemScreenEntity) bool
 func (game.SystemScreenEntityStorage) Len() int
 func (game.SystemScreenEntityStorage) Load(ecs.Decoder) error
@@ -407,6 +422,7 @@ func (game.TestEmptyModelEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap
 func (game.TestEmptyModelEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (game.TestEmptyModelEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestEmptyModelEntityStorage) Enum() func(func(TestEmptyModelEntity) bool)
+func (game.TestEmptyModelEntityStorage) EnumPart(ecs.Part) func(func(TestEmptyModelEntity) bool)
 func (game.TestEmptyModelEntityStorage) Free(TestEmptyModelEntity) bool
 func (game.TestEmptyModelEntityStorage) Len() int
 func (game.TestEmptyModelEntityStorage) Load(ecs.Decoder) error
@@ -431,6 +447,7 @@ func (game.TestMapScreenStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, 
 func (game.TestMapScreenStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.TestMapScreenStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestMapScreenStorage) Enum() func(func(TestMapScreen) bool)
+func (game.TestMapScreenStorage) EnumPart(ecs.Part) func(func(TestMapScreen) bool)
 func (game.TestMapScreenStorage) Free(TestMapScreen) bool
 func (game.TestMapScreenStorage) Len() int
 func (game.TestMapScreenStorage) Load(ecs.Decoder) error
@@ -456,6 +473,7 @@ func (game.TestMapViewEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRem
 func (game.TestMapViewEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.TestMapViewEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestMapViewEntityStorage) Enum() func(func(TestMapViewEntity) bool)
+func (game.TestMapViewEntityStorage) EnumPart(ecs.Part) func(func(TestMapViewEntity) bool)
 func (game.TestMapViewEntityStorage) Free(TestMapViewEntity) bool
 func (game.TestMapViewEntityStorage) Len() int
 func (game.TestMapViewEntityStorage) Load(ecs.Decoder) error
@@ -483,6 +501,7 @@ func (game.TestMessageBoxWithChoiceStorage) EcsLoadPrepareNamed(ecs.Decoder, *ec
 func (game.TestMessageBoxWithChoiceStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.TestMessageBoxWithChoiceStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestMessageBoxWithChoiceStorage) Enum() func(func(TestMessageBoxWithChoice) bool)
+func (game.TestMessageBoxWithChoiceStorage) EnumPart(ecs.Part) func(func(TestMessageBoxWithChoice) bool)
 func (game.TestMessageBoxWithChoiceStorage) Free(TestMessageBoxWithChoice) bool
 func (game.TestMessageBoxWithChoiceStorage) Len() int
 func (game.TestMessageBoxWithChoiceStorage) Load(ecs.Decoder) error
@@ -505,6 +524,7 @@ func (game.TestNationEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (f
 func (game.TestNationEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (game.TestNationEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestNationEntityStorage) Enum() func(func(TestNationEntity) bool)
+func (game.TestNationEntityStorage) EnumPart(ecs.Part) func(func(TestNationEntity) bool)
 func (game.TestNationEntityStorage) Free(TestNationEntity) bool
 func (game.TestNationEntityStorage) Len() int
 func (game.TestNationEntityStorage) Load(ecs.Decoder) error
@@ -529,6 +549,7 @@ func (game.TestOptional1EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdR
 func (game.TestOptional1EntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.TestOptional1EntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestOptional1EntityStorage) Enum() func(func(TestOptional1Entity) bool)
+func (game.TestOptional1EntityStorage) EnumPart(ecs.Part) func(func(TestOptional1Entity) bool)
 func (game.TestOptional1EntityStorage) Free(TestOptional1Entity) bool
 func (game.TestOptional1EntityStorage) Len() int
 func (game.TestOptional1EntityStorage) Load(ecs.Decoder) error
@@ -553,6 +574,7 @@ func (game.TestOptional2EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdR
 func (game.TestOptional2EntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.TestOptional2EntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestOptional2EntityStorage) Enum() func(func(TestOptional2Entity) bool)
+func (game.TestOptional2EntityStorage) EnumPart(ecs.Part) func(func(TestOptional2Entity) bool)
 func (game.TestOptional2EntityStorage) Free(TestOptional2Entity) bool
 func (game.TestOptional2EntityStorage) Len() int
 func (game.TestOptional2EntityStorage) Load(ecs.Decoder) error
@@ -576,6 +598,7 @@ func (game.TestPlayerNationEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRem
 func (game.TestPlayerNationEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (game.TestPlayerNationEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.TestPlayerNationEntityStorage) Enum() func(func(TestPlayerNationEntity) bool)
+func (game.TestPlayerNationEntityStorage) EnumPart(ecs.Part) func(func(TestPlayerNationEntity) bool)
 func (game.TestPlayerNationEntityStorage) Free(TestPlayerNationEntity) bool
 func (game.TestPlayerNationEntityStorage) Len() int
 func (game.TestPlayerNationEntityStorage) Load(ecs.Decoder) error
@@ -600,6 +623,7 @@ func (game.WorldEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ec
 func (game.WorldEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (game.WorldEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (game.WorldEntityStorage) Enum() func(func(WorldEntity) bool)
+func (game.WorldEntityStorage) EnumPart(ecs.Part) func(func(WorldEntity) bool)
 func (game.WorldEntityStorage) Free(WorldEntity) bool
 func (game.WorldEntityStorage) Len() int
 func (game.WorldEntityStorage) Load(ecs.Decoder) error
@@ -623,6 +647,7 @@ func (gfx.AnimatedSpriteStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func
 func (gfx.AnimatedSpriteStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.AnimatedSpriteStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.AnimatedSpriteStorage) Enum() func(func(AnimatedSprite) bool)
+func (gfx.AnimatedSpriteStorage) EnumPart(ecs.Part) func(func(AnimatedSprite) bool)
 func (gfx.AnimatedSpriteStorage) Free(AnimatedSprite) bool
 func (gfx.AnimatedSpriteStorage) Len() int
 func (gfx.AnimatedSpriteStorage) Load(ecs.Decoder) error
@@ -646,6 +671,7 @@ func (gfx.AnimatedSpriteStrangeStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap
 func (gfx.AnimatedSpriteStrangeStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.AnimatedSpriteStrangeStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.AnimatedSpriteStrangeStorage) Enum() func(func(AnimatedSpriteStrange) bool)
+func (gfx.AnimatedSpriteStrangeStorage) EnumPart(ecs.Part) func(func(AnimatedSpriteStrange) bool)
 func (gfx.AnimatedSpriteStrangeStorage) Free(AnimatedSpriteStrange) bool
 func (gfx.AnimatedSpriteStrangeStorage) Len() int
 func (gfx.AnimatedSpriteStrangeStorage) Load(ecs.Decoder) error
@@ -669,6 +695,7 @@ func (gfx.BoundDrawEntitySimpleStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap
 func (gfx.BoundDrawEntitySimpleStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.BoundDrawEntitySimpleStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.BoundDrawEntitySimpleStorage) Enum() func(func(BoundDrawEntitySimple) bool)
+func (gfx.BoundDrawEntitySimpleStorage) EnumPart(ecs.Part) func(func(BoundDrawEntitySimple) bool)
 func (gfx.BoundDrawEntitySimpleStorage) Free(BoundDrawEntitySimple) bool
 func (gfx.BoundDrawEntitySimpleStorage) Len() int
 func (gfx.BoundDrawEntitySimpleStorage) Load(ecs.Decoder) error
@@ -692,6 +719,7 @@ func (gfx.BoundDrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fun
 func (gfx.BoundDrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.BoundDrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.BoundDrawEntityStorage) Enum() func(func(BoundDrawEntity) bool)
+func (gfx.BoundDrawEntityStorage) EnumPart(ecs.Part) func(func(BoundDrawEntity) bool)
 func (gfx.BoundDrawEntityStorage) Free(BoundDrawEntity) bool
 func (gfx.BoundDrawEntityStorage) Len() int
 func (gfx.BoundDrawEntityStorage) Load(ecs.Decoder) error
@@ -715,6 +743,7 @@ func (gfx.DoubleDrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fu
 func (gfx.DoubleDrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.DoubleDrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.DoubleDrawEntityStorage) Enum() func(func(DoubleDrawEntity) bool)
+func (gfx.DoubleDrawEntityStorage) EnumPart(ecs.Part) func(func(DoubleDrawEntity) bool)
 func (gfx.DoubleDrawEntityStorage) Free(DoubleDrawEntity) bool
 func (gfx.DoubleDrawEntityStorage) Len() int
 func (gfx.DoubleDrawEntityStorage) Load(ecs.Decoder) error
@@ -737,6 +766,7 @@ func (gfx.DrawEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func(), 
 func (gfx.DrawEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (gfx.DrawEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (gfx.DrawEntityStorage) Enum() func(func(DrawEntity) bool)
+func (gfx.DrawEntityStorage) EnumPart(ecs.Part) func(func(DrawEntity) bool)
 func (gfx.DrawEntityStorage) Free(DrawEntity) bool
 func (gfx.DrawEntityStorage) Len() int
 func (gfx.DrawEntityStorage) Load(ecs.Decoder) error
@@ -759,6 +789,7 @@ func (input.KeyInputEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fu
 func (input.KeyInputEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (input.KeyInputEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (input.KeyInputEntityStorage) Enum() func(func(KeyInputEntity) bool)
+func (input.KeyInputEntityStorage) EnumPart(ecs.Part) func(func(KeyInputEntity) bool)
 func (input.KeyInputEntityStorage) Free(KeyInputEntity) bool
 func (input.KeyInputEntityStorage) Len() int
 func (input.KeyInputEntityStorage) Load(ecs.Decoder) error
@@ -783,6 +814,7 @@ func (np.NewEcsEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs
 func (np.NewEcsEntityStorage) EcsRemapIds(func(ecs.Id) ecs.Id)
 func (np.NewEcsEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (np.NewEcsEntityStorage) Enum() func(func(NewEcsEntity) bool)
+func (np.NewEcsEntityStorage) EnumPart(ecs.Part) func(func(NewEcsEntity) bool)
 func (np.NewEcsEntityStorage) Free(NewEcsEntity) bool
 func (np.NewEcsEntityStorage) Len() int
 func (np.NewEcsEntityStorage) Load(ecs.Decoder) error
@@ -806,6 +838,7 @@ func (ui.DragSource2EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fu
 func (ui.DragSource2EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (ui.DragSource2EntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (ui.DragSource2EntityStorage) Enum() func(func(DragSource2Entity) bool)
+func (ui.DragSource2EntityStorage) EnumPart(ecs.Part) func(func(DragSource2Entity) bool)
 func (ui.DragSource2EntityStorage) Free(DragSource2Entity) bool
 func (ui.DragSource2EntityStorage) Len() int
 func (ui.DragSource2EntityStorage) Load(ecs.Decoder) error
@@ -830,6 +863,7 @@ func (ui.DragSource3EntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fu
 func (ui.DragSource3EntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (ui.DragSource3EntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (ui.DragSource3EntityStorage) Enum() func(func(DragSource3Entity) bool)
+func (ui.DragSource3EntityStorage) EnumPart(ecs.Part) func(func(DragSource3Entity) bool)
 func (ui.DragSource3EntityStorage) Free(DragSource3Entity) bool
 func (ui.DragSource3EntityStorage) Len() int
 func (ui.DragSource3EntityStorage) Load(ecs.Decoder) error
@@ -852,6 +886,7 @@ func (ui.DragSourceEntityStorage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (fun
 func (ui.DragSourceEntityStorage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (ui.DragSourceEntityStorage) EcsSaveStorage() ecs.SaveStorage
 func (ui.DragSourceEntityStorage) Enum() func(func(DragSourceEntity) bool)
+func (ui.DragSourceEntityStorage) EnumPart(ecs.Part) func(func(DragSourceEntity) bool)
 func (ui.DragSourceEntityStorage) Free(DragSourceEntity) bool
 func (ui.DragSourceEntityStorage) Len() int
 func (ui.DragSourceEntityStorage) Load(ecs.Decoder) error
@@ -874,6 +909,7 @@ func (uix.Archetype1_1_1Storage) EcsLoadPrepare(ecs.Decoder, *ecs.IdRemap) (func
 func (uix.Archetype1_1_1Storage) EcsLoadPrepareNamed(ecs.Decoder, *ecs.IdRemap, ecs.SaveStorage) (func(), error)
 func (uix.Archetype1_1_1Storage) EcsSaveStorage() ecs.SaveStorage
 func (uix.Archetype1_1_1Storage) Enum() func(func(Archetype1_1_1) bool)
+func (uix.Archetype1_1_1Storage) EnumPart(ecs.Part) func(func(Archetype1_1_1) bool)
 func (uix.Archetype1_1_1Storage) Free(Archetype1_1_1) bool
 func (uix.Archetype1_1_1Storage) Len() int
 func (uix.Archetype1_1_1Storage) Load(ecs.Decoder) error

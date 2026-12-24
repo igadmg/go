@@ -959,6 +959,7 @@ var depsRules = `
 	crypto/md5, encoding/binary, hash < internal/ecsschema;
 	FMT, crypto/md5, gamemath/vector2, goex/bitsex, goex/cache, goex/deque,
 	goex/gobex, goex/mapsex, goex/syncex, internal/ecsschema, log, log/slog,
+	runtime/debug,
 	xiter
 	< ecs;
 	net/rpc < ecs/net;

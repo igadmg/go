@@ -228,6 +228,9 @@ func (s *BaseStorage) panicIdOverflow(n int) {
 }
 
 func (s *BaseStorage) ForgeId() (id Id) {
+	if checkTasks {
+		s.checkMake()
+	}
 	s.promoteDelayed()
 	if len(s.id_pool) > 0 {
 		id = s.PopId().IncGeneration()
@@ -264,6 +267,9 @@ func (s *BaseStorage) ForgeId() (id Id) {
 // positive and for a block whose fresh ids would not fit in the Id field
 // (maxIdNumber).
 func (s *BaseStorage) ForgeBlock(length int) (id Id) {
+	if checkTasks {
+		s.checkMake()
+	}
 	if length <= 0 {
 		panic(fmt.Sprintf("ecs: ForgeBlock: block length %d, want a positive one", length))
 	}
@@ -316,6 +322,9 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 // long as none of them changes s.
 func (s *BaseStorage) EntityIds() iter.Seq[Id] {
 	return func(yield func(id Id) bool) {
+		if checkTasks {
+			s.checkUse()
+		}
 		serial := s.blockSerial // before the first body runs
 		// States is read again on every turn: the body may replace it by a
 		// longer slice (R80). The blocks are a nested iterator because this
@@ -540,6 +549,9 @@ func (s *BaseStorage) CommitRestore(r *RestoredIds) {
 //
 // Like Free, it panics inside a loop over the members of a block.
 func (s *BaseStorage) FreeAll() {
+	if checkTasks {
+		s.checkMake()
+	}
 	if start := s.loops.in(0); start != 0 {
 		s.panicFreeInLoop(start)
 	}
@@ -634,6 +646,9 @@ func (s *BaseStorage) IsCurrent(id Id) bool {
 	if id.IsNull() || !id.IsAllocated() {
 		return false
 	}
+	if checkTasks {
+		s.checkUse()
+	}
 	if len(s.blocks) == 0 {
 		i := int(id.GetId()) - 1
 		return uint(i) < uint(len(s.States)) && s.States[i] == id
@@ -660,6 +675,9 @@ func (s *BaseStorage) isCurrentBlock(id Id) bool {
 func (s *BaseStorage) FreeEntity(id Id) int {
 	if !id.IsAllocated() {
 		return 0
+	}
+	if checkTasks {
+		s.checkMake()
 	}
 	if len(s.blocks) != 0 && s.IsBlock(int(id.GetId())) {
 		return s.freeBlock(id)

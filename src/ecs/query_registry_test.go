@@ -134,3 +134,31 @@ func Test_QueryRegistryStopsAcrossSources(t *testing.T) {
 		t.Fatalf("the loop ran %d times, want 2", n)
 	}
 }
+
+// A row went through an interface and was allocated: 10 thousand allocations
+// on 10 thousand entities.
+func Test_QuerySeqDoesNotAllocateRows(t *testing.T) {
+	ResetQueryRegistry()
+	t.Cleanup(ResetQueryRegistry)
+
+	rows := make([]registryFirstQuery, 1000)
+	for range 2 {
+		RegisterQuery(func(w WorldT, yield func(registryFirstQuery) bool) {
+			for i := range rows {
+				if !yield(registryFirstQuery{N: i + 1000}) {
+					return
+				}
+			}
+		})
+	}
+	sum := 0
+	allocs := testing.AllocsPerRun(10, func() {
+		for q := range QuerySeq[registryFirstQuery](0) {
+			sum += q.N
+		}
+	})
+	// The closures of the loop itself may be on the heap, the rows may not.
+	if allocs > 10 {
+		t.Errorf("%v allocations for %d rows", allocs, 2*len(rows))
+	}
+}

@@ -160,12 +160,12 @@ func (w *WidgetsWorld) ThingQuery() ecs.Seq[q0.ThingQuery] {
 	}
 }
 
-func querySource_DemoEntity_local_DemoQuery(w ecs.WorldT, yield func(DemoQuery) bool) {
+func querySource_DemoEntity_local_DemoQuery(w ecs.WorldT, part ecs.Part, yield func(DemoQuery) bool) {
 	s, ok := ecs.StorageFor(w, DemoEntity_Type.Id).(*DemoEntityStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Data == nil || e.When == nil) {
 			if !yield(DemoQuery{
 				Query: ecs.Query{
@@ -180,12 +180,39 @@ func querySource_DemoEntity_local_DemoQuery(w ecs.WorldT, yield func(DemoQuery) 
 	}
 }
 
-func querySource_Overlay_local_DemoQuery(w ecs.WorldT, yield func(DemoQuery) bool) {
+func queryRow_DemoEntity_local_DemoQuery(w ecs.WorldT, id ecs.Id) (row DemoQuery, ok bool) {
+	s, found := ecs.StorageFor(w, DemoEntity_Type.Id).(*DemoEntityStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q DemoQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Data == nil || e.When == nil) {
+		if !yield(DemoQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Data: e.Data,
+			When: e.When,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Overlay_local_DemoQuery(w ecs.WorldT, part ecs.Part, yield func(DemoQuery) bool) {
 	s, ok := ecs.StorageFor(w, Overlay_Type.Id).(*OverlayStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Data == nil) {
 			if !yield(DemoQuery{
 				Query: ecs.Query{
@@ -200,12 +227,39 @@ func querySource_Overlay_local_DemoQuery(w ecs.WorldT, yield func(DemoQuery) boo
 	}
 }
 
-func querySource_Button_local_LabelQuery(w ecs.WorldT, yield func(LabelQuery) bool) {
+func queryRow_Overlay_local_DemoQuery(w ecs.WorldT, id ecs.Id) (row DemoQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Overlay_Type.Id).(*OverlayStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q DemoQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Data == nil) {
+		if !yield(DemoQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Data: e.Data,
+			When: nil,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Button_local_LabelQuery(w ecs.WorldT, part ecs.Part, yield func(LabelQuery) bool) {
 	s, ok := ecs.StorageFor(w, Button_Type.Id).(*ButtonStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Label == nil) {
 			if !yield(LabelQuery{
 				Query: ecs.Query{
@@ -219,12 +273,38 @@ func querySource_Button_local_LabelQuery(w ecs.WorldT, yield func(LabelQuery) bo
 	}
 }
 
-func querySource_Knob_local_LabelQuery(w ecs.WorldT, yield func(LabelQuery) bool) {
+func queryRow_Button_local_LabelQuery(w ecs.WorldT, id ecs.Id) (row LabelQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Button_Type.Id).(*ButtonStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q LabelQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Label == nil) {
+		if !yield(LabelQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Label: &e.Label.BigLabel.Label,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Knob_local_LabelQuery(w ecs.WorldT, part ecs.Part, yield func(LabelQuery) bool) {
 	s, ok := ecs.StorageFor(w, Knob_Type.Id).(*KnobStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Label == nil) {
 			if !yield(LabelQuery{
 				Query: ecs.Query{
@@ -238,12 +318,38 @@ func querySource_Knob_local_LabelQuery(w ecs.WorldT, yield func(LabelQuery) bool
 	}
 }
 
-func querySource_DeepScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQuery) bool) {
+func queryRow_Knob_local_LabelQuery(w ecs.WorldT, id ecs.Id) (row LabelQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Knob_Type.Id).(*KnobStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q LabelQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Label == nil) {
+		if !yield(LabelQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Label: &e.Label.BigLabel.Label,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_DeepScreen_local_ScreenQuery(w ecs.WorldT, part ecs.Part, yield func(ScreenQuery) bool) {
 	s, ok := ecs.StorageFor(w, DeepScreen_Type.Id).(*DeepScreenStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.View == nil || e.Model == nil) {
 			if !yield(ScreenQuery{
 				Query: ecs.Query{
@@ -258,12 +364,39 @@ func querySource_DeepScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQue
 	}
 }
 
-func querySource_PlainScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQuery) bool) {
+func queryRow_DeepScreen_local_ScreenQuery(w ecs.WorldT, id ecs.Id) (row ScreenQuery, ok bool) {
+	s, found := ecs.StorageFor(w, DeepScreen_Type.Id).(*DeepScreenStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q ScreenQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.View == nil || e.Model == nil) {
+		if !yield(ScreenQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			View:  &e.View.SubScreenView.ScreenView,
+			Model: &e.Model.ScreenModel,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_PlainScreen_local_ScreenQuery(w ecs.WorldT, part ecs.Part, yield func(ScreenQuery) bool) {
 	s, ok := ecs.StorageFor(w, PlainScreen_Type.Id).(*PlainScreenStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.View == nil || e.Model == nil) {
 			if !yield(ScreenQuery{
 				Query: ecs.Query{
@@ -278,12 +411,39 @@ func querySource_PlainScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQu
 	}
 }
 
-func querySource_SubScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQuery) bool) {
+func queryRow_PlainScreen_local_ScreenQuery(w ecs.WorldT, id ecs.Id) (row ScreenQuery, ok bool) {
+	s, found := ecs.StorageFor(w, PlainScreen_Type.Id).(*PlainScreenStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q ScreenQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.View == nil || e.Model == nil) {
+		if !yield(ScreenQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			View:  e.View,
+			Model: e.Model,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_SubScreen_local_ScreenQuery(w ecs.WorldT, part ecs.Part, yield func(ScreenQuery) bool) {
 	s, ok := ecs.StorageFor(w, SubScreen_Type.Id).(*SubScreenStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.View == nil || e.Model == nil) {
 			if !yield(ScreenQuery{
 				Query: ecs.Query{
@@ -298,12 +458,39 @@ func querySource_SubScreen_local_ScreenQuery(w ecs.WorldT, yield func(ScreenQuer
 	}
 }
 
-func querySource_Alpha_local_SharedQuery(w ecs.WorldT, yield func(SharedQuery) bool) {
+func queryRow_SubScreen_local_ScreenQuery(w ecs.WorldT, id ecs.Id) (row ScreenQuery, ok bool) {
+	s, found := ecs.StorageFor(w, SubScreen_Type.Id).(*SubScreenStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q ScreenQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.View == nil || e.Model == nil) {
+		if !yield(ScreenQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			View:  &e.View.ScreenView,
+			Model: &e.Model.ScreenModel,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Alpha_local_SharedQuery(w ecs.WorldT, part ecs.Part, yield func(SharedQuery) bool) {
 	s, ok := ecs.StorageFor(w, Alpha_Type.Id).(*AlphaStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Pos == nil) {
 			if !yield(SharedQuery{
 				Query: ecs.Query{
@@ -317,12 +504,38 @@ func querySource_Alpha_local_SharedQuery(w ecs.WorldT, yield func(SharedQuery) b
 	}
 }
 
-func querySource_Beta_local_SharedQuery(w ecs.WorldT, yield func(SharedQuery) bool) {
+func queryRow_Alpha_local_SharedQuery(w ecs.WorldT, id ecs.Id) (row SharedQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Alpha_Type.Id).(*AlphaStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q SharedQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Pos == nil) {
+		if !yield(SharedQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Pos: e.Pos,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Beta_local_SharedQuery(w ecs.WorldT, part ecs.Part, yield func(SharedQuery) bool) {
 	s, ok := ecs.StorageFor(w, Beta_Type.Id).(*BetaStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Pos == nil) {
 			if !yield(SharedQuery{
 				Query: ecs.Query{
@@ -336,12 +549,38 @@ func querySource_Beta_local_SharedQuery(w ecs.WorldT, yield func(SharedQuery) bo
 	}
 }
 
-func querySource_Knob_q0_ThingQuery(w ecs.WorldT, yield func(q0.ThingQuery) bool) {
+func queryRow_Beta_local_SharedQuery(w ecs.WorldT, id ecs.Id) (row SharedQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Beta_Type.Id).(*BetaStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q SharedQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Pos == nil) {
+		if !yield(SharedQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Pos: e.Pos,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_Knob_q0_ThingQuery(w ecs.WorldT, part ecs.Part, yield func(q0.ThingQuery) bool) {
 	s, ok := ecs.StorageFor(w, Knob_Type.Id).(*KnobStorage)
 	if !ok {
 		return
 	}
-	for e := range s.Enum() {
+	for e := range s.EnumPart(part) {
 		if !(e.Power == nil) {
 			if !yield(q0.ThingQuery{
 				Query: ecs.Query{
@@ -355,38 +594,74 @@ func querySource_Knob_q0_ThingQuery(w ecs.WorldT, yield func(q0.ThingQuery) bool
 	}
 }
 
+func queryRow_Knob_q0_ThingQuery(w ecs.WorldT, id ecs.Id) (row q0.ThingQuery, ok bool) {
+	s, found := ecs.StorageFor(w, Knob_Type.Id).(*KnobStorage)
+	if !found {
+		return
+	}
+	e, found := s.load(id)
+	if !found {
+		return
+	}
+	yield := func(q q0.ThingQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Power == nil) {
+		if !yield(q0.ThingQuery{
+			Query: ecs.Query{
+				Id: e.Id,
+			},
+			Data: e.Power,
+		}) {
+			return
+		}
+	}
+	return
+}
+
 func RegisterQueries() bool {
 	registered := false
-	if ecs.RegisterQuery(querySource_DemoEntity_local_DemoQuery) {
+	if ecs.RegisterQueryPart(DemoEntity_Type.Id, querySource_DemoEntity_local_DemoQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Overlay_local_DemoQuery) {
+	ecs.RegisterQueryRow(DemoEntity_Type.Id, queryRow_DemoEntity_local_DemoQuery)
+	if ecs.RegisterQueryPart(Overlay_Type.Id, querySource_Overlay_local_DemoQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Button_local_LabelQuery) {
+	ecs.RegisterQueryRow(Overlay_Type.Id, queryRow_Overlay_local_DemoQuery)
+	if ecs.RegisterQueryPart(Button_Type.Id, querySource_Button_local_LabelQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Knob_local_LabelQuery) {
+	ecs.RegisterQueryRow(Button_Type.Id, queryRow_Button_local_LabelQuery)
+	if ecs.RegisterQueryPart(Knob_Type.Id, querySource_Knob_local_LabelQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_DeepScreen_local_ScreenQuery) {
+	ecs.RegisterQueryRow(Knob_Type.Id, queryRow_Knob_local_LabelQuery)
+	if ecs.RegisterQueryPart(DeepScreen_Type.Id, querySource_DeepScreen_local_ScreenQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_PlainScreen_local_ScreenQuery) {
+	ecs.RegisterQueryRow(DeepScreen_Type.Id, queryRow_DeepScreen_local_ScreenQuery)
+	if ecs.RegisterQueryPart(PlainScreen_Type.Id, querySource_PlainScreen_local_ScreenQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_SubScreen_local_ScreenQuery) {
+	ecs.RegisterQueryRow(PlainScreen_Type.Id, queryRow_PlainScreen_local_ScreenQuery)
+	if ecs.RegisterQueryPart(SubScreen_Type.Id, querySource_SubScreen_local_ScreenQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Alpha_local_SharedQuery) {
+	ecs.RegisterQueryRow(SubScreen_Type.Id, queryRow_SubScreen_local_ScreenQuery)
+	if ecs.RegisterQueryPart(Alpha_Type.Id, querySource_Alpha_local_SharedQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Beta_local_SharedQuery) {
+	ecs.RegisterQueryRow(Alpha_Type.Id, queryRow_Alpha_local_SharedQuery)
+	if ecs.RegisterQueryPart(Beta_Type.Id, querySource_Beta_local_SharedQuery) {
 		registered = true
 	}
-	if ecs.RegisterQuery(querySource_Knob_q0_ThingQuery) {
+	ecs.RegisterQueryRow(Beta_Type.Id, queryRow_Beta_local_SharedQuery)
+	if ecs.RegisterQueryPart(Knob_Type.Id, querySource_Knob_q0_ThingQuery) {
 		registered = true
 	}
+	ecs.RegisterQueryRow(Knob_Type.Id, queryRow_Knob_q0_ThingQuery)
 	return registered
 }
 

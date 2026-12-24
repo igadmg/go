@@ -6,12 +6,11 @@ package ecs
 
 import (
 	"iter"
-	"maps"
+	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
-
-	"goex/mapsex"
 )
 
 // TaskId uniquely identifies a scheduled Task so it can later be removed
@@ -48,9 +47,9 @@ func PackageOf(id TypeT) int {
 	return 0
 }
 
-// barriers describes what a task (or, in batchTasks, a whole batch so far)
-// reads and writes: individual types via read/block, and whole packages via
-// readWall/blockWall (see Task.WallRead/WallBlock).
+// barriers describes what a task reads and writes: individual types via
+// read/block, and whole packages via readWall/blockWall (see
+// Task.WallRead/WallBlock).
 type barriers struct {
 	read      map[TypeT]void
 	block     map[TypeT]void
@@ -73,24 +72,6 @@ func makeBarriers() barriers {
 		readPart:  map[TypeT]void{},
 		blockPart: map[TypeT]void{},
 	}
-}
-
-func (b barriers) clear() {
-	clear(b.read)
-	clear(b.block)
-	clear(b.readWall)
-	clear(b.blockWall)
-	clear(b.readPart)
-	clear(b.blockPart)
-}
-
-func (b barriers) merge(o barriers) {
-	maps.Copy(b.read, o.read)
-	maps.Copy(b.block, o.block)
-	maps.Copy(b.readWall, o.readWall)
-	maps.Copy(b.blockWall, o.blockWall)
-	maps.Copy(b.readPart, o.readPart)
-	maps.Copy(b.blockPart, o.blockPart)
 }
 
 func hasPackage(m map[TypeT]void, pkg int) bool {
@@ -123,92 +104,264 @@ func (b barriers) writesPackage(pkg int) bool {
 	return hasPackage(b.block, pkg) || hasPackage(b.blockPart, pkg)
 }
 
-// wallConflicts reports whether b's whole-package walls conflict with o:
-// a block wall on a package conflicts with anything o touches in it, a read
-// wall only conflicts with what o writes into it.
-func (b barriers) wallConflicts(o barriers) bool {
-	for pkg := range b.blockWall {
-		if o.touchesPackage(pkg) {
-			return true
-		}
-	}
-	for pkg := range b.readWall {
-		if o.writesPackage(pkg) {
-			return true
-		}
-	}
-	return false
-}
+// everyPackage in blockWall is the wall of a task that runs alone.
+const everyPackage = -1
 
-// conflictsWith reports whether b and o must not run concurrently: one
-// writes a type the other reads or writes (RAW/WAW/WAR), or either side
-// walls a whole package the other touches.
-func (b barriers) conflictsWith(o barriers) bool {
-	if mapsex.Intersect(b.block, o.read) ||
-		mapsex.Intersect(b.block, o.block) ||
-		mapsex.Intersect(b.read, o.block) {
+// alone reports whether the task runs with no other one next to it: it said
+// so, or it did not say what it uses.
+func (b barriers) alone() bool {
+	if _, ok := b.blockWall[everyPackage]; ok {
 		return true
 	}
-
-	return b.partConflicts(o) || o.partConflicts(b) ||
-		b.wallConflicts(o) || o.wallConflicts(b)
+	return len(b.read) == 0 && len(b.block) == 0 &&
+		len(b.readWall) == 0 && len(b.blockWall) == 0 &&
+		len(b.readPart) == 0 && len(b.blockPart) == 0
 }
 
-// partConflicts reports whether b uses a component that is a part of one that
-// o uses, and one of them writes it.
-func (b barriers) partConflicts(o barriers) bool {
-	return mapsex.Intersect(b.block, o.readPart) ||
-		mapsex.Intersect(b.block, o.blockPart) ||
-		mapsex.Intersect(b.read, o.blockPart)
+// conflictAlone is the conflict with a task that runs alone.
+const conflictAlone = "alone"
+
+// conflictsWith reports whether b and o must not run concurrently: one
+// writes a type the other reads or writes (RAW/WAW/WAR), either side walls a
+// whole package the other touches, or one of them runs alone.
+func (b barriers) conflictsWith(o barriers) bool {
+	return b.conflict(o) != ""
 }
 
+// conflict returns what b and o conflict over, for a reader, or "".
+func (b barriers) conflict(o barriers) string {
+	if b.alone() || o.alone() {
+		return conflictAlone
+	}
+	var id TypeT = InvalidType
+	add := func(x, y map[TypeT]void) {
+		for t := range x {
+			if _, ok := y[t]; ok && (id == InvalidType || t > id) {
+				id = t // a component rather than an entity: its id is higher
+			}
+		}
+	}
+	add(b.block, o.read)
+	add(b.block, o.block)
+	add(b.read, o.block)
+	if id == InvalidType {
+		b.eachPartConflict(o, add)
+		o.eachPartConflict(b, add)
+	}
+	if id != InvalidType {
+		return shortName(RegisteredTypeName(id))
+	}
+	pkg, ok := b.wallConflict(o)
+	if !ok {
+		pkg, ok = o.wallConflict(b)
+	}
+	if ok {
+		return "package " + shortName(packagePath(pkg))
+	}
+	return ""
+}
+
+// eachPartConflict calls add with the sets of b and o where one uses a
+// component that is a part of one the other uses, and one of them writes it.
+func (b barriers) eachPartConflict(o barriers, add func(x, y map[TypeT]void)) {
+	add(b.block, o.readPart)
+	add(b.block, o.blockPart)
+	add(b.read, o.blockPart)
+}
+
+// wallConflict returns a package that b walls and o uses: a block wall
+// conflicts with anything o touches in the package, a read wall only with
+// what o writes into it.
+func (b barriers) wallConflict(o barriers) (pkg int, ok bool) {
+	for p := range b.blockWall {
+		if o.touchesPackage(p) && (!ok || p < pkg) {
+			pkg, ok = p, true
+		}
+	}
+	for p := range b.readWall {
+		if o.writesPackage(p) && (!ok || p < pkg) {
+			pkg, ok = p, true
+		}
+	}
+	return pkg, ok
+}
+
+// packagePath returns the path of the package id.
+func packagePath(id int) string {
+	registerMu.Lock()
+	defer registerMu.Unlock()
+	for path, p := range EcsPackagesByName {
+		if p, ok := p.(*Package); ok && p.Id == id {
+			return path
+		}
+	}
+	return "?"
+}
+
+// shortName cuts the directories off a name qualified by an import path:
+// example.com/game.Mover is game.Mover.
+func shortName(name string) string {
+	args := ""
+	if i := strings.IndexByte(name, '['); i >= 0 {
+		name, args = name[:i], name[i:]
+	}
+	return name[strings.LastIndexByte(name, '/')+1:] + args
+}
+
+// Task is a function that a World calls once per frame, and what it uses.
+//
+// The order of the tasks is the order they were scheduled in: a task sees what
+// those above it wrote. Tasks that do not touch the same data run at the same
+// time. A task that says nothing about what it uses runs alone (D117).
 type Task struct {
 	id       TaskId
-	phase    int
+	name     string
 	fn       func()
+	main     bool
+	note     string // for Explain
 	barriers barriers
+	after    []Task // run right after this one: its Commands
+	split    *split // of a RowFunc, or nil
 }
 
 func (t Task) Id() TaskId {
 	return t.id
 }
 
-func MakeTask(phase int, fn func()) Task {
+// MakeTask returns a task that calls fn. Until Read, Block, Uses or a wall
+// says what fn uses, the task runs alone. TaskOf reads it off the parameters
+// of the function instead.
+//
+// The first parameter was the phase of the task. It means nothing now: the
+// place of a task is where it was scheduled (D117).
+func MakeTask(_ int, fn func()) Task {
 	return Task{
 		id:       nextTaskId(),
-		phase:    phase,
 		fn:       fn,
 		barriers: makeBarriers(),
 	}
 }
 
-func WithOsThreadLock(ch chan<- func()) func(Task) Task {
-	return func(t Task) Task {
-		fn := t.fn
-		t.fn = func() {
-			done := make(chan void, 1)
-			ch <- func() {
-				fn()
-				done <- none
-			}
-			<-done
-		}
-		return t
+// Run calls the function of the task now, on this goroutine, and carries out
+// its Commands: for a test, or to do what the task does between frames.
+func (t Task) Run() {
+	t.setMain()
+	t.call()
+	for _, a := range t.after {
+		a.call()
 	}
+}
+
+// setMain finds out whether the task belongs to the main thread.
+func (t *Task) setMain() {
+	t.main = t.main || t.barriers.usesMainThread()
+	if t.split != nil {
+		t.split.never = t.main
+	}
+}
+
+// Named sets the name of the task in World.Explain and in a TaskPanic.
+func (t Task) Named(name string) Task {
+	t.name = name
+	return t
+}
+
+// Name returns the name set by Named, or else that of the function.
+func (t Task) Name() string {
+	if t.name != "" {
+		return t.name
+	}
+	return funcName(t.fn)
+}
+
+func funcName(fn any) string {
+	v := reflect.ValueOf(fn)
+	if v.Kind() != reflect.Func || v.IsNil() {
+		return "nil"
+	}
+	f := runtime.FuncForPC(v.Pointer())
+	if f == nil {
+		return "?"
+	}
+	name, _, _ := strings.Cut(f.Name(), "[")
+	return strings.TrimSuffix(shortName(name), "-fm")
+}
+
+// OnMainThread makes the task run on the goroutine that calls World.Update:
+// for a window or a GPU context, which belong to one OS thread. A task that
+// uses a component with a MainThread in it needs no OnMainThread.
+func (t Task) OnMainThread() Task {
+	t.main = true
+	return t
+}
+
+// Alone makes the task run with no other one next to it, whatever else it
+// says: for a task that calls functions it does not know.
+func (t Task) Alone() Task {
+	t.barriers.blockWall[everyPackage] = none
+	return t
 }
 
 // Read declares that the task reads entities/components of type id. Returns
 // the task so calls can be chained, e.g. MakeTask(phase, fn).Read(a).Read(b).
+// An entity stands for all its components too.
 func (t Task) Read(id TypeT) Task {
 	t.barriers.read[id] = none
+	t.addComponents(id, false)
 	return t
 }
 
 // Block declares that the task writes (has exclusive access to)
-// entities/components of type id.
+// entities/components of type id. An entity stands for all its components
+// too: a task that makes or frees one changes the storage that every query of
+// its components walks.
 func (t Task) Block(id TypeT) Task {
 	t.barriers.block[id] = none
+	t.addComponents(id, true)
 	return t
+}
+
+// addComponents adds the components of the entity type id.
+func (t Task) addComponents(id TypeT, write bool) {
+	for _, a := range entityComponents(id) {
+		a.Write = write
+		t.addAccess(a)
+	}
+}
+
+func (t Task) addAccess(a Access) {
+	b, id := t.barriers, componentTypeNamed(a.Component)
+	set := b.read
+	switch {
+	case a.Part && a.Write:
+		set = b.blockPart
+	case a.Part:
+		set = b.readPart
+	case a.Write:
+		set = b.block
+	}
+	set[id] = none
+}
+
+// entityComponents returns the components of the entity type id, nil for
+// anything else.
+func entityComponents(id TypeT) []Access {
+	registerMu.Lock()
+	defer registerMu.Unlock()
+	return componentsOf(id)
+}
+
+// componentsOf is entityComponents with registerMu held.
+func componentsOf(id TypeT) []Access {
+	if int(id) >= len(registeredTypes) || registeredTypes[id] == nil {
+		return nil
+	}
+	name := registeredTypes[id].TypeName()
+	p, ok := EcsPackagesByName[name[:max(0, strings.LastIndexByte(name, '.'))]].(*Package)
+	if !ok || p.DescsByName[name] == nil {
+		return nil
+	}
+	return p.DescsByName[name].Components
 }
 
 // ReadType is Read for the generated *_Type descriptors (e.g.
@@ -262,21 +415,26 @@ type HasAccess interface {
 // What the task reaches in another way (through a Ref, a global) and the
 // entities it creates or frees are not known from a query: name them with
 // Read and Block.
+//
+// A query without a component that a row must have walks every entity, and
+// the task of one runs alone.
 func (t Task) Uses(q HasAccess) Task {
 	for _, a := range q.EcsAccess() {
-		id := componentTypeNamed(a.Component)
-		switch {
-		case a.Part && a.Write:
-			t.barriers.blockPart[id] = none
-		case a.Part:
-			t.barriers.readPart[id] = none
-		case a.Write:
-			t.Block(id)
-		default:
-			t.Read(id)
-		}
+		t.addAccess(a)
+	}
+	if walksEverything(q) {
+		return t.Alone()
 	}
 	return t
+}
+
+// walksEverything reports whether every field of the query q is optional or
+// absent.
+func walksEverything(q HasAccess) bool {
+	d, ok := q.(interface{ EcsDesc() *TypeDesc })
+	return ok && !slices.ContainsFunc(d.EcsDesc().Fields, func(f FieldDesc) bool {
+		return f.Flags&(FlagOptional|FlagAbsent) == 0
+	})
 }
 
 // QueryTask returns a task that calls fn for every row of a query in the
@@ -286,81 +444,57 @@ func (t Task) Uses(q HasAccess) Task {
 //
 //	ecs.QueryTask(phase, w, EachMoverQueryIn, UpdateMover)
 //	ecs.QueryTask(phase, w, ecs.QuerySeq[MoverQuery], UpdateMover)
+//
+// phase means nothing, see MakeTask.
 func QueryTask[Q HasAccess](phase int, w WorldT, seq func(WorldT) Seq[Q], fn func(Q)) Task {
 	var q Q
 	return MakeTask(phase, func() {
 		for row := range seq(w) {
 			fn(row)
 		}
-	}).Uses(q)
+	}).Named(funcName(fn)).Uses(q)
 }
 
+// TaskQueue is a list of tasks in the order they are to have an effect in.
 type TaskQueue []Task
 
-// Schedule inserts task into the queue, keeping tasks grouped contiguously by
-// ascending phase (required by batchTasks) and, within a phase, ordered so a
-// task always appears after any preceding task it depends on (RAW/WAW/WAR on
-// the declared Read/Block/Wall barriers). Among tasks with no such
-// dependency it places the new task as early as possible in its phase to
-// maximize batching.
+// Schedule adds task to the end of the list.
 func (t TaskQueue) Schedule(task Task) TaskQueue {
-	insertAt := len(t)
-	for i := len(t) - 1; i >= 0; i-- {
-		prev := &t[i]
-		switch {
-		case prev.phase > task.phase:
-			insertAt = i
-		case prev.phase < task.phase:
-			return slices.Insert(t, insertAt, task)
-		default:
-			if prev.barriers.conflictsWith(task.barriers) {
-				return slices.Insert(t, i+1, task)
-			}
-			insertAt = i
-		}
-	}
-
-	return slices.Insert(t, insertAt, task)
+	return append(t, task)
 }
 
-// Unschedule removes the task identified by id from the queue, if present.
+// Unschedule removes the task identified by id from the list, if present.
 func (t TaskQueue) Unschedule(id TaskId) TaskQueue {
 	return slices.DeleteFunc(t, func(tk Task) bool { return tk.id == id })
 }
 
+// Explain says of every task which ones it waits for, and over what data.
+func (t TaskQueue) Explain() string {
+	return t.graph().explain()
+}
+
+// BatchTasks yields the tasks in batches: those of one batch do not conflict,
+// and each waits for a task of the batch before. A World does not run batches,
+// where the slowest task holds up all of the next ones, but the graph they
+// are made of.
 func (t TaskQueue) BatchTasks() iter.Seq[[]*Task] {
 	return func(yield func([]*Task) bool) {
-		phase := 0
-		acc := makeBarriers() // union of barriers of tasks already in batch
-		batch := []*Task{}
-
-		for i := range t {
-			task := &t[i]
-			if task.phase != phase {
-				if len(batch) > 0 && !yield(batch) {
-					return
-				}
-
-				phase = task.phase
-
-				acc.clear()
-				batch = make([]*Task, 0)
+		g := t.graph()
+		var batches [][]*Task
+		level := make([]int, len(g.tasks))
+		for i := range g.tasks {
+			for _, p := range g.prev[i] {
+				level[i] = max(level[i], level[p]+1)
 			}
-
-			if acc.conflictsWith(task.barriers) {
-				if !yield(batch) {
-					return
-				}
-
-				acc.clear()
-				batch = make([]*Task, 0)
+			if level[i] == len(batches) {
+				batches = append(batches, nil)
 			}
-
-			batch = append(batch, task)
-			acc.merge(task.barriers)
+			batches[level[i]] = append(batches[level[i]], &g.tasks[i])
 		}
-		if len(batch) > 0 && !yield(batch) {
-			return
+		for _, b := range batches {
+			if !yield(b) {
+				return
+			}
 		}
 	}
 }

@@ -946,6 +946,11 @@ var _AlphaDesc = &ecs.TypeDesc{
 		Type:  "*SharedPos",
 		Flags: 4,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.SharedPos",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "28640535a1a2fa7656f2caaee29af8cf",
 	OldHash: "394c40088e4747cba4558b33839433fc",
 }
@@ -1084,6 +1089,29 @@ func (_gone_ecs_s *AlphaStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, 
 	_gone_ecs_c0 = _gone_ecs_s.compSharedPos.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *AlphaStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Alpha) bool) {
+	return func(_gone_ecs_yield func(Alpha) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Alpha{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Pos: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *AlphaStorage) Len() int {
@@ -1283,6 +1311,11 @@ var _BetaDesc = &ecs.TypeDesc{
 		Type:  "*SharedPos",
 		Flags: 0,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.SharedPos",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "ec76ce5f74aadcd7a789469c8a4bdef8",
 	OldHash: "99ff29e65fc8a3d5e59ab0ebce85ec94",
 }
@@ -1421,6 +1454,29 @@ func (_gone_ecs_s *BetaStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _
 	_gone_ecs_c0 = _gone_ecs_s.compSharedPos.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *BetaStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Beta) bool) {
+	return func(_gone_ecs_yield func(Beta) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Beta{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Pos: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *BetaStorage) Len() int {
@@ -1605,7 +1661,28 @@ var _ButtonDesc = &ecs.TypeDesc{
 		Type:  "*Clicks",
 		Flags: 4,
 	}},
-	Base:    "gone.test/demo/other.Widget",
+	Base: "gone.test/demo/other.Widget",
+	Components: []ecs.Access{{
+		Component: "gone.test/demo/other.Pos",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.FancyLabel",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo/other.BigLabel",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo/other.Label",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo.Clicks",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "a9e72c45a2bbbae7458056d0bd8c4f25",
 	OldHash: "d3ca3148eaee63e064a0afafa181f400",
 }
@@ -1758,6 +1835,30 @@ func (_gone_ecs_s *ButtonStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int,
 	_gone_ecs_c2 = _gone_ecs_s.compClicks.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
+}
+
+func (_gone_ecs_s *ButtonStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Button) bool) {
+	return func(_gone_ecs_yield func(Button) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := Button{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Pos = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.Label = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Clicks = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *ButtonStorage) Len() int {
@@ -2030,7 +2131,32 @@ var _DeepScreenDesc = &ecs.TypeDesc{
 		Type:  "*SubScreenModel",
 		Flags: 4,
 	}},
-	Base:    "gone.test/demo.SubScreen",
+	Base: "gone.test/demo.SubScreen",
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.ScreenLayout",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.DeepView",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.SubScreenView",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo.ScreenView",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo.SubScreenModel",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenModel",
+		Write:     true,
+		Part:      true,
+	}},
 	Hash:    "4d37000a631473537f10bca77621d7b1",
 	OldHash: "1989e9de7f6a8a24c2ea1cf73ab4a8d4",
 }
@@ -2187,6 +2313,32 @@ func (_gone_ecs_s *DeepScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n 
 	_gone_ecs_c2 = _gone_ecs_s.compSubScreenModel.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
+}
+
+func (_gone_ecs_s *DeepScreenStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(DeepScreen) bool) {
+	return func(_gone_ecs_yield func(DeepScreen) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := DeepScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.SubScreen.View = &_gone_ecs_e.View.SubScreenView
+				_gone_ecs_e.SubScreen.Screen.View = &_gone_ecs_e.View.SubScreenView.ScreenView
+				_gone_ecs_e.SubScreen.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *DeepScreenStorage) Len() int {
@@ -2467,6 +2619,15 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 		Type:  "*time.Time",
 		Flags: 128,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.DemoComponent",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "time.Time",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "c9a7a2539d6721803580ce8bf90bb270",
 	OldHash: "70efbcc4b7df3e730302e7aeef443782",
 }
@@ -2613,6 +2774,30 @@ func (_gone_ecs_s *DemoEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n 
 	_gone_ecs_c1 = _gone_ecs_s.compTime.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1
+}
+
+func (_gone_ecs_s *DemoEntityStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(DemoEntity) bool) {
+	return func(_gone_ecs_yield func(DemoEntity) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(DemoEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+					When: ecs.PageItem(_gone_ecs_c1, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *DemoEntityStorage) Len() int {
@@ -2818,6 +3003,11 @@ var _ImportedDataDesc = &ecs.TypeDesc{
 		Type:  "*other.AccessComponent",
 		Flags: 0,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo/other.AccessComponent",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "61fcad74959815affcc60ced998f0fa9",
 	OldHash: "a79f891e04d9b3d46ec46e9fcf23d1c8",
 }
@@ -2956,6 +3146,29 @@ func (_gone_ecs_s *ImportedDataStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_
 	_gone_ecs_c0 = _gone_ecs_s.compAccessComponent.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *ImportedDataStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(ImportedData) bool) {
+	return func(_gone_ecs_yield func(ImportedData) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(ImportedData{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *ImportedDataStorage) Len() int {
@@ -3140,7 +3353,28 @@ var _KnobDesc = &ecs.TypeDesc{
 		Type:  "*other.Data",
 		Flags: 4,
 	}},
-	Base:    "gone.test/demo/other.Gadget",
+	Base: "gone.test/demo/other.Gadget",
+	Components: []ecs.Access{{
+		Component: "gone.test/demo/other.Pos",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.FancyLabel",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo/other.BigLabel",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo/other.Label",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo/other.Data",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "2829700fbd3f6de43299f74526742eea",
 	OldHash: "f94cfdde039b581fb73b0113652d0b21",
 }
@@ -3295,6 +3529,31 @@ func (_gone_ecs_s *KnobStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int, _
 	_gone_ecs_c2 = _gone_ecs_s.compData.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
+}
+
+func (_gone_ecs_s *KnobStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Knob) bool) {
+	return func(_gone_ecs_yield func(Knob) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := Knob{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Pos = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.Label = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Power = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Gadget.Label = &_gone_ecs_e.Label.BigLabel
+				_gone_ecs_e.Gadget.Widget.Label = &_gone_ecs_e.Label.BigLabel.Label
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *KnobStorage) Len() int {
@@ -3569,6 +3828,11 @@ var _LinkerDesc = &ecs.TypeDesc{
 		Type:  "*DemoLink",
 		Flags: 4,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.DemoLink",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "f480dcbd63fa34492fa9d5d73126d8d6",
 	OldHash: "3638352c5a7ba93a3421ee03526d285f",
 }
@@ -3707,6 +3971,29 @@ func (_gone_ecs_s *LinkerStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int,
 	_gone_ecs_c0 = _gone_ecs_s.compDemoLink.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *LinkerStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Linker) bool) {
+	return func(_gone_ecs_yield func(Linker) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Linker{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Link: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *LinkerStorage) Len() int {
@@ -3906,6 +4193,11 @@ var _OverlayDesc = &ecs.TypeDesc{
 		Type:  "*DemoComponent",
 		Flags: 4,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.DemoComponent",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "e0f3a4352fd5d99564b3d81e15ec7caf",
 	OldHash: "32d9a6ed83866eeb053d47f46fc68ad2",
 }
@@ -4045,6 +4337,29 @@ func (_gone_ecs_s *OverlayStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int
 	_gone_ecs_c0 = _gone_ecs_s.compDemoComponent.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *OverlayStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Overlay) bool) {
+	return func(_gone_ecs_yield func(Overlay) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Overlay{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Data: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *OverlayStorage) Len() int {
@@ -4248,6 +4563,15 @@ var _PairEntityDesc = &ecs.TypeDesc{
 		Type:  "*PairB",
 		Flags: 4,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.PairA",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.PairB",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "338759cbe6f5bea2e735d305dd9d68d1",
 	OldHash: "09e7fbcb7bace0111adcc0e293825097",
 }
@@ -4394,6 +4718,30 @@ func (_gone_ecs_s *PairEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n 
 	_gone_ecs_c1 = _gone_ecs_s.compPairB.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c1))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1
+}
+
+func (_gone_ecs_s *PairEntityStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(PairEntity) bool) {
+	return func(_gone_ecs_yield func(PairEntity) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(PairEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					A: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+					B: ecs.PageItem(_gone_ecs_c1, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *PairEntityStorage) Len() int {
@@ -4630,7 +4978,20 @@ var _PlainScreenDesc = &ecs.TypeDesc{
 		Type:  "*ScreenModel",
 		Flags: 4,
 	}},
-	Base:    "gone.test/demo.Screen",
+	Base: "gone.test/demo.Screen",
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.ScreenLayout",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenView",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenModel",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "55af518c3416fa1f6d65d16a9e082c0b",
 	OldHash: "301bccbe7b9c75f0f05192cfc66e69ac",
 }
@@ -4783,6 +5144,30 @@ func (_gone_ecs_s *PlainScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n
 	_gone_ecs_c2 = _gone_ecs_s.compScreenModel.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
+}
+
+func (_gone_ecs_s *PlainScreenStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(PlainScreen) bool) {
+	return func(_gone_ecs_yield func(PlainScreen) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := PlainScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Screen.Model = _gone_ecs_e.Model
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *PlainScreenStorage) Len() int {
@@ -5089,7 +5474,28 @@ var _SubScreenDesc = &ecs.TypeDesc{
 		Type:  "*SubScreenModel",
 		Flags: 4,
 	}},
-	Base:    "gone.test/demo.Screen",
+	Base: "gone.test/demo.Screen",
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.ScreenLayout",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.SubScreenView",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenView",
+		Write:     true,
+		Part:      true,
+	}, {
+		Component: "gone.test/demo.SubScreenModel",
+		Write:     true,
+		Part:      false,
+	}, {
+		Component: "gone.test/demo.ScreenModel",
+		Write:     true,
+		Part:      true,
+	}},
 	Hash:    "590c5a5b560588fe990075ac0b9f28f6",
 	OldHash: "97b393925f29c12e45c375fc0d0468ff",
 }
@@ -5244,6 +5650,31 @@ func (_gone_ecs_s *SubScreenStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n i
 	_gone_ecs_c2 = _gone_ecs_s.compSubScreenModel.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c2))
 	return _gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2
+}
+
+func (_gone_ecs_s *SubScreenStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(SubScreen) bool) {
+	return func(_gone_ecs_yield func(SubScreen) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0, _gone_ecs_c1, _gone_ecs_c2 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				_gone_ecs_e := SubScreen{}
+				_gone_ecs_e.Id = _gone_ecs_id
+				_gone_ecs_e.Layout = ecs.PageItem(_gone_ecs_c0, _gone_ecs_j)
+				_gone_ecs_e.View = ecs.PageItem(_gone_ecs_c1, _gone_ecs_j)
+				_gone_ecs_e.Model = ecs.PageItem(_gone_ecs_c2, _gone_ecs_j)
+				_gone_ecs_e.Screen.View = &_gone_ecs_e.View.ScreenView
+				_gone_ecs_e.Screen.Model = &_gone_ecs_e.Model.ScreenModel
+				if !_gone_ecs_yield(_gone_ecs_e) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *SubScreenStorage) Len() int {
@@ -5495,6 +5926,11 @@ var _TempEntityDesc = &ecs.TypeDesc{
 		Type:  "*TempLink",
 		Flags: 0,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.TempLink",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "83995b8e4240961d4fbcf511943b2c72",
 	OldHash: "26978895f29d04d7e588392b190265f4",
 }
@@ -5633,6 +6069,29 @@ func (_gone_ecs_s *TempEntityStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n 
 	_gone_ecs_c0 = _gone_ecs_s.compTempLink.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *TempEntityStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(TempEntity) bool) {
+	return func(_gone_ecs_yield func(TempEntity) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(TempEntity{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					Link: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *TempEntityStorage) Len() int {
@@ -5809,6 +6268,11 @@ var _WatcherDesc = &ecs.TypeDesc{
 		Type:  "*Watched",
 		Flags: 0,
 	}},
+	Components: []ecs.Access{{
+		Component: "gone.test/demo.Watched",
+		Write:     true,
+		Part:      false,
+	}},
 	Hash:    "3aac2023188d7ad4cb74ac21fc3c9561",
 	OldHash: "afc1fe6a9bcae157e1642cc709686815",
 }
@@ -5947,6 +6411,29 @@ func (_gone_ecs_s *WatcherStorage) pagesAt(_gone_ecs_l ecs.Loc) (_gone_ecs_n int
 	_gone_ecs_c0 = _gone_ecs_s.compWatched.Page(_gone_ecs_l)
 	_gone_ecs_n = min(_gone_ecs_n, len(_gone_ecs_c0))
 	return _gone_ecs_n, _gone_ecs_c0
+}
+
+func (_gone_ecs_s *WatcherStorage) EnumPart(_gone_ecs_part ecs.Part) func(yield func(Watcher) bool) {
+	return func(_gone_ecs_yield func(Watcher) bool) {
+		for _gone_ecs_r := _gone_ecs_s.EntityRunsOf(_gone_ecs_part); _gone_ecs_r.Next(); {
+			_gone_ecs_n, _gone_ecs_c0 := _gone_ecs_s.pagesAt(_gone_ecs_r.Loc())
+			for _gone_ecs_j := range _gone_ecs_r.Take(_gone_ecs_n) {
+				_gone_ecs_id := _gone_ecs_r.Id(_gone_ecs_j)
+				if _gone_ecs_id.IsNull() {
+					continue
+				}
+				if !_gone_ecs_yield(Watcher{
+					Archetype: ecs.Archetype{
+						Id: _gone_ecs_id,
+					},
+					W: ecs.PageItem(_gone_ecs_c0, _gone_ecs_j),
+				}) {
+					_gone_ecs_r.Stop()
+					return
+				}
+			}
+		}
+	}
 }
 
 func (_gone_ecs_s *WatcherStorage) Len() int {

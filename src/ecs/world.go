@@ -7,7 +7,7 @@ package ecs
 import (
 	"fmt"
 	"slices"
-	"sync"
+	"strings"
 	"time"
 
 	"goex/syncex"
@@ -29,9 +29,10 @@ type pendingTaskOp struct {
 }
 
 type World struct {
-	phase       int
+	phase       int // the number of systems added so far
 	FrameTime   time.Duration
 	tasks       TaskQueue
+	graph       *taskGraph // of tasks; nil before the first frame
 	Systems     []SystemI
 	systemTasks map[SystemI]TaskId
 
@@ -39,7 +40,11 @@ type World struct {
 	// task scheduled and unscheduled within one frame ends up unscheduled.
 	pending syncex.Slice[pendingTaskOp]
 
-	main_thread chan func()
+	started   syncex.Slice[*Process] // by Go since the last frame
+	processes []*Process
+
+	id    WorldT // of the entities that Tasks gives to its functions
+	hasId bool
 }
 
 var _ WorldI = (*World)(nil)
@@ -47,13 +52,21 @@ var _ WorldI = (*World)(nil)
 func MakeWorld() World {
 	return World{
 		systemTasks: map[SystemI]TaskId{},
-		main_thread: make(chan func(), 1),
 	}
 }
 
-// Defer releases the systems, the last one added first, and removes them: no
-// later Update runs a released system.
+// MakeWorldIn returns a World whose Tasks use the entities and events of the
+// world id: EcsWorldId of a declared world.
+func MakeWorldIn(id WorldT) World {
+	w := MakeWorld()
+	w.id, w.hasId = id, true
+	return w
+}
+
+// Defer ends the processes, releases the systems, the last one added first,
+// and removes them: no later Update runs a released system.
 func (w *World) Defer() {
+	w.stopProcesses()
 	for _, s := range slices.Backward(slices.Clone(w.Systems)) {
 		s.Defer()
 		w.RemoveSystem(s)
@@ -61,7 +74,8 @@ func (w *World) Defer() {
 }
 
 // AddSystem adds system to the world; from the next Update on it runs once
-// per frame, after the systems added before it. Adding a system twice panics.
+// per frame, after the systems added and the tasks scheduled before it. Its
+// Update may touch anything, so it runs alone. Adding a system twice panics.
 func (w *World) AddSystem(system SystemI) {
 	if slices.Contains(w.Systems, system) {
 		panic(fmt.Sprintf("ecs: AddSystem: the system %T is in the world already", system))
@@ -70,14 +84,11 @@ func (w *World) AddSystem(system SystemI) {
 	system.SetPhase(w.phase)
 	w.phase++
 
-	// TODO(iga): temporary here, redesign AddSystem
-	task := MakeTask(system.Phase(), func() {
+	task := MakeTask(0, func() {
 		system.Update(w.FrameTime)
-	})
-	if system, ok := system.(OsSystemI); ok {
-		if system.IsOsThread() {
-			task = WithOsThreadLock(w.main_thread)(task)
-		}
+	}).Named(strings.TrimPrefix(fmt.Sprintf("%T", system), "*"))
+	if system, ok := system.(OsSystemI); ok && system.IsOsThread() {
+		task = task.OnMainThread()
 	}
 
 	w.systemTasks[system] = w.Schedule(task)
@@ -97,7 +108,31 @@ func (w *World) RemoveSystem(system SystemI) {
 	}
 }
 
-// Schedule queues task to be added to the world's task queue. The addition is
+// Tasks adds tasks to the end of the world's list, as Schedule does. Each is a
+// function whose parameters say what it uses (TaskOf), a function of one row
+// (Each), or a Task. List them in
+// the order you think of the frame in: the tasks that do not touch the same
+// data run at the same time.
+//
+//	w.Tasks(ReadInput, StepPhysics, MoveUnits, Draw)
+func (w *World) Tasks(tasks ...any) {
+	list := make([]Task, len(tasks))
+	for i, t := range tasks {
+		if task, ok := t.(Task); ok {
+			list[i] = task
+			continue
+		}
+		if !w.hasId {
+			panic("ecs: World.Tasks: this World does not know the world of its entities: make it with MakeWorldIn")
+		}
+		list[i] = TaskOf(w.id, t)
+	}
+	for _, t := range list {
+		w.Schedule(t)
+	}
+}
+
+// Schedule queues task to be added to the end of the world's tasks. The addition is
 // applied at the start of the next Update call, so tasks scheduled during a
 // running frame (including from within a currently executing task) never
 // mutate the queue a concurrently running Run() is iterating over.
@@ -116,7 +151,8 @@ func (w *World) Unschedule(id TaskId) {
 	})
 }
 
-func (w *World) applyPendingTasks() {
+// applyPendingTasks reports whether there were any.
+func (w *World) applyPendingTasks() bool {
 	var ops []pendingTaskOp
 	w.pending.Do(func(v []pendingTaskOp) []pendingTaskOp {
 		ops = v
@@ -132,41 +168,28 @@ func (w *World) applyPendingTasks() {
 			w.tasks = w.tasks.Schedule(op.task)
 		}
 	}
+	return len(ops) > 0
 }
 
+// Update runs a frame: every task once, those that do not touch the same data
+// at the same time (Task), and then a step of every process (Go). It returns
+// when all of them have ended. If a task panics, Update panics with a
+// *TaskPanic after the tasks that run have ended.
 func (w *World) Update(dt time.Duration) {
 	w.FrameTime = dt
-	w.applyPendingTasks()
-
-	tasks_done := make(chan void, 1)
-	go func() {
-		wg := sync.WaitGroup{}
-
-		tasksBatch := slices.Collect(w.tasks.BatchTasks())
-
-		for _, batch := range tasksBatch {
-			for _, task := range batch {
-				wg.Go(task.fn)
-			}
-			wg.Wait()
-		}
-
-		tasks_done <- none
-	}()
-
-task_processing:
-	for {
-		select {
-		case f := <-w.main_thread:
-			f()
-		case <-tasks_done:
-			break task_processing
-		}
+	if w.applyPendingTasks() || w.graph == nil {
+		w.graph = w.tasks.graph()
 	}
+	w.graph.run()
+	w.stepProcesses(dt)
+}
 
-	select {
-	case f := <-w.main_thread:
-		f()
-	default:
+// Explain says of every task of the last frame which ones it waited for, and
+// over what data. It may be called between frames and from a task that runs
+// alone.
+func (w *World) Explain() string {
+	if w.graph == nil {
+		return ""
 	}
+	return w.graph.explain()
 }

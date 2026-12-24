@@ -28,10 +28,50 @@ type Runs struct {
 	block  int        // the index in s.blocks of the next block
 	start  int        // the first number of the block the loop is in
 	loop   *blockLoop // nil before the blocks
+
+	// Of a loop over a part of the storage.
+	part bool
+	skip int // the members of blocks to skip
+	left int // and then to walk
+}
+
+// Part is some of the entities of a storage, by position: that of an ordinary
+// entity is the index of its state, and the members of the live blocks follow.
+// The positions change when an entity is made or freed. The zero Part is the
+// whole storage.
+type Part struct{ From, To int }
+
+// positions is the end of the last position of s.
+func (s *BaseStorage) positions() int {
+	n := len(s.States)
+	for i := range s.blocks {
+		if !s.blocks[i].free {
+			n += s.blocks[i].length
+		}
+	}
+	return n
+}
+
+// EntityRunsOf starts a loop over the runs of a part of s. Its body may not
+// make or free entities of s.
+func (s *BaseStorage) EntityRunsOf(part Part) Runs {
+	r := s.EntityRuns()
+	if part != (Part{}) {
+		n := len(s.States)
+		r.loc.Index = min(part.From, n)
+		r.loc.Len = min(part.To, n) - r.loc.Index
+		r.part = true
+		r.skip = max(part.From-n, 0)
+		r.left = max(part.To-n, 0) - r.skip
+	}
+	return r
 }
 
 // EntityRuns starts a loop over the runs of s.
 func (s *BaseStorage) EntityRuns() Runs {
+	if checkTasks {
+		s.checkUse()
+	}
 	return Runs{s: s, loc: Loc{Len: len(s.States)}, resets: s.resets, serial: s.blockSerial}
 }
 
@@ -80,7 +120,7 @@ func (r *Runs) Next() bool {
 func (r *Runs) nextBlock() bool {
 	s := r.s
 	if r.loop == nil {
-		if len(s.blocks) == 0 {
+		if len(s.blocks) == 0 || r.part && r.left == 0 {
 			return false
 		}
 		r.loop = s.loops.enter()
@@ -94,11 +134,25 @@ func (r *Runs) nextBlock() bool {
 		if b.free || int32(b.serial-r.serial) > 0 { // made by the body
 			continue
 		}
+		loc := Loc{Page: b.page, Len: b.length}
+		if r.part {
+			if r.left == 0 {
+				break
+			}
+			if r.skip >= b.length {
+				r.skip -= b.length
+				continue
+			}
+			loc.Index = r.skip
+			loc.Len = min(b.length-r.skip, r.left)
+			r.skip = 0
+			r.left -= loc.Len
+		}
 		r.block++
 		r.start = b.start
 		r.loop.start = b.start
 		r.first = s.blockId(b, b.start)
-		r.loc = Loc{Page: b.page, Len: b.length}
+		r.loc = loc
 		return true
 	}
 	r.Stop()

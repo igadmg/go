@@ -20,6 +20,32 @@
       ]
     }
   ],
-  "queries": null,
+  "queries": [
+    {
+      "name": "anyQuery",
+      "package": "gone.test/demo/tasks",
+      "fields": [
+        {
+          "name": "Heat",
+          "key": "gone.test/demo/tasks.Heat",
+          "type": "*Heat",
+          "flags": 2176,
+          "optional": true
+        }
+      ]
+    },
+    {
+      "name": "heatQuery",
+      "package": "gone.test/demo/tasks",
+      "fields": [
+        {
+          "name": "Heat",
+          "key": "gone.test/demo/tasks.Heat",
+          "type": "*Heat",
+          "flags": 2048
+        }
+      ]
+    }
+  ],
   "worlds": null
 }

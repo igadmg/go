@@ -252,6 +252,9 @@ func packWorlds(only map[WorldT]bool) {
 	if !IsBetweenFrames() {
 		panic("ecs: PackWorlds called outside a BetweenFrames window; schedule it on the end of the frame (D77)")
 	}
+	if Processes() > 0 {
+		panic("ecs: PackWorlds called while a process runs, which may hold entities (D120)")
+	}
 	var plans []*packPlan
 	var all []any // every storage: a component of any world refers into the packed ones
 	forEachStorage(func(v any) {
@@ -290,6 +293,7 @@ func packWorlds(only map[WorldT]bool) {
 			r.EcsRemapEvents(packedId)
 		}
 	}
+	remapCalls(packedId)
 	for _, p := range plans {
 		p.apply()
 	}

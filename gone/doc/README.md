@@ -20,6 +20,7 @@
 | [`16.install.md`](16.install.md) | установка: `install.sh`/`install.ps1`, архивы и пакеты msi/pkg/deb/rpm, `gonedist` |
 | [`17.gonepls.md`](17.gonepls.md) | сборка gonepls: подмодуль `tools`, `install-gonepls.sh`, кросс-сборка, неполадки |
 | [`18.refactoring-log.md`](18.refactoring-log.md) | лог рефакторинга: что сделано, что оставлено |
+| [`19.scheduling.md`](19.scheduling.md) | планировщик тасков: граф по чтению и записи, ресурсы, команды, обработчики, деление обхода; рендер по снимку |
 
 Смежное:
 

@@ -204,6 +204,7 @@ func (mod *module) generate(root, out string) error {
 func generateRegistrations(body *strings.Builder, imports map[string]string, f *gonemeta.Package, mod *module) {
 	type source struct {
 		name    string
+		rowName string
 		qname   string
 		alias   string
 		pkgPath string
@@ -249,7 +250,8 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 				continue
 			}
 			sources = append(sources, source{
-				name:    querySourceName(ent, q, alias),
+				name:    querySourceName("querySource_", ent, q, alias),
+				rowName: querySourceName("queryRow_", ent, q, alias),
 				qname:   qname,
 				alias:   alias,
 				pkgPath: q.Package,
@@ -280,34 +282,45 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	imports["ecs"] = ""
 
 	for _, s := range sources {
-		fmt.Fprintf(body, "func %s(w ecs.WorldT, yield func(%s) bool) {\n", s.name, s.qname)
+		fmt.Fprintf(body, "func %s(w ecs.WorldT, part ecs.Part, yield func(%s) bool) {\n", s.name, s.qname)
 		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
 		body.WriteString("\tif !ok {\n\t\treturn\n\t}\n\n")
-		body.WriteString("\tfor e := range s.Enum() {\n")
+		body.WriteString("\tfor e := range s.EnumPart(part) {\n")
 
 		s.row.Write(body, "\t\t", s.query, s.qname, "ecs")
 		body.WriteString("\t}\n}\n\n")
+
+		// The row of one entity, for ecs.Rows.At (D118).
+		fmt.Fprintf(body, "func %s(w ecs.WorldT, id ecs.Id) (row %s, ok bool) {\n", s.rowName, s.qname)
+		fmt.Fprintf(body, "\ts, found := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
+		body.WriteString("\tif !found {\n\t\treturn\n\t}\n")
+		body.WriteString("\te, found := s.load(id)\n\tif !found {\n\t\treturn\n\t}\n")
+		fmt.Fprintf(body, "\tyield := func(q %s) bool {\n\t\trow, ok = q, true\n\t\treturn false\n\t}\n", s.qname)
+		s.row.Write(body, "\t", s.query, s.qname, "ecs")
+		body.WriteString("\treturn\n}\n\n")
 	}
 
 	body.WriteString("// RegisterQueries registers every query source of this package. The global\n")
 	body.WriteString("// query phase runs it once, after the main world is installed.\n")
 	body.WriteString("func RegisterQueries() bool {\n\tregistered := false\n")
 	for _, s := range sources {
-		fmt.Fprintf(body, "\tif ecs.RegisterQuery(%s) {\n\t\tregistered = true\n\t}\n", s.name)
+		fmt.Fprintf(body, "\tif ecs.RegisterQueryPart(%s_Type.Id, %s) {\n\t\tregistered = true\n\t}\n", s.entity.LocalName, s.name)
+		fmt.Fprintf(body, "\tecs.RegisterQueryRow(%s_Type.Id, %s)\n", s.entity.LocalName, s.rowName)
 	}
 	body.WriteString("\n\treturn registered\n}\n\n")
 	body.WriteString("func init() {\n\tecs.RegisterQueryPackage(RegisterQueries)\n}\n")
 }
 
-// querySourceName is the generated function name of one entity/query pair.
+// querySourceName is the generated function name of one entity/query pair,
+// after prefix.
 // The package alias keeps two queries of the same name apart.
-func querySourceName(ent gonemeta.Entity, q gonemeta.Query, alias string) string {
+func querySourceName(prefix string, ent gonemeta.Entity, q gonemeta.Query, alias string) string {
 	pkg := "local"
 	if alias != "" {
 		pkg = alias
 	}
 
-	return "querySource_" + ident(ent.LocalName) + "_" + ident(pkg) + "_" + ident(q.Name)
+	return prefix + ident(ent.LocalName) + "_" + ident(pkg) + "_" + ident(q.Name)
 }
 
 // ident keeps an identifier importable: generated names only.
@@ -382,9 +395,9 @@ func allQueries(files []*gonemeta.Package) []gonemeta.Query {
 	return qs
 }
 
-// packageImports returns the import paths of the package in dir, from the
-// import clauses of its Go files.
-func packageImports(dir string) map[string]bool {
+// PackageImports returns the import paths of the package in dir, from the
+// import clauses of its Go files, without tests and the file of this tool.
+func PackageImports(dir string) map[string]bool {
 	out := map[string]bool{}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -463,7 +476,7 @@ func scanModule(root string) (*module, error) {
 		if rel, err := filepath.Rel(root, dir); err == nil && modPath != "" {
 			pkg = path.Join(modPath, filepath.ToSlash(rel))
 		}
-		imports := packageImports(dir)
+		imports := PackageImports(dir)
 		if pkg != "" && len(imports) > 0 {
 			m.imports[pkg] = imports
 		}
