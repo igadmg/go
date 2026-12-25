@@ -317,51 +317,57 @@ func memberInitCalls(pkg *types.Package, where string, f *field, spec newSpec, c
 			return nil, nil, cp.err
 		}
 		if cp.initPCall == "" && !cp.hasInitT {
-			if len(spec.positional) > 0 || len(spec.keys) > 0 {
-				return nil, nil, codegen.Errorf(f.pos, "%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
+			if _, isPtr := types.Unalias(f.typ).(*types.Pointer); isPtr || f.embedded {
+				if len(spec.positional) > 0 || len(spec.keys) > 0 {
+					return nil, nil, codegen.Errorf(f.pos, "%s: gog new values need %s.InitPersistent", where, c.Obj().Name())
+				}
+				if allocNested && !cp.consP && !cp.consT {
+					// No pass of the component runs that would allocate it.
+					return []call{{kind: callAllocNested, field: f.name, alloc: c, transient: mode == modeFullT}}, nil, nil
+				}
+				// Make allocates a pointer component, and one without Init
+				// has nothing to initialize.
+				return nil, nil, nil
 			}
-			if allocNested && !cp.consP && !cp.consT {
-				// No pass of the component runs that would allocate it.
-				return []call{{kind: callAllocNested, field: f.name, alloc: c, transient: mode == modeFullT}}, nil, nil
+			// A non-embedded value member is already in place and has no
+			// Init to bind: gog:"new" passes the whole value to it, as it
+			// does for a plain field.
+		} else {
+			// The values bind InitPersistent's parameters, then InitTransient's.
+			var target []param
+			np := 0
+			if cp.initPCall != "" {
+				target = append(target, cp.initParams...)
+				np = len(cp.initParams)
 			}
-			// Make allocates the component of an entity, and one without
-			// Init has nothing to initialize.
-			return nil, nil, nil
+			if cp.hasInitT {
+				target = append(target, cp.initTParams...)
+			}
+			exposeAs := f.name
+			if f.embedded {
+				exposeAs = "" // promoted: the base's parameters keep their fields
+			}
+			args, exposed, left := bindNew(spec, target, exposeAs)
+			if left != nil {
+				return nil, nil, leftoverError(f.pos, where, left, target)
+			}
+			var calls []call
+			switch cp.initPCall {
+			case "InitPersistent":
+				pargs := append([]arg{{rs: true}}, args[:np]...)
+				calls = append(calls, call{kind: callMethod, field: f.name, method: "InitPersistent", args: pargs, transient: mode == modeFullT})
+			case "Init":
+				calls = append(calls, call{kind: callInit, field: f.name, args: args[:np], transient: mode == modeFullT})
+			}
+			if cp.hasInitT {
+				targs := append([]arg{{rs: true}}, args[np:]...)
+				calls = append(calls, call{kind: callMethod, field: f.name, method: "InitTransient", args: targs, transient: mode != modeFullP})
+			}
+			if allocNested {
+				setAlloc(calls, c)
+			}
+			return calls, exposed, nil
 		}
-		// The values bind InitPersistent's parameters, then InitTransient's.
-		var target []param
-		np := 0
-		if cp.initPCall != "" {
-			target = append(target, cp.initParams...)
-			np = len(cp.initParams)
-		}
-		if cp.hasInitT {
-			target = append(target, cp.initTParams...)
-		}
-		exposeAs := f.name
-		if f.embedded {
-			exposeAs = "" // promoted: the base's parameters keep their fields
-		}
-		args, exposed, left := bindNew(spec, target, exposeAs)
-		if left != nil {
-			return nil, nil, leftoverError(f.pos, where, left, target)
-		}
-		var calls []call
-		switch cp.initPCall {
-		case "InitPersistent":
-			pargs := append([]arg{{rs: true}}, args[:np]...)
-			calls = append(calls, call{kind: callMethod, field: f.name, method: "InitPersistent", args: pargs, transient: mode == modeFullT})
-		case "Init":
-			calls = append(calls, call{kind: callInit, field: f.name, args: args[:np], transient: mode == modeFullT})
-		}
-		if cp.hasInitT {
-			targs := append([]arg{{rs: true}}, args[np:]...)
-			calls = append(calls, call{kind: callMethod, field: f.name, method: "InitTransient", args: targs, transient: mode != modeFullP})
-		}
-		if allocNested {
-			setAlloc(calls, c)
-		}
-		return calls, exposed, nil
 	}
 	target := []param{{name: safeParamName(lowerFirst(f.name), 0), typ: f.typ, field: f.name}}
 	args, exposed, left := bindNew(spec, target, f.name)

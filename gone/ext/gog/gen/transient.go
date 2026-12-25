@@ -327,15 +327,14 @@ func findEcs(pkg *types.Package) *types.Package {
 	return nil
 }
 
-// memberComponent returns the component type of member f: a pointer to a
-// component struct, or, for an embedded field of a component, the struct
-// itself (a base component, as in gogen-gog). A base component is always
-// initialized, and its parts are chained into the derived component's:
+// memberComponent returns the component type of member f. On an entity field
+// a component is a pointer to a struct; on a field of a component the struct
+// itself is a nested component too (an embedded struct is a base component,
+// as in gogen-gog). A nested component's parts are chained into its holder's:
 // InitPersistent and InitTransient expose its parameters, ConstructPersistent,
-// ConstructTransient, Prepare and
-// the Defer methods call its own. Entity bases (embedded entities) are not
-// base components. A component of a component tagged ecs:"reference" is not
-// a member: nothing cascades through it (R101).
+// ConstructTransient, Prepare and the Defer methods call its own. Entity bases
+// (embedded entities) are not base components. A component of a component
+// tagged ecs:"reference" is not a member: nothing cascades through it (R101).
 func memberComponent(f *field) *types.Named {
 	if f.reference {
 		return nil
@@ -343,7 +342,10 @@ func memberComponent(f *field) *types.Named {
 	if c := component(f.typ); c != nil {
 		return c
 	}
-	if !f.embedded {
+	// The pointer rule is about entity fields: a value struct field of an
+	// entity is data (a scalar). A field of a component owns its struct, so
+	// a value field is a nested component there just like a pointer one.
+	if !f.embedded && (f.owner == nil || isEntityType(f.owner)) {
 		return nil
 	}
 	named, ok := types.Unalias(f.typ).(*types.Named)

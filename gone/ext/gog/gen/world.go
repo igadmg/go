@@ -121,7 +121,7 @@ func createdEntities(x *types.Named) []created {
 		if !ok {
 			return
 		}
-		for _, f := range componentFields(cst) {
+		for _, f := range componentFields(cst, c) {
 			if o, ok := ownedRefOf(f); ok {
 				if !o.slice && o.spec.present && !seen[typeKey(o.entity)] {
 					seen[typeKey(o.entity)] = true

@@ -61,7 +61,7 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 			return
 		}
 		set[named] = true
-		for _, f := range componentFields(st) {
+		for _, f := range componentFields(st, named) {
 			c := memberComponent(f)
 			if f.reference {
 				c = component(f.typ) // not owned, but generated all the same
@@ -102,7 +102,7 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 		infos[named] = &componentInfo{
 			name:   named.Obj().Name(),
 			typ:    named,
-			fields: componentFields(named.Underlying().(*types.Struct)),
+			fields: componentFields(named.Underlying().(*types.Struct), named),
 		}
 	}
 	// In a fixed order: components that own each other are planned from the
@@ -136,7 +136,7 @@ func declaredComponent(st *types.Struct) bool {
 	return gogField
 }
 
-func componentFields(st *types.Struct) []*field {
+func componentFields(st *types.Struct, owner *types.Named) []*field {
 	var out []*field
 	for i := 0; i < st.NumFields(); i++ {
 		f := st.Field(i)
@@ -144,7 +144,7 @@ func componentFields(st *types.Struct) []*field {
 		case "MetaTag", "Archetype":
 			continue
 		}
-		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), embedded: f.Embedded(),
+		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), owner: owner, embedded: f.Embedded(),
 			reference: !f.Embedded() && component(f.Type()) != nil && isReferenceTag(st.Tag(i))})
 	}
 	return out
