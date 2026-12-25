@@ -95,6 +95,12 @@ done
 
 [ -f "$root/src/make.bash" ] || die "not a GONE source tree: $root"
 [ -f "$root/VERSION" ] || die "not a GONE source tree (no VERSION): $root"
+
+# The shell init of a previous install exports its GOROOT. It points at the
+# old prefix, not at this checkout, and must not be inherited by the go
+# commands of the rebuild or by the staged tree's go.
+unset GOROOT
+
 # An unpacked archive carries the gonedist marker and is already built.
 from_dist=0
 if [ -f "$root/.gone-dist" ]; then

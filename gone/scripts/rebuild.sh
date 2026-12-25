@@ -97,6 +97,12 @@ if [ ! -x "$gobin" ]; then
 	exit 1
 fi
 
+# install.sh puts the prefix into the shell's GOROOT, so the next rebuild can
+# inherit the old installation. make.bash resets GOROOT for its own build,
+# but these go commands would otherwise compile cmd/gone and gonefmt from
+# that old tree instead of this checkout.
+export GOROOT="$root"
+
 # make.bash installs std and the upstream cmd/ commands, not GONE's own
 # cmd/gone and cmd/compile/gonefmt. Build them with the fresh toolchain too:
 # the driver and the formatter are part of a usable GONE installation.
