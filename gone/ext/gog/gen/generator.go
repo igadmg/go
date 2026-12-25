@@ -50,7 +50,13 @@ func (*Generator) Name() string { return Name }
 
 // Generate produces one 0.gen_gog.go per package with entities or components.
 func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
-	var files []sdk.File
+	type work struct {
+		pkg      *sdk.Package
+		entities []*entity
+		tp       *toolsPackage
+	}
+	works := make([]work, 0, len(ctx.Packages))
+	explicit := map[string]*inputSpec{}
 	for _, pkg := range ctx.Packages {
 		if pkg.Types == nil {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
@@ -62,20 +68,47 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 		// of other packages use (ui.LayoutComponent); generatePackage returns
 		// nothing when there is nothing to generate.
 		entities := collectEntities(pkg.Types)
-		src, err := generatePackage(&toolsPackage{
+		tp := &toolsPackage{
 			Name:      pkg.Name,
 			Types:     pkg.Types,
 			TypesInfo: pkg.TypesInfo,
 			Syntax:    pkg.Syntax,
-		}, entities)
+		}
+		inputs, err := collectInputs(tp, entities)
 		if err != nil {
 			return nil, codegen.PackageError(pkg.PkgPath, pkg.Fset, err)
+		}
+		for e, spec := range inputs {
+			explicit[inputTypeKey(e.typ)] = spec
+		}
+		works = append(works, work{pkg: pkg, entities: entities, tp: tp})
+	}
+
+	memo := map[string]*inputSpec{}
+	for _, w := range works {
+		w.tp.fullInputs = map[*entity]*inputSpec{}
+		for _, e := range w.entities {
+			spec, err := resolveInputSpec(ctx, e.typ, explicit, memo, map[string]bool{})
+			if err != nil {
+				return nil, codegen.PackageError(w.pkg.PkgPath, w.pkg.Fset, err)
+			}
+			if spec != nil {
+				w.tp.fullInputs[e] = spec
+			}
+		}
+	}
+
+	var files []sdk.File
+	for _, w := range works {
+		src, err := generatePackage(w.tp, w.entities)
+		if err != nil {
+			return nil, codegen.PackageError(w.pkg.PkgPath, w.pkg.Fset, err)
 		}
 		if src == "" {
 			continue
 		}
 		files = append(files, sdk.File{
-			Package: pkg.PkgPath,
+			Package: w.pkg.PkgPath,
 			Name:    "0.gen_gog.go",
 			Content: src,
 		})

@@ -34,9 +34,13 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 			return "", err
 		}
 	}
-	inputs, err := collectInputs(pkg, entities)
-	if err != nil {
-		return "", err
+	inputs := pkg.fullInputs
+	if inputs == nil {
+		var err error
+		inputs, err = collectInputs(pkg, entities)
+		if err != nil {
+			return "", err
+		}
 	}
 	inputTypes := map[*types.Named]bool{}
 	for e := range inputs {
@@ -96,6 +100,9 @@ type toolsPackage struct {
 	Types     *types.Package
 	TypesInfo *types.Info
 	Syntax    []*ast.File
+	// fullInputs is what Generator.Generate built for this package: every
+	// entity's own input methods plus those inherited from its base.
+	fullInputs map[*entity]*inputSpec
 }
 
 func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {

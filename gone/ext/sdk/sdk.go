@@ -66,6 +66,13 @@ type Context struct {
 	// function bodies (for example overloaded operators, which only the GONE
 	// compiler understands); declaration-level information is still filled.
 	Packages []*Package
+
+	// Dirs maps the import path of every package in the run's go list,
+	// dependencies included, to its source directory. A generator that
+	// needs the source of an imported package, which is not one of the
+	// matched Packages (for example gog reading inherited input tags),
+	// finds it here.
+	Dirs map[string]string
 }
 
 // Package is one matched package with declaration-level type information.
@@ -241,6 +248,12 @@ func load(root, overlay string, patterns []string, listFile string) (*Context, e
 			exports[p.ImportPath] = p.Export
 		}
 	}
+	dirs := make(map[string]string, len(list))
+	for _, p := range list {
+		if p.Dir != "" {
+			dirs[p.ImportPath] = p.Dir
+		}
+	}
 
 	// One file set and one importer for every package of the run (D96):
 	// the importer keeps each package it read from export data, so a
@@ -254,7 +267,7 @@ func load(root, overlay string, patterns []string, listFile string) (*Context, e
 		return os.Open(name)
 	})
 
-	ctx := &Context{Root: root, Overlay: overlay, Patterns: patterns}
+	ctx := &Context{Root: root, Overlay: overlay, Patterns: patterns, Dirs: dirs}
 	for _, p := range list {
 		if p.DepOnly {
 			continue
