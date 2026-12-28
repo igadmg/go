@@ -90,6 +90,31 @@ func TestProcessStop(t *testing.T) {
 	}
 }
 
+// A process that calls World.Defer ends the others at once and itself in the
+// same step: nobody may call Update again.
+func TestProcessDefersWorld(t *testing.T) {
+	for self := range 3 { // the place of the one that calls Defer
+		w := MakeWorld()
+		var log []string
+		for i := range 3 {
+			w.Go(func(wait waitFn) {
+				wait(0)
+				if i == self {
+					w.Go(func(waitFn) { t.Error("a process started before Defer ran") })
+					w.Defer()
+				}
+				log = append(log, fmt.Sprint(i, wait(time.Hour)))
+			})
+		}
+		w.Update(0)
+		w.Update(0)
+		if len(log) != 3 || log[2] != fmt.Sprint(self, false) || Processes() != 0 {
+			t.Errorf("Defer in process %d: %v, %d processes", self, log, Processes())
+		}
+		w.Update(0)
+	}
+}
+
 func TestProcessPanic(t *testing.T) {
 	w := MakeWorld()
 	err := errors.New("boom")

@@ -1134,6 +1134,10 @@ func (_gone_ecs_s *AlphaStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
 	}
 }
 
+func (_gone_ecs_s *AlphaStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type AlphaStorageI interface {
 	AsAlpha(id ecs.Id) (Alpha, bool)
 	ReleaseId(id ecs.Id) bool
@@ -1497,6 +1501,10 @@ func (_gone_ecs_s *BetaStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *BetaStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type BetaStorageI interface {
@@ -1879,6 +1887,10 @@ func (_gone_ecs_s *ButtonStorage) EcsItems() func(yield func(ecs.Id, any) bool) 
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *ButtonStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type ButtonStorageI interface {
@@ -2361,6 +2373,10 @@ func (_gone_ecs_s *DeepScreenStorage) EcsItems() func(yield func(ecs.Id, any) bo
 	}
 }
 
+func (_gone_ecs_s *DeepScreenStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type DeepScreenStorageI interface {
 	SubScreenStorageI
 	AsDeepScreen(id ecs.Id) (DeepScreen, bool)
@@ -2820,6 +2836,10 @@ func (_gone_ecs_s *DemoEntityStorage) EcsItems() func(yield func(ecs.Id, any) bo
 	}
 }
 
+func (_gone_ecs_s *DemoEntityStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type DemoEntityStorageI interface {
 	AsDemoEntity(id ecs.Id) (DemoEntity, bool)
 	ReleaseId(id ecs.Id) bool
@@ -3189,6 +3209,10 @@ func (_gone_ecs_s *ImportedDataStorage) EcsItems() func(yield func(ecs.Id, any) 
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *ImportedDataStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type ImportedDataStorageI interface {
@@ -3574,6 +3598,10 @@ func (_gone_ecs_s *KnobStorage) EcsItems() func(yield func(ecs.Id, any) bool) {
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *KnobStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type KnobStorageI interface {
@@ -4016,6 +4044,10 @@ func (_gone_ecs_s *LinkerStorage) EcsItems() func(yield func(ecs.Id, any) bool) 
 	}
 }
 
+func (_gone_ecs_s *LinkerStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type LinkerStorageI interface {
 	AsLinker(id ecs.Id) (Linker, bool)
 	ReleaseId(id ecs.Id) bool
@@ -4380,6 +4412,10 @@ func (_gone_ecs_s *OverlayStorage) EcsItems() func(yield func(ecs.Id, any) bool)
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *OverlayStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type OverlayStorageI interface {
@@ -4762,6 +4798,10 @@ func (_gone_ecs_s *PairEntityStorage) EcsItems() func(yield func(ecs.Id, any) bo
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *PairEntityStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type PairEntityStorageI interface {
@@ -5188,6 +5228,10 @@ func (_gone_ecs_s *PlainScreenStorage) EcsItems() func(yield func(ecs.Id, any) b
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *PlainScreenStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type PlainScreenStorageI interface {
@@ -5697,6 +5741,10 @@ func (_gone_ecs_s *SubScreenStorage) EcsItems() func(yield func(ecs.Id, any) boo
 	}
 }
 
+func (_gone_ecs_s *SubScreenStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type SubScreenStorageI interface {
 	ScreenStorageI
 	AsSubScreen(id ecs.Id) (SubScreen, bool)
@@ -6114,6 +6162,10 @@ func (_gone_ecs_s *TempEntityStorage) EcsItems() func(yield func(ecs.Id, any) bo
 	}
 }
 
+func (_gone_ecs_s *TempEntityStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type TempEntityStorageI interface {
 	AsTempEntity(id ecs.Id) (TempEntity, bool)
 	ReleaseId(id ecs.Id) bool
@@ -6454,6 +6506,10 @@ func (_gone_ecs_s *WatcherStorage) EcsItems() func(yield func(ecs.Id, any) bool)
 			}
 		}
 	}
+}
+
+func (_gone_ecs_s *WatcherStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
 }
 
 type WatcherStorageI interface {

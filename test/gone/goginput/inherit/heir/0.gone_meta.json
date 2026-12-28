@@ -1,0 +1,26 @@
+{
+  "package": "gone.test/goginput/inherit/heir",
+  "package_name": "heir",
+  "entities": [
+    {
+      "name": "gone.test/goginput/inherit/heir.Heir",
+      "local": "Heir",
+      "storage": "HeirStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput/inherit/base.ScreenInput",
+          "type": "*base.ScreenInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}

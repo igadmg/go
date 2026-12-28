@@ -394,15 +394,11 @@
       "entities": [
         {
           "field": "DemoEntity",
-          "name": "DemoEntity",
-          "storage_pkg": "",
-          "storage_name": "DemoEntityStorage"
+          "name": "DemoEntity"
         },
         {
           "field": "Watcher",
-          "name": "Watcher",
-          "storage_pkg": "",
-          "storage_name": "WatcherStorage"
+          "name": "Watcher"
         }
       ]
     },
@@ -411,15 +407,11 @@
       "entities": [
         {
           "field": "Linker",
-          "name": "Linker",
-          "storage_pkg": "",
-          "storage_name": "LinkerStorage"
+          "name": "Linker"
         },
         {
           "field": "Squaddie",
-          "name": "Squaddie",
-          "storage_pkg": "",
-          "storage_name": "SquaddieStorage"
+          "name": "Squaddie"
         }
       ]
     },
@@ -428,15 +420,11 @@
       "entities": [
         {
           "field": "Alpha",
-          "name": "Alpha",
-          "storage_pkg": "",
-          "storage_name": "AlphaStorage"
+          "name": "Alpha"
         },
         {
           "field": "Beta",
-          "name": "Beta",
-          "storage_pkg": "",
-          "storage_name": "BetaStorage"
+          "name": "Beta"
         }
       ]
     },
@@ -445,9 +433,7 @@
       "entities": [
         {
           "field": "Overlay",
-          "name": "Overlay",
-          "storage_pkg": "",
-          "storage_name": "OverlayStorage"
+          "name": "Overlay"
         }
       ]
     },
@@ -456,21 +442,15 @@
       "entities": [
         {
           "field": "PlainScreen",
-          "name": "PlainScreen",
-          "storage_pkg": "",
-          "storage_name": "PlainScreenStorage"
+          "name": "PlainScreen"
         },
         {
           "field": "SubScreen",
-          "name": "SubScreen",
-          "storage_pkg": "",
-          "storage_name": "SubScreenStorage"
+          "name": "SubScreen"
         },
         {
           "field": "DeepScreen",
-          "name": "DeepScreen",
-          "storage_pkg": "",
-          "storage_name": "DeepScreenStorage"
+          "name": "DeepScreen"
         }
       ]
     },
@@ -479,15 +459,11 @@
       "entities": [
         {
           "field": "Button",
-          "name": "Button",
-          "storage_pkg": "",
-          "storage_name": "ButtonStorage"
+          "name": "Button"
         },
         {
           "field": "Knob",
-          "name": "Knob",
-          "storage_pkg": "",
-          "storage_name": "KnobStorage"
+          "name": "Knob"
         }
       ]
     }

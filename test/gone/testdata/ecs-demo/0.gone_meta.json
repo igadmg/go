@@ -68,23 +68,17 @@
       "entities": [
         {
           "field": "Mover",
-          "name": "Mover",
-          "storage_pkg": "",
-          "storage_name": "MoverStorage"
+          "name": "Mover"
         },
         {
           "field": "Player",
           "name": "Player",
-          "package": "gone.test/ecsdemo/player",
-          "storage_pkg": "player",
-          "storage_name": "PlayerStorage"
+          "package": "gone.test/ecsdemo/player"
         },
         {
           "field": "Soldier",
           "name": "Enemy",
-          "package": "gone.test/ecsdemo/enemy",
-          "storage_pkg": "enemy",
-          "storage_name": "EnemyStorage"
+          "package": "gone.test/ecsdemo/enemy"
         }
       ]
     }

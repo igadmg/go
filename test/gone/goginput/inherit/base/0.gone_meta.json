@@ -1,0 +1,38 @@
+{
+  "package": "gone.test/goginput/inherit/base",
+  "package_name": "base",
+  "entities": [
+    {
+      "name": "gone.test/goginput/inherit/base.BaseKeyEntity",
+      "local": "BaseKeyEntity",
+      "storage": "BaseKeyEntityStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.KeyInputComponent",
+          "type": "*input.KeyInputComponent"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/goginput/inherit/base.Screen",
+      "local": "Screen",
+      "storage": "ScreenStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput/inherit/base.ScreenInput",
+          "type": "*ScreenInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "queries": null,
+  "worlds": null
+}

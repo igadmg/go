@@ -5,6 +5,7 @@
 package gen
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -61,6 +62,10 @@ type inputItem struct {
 	Sig       string
 	Condition string
 	pos       token.Pos // of the method: its file gives the names in the tag
+
+	// source is the package of the method, for an item of the spec that
+	// resolveInputSpec made.
+	source *inputSource
 }
 
 // collectInputs finds input doc tags on entity methods. Items with the same
@@ -554,9 +559,9 @@ type inputType struct {
 }
 
 // resolveInputType finds the type named by a DSL item (KeyInputEntity, ...)
-// in the entity's package or its imports. Imported types are the normal case:
-// the engine's input package is one of the entity package's imports.
-func resolveInputType(pkg *types.Package, name string) (*types.Named, *types.Package, bool) {
+// in pkg, the package of the method with the tag, or its imports. Imported
+// types are the normal case: the engine's input package is one of the imports.
+func resolveInputType(pkg *types.Package, imports []*types.Package, name string) (*types.Named, *types.Package, bool) {
 	if obj := pkg.Scope().Lookup(name); obj != nil {
 		if tn, ok := obj.(*types.TypeName); ok && !tn.IsAlias() {
 			if named, ok := tn.Type().(*types.Named); ok {
@@ -566,7 +571,7 @@ func resolveInputType(pkg *types.Package, name string) (*types.Named, *types.Pac
 	}
 	var found *types.Named
 	var foundPkg *types.Package
-	for _, imp := range pkg.Imports() {
+	for _, imp := range imports {
 		obj := imp.Scope().Lookup(name)
 		tn, ok := obj.(*types.TypeName)
 		if !ok || tn.IsAlias() {
@@ -643,7 +648,12 @@ var inputLocals = []string{"s", "i", "o", "i_func", "inEntity", "used"}
 
 // expr qualifies the packages in an expression of the tag of item's method.
 func (g *inputGen) expr(item *inputItem, s string) string {
-	s, err := g.p.resolveMarks(markNames(s, item.pos, inputLocals...))
+	var err error
+	if g.inherited(item) {
+		s, err = item.source.expr(g.p, item.pos, s)
+	} else {
+		s, err = g.p.resolveMarks(markNames(s, item.pos, inputLocals...))
+	}
 	if err != nil && g.err == nil {
 		g.err = codegen.Errorf(item.pos, "%s.%s: %v", g.e.name, item.Fn, err)
 	}
@@ -711,14 +721,34 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 	}
 	g := &inputGen{p: p, e: e, field: field, types: map[string]*inputType{}, samePackage: samePackage}
 	schemeNames := slices.Sorted(maps.Keys(spec.Schemes))
+	var sources *inputSource // of any item
 	for _, name := range schemeNames {
 		scheme := spec.Schemes[name]
 		for i := range scheme.Items {
 			item := &scheme.Items[i]
-			if _, ok := g.types[item.Kind]; ok || strings.HasPrefix(item.Kind, "_") {
-				continue // known, or switched off
+			if strings.HasPrefix(item.Kind, "_") {
+				continue // switched off
 			}
-			named, pkg, found := resolveInputType(e.pkg, item.Kind)
+			from, imports := e.pkg, e.pkg.Imports()
+			if g.inherited(item) {
+				from, imports = item.source.packages()
+				if from == nil {
+					return codegen.Errorf(e.typ.Obj().Pos(), "%s: gog input: cannot import %s, which declares %s", e.name, item.source.path, item.Fn)
+				}
+				for _, name := range []string{item.Fn, item.Kind} {
+					if !token.IsExported(name) {
+						return codegen.Errorf(item.pos, "%s inherits the gog input of %s from package %s and cannot use %s, which is not exported", e.name, item.Fn, item.source.path, name)
+					}
+				}
+			}
+			named, pkg, found := resolveInputType(from, imports, item.Kind)
+			if known := g.types[item.Kind]; found && known != nil {
+				if inputTypeKey(known.named) != inputTypeKey(named) {
+					return codegen.Errorf(item.pos, "%s.%s: gog input: %s: %s is a type of %s here and of %s in another method",
+						e.name, item.Fn, item.Name, item.Kind, pkg.Path(), known.pkg.Path())
+				}
+				continue
+			}
 			if !found && pkg != nil {
 				return codegen.Errorf(item.pos, "%s.%s: gog input: %s: more than one import has a type %s", e.name, item.Fn, item.Name, item.Kind)
 			}
@@ -738,9 +768,10 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 				return err
 			}
 			g.types[item.Kind] = &inputType{named: named, pkg: pkg, tmpl: tmpl}
+			sources = cmp.Or(sources, item.source)
 		}
 	}
-	g.inputPkg = g.findInputPkg(field)
+	g.inputPkg = sources.complete(g.findInputPkg(field))
 	if g.inputPkg == nil {
 		return codegen.Errorf(e.typ.Obj().Pos(), "%s: cannot find the input package (item type or input component)", e.name)
 	}
@@ -1251,8 +1282,9 @@ type additionalInput struct {
 // additionalInput reads the entity's AdditionalInputEntites hook, if any.
 //
 // gogen-gog's hook yielded ecs.Id and looked each id up through
-// ecs.Interface. GONE has no lookup from a raw id to an entity (D29), so the
-// hook yields ecs.Ref[T] of an entity with an input scheme, or any value
+// ecs.Interface. An id does not say that its entity has an input scheme, and
+// one without would drop out of the cascade silently (D91), so the hook
+// yields ecs.Ref[T] of an entity with an input scheme, or any value
 // with Select/Enable/DisableInputScheme methods (an interface such as the
 // engine's InputSchemeSelector/InputScehemeController). Only the methods the
 // value has are called, as the original called only the interfaces the
@@ -1275,7 +1307,7 @@ func (g *inputGen) additionalInput() (*additionalInput, error) {
 	}
 	if named, ok := elem.(*types.Named); ok && named.Obj().Name() == "Id" &&
 		named.Obj().Pkg() != nil && named.Obj().Pkg().Path() == "ecs" {
-		return nil, bad("yields ecs.Id: GONE has no lookup from an id to an entity (D29); yield ecs.Ref[T] or a value with the input scheme methods")
+		return nil, bad("yields ecs.Id, which does not say that the entity has an input scheme (D91); yield ecs.Ref[T] or a value with the input scheme methods")
 	}
 	h := &additionalInput{methods: map[string]bool{}}
 	if target, ref := refTarget(elem); target != nil && ref {

@@ -16,14 +16,8 @@ type interfaceTestStorage struct {
 
 func (interfaceTestStorage) TypeName() string { return "ecs.interfaceTest" }
 
-func (s interfaceTestStorage) EcsItems() func(yield func(Id, any) bool) {
-	return func(yield func(Id, any) bool) {
-		for id := range s.EntityIds() {
-			if !yield(id, interfaceTestEntity{n: id.GetIndex()}) {
-				return
-			}
-		}
-	}
+func (s interfaceTestStorage) EcsItem(id Id) (any, bool) {
+	return interfaceTestEntity{n: id.GetIndex()}, s.IsCurrent(id)
 }
 
 func newInterfaceTestStorage(t *testing.T, typ TypeT, world WorldT) interfaceTestStorage {

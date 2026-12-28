@@ -65,15 +65,11 @@
       "entities": [
         {
           "field": "ByComp",
-          "name": "ByComp",
-          "storage_pkg": "",
-          "storage_name": "ByCompStorage"
+          "name": "ByComp"
         },
         {
           "field": "ByLocal",
-          "name": "ByLocal",
-          "storage_pkg": "",
-          "storage_name": "ByLocalStorage"
+          "name": "ByLocal"
         }
       ]
     }

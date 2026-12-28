@@ -18,11 +18,11 @@
               "path": ".base"
             },
             {
-              "key": "gone.test/demo/embedded.CoreAl",
+              "key": "gone.test/demo/embedded.Core",
               "path": ".CoreAl"
             },
             {
-              "key": "gone.test/demo/embedded.manaAl",
+              "key": "gone.test/demo/embedded/comp.Mana",
               "path": ".manaAl"
             }
           ]
@@ -37,9 +37,7 @@
       "entities": [
         {
           "field": "Monster",
-          "name": "Monster",
-          "storage_pkg": "",
-          "storage_name": "MonsterStorage"
+          "name": "Monster"
         }
       ]
     }

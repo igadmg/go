@@ -64,7 +64,7 @@ func (w *World) Go(seq iter.Seq[time.Duration]) *Process {
 
 // Stop asks the process to end: the wait it is in returns false at the end of
 // the frame. A process that has not taken a step is dropped. Stop may be called
-// from anywhere, the process itself included.
+// from anywhere; in the process itself every later wait returns false at once.
 func (p *Process) Stop() { p.stopped.Store(true) }
 
 // Done reports whether the process has ended.
@@ -120,7 +120,8 @@ func (w *World) stopProcesses() {
 			p.step(0)
 		}
 	}
-	w.processes = slices.DeleteFunc(w.processes, (*Process).Done)
+	// A copy: stepProcesses may be in the middle of the slice.
+	w.processes = slices.DeleteFunc(slices.Clone(w.processes), (*Process).Done)
 }
 
 func (p *Process) step(dt time.Duration) {
@@ -163,5 +164,9 @@ func (p *Process) run(wait func(time.Duration) bool) {
 			panic(&TaskPanic{Task: p.name, Value: v, Stack: debug.Stack()})
 		}
 	}()
-	p.seq(wait)
+	p.seq(func(d time.Duration) bool {
+		// One that stopped itself or its world ends now: there may be no later
+		// Update to end it.
+		return !p.stopped.Load() && wait(d)
+	})
 }

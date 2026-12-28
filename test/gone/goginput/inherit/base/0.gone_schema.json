@@ -1,0 +1,16 @@
+{
+  "types": {
+    "gone.test/goginput/inherit/base.BaseKeyEntity": {
+      "version": 1,
+      "hash": "2:7d4b615f628a4ff6f5431edc507ef610"
+    },
+    "gone.test/goginput/inherit/base.Screen": {
+      "version": 1,
+      "hash": "2:5e99f92a448a3684b72c27abb0da19b7"
+    },
+    "gone.test/goginput/inherit/base.ScreenInput": {
+      "version": 1,
+      "hash": "2:1eb30bf5cd4d0aaa8dc178333cd07407"
+    }
+  }
+}

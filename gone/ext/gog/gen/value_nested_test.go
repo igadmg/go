@@ -57,3 +57,41 @@ type EStorage struct{}
 		t.Fatalf("value field of an entity was prepared:\n%s", out)
 	}
 }
+
+// A value that the component only refers to (ecs:"reference") is a plain
+// field, as a ref and a pointer are: no pass goes through it, and gog:"new"
+// takes it whole (D126). The blank field has no name to call.
+func TestReferenceValueField(t *testing.T) {
+	src := `package p
+import "ecs"
+type Handle struct{ N int }
+func (h Handle) Init()    {}
+func (h Handle) Prepare() {}
+func (h Handle) Defer()   {}
+
+type View struct {
+	Own    Handle
+	Shared Handle ` + "`ecs:\"reference\" gog:\"new\"`" + `
+	_      Handle
+	_      Handle ` + "`ecs:\"transient\"`" + `
+}
+` + ecsEntity("Unit", "\tView *View `gog:\"new\"`") + `
+type Layout struct {
+	Target ecs.Ref[Unit] ` + "`ecs:\"reference\"`" + `
+	Owned  ecs.Ref[Unit]
+}
+type Panel struct{ Layout Layout }
+` + ecsEntity("Side", "\tPanel *Panel")
+	out := generate(t, src)
+	wantAll(t, out,
+		"func (e *View) GeneratedPrepare() {\n\te.Own.Prepare()\n}",
+		"func (e *View) Defer() {\n\te.Own.Defer()\n}",
+		"e.Shared = shared",
+		"e.Owned = e.Owned.Defer()",
+	)
+	for _, no := range []string{"e.Shared.", "e._", "e.Target"} {
+		if strings.Contains(out, no) {
+			t.Errorf("%q in\n%s", no, out)
+		}
+	}
+}

@@ -218,6 +218,10 @@ func (_gone_ecs_s *ShadowEntityStorage) EcsItems() func(yield func(c.Id, any) bo
 	}
 }
 
+func (_gone_ecs_s *ShadowEntityStorage) EcsItem(_gone_ecs_id c.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type ShadowEntityStorageI interface {
 	AsShadowEntity(id c.Id) (ShadowEntity, bool)
 	ReleaseId(id c.Id) bool

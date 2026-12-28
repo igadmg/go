@@ -333,11 +333,20 @@ func findEcs(pkg *types.Package) *types.Package {
 // as in gogen-gog). A nested component's parts are chained into its holder's:
 // InitPersistent and InitTransient expose its parameters, ConstructPersistent,
 // ConstructTransient, Prepare and the Defer methods call its own. Entity bases
-// (embedded entities) are not base components. A component of a component
-// tagged ecs:"reference" is not a member: nothing cascades through it (R101).
+// (embedded entities) are not base components. A field of a component tagged
+// ecs:"reference", a pointer or a value, is not a member: nothing cascades
+// through it (R101, D126).
 func memberComponent(f *field) *types.Named {
 	if f.reference {
 		return nil
+	}
+	return nestedComponent(f)
+}
+
+// nestedComponent is memberComponent whether or not f owns the component.
+func nestedComponent(f *field) *types.Named {
+	if f.name == "_" {
+		return nil // nothing can name it
 	}
 	if c := component(f.typ); c != nil {
 		return c

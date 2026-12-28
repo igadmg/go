@@ -229,6 +229,9 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	b.WriteString("\t\tfor id := range s.EntityIds() {\n")
 	b.WriteString("\t\t\tif !yield(id, s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
 
+	// EcsItem is load for such code: ecs.Interface.
+	fmt.Fprintf(&b, "func (s *%s) EcsItem(id %s.Id) (any, bool) {\n\treturn s.load(id)\n}\n\n", storage, alias)
+
 	renderStorageInterface(&b, em, alias)
 	renderRef(&b, em, alias, p.comps)
 	renderStorageAs(&b, em, alias)

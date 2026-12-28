@@ -23,22 +23,16 @@
       "entities": [
         {
           "field": "Counter",
-          "name": "Counter",
-          "storage_pkg": "",
-          "storage_name": "CounterStorage"
+          "name": "Counter"
         },
         {
           "field": "Ping",
-          "name": "Ping",
-          "storage_pkg": "",
-          "storage_name": "PingStorage"
+          "name": "Ping"
         },
         {
           "field": "Tick",
           "name": "Tick",
-          "package": "gone.test/demo/signal",
-          "storage_pkg": "signal",
-          "storage_name": "TickStorage"
+          "package": "gone.test/demo/signal"
         }
       ]
     }

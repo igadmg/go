@@ -67,12 +67,40 @@ type Context struct {
 	// compiler understands); declaration-level information is still filled.
 	Packages []*Package
 
-	// Dirs maps the import path of every package in the run's go list,
-	// dependencies included, to its source directory. A generator that
-	// needs the source of an imported package, which is not one of the
-	// matched Packages (for example gog reading inherited input tags),
-	// finds it here.
-	Dirs map[string]string
+	// Files maps the import path of every package of the run, dependencies
+	// included, to its source files that this build has: those that build
+	// constraints leave out are not here. See Source.
+	Files map[string][]string
+
+	// Fset has the positions of Packages, Importer and Source.
+	Fset *token.FileSet
+
+	// Importer returns the package of an import path from its export data,
+	// for any package in Files.
+	Importer types.Importer
+
+	replace map[string]string // of the overlay
+}
+
+// Source parses the source files of the package path, for a generator that
+// needs those of an imported one: gog reads inherited input tags. The files
+// that generators wrote are left out, and a file with a syntax error is
+// returned as far as it was read.
+func (ctx *Context) Source(path string) ([]*ast.File, error) {
+	var files []*ast.File
+	for _, name := range ctx.Files[path] {
+		if base := filepath.Base(name); strings.HasPrefix(base, "0.gen_") || strings.HasPrefix(base, "zz_gone_") {
+			continue
+		}
+		src, err := readSource(name, ctx.replace)
+		if err != nil {
+			return nil, err
+		}
+		if f, _ := parser.ParseFile(ctx.Fset, name, src, parser.ParseComments|parser.SkipObjectResolution); f != nil {
+			files = append(files, f)
+		}
+	}
+	return files, nil
 }
 
 // Package is one matched package with declaration-level type information.
@@ -248,10 +276,13 @@ func load(root, overlay string, patterns []string, listFile string) (*Context, e
 			exports[p.ImportPath] = p.Export
 		}
 	}
-	dirs := make(map[string]string, len(list))
+	sources := make(map[string][]string, len(list))
 	for _, p := range list {
-		if p.Dir != "" {
-			dirs[p.ImportPath] = p.Dir
+		for _, name := range slices.Concat(p.GoFiles, p.CgoFiles, p.GoneFiles) {
+			if !filepath.IsAbs(name) {
+				name = filepath.Join(p.Dir, name)
+			}
+			sources[p.ImportPath] = append(sources[p.ImportPath], name)
 		}
 	}
 
@@ -267,7 +298,7 @@ func load(root, overlay string, patterns []string, listFile string) (*Context, e
 		return os.Open(name)
 	})
 
-	ctx := &Context{Root: root, Overlay: overlay, Patterns: patterns, Dirs: dirs}
+	ctx := &Context{Root: root, Overlay: overlay, Patterns: patterns, Files: sources, Fset: fset, Importer: imp, replace: replace}
 	for _, p := range list {
 		if p.DepOnly {
 			continue

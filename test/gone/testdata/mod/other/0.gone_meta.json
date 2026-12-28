@@ -84,9 +84,7 @@
       "entities": [
         {
           "field": "Thing",
-          "name": "Thing",
-          "storage_pkg": "",
-          "storage_name": "ThingStorage"
+          "name": "Thing"
         }
       ]
     },
@@ -95,15 +93,11 @@
       "entities": [
         {
           "field": "Widget",
-          "name": "Widget",
-          "storage_pkg": "",
-          "storage_name": "WidgetStorage"
+          "name": "Widget"
         },
         {
           "field": "Gadget",
-          "name": "Gadget",
-          "storage_pkg": "",
-          "storage_name": "GadgetStorage"
+          "name": "Gadget"
         }
       ]
     }

@@ -57,6 +57,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 	}
 	works := make([]work, 0, len(ctx.Packages))
 	explicit := map[string]*inputSpec{}
+	sources := newInputSources(ctx)
 	for _, pkg := range ctx.Packages {
 		if pkg.Types == nil {
 			return nil, fmt.Errorf("%s: no type information", pkg.PkgPath)
@@ -81,6 +82,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 		for e, spec := range inputs {
 			explicit[inputTypeKey(e.typ)] = spec
 		}
+		sources.add(pkg.PkgPath, pkg.Syntax)
 		works = append(works, work{pkg: pkg, entities: entities, tp: tp})
 	}
 
@@ -88,7 +90,7 @@ func (g *Generator) Generate(ctx *sdk.Context) ([]sdk.File, error) {
 	for _, w := range works {
 		w.tp.fullInputs = map[*entity]*inputSpec{}
 		for _, e := range w.entities {
-			spec, err := resolveInputSpec(ctx, e.typ, explicit, memo, map[string]bool{})
+			spec, err := resolveInputSpec(sources, e.typ, explicit, memo, map[string]bool{})
 			if err != nil {
 				return nil, codegen.PackageError(w.pkg.PkgPath, w.pkg.Fset, err)
 			}
@@ -154,7 +156,7 @@ type field struct {
 	// base component (memberComponent).
 	embedded bool
 
-	// reference: a component's pointer to a component it does not own
+	// reference: a field of a component that does not own what it holds
 	// (ecs:"reference"): a plain field for every pass.
 	reference bool
 }

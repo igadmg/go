@@ -10,13 +10,7 @@
         {
           "field": "Input",
           "key": "gone.test/goginput/screens.MyKeyComponent",
-          "type": "*MyKeyComponent",
-          "supers": [
-            {
-              "key": "gone.test/goginput/screens.Handler",
-              "path": ".Handler"
-            }
-          ]
+          "type": "*MyKeyComponent"
         }
       ]
     },

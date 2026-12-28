@@ -1,0 +1,121 @@
+{
+  "package": "gone.test/demo/runs",
+  "package_name": "runs",
+  "entities": [
+    {
+      "name": "gone.test/demo/runs.Bare",
+      "local": "Bare",
+      "storage": "BareStorage",
+      "components": null
+    },
+    {
+      "name": "gone.test/demo/runs.Heir",
+      "local": "Heir",
+      "storage": "HeirStorage",
+      "components": [
+        {
+          "field": "Mid",
+          "key": "gone.test/demo/runs.Mid",
+          "type": "*Mid"
+        },
+        {
+          "field": "Big",
+          "key": "gone.test/demo/runs.SubBig",
+          "type": "*SubBig",
+          "supers": [
+            {
+              "key": "gone.test/demo/runs.Big",
+              "path": ".Big"
+            }
+          ]
+        },
+        {
+          "field": "Small",
+          "key": "gone.test/demo/runs.Small",
+          "type": "*Small"
+        },
+        {
+          "field": "More",
+          "key": "gone.test/demo/runs.More",
+          "type": "*More"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/runs.Lone",
+      "local": "Lone",
+      "storage": "LoneStorage",
+      "components": [
+        {
+          "field": "Small",
+          "key": "gone.test/demo/runs.Small",
+          "type": "*Small"
+        },
+        {
+          "field": "Mid",
+          "key": "gone.test/demo/runs.Mid",
+          "type": "*Mid"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/runs.Mixed",
+      "local": "Mixed",
+      "storage": "MixedStorage",
+      "components": [
+        {
+          "field": "Mid",
+          "key": "gone.test/demo/runs.Mid",
+          "type": "*Mid"
+        },
+        {
+          "field": "Big",
+          "key": "gone.test/demo/runs.Big",
+          "type": "*Big",
+          "flags": 8
+        },
+        {
+          "field": "Small",
+          "key": "gone.test/demo/runs.Small",
+          "type": "*Small"
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "SmallQuery",
+      "package": "gone.test/demo/runs",
+      "fields": [
+        {
+          "name": "Small",
+          "key": "gone.test/demo/runs.Small",
+          "type": "*Small"
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "RunsWorld",
+      "entities": [
+        {
+          "field": "Mixed",
+          "name": "Mixed"
+        },
+        {
+          "field": "Heir",
+          "name": "Heir"
+        },
+        {
+          "field": "Lone",
+          "name": "Lone"
+        },
+        {
+          "field": "Bare",
+          "name": "Bare"
+        }
+      ]
+    }
+  ]
+}

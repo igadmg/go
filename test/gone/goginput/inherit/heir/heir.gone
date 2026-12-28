@@ -1,0 +1,15 @@
+// Package heir inherits input methods. It imports neither the input package
+// nor the key names of the tags, and has declarations of the same names.
+package heir
+
+import (
+	"ecs"
+
+	"gone.test/goginput/inherit/base"
+)
+
+const Delay, KeyRight = "mine", "mine too"
+
+type Heir entity {
+	base.Screen
+}

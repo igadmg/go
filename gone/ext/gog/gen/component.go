@@ -62,10 +62,7 @@ func collectComponents(pkg *types.Package, entities []*entity) map[*types.Named]
 		}
 		set[named] = true
 		for _, f := range componentFields(st, named) {
-			c := memberComponent(f)
-			if f.reference {
-				c = component(f.typ) // not owned, but generated all the same
-			}
+			c := nestedComponent(f) // one not owned is generated all the same
 			if c != nil && c.TypeArgs().Len() == 0 {
 				add(c)
 			}
@@ -145,7 +142,7 @@ func componentFields(st *types.Struct, owner *types.Named) []*field {
 			continue
 		}
 		out = append(out, &field{name: f.Name(), typ: f.Type(), tag: st.Tag(i), pos: f.Pos(), owner: owner, embedded: f.Embedded(),
-			reference: !f.Embedded() && component(f.Type()) != nil && isReferenceTag(st.Tag(i))})
+			reference: !f.Embedded() && isReferenceTag(st.Tag(i))})
 	}
 	return out
 }

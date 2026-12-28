@@ -269,6 +269,10 @@ func (_gone_ecs_s *SquaddieStorage) EcsItems() func(yield func(ecs.Id, any) bool
 	}
 }
 
+func (_gone_ecs_s *SquaddieStorage) EcsItem(_gone_ecs_id ecs.Id) (any, bool) {
+	return _gone_ecs_s.load(_gone_ecs_id)
+}
+
 type SquaddieStorageI interface {
 	AsSquaddie(id ecs.Id) (Squaddie, bool)
 	ReleaseId(id ecs.Id) bool

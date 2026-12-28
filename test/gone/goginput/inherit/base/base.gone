@@ -1,0 +1,47 @@
+// Package base has an entity whose input methods entities of other packages
+// inherit (D126).
+package base
+
+import (
+	"ecs"
+
+	input "gone.test/goginput"
+	. "gone.test/goginput/rl"
+	keys "gone.test/goginput/rl"
+)
+
+// The compiler does not see the names in a tag.
+var _, _ = keys.KeyEscape, MouseLeft
+
+type ScreenInput struct {
+	input.InputSchemeComponent
+	Closed int
+}
+
+// BaseKeyEntity is an item type that only this package names.
+type BaseKeyEntity entity {
+	Input *input.KeyInputComponent `gog:"input: {
+	Input: {
+		Key: 'input.KeySet${key}',
+		Delay: '${delay}',
+		'func()': { OnPress: 'func(_ input.KeyMask) { i_func() }' }
+	}
+}"`
+}
+
+type Screen entity {
+	Input *ScreenInput
+}
+
+// Delay is a name of this package in a tag.
+const Delay = 0.25
+
+/*
+	gog:"input: {
+			close: {
+				desktop: { BaseKeyEntity: { key: [ keys.KeyEscape, KeyRight ], delay: Delay } },
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputClose() { s.Input.Closed++ }

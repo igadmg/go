@@ -46,9 +46,7 @@
       "entities": [
         {
           "field": "Enemy",
-          "name": "Enemy",
-          "storage_pkg": "",
-          "storage_name": "EnemyStorage"
+          "name": "Enemy"
         }
       ]
     }

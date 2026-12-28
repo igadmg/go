@@ -46,9 +46,7 @@
       "entities": [
         {
           "field": "Player",
-          "name": "Player",
-          "storage_pkg": "",
-          "storage_name": "PlayerStorage"
+          "name": "Player"
         }
       ]
     }

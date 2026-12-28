@@ -42,3 +42,34 @@ func TestEcsItems(t *testing.T) {
 		t.Errorf("EcsItems = %v, want %v", gold, want)
 	}
 }
+
+// ecs.Interface takes the entity of an id from its storage by EcsItem.
+func TestInterface(t *testing.T) {
+	t.Cleanup(ecs.DestroyAllWorlds)
+	w := NewDemoWorld()
+
+	a, b := w.DemoEntity.Make(), w.DemoEntity.Make()
+	b.Data.Gold = 2
+	type reffer interface{ Ref() ecs.Ref[DemoEntity] }
+	r, ok := ecs.Interface[reffer](b.Id)
+	if !ok || r.Ref().Get().Data.Gold != 2 {
+		t.Errorf("Interface = %v, %v; want the entity %v", r, ok, b.Id)
+	}
+	if e, ok := ecs.Interface[DemoEntity](b.Id.Store()); !ok || e.Id != b.Id {
+		t.Errorf("Interface of a stored id = %v, %v; want the entity %v", e, ok, b.Id)
+	}
+	if _, ok := ecs.Interface[error](b.Id); ok {
+		t.Error("Interface of a type that the entity does not implement")
+	}
+	w.DemoEntity.Free(a)
+	if _, ok := ecs.Interface[reffer](a.Id); ok {
+		t.Error("Interface of a freed entity")
+	}
+	n := testing.AllocsPerRun(100, func() { ecs.Interface[reffer](b.Id) })
+	for range 1000 {
+		w.DemoEntity.Make()
+	}
+	if m := testing.AllocsPerRun(100, func() { ecs.Interface[reffer](b.Id) }); m > n {
+		t.Errorf("Interface allocates %v times among 1000 entities, %v among one", m, n)
+	}
+}

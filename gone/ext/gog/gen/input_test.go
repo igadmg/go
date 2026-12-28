@@ -162,8 +162,8 @@ func seqOf(elem types.Type) types.Type {
 	return types.NewSignatureType(nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "yield", yield)), nil, false)
 }
 
-// The hook of gogen-gog yielded ecs.Id; GONE cannot look an id up (D29), so
-// that form is an error, not a silently dropped cascade.
+// The hook of gogen-gog yielded ecs.Id, which does not say that the entity has
+// an input scheme (D91): an error, not a silently dropped cascade.
 func TestAdditionalInputRejects(t *testing.T) {
 	ecsPkg := types.NewPackage("ecs", "ecs")
 	id := types.NewNamed(types.NewTypeName(token.NoPos, ecsPkg, "Id", nil), types.Typ[types.Uint64], nil)
@@ -172,7 +172,7 @@ func TestAdditionalInputRejects(t *testing.T) {
 		result types.Type
 		want   string
 	}{
-		{"ecs.Id", seqOf(id), "D29"},
+		{"ecs.Id", seqOf(id), "D91"},
 		{"not a seq", types.Typ[types.Int], "must return iter.Seq"},
 		{"no input methods", seqOf(types.Typ[types.Int]), "has none of"},
 	} {
