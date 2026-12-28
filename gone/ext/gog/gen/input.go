@@ -47,7 +47,13 @@ import (
 type inputSpec struct {
 	Schemes   map[string]*inputScheme
 	Condition string
+	Group     string // .group, or "" for a trigger that is always built
 }
+
+// autoGroup is the group of a method without .group: its triggers are built
+// with the scheme. Those of any other group are built only on an entity whose
+// input component has loaded it (InputSchemeComponent.LoadGroups).
+const autoGroup = "auto"
 
 type inputScheme struct {
 	Name  string
@@ -61,6 +67,7 @@ type inputItem struct {
 	Fn        string
 	Sig       string
 	Condition string
+	Group     string
 	pos       token.Pos // of the method: its file gives the names in the tag
 
 	// source is the package of the method, for an item of the spec that
@@ -117,6 +124,7 @@ func collectInputs(pkg *toolsPackage, entities []*entity) (map[*entity]*inputSpe
 					item.Sig = sig
 					item.pos = fd.Name.Pos()
 					item.Condition = spec.Condition
+					item.Group = spec.Group
 					out[e].Schemes[name].Items = append(out[e].Schemes[name].Items, item)
 				}
 			}
@@ -197,8 +205,19 @@ func parseInput(raw string) (*inputSpec, error) {
 			spec.Condition = cond.str
 		}
 	}
+	if group, ok := root.get(".group"); ok {
+		if group.kind != tagScalar || group.str == "" {
+			return nil, fmt.Errorf("gog input: .group: expected the name of a group")
+		}
+		if group.str != autoGroup {
+			if !token.IsIdentifier(exportName(group.str)) {
+				return nil, fmt.Errorf("gog input: .group: %q is not an identifier", group.str)
+			}
+			spec.Group = group.str
+		}
+	}
 	for _, itemName := range root.sorted() {
-		if itemName == ".enabled" {
+		if itemName == ".enabled" || itemName == ".group" {
 			continue
 		}
 		schemes := root.at(itemName)
@@ -830,10 +849,63 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 		b.WriteString("}\n")
 	}
 
+	if err := g.writeGroups(b, schemes); err != nil {
+		return err
+	}
 	for _, s := range schemes {
 		generateInputScheme(g, b, s)
 	}
 	return g.err
+}
+
+func inputGroupConst(e *entity, group string) string {
+	return e.name + "InputGroup_" + exportName(group)
+}
+
+// writeGroups declares a constant for each group of the entity: a misspelled
+// name in LoadGroups does not compile.
+func (g *inputGen) writeGroups(b *strings.Builder, schemes []*schemeGen) error {
+	first := map[string]*inputItem{}
+	for _, s := range schemes {
+		for i := range s.Items {
+			if item := &s.Items[i]; item.Group != "" && first[item.Group] == nil {
+				first[item.Group] = item
+			}
+		}
+	}
+	if len(first) == 0 {
+		return nil
+	}
+	b.WriteString("\nconst (\n")
+	for _, group := range slices.Sorted(maps.Keys(first)) {
+		item := first[group]
+		if g.inputPkg.Scope().Lookup("Group") == nil {
+			return codegen.Errorf(item.pos, "%s.%s: gog input: .group: package %s has no type Group", g.e.name, item.Fn, g.inputPkg.Path())
+		}
+		name := inputGroupConst(g.e, group)
+		if err := g.p.Names.Declare(name, g.e.name+" input group "+strconv.Quote(group)); err != nil {
+			return codegen.Errorf(item.pos, "%v", err)
+		}
+		fmt.Fprintf(b, "\t%s %s = %q\n", name, g.qn("Group"), group)
+	}
+	b.WriteString(")\n")
+	return nil
+}
+
+// condition is the Go condition to build the triggers of item, or "".
+func (g *inputGen) condition(item *inputItem) string {
+	cond := ""
+	if item.Condition != "" {
+		cond = g.expr(item, item.Condition)
+	}
+	if item.Group == "" {
+		return cond
+	}
+	loaded := fmt.Sprintf("s.%s.HasGroup(%s)", g.field, g.p.Name(nil, inputGroupConst(g.e, item.Group)))
+	if cond == "" {
+		return loaded
+	}
+	return loaded + " && (" + cond + ")"
 }
 
 func (g *inputGen) findInputPkg(field string) *types.Package {
@@ -1096,8 +1168,8 @@ func writeInputBuild(g *inputGen, b *strings.Builder, scheme *schemeGen) {
 			continue
 		}
 		field := scheme.byName[item.Name].Field
-		if item.Condition != "" {
-			fmt.Fprintf(b, "\tif %s {\n", g.expr(item, item.Condition))
+		if cond := g.condition(item); cond != "" {
+			fmt.Fprintf(b, "\tif %s {\n", cond)
 			writeInputItem(g, b, "\t\t", item, field)
 			b.WriteString("\t}\n")
 		} else {
@@ -1230,8 +1302,9 @@ func inputSchemeType(e *entity, scheme string) string {
 // writeInputCascade selects the same scheme on the entity's owned children
 // that have an input component, as gogen-gog did.
 func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string) {
-	// The children are fields of the entity's components; only one level is
-	// generated here, the child's own Select/Enable/Disable continue.
+	// The children are fields of the entity's components, or elements of the
+	// lists there; only one level is generated here, the child's own
+	// Select/Enable/Disable continue.
 	for _, f := range e.fields {
 		ct := f.typ
 		if ptr, ok := ct.Underlying().(*types.Pointer); ok {
@@ -1247,7 +1320,19 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 		}
 		for i := 0; i < st.NumFields(); i++ {
 			sf := st.Field(i)
-			target, ref := refTarget(sf.Type())
+			elem, list := sf.Type(), false
+			switch t := elem.Underlying().(type) {
+			case *types.Slice:
+				elem, list = t.Elem(), true
+			case *types.Array:
+				elem, list = t.Elem(), true
+			}
+			// The children of a reference list belong to another entity,
+			// which switches their input.
+			if list && codegen.EcsTagHas(st.Tag(i), "reference") {
+				continue
+			}
+			target, ref := refTarget(elem)
 			if target == nil {
 				continue
 			}
@@ -1257,6 +1342,14 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 			arg := "()"
 			if method == "SelectInputScheme" {
 				arg = "(name)"
+			}
+			if list {
+				call, valid := "c.", "c != nil"
+				if ref {
+					call, valid = "c.Get().", "c.IsValid()"
+				}
+				fmt.Fprintf(b, "\tfor _, c := range s.%s.%s {\n\t\tif %s {\n\t\t\t%s%s%s\n\t\t}\n\t}\n", f.name, sf.Name(), valid, call, method, arg)
+				continue
 			}
 			// The child may not be there: not made yet, or released.
 			if ref {

@@ -3,6 +3,7 @@ package goginput
 import (
 	"ecs"
 	"iter"
+	"slices"
 	rl "gone.test/goginput/rl"
 	"gone.test/goginput/rect2"
 )
@@ -96,8 +97,22 @@ func MakeBaseInputScheme[T ecs.Entity[T]](name string, screen ecs.Ref[T]) BaseIn
 func (s BaseInputScheme[T]) BaseScheme() InputScheme { return nil }
 func (s BaseInputScheme[T]) Screen() T              { return s.screen.Get() }
 
+type Group string
+
 type InputSchemeComponent struct {
-	input InputScheme
+	input  InputScheme
+	groups []Group
+}
+
+func (c *InputSchemeComponent) HasGroup(group Group) bool {
+	return slices.Contains(c.groups, group)
+}
+
+func (c *InputSchemeComponent) SetGroups(groups ...Group) {
+	c.groups = groups
+	if c.input != nil {
+		c.input.Rebuild()
+	}
 }
 
 func (c *InputSchemeComponent) SelectInputScheme(s InputScheme) {
@@ -189,8 +204,8 @@ var inputEnabled = true
 
 func (s Screen) Enabled() bool { return inputEnabled }
 
-// AdditionalInputEntites: children the cascade does not find (a slice of
-// refs here) get the parent's Select/Enable/DisableInputScheme through the
+// AdditionalInputEntites: children the cascade does not find (a list of
+// references here) get the parent's Select/Enable/DisableInputScheme through the
 // hook, as gogen-gog did.
 
 type ChildInput struct {
@@ -216,8 +231,32 @@ type Child entity {
 */
 func (s Child) InputD() {}
 
+/*
+	gog:"input: {
+			.group: picked,
+			.enabled: 's.CanDrop()',
+			drop: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyEscape ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s Child) InputDrop() {}
+
+var canDrop = true
+
+func (s Child) CanDrop() bool { return canDrop }
+
 type PanelChildren struct {
-	list []ecs.Ref[Child]
+	list []ecs.Ref[Child] `ecs:"a, reference"`
+
+	// The cascade finds the children that the panel owns.
+	Owned []ecs.Ref[Child] `ecs:"a"`
 
 	// The cascade finds this one by itself; it is null until the panel gets it.
 	Spare ecs.Ref[Child]

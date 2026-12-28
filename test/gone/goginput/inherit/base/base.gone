@@ -45,3 +45,14 @@ const Delay = 0.25
 		}"
 */
 func (s Screen) InputClose() { s.Input.Closed++ }
+
+/*
+	gog:"input: {
+			.group: picked,
+			pick: {
+				desktop: { BaseKeyEntity: { key: [ KeyRight ] } },
+				default: desktop
+			}
+		}"
+*/
+func (s Screen) InputPick() {}

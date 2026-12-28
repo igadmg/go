@@ -351,6 +351,7 @@ func addMethodInput(out *inputSpec, fn *types.Func, fd *ast.FuncDecl, spec *inpu
 			item.Sig = sig
 			item.pos = fd.Name.Pos()
 			item.Condition = spec.Condition
+			item.Group = spec.Group
 			dst.Items = append(dst.Items, item)
 		}
 	}

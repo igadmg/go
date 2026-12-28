@@ -71,7 +71,11 @@ func MakeBaseInputScheme[T ecs.Entity[T]](name string, screen ecs.Ref[T]) BaseIn
 func (s BaseInputScheme[T]) BaseScheme() InputScheme { return nil }
 func (s BaseInputScheme[T]) Screen() T               { return s.screen.Get() }
 
+type Group string
+
 type InputSchemeComponent struct{ s InputScheme }
+
+func (c *InputSchemeComponent) HasGroup(g Group) bool { return false }
 
 func (c *InputSchemeComponent) SelectInputScheme(s InputScheme) { c.s = s }
 func (c *InputSchemeComponent) EnableInputScheme()              {}
@@ -177,6 +181,11 @@ func TestInputErrors(t *testing.T) {
 		{"no map", handler("InputA", "", "a"), "expected a map of triggers"},
 		{"trigger is no map", handler("InputA", "", "{ a: desktop }"), "a: expected a map of schemes"},
 		{"misspelled .enabled", handler("InputA", "", "{ .enabeld: 's.On()', a: { default: "+key+" } }"), ".enabeld: expected a map of schemes"},
+		{"misspelled .group", handler("InputA", "", "{ .gruop: picked, a: { default: "+key+" } }"), ".gruop: expected a map of schemes"},
+		{"group is no name", handler("InputA", "", "{ .group: [ a, b ], a: { default: "+key+" } }"), "Screen.InputA: gog input: .group: expected the name of a group"},
+		{"group name", handler("InputA", "", "{ .group: my-group, a: { default: "+key+" } }"), `.group: "my-group" is not an identifier`},
+		{"group names clash", handler("InputA", "", "{ .group: pick, a: { default: "+key+" } }") + handler("InputB", "", "{ .group: Pick, b: { default: "+key+" } }"),
+			"ScreenInputGroup_Pick clashes with"},
 		{"scheme twice", handler("InputA", "", "{ a: { default: "+key+", default: {} } }"), "default: duplicate key"},
 		{"no such scheme", handler("InputA", "", "{ a: { desktop: "+key+", default: dekstop } }"), "a.default: the trigger has no scheme dekstop"},
 		{"schemes name each other", handler("InputA", "", "{ a: { desktop: default, default: desktop } }"), "the schemes name each other"},
@@ -230,6 +239,11 @@ func TestInputAccepted(t *testing.T) {
 		{"unused property", handler("InputA", "", "{ a: { default: { KeyInputEntity: { key: [ rl.A ], gesture: rl.B } } } }"), "input.KeySet{raylib.A}"},
 		{"never", handler("InputA", "", "{ .enabled: false, a: { default: "+key+" } }"), "if false {"},
 		{"always", handler("InputA", "", "{ .enabled: true, a: { default: "+key+" } }"), "_ = used\n\t{\n"},
+		{"group", handler("InputA", "", "{ .group: picked, a: { default: "+key+" } }"), "if s.Input.HasGroup(ScreenInputGroup_Picked) {"},
+		{"group constant", handler("InputA", "", "{ .group: picked, a: { default: "+key+", phone: "+key+" } }"), "ScreenInputGroup_Picked input.Group = \"picked\""},
+		{"group and .enabled", handler("InputA", "", "{ .group: picked, .enabled: 's.On() || s.On()', a: { default: "+key+" } }"),
+			"if s.Input.HasGroup(ScreenInputGroup_Picked) && (s.On() || s.On()) {"},
+		{"group auto", handler("InputA", "", "{ .group: auto, a: { default: "+key+" } }"), "_ = used\n\t{\n"},
 		{"call", handler("InputA", "", "{ a: { default: { KeyInputEntity: { key: [ rl.Key(1, 2), rl.B ] } } } }"), "input.KeySet{raylib.Key(1, 2), raylib.B}"},
 		{"value on the next line", handler("InputA", "", "{ a: { default: { KeyInputEntity: { keyfn:\n\t\ts.Keys() } } } }") + "func (s Screen) Keys() input.KeySet { return nil }\n",
 			"i.Key = s.Keys()"},
@@ -248,5 +262,34 @@ func TestInputAccepted(t *testing.T) {
 				t.Errorf("no %q in\n%s", tt.want, out)
 			}
 		})
+	}
+}
+
+// The cascade goes into the lists of children too, but not into a list of
+// references: their input is switched by the entity that owns them.
+func TestInputCascadeLists(t *testing.T) {
+	src := screenSrc(handler("InputA", "", "{ a: { default: { KeyInputEntity: { key: [ rl.A ] } } } }")) + `
+type Lists struct {
+	Refs     []ecs.Ref[Screen] ` + "`ecs:\"a\"`" + `
+	Pointers [2]*Screen
+	Foreign  []ecs.Ref[Screen] ` + "`ecs:\"a, reference\"`" + `
+	Other    []int
+}
+` + ecsEntity("Panel", "\tInput *ScreenInput\n\tLists *Lists") + strings.Replace(handler("InputB", "", "{ b: { default: { KeyInputEntity: { key: [ rl.B ] } } } }"), "(s Screen)", "(s Panel)", 1)
+	out, err := runInput(t, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().SelectInputScheme(name)\n",
+		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().DisableInputScheme()\n",
+		"for _, c := range s.Lists.Pointers {\n\t\tif c != nil {\n\t\t\tc.EnableInputScheme()\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "s.Lists.Foreign") {
+		t.Errorf("the cascade goes into a list of references:\n%s", out)
 	}
 }

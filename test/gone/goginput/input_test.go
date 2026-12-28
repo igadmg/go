@@ -140,3 +140,37 @@ func TestAdditionalInputEntitesController(t *testing.T) {
 		t.Fatalf("enabled = %d, disabled = %d, want 1 and 1", sw.enabled, sw.disabled)
 	}
 }
+
+// A trigger with a .group is made on the entity that has loaded the group,
+// not on every child that the cascade reaches; .enabled still holds.
+func TestInputGroups(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	panel := PanelStorageInOrCreate(testWorld).Make()
+	a, b := ChildStorageInOrCreate(testWorld).Make(), ChildStorageInOrCreate(testWorld).Make()
+	panel.Children.Owned = append(panel.Children.Owned, ecs.Ref[Child]{}, a.Ref(), b.Ref())
+	panel.SelectInputScheme("desktop")
+
+	scheme := func(c Child) *ChildInputScheme_Desktop { return c.Input.Scheme().(*ChildInputScheme_Desktop) }
+	check := func(when string, dropA, dropB bool) {
+		t.Helper()
+		if !scheme(a).D.IsValid() || !scheme(b).D.IsValid() {
+			t.Errorf("%s: a trigger without a group was not made", when)
+		}
+		if gotA, gotB := scheme(a).Drop.IsValid(), scheme(b).Drop.IsValid(); gotA != dropA || gotB != dropB {
+			t.Errorf("%s: the triggers of the group: %v and %v, want %v and %v", when, gotA, gotB, dropA, dropB)
+		}
+	}
+	check("selected", false, false)
+	a.Input.SetGroups(ChildInputGroup_Picked)
+	check("loaded in a", true, false)
+	canDrop = false
+	a.Input.SetGroups(ChildInputGroup_Picked)
+	check("not enabled", false, false)
+	canDrop = true
+	panel.SelectInputScheme("laptop")
+	panel.SelectInputScheme("desktop")
+	check("another scheme and back", true, false)
+	a.Input.SetGroups()
+	b.Input.SetGroups(ChildInputGroup_Picked)
+	check("moved to b", false, true)
+}
