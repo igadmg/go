@@ -120,6 +120,43 @@ func testFreeOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	}
 }
 
+// A loop that a panic of its body ended holds no block, also if the storage
+// had loops before it: their records are used again (D136).
+func TestFreeOfBlockAfterPanic(t *testing.T) { eachLoop(t, testFreeOfBlockAfterPanic) }
+
+func testFreeOfBlockAfterPanic(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
+	for before := range 4 {
+		s := MakeBaseStorageWorld(3, 1)
+		s.SetFreeDelay(0)
+		first := s.ForgeBlock(4)
+		var nested func(n int)
+		nested = func(n int) {
+			for range ids(s.EcsBase()) {
+				if n > 1 {
+					nested(n - 1)
+				}
+				break
+			}
+		}
+		if before > 0 {
+			nested(before)
+		}
+		wantPanic(t, "the body", func() {
+			for range ids(s.EcsBase()) {
+				panic("body")
+			}
+		})
+		func() {
+			defer func() {
+				if v := recover(); v != nil {
+					t.Errorf("after %d nested loops and a panic: %v", before, v)
+				}
+			}()
+			s.FreeEntity(first)
+		}()
+	}
+}
+
 // Ref.Defer panics before it calls the Defer of the entity: that one
 // releases what the entity owns, and would run again after the loop.
 func TestDeferOfBlockInLoop(t *testing.T) { eachLoop(t, testDeferOfBlockInLoop) }

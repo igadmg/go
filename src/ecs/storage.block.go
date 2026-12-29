@@ -204,6 +204,7 @@ func (l *blockLoops) enter() *blockLoop {
 	var p *blockLoop
 	if n := len(l.idle); n > 0 {
 		p = l.idle[n-1]
+		l.idle[n-1] = nil // or the array keeps a loop that a panic ends
 		l.idle = l.idle[:n-1]
 	} else {
 		p = new(blockLoop)
