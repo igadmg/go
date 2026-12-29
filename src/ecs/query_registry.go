@@ -45,6 +45,8 @@ var (
 	// func(WorldT, Id) (Q, bool) that RegisterQueryRow got. An inner map is
 	// replaced and never changed: a reader keeps the one it got.
 	queryRows = map[reflect.Type]map[TypeT]any{}
+	// queryEntities are the entities that the query phase has seen.
+	queryEntities = map[TypeT]bool{}
 )
 
 // RegisterQuery adds the iterator of one package for the query type Q and
@@ -108,6 +110,15 @@ func RegisterQueryRow[Q any](entity TypeT, at func(w WorldT, id Id) (Q, bool)) {
 	queryRows[t] = rows
 }
 
+// RegisterQueryEntity says that the global query phase has looked for the queries
+// of the entity type entity. The generated code calls it for every entity: the
+// rows of one that nobody named are missing, not absent.
+func RegisterQueryEntity(entity TypeT) {
+	queryRegistryMu.Lock()
+	queryEntities[entity] = true
+	queryRegistryMu.Unlock()
+}
+
 // queryRowsOf returns the functions of RegisterQueryRow for Q.
 func queryRowsOf[Q any]() map[TypeT]any {
 	queryRegistryMu.RLock()
@@ -167,6 +178,7 @@ func ResetQueryRegistry() {
 	queryRegistryMu.Lock()
 	queryRegistryByType = map[reflect.Type][]querySource{}
 	queryRows = map[reflect.Type]map[TypeT]any{}
+	queryEntities = map[TypeT]bool{}
 	queryRegistryMu.Unlock()
 
 	queryPackagesMu.Lock()

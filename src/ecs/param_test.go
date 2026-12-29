@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -160,4 +161,68 @@ func TestDispatchOrder(t *testing.T) {
 		t.Errorf("%d calls wait", n)
 	}
 	CallsOf(world).q.Reset()
+}
+
+type (
+	lostPos  struct{}
+	lostVel  struct{}
+	lostTile struct{}
+)
+
+// D135: what a task without the query phase misses. An uncertain case is no
+// match: Rows would panic in a program that works.
+func TestQueryFinds(t *testing.T) {
+	entity := func(flags FieldFlags, components ...string) *TypeDesc {
+		d := &TypeDesc{Fields: []FieldDesc{{Name: "F", Flags: flags}}}
+		for _, c := range components {
+			d.Components = append(d.Components, Access{Component: "ecs." + c, Part: c == "lostTile"})
+		}
+		return d
+	}
+	moving := entity(0, "lostPos", "lostVel")
+	still := entity(0, "lostPos")
+	part := entity(0, "lostVel", "lostTile")
+	computed := entity(FlagComputed, "lostPos")
+	for _, c := range []struct {
+		query any
+		want  [4]bool // moving, still, part, computed
+	}{
+		{struct {
+			Query
+			P *lostPos
+		}{}, [4]bool{true, true, false, false}},
+		{struct {
+			Query
+			P lostPos
+		}{}, [4]bool{true, true, false, true}},
+		{struct {
+			Query
+			P *lostPos
+			V *lostVel
+		}{}, [4]bool{true, false, false, false}},
+		{struct {
+			Query
+			P *lostPos
+			V *lostVel `ecs:"optional, read"`
+		}{}, [4]bool{true, true, false, false}},
+		{struct {
+			Query
+			P lostPos
+			V *lostVel `ecs:"absent"`
+		}{}, [4]bool{false, true, false, true}},
+		{struct {
+			Query
+			V *lostVel  `ecs:"optional: any"`
+			T *lostTile `ecs:"optional: any, read"`
+		}{}, [4]bool{true, false, true, false}},
+		{struct {
+			Query
+			T lostTile
+		}{}, [4]bool{false, false, true, false}},
+	} {
+		q := reflect.TypeOf(c.query)
+		if got := [4]bool{queryFinds(q, moving), queryFinds(q, still), queryFinds(q, part), queryFinds(q, computed)}; got != c.want {
+			t.Errorf("%v finds %v, want %v", q, got, c.want)
+		}
+	}
 }

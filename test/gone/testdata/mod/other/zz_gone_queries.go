@@ -122,6 +122,9 @@ func queryRow_Thing_local_ThingQuery(w ecs.WorldT, id ecs.Id) (row ThingQuery, o
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Gadget_Type.Id)
+	ecs.RegisterQueryEntity(Thing_Type.Id)
+	ecs.RegisterQueryEntity(Widget_Type.Id)
 	if ecs.RegisterQueryPart(Gadget_Type.Id, querySource_Gadget_local_ThingQuery) {
 		registered = true
 	}

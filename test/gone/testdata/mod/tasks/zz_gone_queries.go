@@ -92,6 +92,7 @@ func queryRow_Engine_local_heatQuery(w ecs.WorldT, id ecs.Id) (row heatQuery, ok
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Engine_Type.Id)
 	if ecs.RegisterQueryPart(Engine_Type.Id, querySource_Engine_local_anyQuery) {
 		registered = true
 	}

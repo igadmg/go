@@ -233,6 +233,8 @@ func queryRow_ByLocal_q0_AnyPos(w ecs.WorldT, id ecs.Id) (row q0.AnyPos, ok bool
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(ByComp_Type.Id)
+	ecs.RegisterQueryEntity(ByLocal_Type.Id)
 	if ecs.RegisterQueryPart(ByComp_Type.Id, querySource_ByComp_local_Q) {
 		registered = true
 	}

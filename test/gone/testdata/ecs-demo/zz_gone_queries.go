@@ -108,6 +108,7 @@ func queryRow_Mover_local_MoverQuery(w ecs.WorldT, id ecs.Id) (row MoverQuery, o
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Mover_Type.Id)
 	if ecs.RegisterQueryPart(Mover_Type.Id, querySource_Mover_local_MoverQuery) {
 		registered = true
 	}

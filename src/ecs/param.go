@@ -101,6 +101,11 @@ type Rows[Q HasAccess] struct {
 func (r *Rows[Q]) bind(t Task, w WorldT) Task {
 	r.world = w
 	RunQueryRegistrations()
+	if lost := lostEntities[Q](w); len(lost) > 0 {
+		// D135. Without the rows the task would do nothing, without a word.
+		panic(fmt.Sprintf("ecs: %s asks for the rows of %s, but the program was built without the global query phase, which finds them in %s: build it with gone, not with go build",
+			t.Name(), typeName(reflect.TypeFor[Q]()), strings.Join(lost, ", ")))
+	}
 	if !QueryHandled[Q]() {
 		t.note += " (no entity has what " + shortName(typeName(reflect.TypeFor[Q]())) + " asks for)"
 	}
@@ -109,6 +114,86 @@ func (r *Rows[Q]) bind(t Task, w WorldT) Task {
 }
 
 func (r *Rows[Q]) begin() { r.byId = queryRowsOf[Q]() }
+
+// lostEntities returns the names of the entity types that the world w has and Q
+// finds, but the global query phase has not seen.
+//
+// The phase alone knows the whole rule (gonemeta.Match). What is not certain
+// here is taken for no match: a pointer to a component of an entity with
+// computed fields, which it may be one of.
+func lostEntities[Q any](w WorldT) (lost []string) {
+	queryRegistryMu.RLock()
+	defer queryRegistryMu.RUnlock()
+	registerMu.Lock()
+	defer registerMu.Unlock()
+
+	rows := queryRows[reflect.TypeFor[Q]()]
+	for id, typ := range registeredTypes {
+		id := TypeT(id)
+		if typ == nil || queryEntities[id] || rows[id] != nil {
+			continue
+		}
+		s, ok := StorageFor(w, id).(interface{ EcsDesc() *TypeDesc })
+		if ok && queryFinds(reflect.TypeFor[Q](), s.EcsDesc()) {
+			lost = append(lost, typ.TypeName())
+		}
+	}
+	return lost
+}
+
+// queryFinds reports whether the query q finds the entity d.
+func queryFinds(q reflect.Type, d *TypeDesc) bool {
+	computed := slices.ContainsFunc(d.Fields, func(f FieldDesc) bool { return f.Flags.Has(FlagComputed) })
+	groups := map[string]bool{} // of optional fields: whether one is there
+	for i := range q.NumField() {
+		f := q.Field(i)
+		if f.Anonymous { // Query
+			continue
+		}
+		c, pointer := f.Type, f.Type.Kind() == reflect.Pointer
+		if pointer {
+			c = c.Elem()
+		}
+		there := slices.ContainsFunc(d.Components, func(a Access) bool { return a.Component == typeName(c) })
+		optional, group, absent := queryFieldTag(f.Tag)
+		switch {
+		case absent:
+			if there {
+				return false
+			}
+			continue
+		case pointer && computed:
+			there = false
+		}
+		switch {
+		case group != "":
+			groups[group] = groups[group] || there
+		case !optional && !there:
+			return false
+		}
+	}
+	for _, there := range groups {
+		if !there {
+			return false
+		}
+	}
+	return true
+}
+
+// queryFieldTag returns the options of a query field that say which entities it
+// finds.
+func queryFieldTag(tag reflect.StructTag) (optional bool, group string, absent bool) {
+	for option := range strings.SplitSeq(tag.Get("ecs"), ",") {
+		name, value, _ := strings.Cut(option, ":")
+		switch strings.TrimSpace(name) {
+		case "optional":
+			optional, group = true, strings.TrimSpace(value)
+		case "absent":
+			absent = true
+		}
+	}
+	return optional, group, absent
+}
 
 // All yields every row.
 func (r Rows[Q]) All() iter.Seq[Q] { return QuerySeq[Q](r.world) }

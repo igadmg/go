@@ -68,6 +68,7 @@ func queryRow_Enemy_local_EnemyQuery(w ecs.WorldT, id ecs.Id) (row EnemyQuery, o
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Enemy_Type.Id)
 	if ecs.RegisterQueryPart(Enemy_Type.Id, querySource_Enemy_local_EnemyQuery) {
 		registered = true
 	}

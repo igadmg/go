@@ -239,6 +239,18 @@ func queryRow_Walker_local_Places(w ecs.WorldT, id ecs.Id) (row Places, ok bool)
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Base_Type.Id)
+	ecs.RegisterQueryEntity(Hand_Type.Id)
+	ecs.RegisterQueryEntity(Heir_Type.Id)
+	ecs.RegisterQueryEntity(Heir2_Type.Id)
+	ecs.RegisterQueryEntity(Kept_Type.Id)
+	ecs.RegisterQueryEntity(Loose_Type.Id)
+	ecs.RegisterQueryEntity(Middle_Type.Id)
+	ecs.RegisterQueryEntity(Soldier_Type.Id)
+	ecs.RegisterQueryEntity(Stone_Type.Id)
+	ecs.RegisterQueryEntity(Tank_Type.Id)
+	ecs.RegisterQueryEntity(Turret_Type.Id)
+	ecs.RegisterQueryEntity(Walker_Type.Id)
 	if ecs.RegisterQueryPart(Stone_Type.Id, querySource_Stone_local_Bare) {
 		registered = true
 	}

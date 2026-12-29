@@ -68,6 +68,7 @@ func queryRow_Player_local_PlayerQuery(w ecs.WorldT, id ecs.Id) (row PlayerQuery
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Player_Type.Id)
 	if ecs.RegisterQueryPart(Player_Type.Id, querySource_Player_local_PlayerQuery) {
 		registered = true
 	}

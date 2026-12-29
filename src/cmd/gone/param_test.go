@@ -6,7 +6,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -1099,4 +1101,128 @@ func TestFrame(t *testing.T) {
 }
 `,
 	}, "./...")
+}
+
+// D135: ecs.Rows finds the entities of a package that the one of the query
+// imports, and in a program built without the query phase it says so.
+func TestRowsOfImportedEntities(t *testing.T) {
+	const eng = `package eng
+
+import "ecs"
+
+type HP struct{ V int }
+
+type Unit entity { HP *HP }
+
+type Hero entity { Unit }
+
+type Rock entity { Mass *Mass }
+
+type Mass struct{ V int }
+
+type Eng world {
+	Unit
+	Hero
+	Rock
+}
+
+func New() (*Eng, ecs.WorldT) {
+	w := NewEng()
+	return w, w.EcsWorldId()
+}
+`
+	const game = `package main
+
+import (
+	"ecs"
+	"fmt"
+	"os"
+	"time"
+
+	"example.com/m/eng"
+)
+
+type Tree entity { HP *eng.HP }
+
+type HPQuery query { HP *eng.HP }
+
+type NoneQuery query { None *None }
+
+type None struct{ V int }
+
+func sum(rows ecs.Rows[HPQuery]) {
+	n := 0
+	for q := range rows.All() {
+		n += q.HP.V
+		if at, ok := rows.At(q.Id); !ok || at.HP != q.HP {
+			fmt.Println("At:", ok)
+		}
+	}
+	fmt.Println("sum", n)
+}
+
+func nothing(rows ecs.Rows[NoneQuery]) {
+	for range rows.All() {
+		fmt.Println("a row of None")
+	}
+}
+
+func main() {
+	w, id := eng.New()
+	defer w.Destroy()
+	unit := w.Unit.Make()
+	unit.HP.V = 1
+	w.Hero.Make().HP.V = 2
+	w.Rock.Make()
+	run := ecs.MakeWorldIn(id)
+	run.Tasks(nothing)
+	if len(os.Args) > 1 {
+		run.Tasks(sum)
+	}
+	run.Update(time.Millisecond)
+	unit.Ref().Defer()
+	run.Update(time.Millisecond)
+}
+`
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range map[string]string{
+		"go.mod":         "module example.com/m\n\ngo 1.27\n",
+		"eng/eng.gone":   eng,
+		"game/game.gone": game,
+	} {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(exe string, args ...string) (string, error) {
+		out, err := exec.Command(exe, args...).CombinedOutput()
+		return string(out), err
+	}
+
+	cmd := exec.Command(testGoCmd(), "build", "-o", "plain"+exeSuffix(), "./game")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	plain := filepath.Join(root, "plain"+exeSuffix())
+	if out, err := run(plain); err != nil || out != "" {
+		t.Errorf("go build, a query that finds nothing: %v\n%s", err, out)
+	}
+	const want = "main.sum asks for the rows of main.HPQuery, but the program was built without the global query phase, which finds them in example.com/m/eng.Hero, example.com/m/eng.Unit: build it with gone"
+	if out, err := run(plain, "sum"); err == nil || !strings.Contains(out, want) {
+		t.Errorf("go build: %v, no %q in\n%s", err, want, out)
+	}
+
+	full := filepath.Join(root, "full"+exeSuffix())
+	if err := newFreshDriver(t, root, tempDir(t)).build([]string{"-o", full, "./game"}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run(full, "sum"); err != nil || strings.TrimSpace(out) != "sum 3\nsum 2" {
+		t.Errorf("gone build: %v\n%s\nwant sum 3 and, without the unit, sum 2", err, out)
+	}
 }

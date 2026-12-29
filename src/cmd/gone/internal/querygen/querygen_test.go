@@ -528,3 +528,48 @@ func TestAbsentFieldOfOtherPackage(t *testing.T) {
 		t.Errorf("wrong query sources:\n%s", src)
 	}
 }
+
+// D135: an entity of an imported package cannot name the queries of the packages
+// above it, so they register it. A package names all its entities, also those
+// that no query finds.
+func TestImportedEntities(t *testing.T) {
+	root := newModule(t)
+	low := writePackage(t, root, "low", func(m *gonemeta.Package) {
+		hidden := m.Entities[0]
+		hidden.Name, hidden.LocalName, hidden.Storage = "m/low.unit", "unit", "unitStorage"
+		m.Entities = append(m.Entities, hidden)
+	})
+	bare := writePackage(t, root, "bare", func(m *gonemeta.Package) { m.Entities[0].Components, m.Queries, m.Worlds = nil, nil, nil })
+	top := writePackage(t, root, "top", nil, "m/plain")
+	writeSource(t, filepath.Join(root, "plain"), "plain.go", "package plain\n\nimport _ \"m/low\"\n")
+	if err := generate(root, root); err != nil {
+		t.Fatal(err)
+	}
+	src := generated(t, top)
+	for _, want := range []string{
+		`q0 "m/low"`,
+		"ecs.StorageFor(w, q0.LowEnt_Type.Id).(*q0.LowEntStorage)",
+		"q0.LowEnt{}.EcsLoad(id)",
+		"ecs.RegisterQueryPart(q0.LowEnt_Type.Id, querySource_q0_LowEnt_local_TopQuery)",
+		"ecs.RegisterQueryRow(q0.LowEnt_Type.Id, queryRow_q0_LowEnt_local_TopQuery)",
+		"ecs.RegisterQueryEntity(TopEnt_Type.Id)",
+	} {
+		if !strings.Contains(src, want) {
+			t.Errorf("top lacks %q", want)
+		}
+	}
+	for _, not := range []string{"q0.unit", "RegisterQueryEntity(q0."} {
+		if strings.Contains(src, not) {
+			t.Errorf("top has %q", not)
+		}
+	}
+	if t.Failed() {
+		t.Log(src)
+	}
+	if src := generated(t, low); strings.Contains(src, "m/top") || !strings.Contains(src, "ecs.RegisterQueryEntity(unit_Type.Id)") {
+		t.Errorf("low:\n%s", src)
+	}
+	if src := generated(t, bare); !strings.Contains(src, "ecs.RegisterQueryEntity(BareEnt_Type.Id)") {
+		t.Errorf("bare:\n%s", src)
+	}
+}

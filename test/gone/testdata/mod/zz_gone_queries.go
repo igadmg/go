@@ -570,10 +570,102 @@ func queryRow_Knob_q0_ThingQuery(w ecs.WorldT, id ecs.Id) (row q0.ThingQuery, ok
 	return
 }
 
+func querySource_q0_Gadget_local_LabelQuery(w ecs.WorldT, part ecs.Part, yield func(LabelQuery) bool) {
+	s, ok := ecs.StorageFor(w, q0.Gadget_Type.Id).(*q0.GadgetStorage)
+	if !ok {
+		return
+	}
+
+	for e := range s.EnumPart(part) {
+		if !(e.Label == nil) {
+			if !yield(LabelQuery{
+				Query: ecs.Query{Id: e.Id},
+				Label: &e.Label.Label,
+			}) {
+				return
+			}
+		}
+	}
+}
+
+func queryRow_q0_Gadget_local_LabelQuery(w ecs.WorldT, id ecs.Id) (row LabelQuery, ok bool) {
+	e, found := q0.Gadget{}.EcsLoad(id)
+	if !found {
+		return
+	}
+	yield := func(q LabelQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Label == nil) {
+		if !yield(LabelQuery{
+			Query: ecs.Query{Id: e.Id},
+			Label: &e.Label.Label,
+		}) {
+			return
+		}
+	}
+	return
+}
+
+func querySource_q0_Widget_local_LabelQuery(w ecs.WorldT, part ecs.Part, yield func(LabelQuery) bool) {
+	s, ok := ecs.StorageFor(w, q0.Widget_Type.Id).(*q0.WidgetStorage)
+	if !ok {
+		return
+	}
+
+	for e := range s.EnumPart(part) {
+		if !(e.Label == nil) {
+			if !yield(LabelQuery{
+				Query: ecs.Query{Id: e.Id},
+				Label: e.Label,
+			}) {
+				return
+			}
+		}
+	}
+}
+
+func queryRow_q0_Widget_local_LabelQuery(w ecs.WorldT, id ecs.Id) (row LabelQuery, ok bool) {
+	e, found := q0.Widget{}.EcsLoad(id)
+	if !found {
+		return
+	}
+	yield := func(q LabelQuery) bool {
+		row, ok = q, true
+		return false
+	}
+	if !(e.Label == nil) {
+		if !yield(LabelQuery{
+			Query: ecs.Query{Id: e.Id},
+			Label: e.Label,
+		}) {
+			return
+		}
+	}
+	return
+}
+
 // RegisterQueries registers every query source of this package. The global
 // query phase runs it once, after the main world is installed.
 func RegisterQueries() bool {
 	registered := false
+	ecs.RegisterQueryEntity(Alpha_Type.Id)
+	ecs.RegisterQueryEntity(Beta_Type.Id)
+	ecs.RegisterQueryEntity(Button_Type.Id)
+	ecs.RegisterQueryEntity(DeepScreen_Type.Id)
+	ecs.RegisterQueryEntity(DemoEntity_Type.Id)
+	ecs.RegisterQueryEntity(ImportedData_Type.Id)
+	ecs.RegisterQueryEntity(Knob_Type.Id)
+	ecs.RegisterQueryEntity(Linker_Type.Id)
+	ecs.RegisterQueryEntity(Overlay_Type.Id)
+	ecs.RegisterQueryEntity(PairEntity_Type.Id)
+	ecs.RegisterQueryEntity(PlainScreen_Type.Id)
+	ecs.RegisterQueryEntity(ShadowEntity_Type.Id)
+	ecs.RegisterQueryEntity(Squaddie_Type.Id)
+	ecs.RegisterQueryEntity(SubScreen_Type.Id)
+	ecs.RegisterQueryEntity(TempEntity_Type.Id)
+	ecs.RegisterQueryEntity(Watcher_Type.Id)
 	if ecs.RegisterQueryPart(DemoEntity_Type.Id, querySource_DemoEntity_local_DemoQuery) {
 		registered = true
 	}
@@ -614,6 +706,14 @@ func RegisterQueries() bool {
 		registered = true
 	}
 	ecs.RegisterQueryRow(Knob_Type.Id, queryRow_Knob_q0_ThingQuery)
+	if ecs.RegisterQueryPart(q0.Gadget_Type.Id, querySource_q0_Gadget_local_LabelQuery) {
+		registered = true
+	}
+	ecs.RegisterQueryRow(q0.Gadget_Type.Id, queryRow_q0_Gadget_local_LabelQuery)
+	if ecs.RegisterQueryPart(q0.Widget_Type.Id, querySource_q0_Widget_local_LabelQuery) {
+		registered = true
+	}
+	ecs.RegisterQueryRow(q0.Widget_Type.Id, queryRow_q0_Widget_local_LabelQuery)
 
 	return registered
 }

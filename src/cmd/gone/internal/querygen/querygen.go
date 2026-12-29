@@ -201,16 +201,24 @@ func (mod *module) generate(root, out string) error {
 // that walks ecs.QuerySeq. Without them the entities of such a package were
 // invisible to the query owner: mengine drew none of the draw calls of a
 // game whose entities have their own storages.
+//
+// An entity of a package that the one of the query imports cannot be registered
+// by its owner, so the package of the query does it (D135).
+//
+// RegisterQueries also names the entities of the package: ecs.Rows tells by them
+// a program built without this phase from one that has no rows.
 func generateRegistrations(body *strings.Builder, imports map[string]string, f *gonemeta.Package, mod *module) {
 	type source struct {
-		name    string
-		rowName string
-		qname   string
-		alias   string
-		pkgPath string
-		entity  gonemeta.Entity
-		query   gonemeta.Query
-		row     gonemeta.Row
+		name      string
+		rowName   string
+		qname     string
+		alias     string
+		pkgPath   string
+		entity    gonemeta.Entity
+		owner     string // the alias of the package of an imported entity
+		ownerPath string
+		query     gonemeta.Query
+		row       gonemeta.Row
 	}
 
 	before := map[string]bool{} // the imports of the world query methods
@@ -262,7 +270,42 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		}
 	}
 
-	if len(sources) == 0 {
+	for _, owner := range mod.files {
+		if !mod.reaches(f, owner) {
+			continue
+		}
+		for _, q := range f.Queries {
+			for _, ent := range owner.Entities {
+				if !token.IsExported(ent.LocalName) {
+					continue
+				}
+				row, ok, problem := gonemeta.Match(ent, q, f.Package)
+				if problem != nil {
+					mod.warnf("%s: skipping query %s.%s for %s: %v", f.Dir, q.Package, q.Name, ent.Name, problem)
+				}
+				if !ok {
+					continue
+				}
+				alias, ok := imports[owner.Package]
+				if !ok {
+					alias = "q" + strconv.Itoa(len(imports))
+					imports[owner.Package] = alias
+				}
+				sources = append(sources, source{
+					name:      querySourceName("querySource_"+alias+"_", ent, q, ""),
+					rowName:   querySourceName("queryRow_"+alias+"_", ent, q, ""),
+					qname:     q.Name,
+					entity:    ent,
+					owner:     alias,
+					ownerPath: owner.Package,
+					query:     q,
+					row:       row,
+				})
+			}
+		}
+	}
+
+	if len(sources) == 0 && len(f.Entities) == 0 {
 		return
 	}
 
@@ -278,12 +321,19 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 		if s.alias != "" {
 			imports[s.pkgPath] = s.alias
 		}
+		if s.owner != "" {
+			imports[s.ownerPath] = s.owner
+		}
 	}
 	imports["ecs"] = ""
 
 	for _, s := range sources {
+		owner := ""
+		if s.owner != "" {
+			owner = s.owner + "."
+		}
 		fmt.Fprintf(body, "func %s(w ecs.WorldT, part ecs.Part, yield func(%s) bool) {\n", s.name, s.qname)
-		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
+		fmt.Fprintf(body, "\ts, ok := ecs.StorageFor(w, %s%s_Type.Id).(*%s%s)\n", owner, s.entity.LocalName, owner, s.entity.Storage)
 		body.WriteString("\tif !ok {\n\t\treturn\n\t}\n\n")
 		body.WriteString("\tfor e := range s.EnumPart(part) {\n")
 
@@ -292,9 +342,13 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 
 		// The row of one entity, for ecs.Rows.At (D118).
 		fmt.Fprintf(body, "func %s(w ecs.WorldT, id ecs.Id) (row %s, ok bool) {\n", s.rowName, s.qname)
-		fmt.Fprintf(body, "\ts, found := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
-		body.WriteString("\tif !found {\n\t\treturn\n\t}\n")
-		body.WriteString("\te, found := s.load(id)\n\tif !found {\n\t\treturn\n\t}\n")
+		if owner == "" {
+			fmt.Fprintf(body, "\ts, found := ecs.StorageFor(w, %s_Type.Id).(*%s)\n", s.entity.LocalName, s.entity.Storage)
+			body.WriteString("\tif !found {\n\t\treturn\n\t}\n")
+			body.WriteString("\te, found := s.load(id)\n\tif !found {\n\t\treturn\n\t}\n")
+		} else { // load is not exported; the id says the world
+			fmt.Fprintf(body, "\te, found := %s%s{}.EcsLoad(id)\n\tif !found {\n\t\treturn\n\t}\n", owner, s.entity.LocalName)
+		}
 		fmt.Fprintf(body, "\tyield := func(q %s) bool {\n\t\trow, ok = q, true\n\t\treturn false\n\t}\n", s.qname)
 		s.row.Write(body, "\t", s.query, s.qname, "ecs")
 		body.WriteString("\treturn\n}\n\n")
@@ -303,9 +357,16 @@ func generateRegistrations(body *strings.Builder, imports map[string]string, f *
 	body.WriteString("// RegisterQueries registers every query source of this package. The global\n")
 	body.WriteString("// query phase runs it once, after the main world is installed.\n")
 	body.WriteString("func RegisterQueries() bool {\n\tregistered := false\n")
+	for _, ent := range f.Entities {
+		fmt.Fprintf(body, "\tecs.RegisterQueryEntity(%s_Type.Id)\n", ent.LocalName)
+	}
 	for _, s := range sources {
-		fmt.Fprintf(body, "\tif ecs.RegisterQueryPart(%s_Type.Id, %s) {\n\t\tregistered = true\n\t}\n", s.entity.LocalName, s.name)
-		fmt.Fprintf(body, "\tecs.RegisterQueryRow(%s_Type.Id, %s)\n", s.entity.LocalName, s.rowName)
+		typ := s.entity.LocalName + "_Type.Id"
+		if s.owner != "" {
+			typ = s.owner + "." + typ
+		}
+		fmt.Fprintf(body, "\tif ecs.RegisterQueryPart(%s, %s) {\n\t\tregistered = true\n\t}\n", typ, s.name)
+		fmt.Fprintf(body, "\tecs.RegisterQueryRow(%s, %s)\n", typ, s.rowName)
 	}
 	body.WriteString("\n\treturn registered\n}\n\n")
 	body.WriteString("func init() {\n\tecs.RegisterQueryPackage(RegisterQueries)\n}\n")
@@ -564,6 +625,13 @@ func (m *module) visible(q gonemeta.Query, f *gonemeta.Package) bool {
 		}
 	}
 	return !m.dependsOn(q.Package, f.Package, false)
+}
+
+// reaches reports whether the package f registers the entities of owner for its
+// own queries: f imports owner, directly or not, so owner cannot name them.
+func (m *module) reaches(f, owner *gonemeta.Package) bool {
+	return f != owner && m.names[owner.Package] != "main" && m.dependsOn(f.Package, owner.Package, false) &&
+		internalVisible(owner.Package, m.paths[f.Package])
 }
 
 // use records that a generated file of f imports the package of q. It
