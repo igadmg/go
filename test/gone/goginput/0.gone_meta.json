@@ -112,6 +112,29 @@
           ]
         }
       ]
+    },
+    {
+      "name": "gone.test/goginput.SpecialChild",
+      "local": "SpecialChild",
+      "storage": "SpecialChildStorage",
+      "components": [
+        {
+          "field": "Input",
+          "key": "gone.test/goginput.ChildInput",
+          "type": "*ChildInput",
+          "supers": [
+            {
+              "key": "gone.test/goginput.InputSchemeComponent",
+              "path": ".InputSchemeComponent"
+            }
+          ]
+        },
+        {
+          "field": "Owner",
+          "key": "gone.test/goginput.ChildOwner",
+          "type": "*ChildOwner"
+        }
+      ]
     }
   ],
   "queries": null,

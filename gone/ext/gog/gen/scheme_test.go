@@ -284,10 +284,10 @@ type Lists struct {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().SelectInputScheme(name)\n",
-		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().DisableInputScheme()\n",
+		"for _, c := range s.Lists.Refs {\n\t\tif e, ok := ecs.Interface[interface{ SelectInputScheme(name string) }](c.Id); ok && c.IsValid() {\n\t\t\te.SelectInputScheme(name)\n",
+		"for _, c := range s.Lists.Refs {\n\t\tif e, ok := ecs.Interface[interface{ DisableInputScheme() }](c.Id); ok && c.IsValid() {\n\t\t\te.DisableInputScheme()\n",
 		"for _, c := range s.Lists.Pointers {\n\t\tif c != nil {\n\t\t\tc.EnableInputScheme()\n",
-		"if c := s.Lists.Child; c.IsValid() {\n\t\tc.Get().SelectInputScheme(name)\n",
+		"if e, ok := ecs.Interface[interface{ SelectInputScheme(name string) }](s.Lists.Child.Id); ok && s.Lists.Child.IsValid() {\n\t\te.SelectInputScheme(name)\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
@@ -297,5 +297,24 @@ type Lists struct {
 		if strings.Contains(out, "s.Lists."+ref) {
 			t.Errorf("the cascade goes into the reference %s:\n%s", ref, out)
 		}
+	}
+}
+
+// The method that the user wrote for a child may return something: the
+// interface that finds it has the same results, else it would not be called.
+func TestInputCascadeUserMethod(t *testing.T) {
+	item := "{ default: { KeyInputEntity: { key: [ rl.A ] } } }"
+	on := func(entity, src string) string { return strings.Replace(src, "(s Screen)", "(s "+entity+")", 1) }
+	src := screenSrc(handler("InputA", "", "{ a: "+item+" }")) +
+		ecsEntity("Kid", "\tInput *ScreenInput") + on("Kid", handler("InputB", "", "{ b: "+item+" }")) + `
+func (k Kid) SelectInputScheme(name string) (bool, error) { return true, nil }
+type Kids struct { One ecs.Ref[Kid] }
+` + ecsEntity("Panel", "\tInput *ScreenInput\n\tKids *Kids") + on("Panel", handler("InputC", "", "{ c: "+item+" }"))
+	out, err := runInput(t, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "ecs.Interface[interface {\n\t\tSelectInputScheme(name string) (bool, error)\n\t}](s.Kids.One.Id)"; !strings.Contains(out, want) {
+		t.Errorf("no %q in\n%s", want, out)
 	}
 }

@@ -59,6 +59,10 @@
     "gone.test/goginput.ScreenInput": {
       "version": 2,
       "hash": "2:dbcc9ec4ab72298174607d59fc8703f5"
+    },
+    "gone.test/goginput.SpecialChild": {
+      "version": 1,
+      "hash": "2:d76963b001e48ea68c2a3e3fe7698545"
     }
   }
 }

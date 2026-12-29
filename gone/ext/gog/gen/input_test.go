@@ -195,11 +195,11 @@ func TestAdditionalInputController(t *testing.T) {
 		t.Fatal(err)
 	}
 	var b strings.Builder
-	h.write(&b, "SelectInputScheme")
+	h.write(nil, &b, "SelectInputScheme")
 	if b.Len() != 0 {
 		t.Fatalf("Select on a controller:\n%s", b.String())
 	}
-	h.write(&b, "EnableInputScheme")
+	h.write(nil, &b, "EnableInputScheme")
 	if want := "\tfor c := range s.AdditionalInputEntites() {\n\t\tc.EnableInputScheme()\n\t}\n"; b.String() != want {
 		t.Fatalf("Enable =\n%s\nwant\n%s", b.String(), want)
 	}
@@ -214,7 +214,7 @@ func TestAdditionalInputAbsent(t *testing.T) {
 		t.Fatalf("h = %v, err = %v", h, err)
 	}
 	var b strings.Builder
-	h.write(&b, "EnableInputScheme")
+	h.write(nil, &b, "EnableInputScheme")
 	if b.Len() != 0 {
 		t.Fatal("a nil hook wrote code")
 	}

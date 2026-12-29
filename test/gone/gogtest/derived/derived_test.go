@@ -78,3 +78,36 @@ func TestOverrideOfImportedBasePassesOnce(t *testing.T) {
 		t.Errorf("disposed: base part %d, own part %d times; want 1, 1", gfx.ViewDisposed, OwnDisposed)
 	}
 }
+
+// Prepare of a component reaches the Prepare of a derived entity through an
+// owned ref to its base, as Dispose does (D144).
+func TestPrepareThroughBaseRef(t *testing.T) {
+	w := NewDerivedWorld()
+	defer w.Destroy()
+
+	top, inList := w.DecoratedMark.Make(), w.DecoratedMark.Make()
+	e := w.Shelf.Make()
+	e.Shelf.Top = top.MarkEntity.Ref()
+	e.Shelf.Marks = []ecs.Ref[gfx.MarkEntity]{inList.MarkEntity.Ref(), {}}
+	e.Prepare()
+	if top.Decor.N != 1 || inList.Decor.N != 1 {
+		t.Errorf("prepared: single %d, in a list %d times; want 1, 1", top.Decor.N, inList.Decor.N)
+	}
+
+	// The id of an entity that is not a MarkEntity makes an invalid ref.
+	other := NewSubScreen(&w.SubScreen)
+	gfx.ViewPrepared = 0
+	e.Shelf.Top = ecs.MakeRef[gfx.MarkEntity](other.Id)
+	e.Prepare()
+	if gfx.ViewPrepared != 0 {
+		t.Error("an invalid ref prepared the entity of another type")
+	}
+	e.Shelf.Top = ecs.Ref[gfx.MarkEntity]{}
+
+	// A freed entity is not prepared.
+	inList.Free()
+	e.Prepare()
+	if inList.Decor.N > 1 {
+		t.Error("a freed entity was prepared")
+	}
+}

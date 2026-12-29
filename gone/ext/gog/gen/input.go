@@ -845,7 +845,7 @@ func generateInput(p *printer, b *strings.Builder, e *entity, spec *inputSpec, s
 		}
 		fmt.Fprintf(b, "\nfunc (s %s) %s(%s) {\n\ts.%s.%s(%s)\n", e.name, method, param, field, method, arg)
 		writeInputCascade(g, b, e, method)
-		extra.write(b, method)
+		extra.write(g, b, method)
 		b.WriteString("}\n")
 	}
 
@@ -1344,22 +1344,39 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 			if method == "SelectInputScheme" {
 				arg = "(name)"
 			}
-			if list {
-				call, valid := "c.", "c != nil"
-				if ref {
-					call, valid = "c.Get().", "c.IsValid()"
-				}
-				fmt.Fprintf(b, "\tfor _, c := range s.%s.%s {\n\t\tif %s {\n\t\t\t%s%s%s\n\t\t}\n\t}\n", f.name, sf.Name(), valid, call, method, arg)
-				continue
-			}
 			// The child may not be there: not made yet, or released.
-			if ref {
-				fmt.Fprintf(b, "\tif c := s.%s.%s; c.IsValid() {\n\t\tc.Get().%s%s\n\t}\n", f.name, sf.Name(), method, arg)
-			} else {
+			switch {
+			case list && ref:
+				fmt.Fprintf(b, "\tfor _, c := range s.%s.%s {\n%s\t}\n", f.name, sf.Name(), g.refInputCall("\t\t", "c", target, method))
+			case list:
+				fmt.Fprintf(b, "\tfor _, c := range s.%s.%s {\n\t\tif c != nil {\n\t\t\tc.%s%s\n\t\t}\n\t}\n", f.name, sf.Name(), method, arg)
+			case ref:
+				b.WriteString(g.refInputCall("\t", "s."+f.name+"."+sf.Name(), target, method))
+			default:
 				fmt.Fprintf(b, "\tif c := s.%s.%s; c != nil {\n\t\tc.%s%s\n\t}\n", f.name, sf.Name(), method, arg)
 			}
 		}
 	}
+}
+
+// refInputCall calls an input method of the entity that ref, an ecs.Ref[target],
+// refers to, if it is there. The method is that of the entity itself, also if
+// target is a base of it: the scheme of the base has no triggers of the derived
+// entity (D144).
+func (g *inputGen) refInputCall(indent, ref string, target *types.Named, method string) string {
+	params, arg := "()", "()"
+	if method == "SelectInputScheme" {
+		params, arg = "(name string)", "(name)"
+	}
+	// A method the user wrote may return something.
+	if fn := methodOf(target, method); fn != nil {
+		if res := fn.Type().(*types.Signature).Results(); res.Len() != 0 {
+			sig := types.NewSignatureType(nil, nil, nil, nil, res, false)
+			params += strings.TrimPrefix(g.p.TypeString(sig), "func()")
+		}
+	}
+	return fmt.Sprintf("%[1]sif e, ok := %[2]s.Interface[interface{ %[3]s%[4]s }](%[5]s.Id); ok && %[5]s.IsValid() {\n%[1]s\te.%[3]s%[6]s\n%[1]s}\n",
+		indent, g.qEcs(), method, params, ref, arg)
 }
 
 // additionalInputHook is the method an entity declares to add input children
@@ -1369,7 +1386,7 @@ const additionalInputHook = "AdditionalInputEntites"
 // additionalInput is an entity's AdditionalInputEntites hook: the generated
 // Select/Enable/DisableInputScheme pass the same call to each value it yields.
 type additionalInput struct {
-	ref     bool            // the hook yields ecs.Ref[T]: skip invalid refs, call T
+	target  *types.Named    // T, if the hook yields ecs.Ref[T]: skip invalid refs
 	methods map[string]bool // the input methods the yielded value has
 }
 
@@ -1408,7 +1425,7 @@ func (g *inputGen) additionalInput() (*additionalInput, error) {
 		if !g.hasInput(target) {
 			return nil, bad("yields ecs.Ref[%s], which has no input scheme", target.Obj().Name())
 		}
-		h.ref = true
+		h.target = target
 		for _, m := range inputMethods {
 			h.methods[m] = true
 		}
@@ -1430,7 +1447,7 @@ func (g *inputGen) additionalInput() (*additionalInput, error) {
 var inputMethods = []string{"SelectInputScheme", "EnableInputScheme", "DisableInputScheme"}
 
 // write emits the loop over the hook for one of the input methods.
-func (h *additionalInput) write(b *strings.Builder, method string) {
+func (h *additionalInput) write(g *inputGen, b *strings.Builder, method string) {
 	if h == nil || !h.methods[method] {
 		return
 	}
@@ -1439,8 +1456,8 @@ func (h *additionalInput) write(b *strings.Builder, method string) {
 		arg = "(name)"
 	}
 	fmt.Fprintf(b, "\tfor c := range s.%s() {\n", additionalInputHook)
-	if h.ref {
-		fmt.Fprintf(b, "\t\tif c.IsValid() {\n\t\t\tc.Get().%s%s\n\t\t}\n", method, arg)
+	if h.target != nil {
+		b.WriteString(g.refInputCall("\t\t", "c", h.target, method))
 	} else {
 		fmt.Fprintf(b, "\t\tc.%s%s\n", method, arg)
 	}

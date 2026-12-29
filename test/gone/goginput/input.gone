@@ -259,6 +259,27 @@ var canDrop = true
 
 func (s Child) CanDrop() bool { return canDrop }
 
+// SpecialChild is a Child with one more trigger. A panel refers to it as to a
+// Child and still selects its own scheme (D144).
+type SpecialChild entity {
+	Child
+}
+
+/*
+	gog:"input: {
+			special: {
+				desktop: {
+					KeyInputEntity: {
+						key: [ rl.KeyEscape ],
+					}
+				},
+				laptop: desktop,
+				default: desktop
+			}
+		}"
+*/
+func (s SpecialChild) InputSpecial() {}
+
 type PanelChildren struct {
 	list []ecs.Ref[Child] `ecs:"a, reference"`
 

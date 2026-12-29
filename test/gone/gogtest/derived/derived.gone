@@ -71,9 +71,35 @@ type SubScreen entity {
 	View *SubView `ecs:"virtual"`
 }
 
+// DecoratedMark derives from an entity of gfx and has a component of its own
+// to prepare.
+type DecorComponent struct {
+	N int
+}
+
+func (d *DecorComponent) Prepare() { d.N++ }
+
+type DecoratedMark entity {
+	gfx.MarkEntity
+	Decor *DecorComponent
+}
+
+// ShelfComponent owns marks and does not know what they are: its Prepare calls
+// that of the entity itself.
+type ShelfComponent struct {
+	Top   ecs.Ref[gfx.MarkEntity]
+	Marks []ecs.Ref[gfx.MarkEntity]
+}
+
+type Shelf entity {
+	Shelf *ShelfComponent
+}
+
 type DerivedWorld world {
 	LabelSprite
 	Screen
 	Titled
 	SubScreen
+	DecoratedMark
+	Shelf
 }

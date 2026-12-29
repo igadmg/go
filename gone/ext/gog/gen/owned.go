@@ -162,9 +162,12 @@ func (o ownedRef) disposeStmt(r string) string {
 	return r + ".Dispose()"
 }
 
-// prepareStmt calls Prepare of the entity r refers to, if it has one.
-func (o ownedRef) prepareStmt(r string) string {
-	return fmt.Sprintf("if x, ok := %s.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {\n\t\t\tp.Prepare()\n\t\t}\n\t}\n", r)
+// prepareStmt calls Prepare of the entity r refers to, if it has one. The
+// method is that of the entity itself, also if r is a ref to a base of it, as
+// in Dispose (D144). ecs.Interface does not know the type of r: a ref that holds
+// the id of an entity of another type is invalid, and nothing is prepared.
+func (o ownedRef) prepareStmt(p *printer, r string) string {
+	return fmt.Sprintf("if p, ok := %s[interface{ Prepare() }](%s.Id); ok && %s.IsValid() {\n\t\tp.Prepare()\n\t}\n", o.ecsName(p, "Interface"), r, r)
 }
 
 // generateEntityOwnership emits GogAllocate for a concrete entity: gogen-gog's

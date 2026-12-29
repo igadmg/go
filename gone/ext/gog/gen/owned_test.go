@@ -70,7 +70,7 @@ type Sprite struct {
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
 		// releases what it owns, not the reference.
 		"\te.Call = e.Call.Dispose()\n",
-		"if x, ok := e.Call.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
+		"if p, ok := ecs.Interface[interface{ Prepare() }](e.Call.Id); ok && e.Call.IsValid() {\n\t\tp.Prepare()\n\t}\n",
 		// The unit allocates owned entities in Construct, initializes them in Init.
 		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\te.Sprite.InitPersistent(rs, call_x)\n}",

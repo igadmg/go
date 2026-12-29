@@ -150,6 +150,48 @@ func TestInputCascadeSkipsReference(t *testing.T) {
 	}
 }
 
+// A child that a panel knows by its base gets its own scheme, not that of the
+// base: a single ref, a list and the hook (D144).
+func TestInputCascadeThroughBaseRef(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	panel := PanelStorageInOrCreate(testWorld).Make()
+	children := map[string]SpecialChild{}
+	for _, name := range []string{"single", "list", "hook"} {
+		children[name] = SpecialChildStorageInOrCreate(testWorld).Make()
+	}
+	panel.Children.Spare = children["single"].Child.Ref()
+	panel.Children.Owned = []ecs.Ref[Child]{children["list"].Child.Ref()}
+	panel.Children.list = []ecs.Ref[Child]{children["hook"].Child.Ref()}
+
+	panel.SelectInputScheme("desktop")
+	for name, c := range children {
+		scheme, ok := c.Input.Scheme().(*SpecialChildInputScheme_Desktop)
+		if !ok {
+			t.Errorf("%s: scheme = %T, want that of SpecialChild", name, c.Input.Scheme())
+			continue
+		}
+		if !scheme.D.IsValid() || !scheme.Special.IsValid() {
+			t.Errorf("%s: triggers: of the base %v, own %v; want both", name, scheme.D.IsValid(), scheme.Special.IsValid())
+		}
+		panel.DisableInputScheme()
+		if scheme.Special.IsValid() {
+			t.Errorf("%s: DisableInputScheme did not reach the child", name)
+		}
+		panel.EnableInputScheme()
+		if !scheme.Special.IsValid() {
+			t.Errorf("%s: EnableInputScheme did not reach the child", name)
+		}
+	}
+
+	// The id of an entity that is not a Child makes an invalid ref.
+	other := PanelStorageInOrCreate(testWorld).Make()
+	panel.Children.Spare = ecs.MakeRef[Child](other.Id)
+	panel.SelectInputScheme("desktop")
+	if s := other.Input.Scheme(); s != nil {
+		t.Errorf("an invalid ref selected the scheme %T of an entity of another type", s)
+	}
+}
+
 // A hook value with only some of the input methods gets only those.
 func TestAdditionalInputEntitesController(t *testing.T) {
 	testWorld = ecs.RegisterWorld("gone.test/goginput")

@@ -42,7 +42,7 @@ type C struct {
 `+ecsEntity("Leaf", ""))
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n\tif e.View != nil {\n\t\tif x, ok := e.View.M.Mark.Load(); ok {",
+		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n\tif e.View != nil {\n\t\tif p, ok := ecs.Interface[interface{ Prepare() }](e.View.M.Mark.Id); ok && e.View.M.Mark.IsValid() {",
 		"func (e Sub) DisposePersistent() {\n\tif e.View != nil {\n\t\te.View.M.Mark = e.View.M.Mark.Dispose()\n\t}\n}",
 		// M's owned Mark sleeps first (D89), then its persistent part goes.
 		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DisposePersistent()\n}",

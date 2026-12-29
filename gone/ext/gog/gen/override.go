@@ -127,7 +127,7 @@ func ownPart(p *printer, infos map[*types.Named]*componentInfo, where, access st
 			}
 			g := *f
 			g.name = path + "." + f.name
-			if s, ok := ownedRefPrepare(&g); ok {
+			if s, ok := ownedRefPrepare(p, &g); ok {
 				b.WriteString(s)
 				continue
 			}

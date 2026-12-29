@@ -318,15 +318,15 @@ func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos 
 }
 
 // ownedRefPrepare prepares the entities f owns.
-func ownedRefPrepare(f *field) (string, bool) {
+func ownedRefPrepare(p *printer, f *field) (string, bool) {
 	o, ok := ownedRefOf(f)
 	if !ok {
 		return "", false
 	}
 	if o.slice {
-		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t%s\t}\n", f.name, o.prepareStmt("r")), true
+		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t%s\t}\n", f.name, o.prepareStmt(p, "r")), true
 	}
-	return "\t" + o.prepareStmt("e."+f.name), true
+	return "\t" + o.prepareStmt(p, "e."+f.name), true
 }
 
 // ownedRefDispose releases the entities f owns and clears the field.
@@ -397,7 +397,7 @@ func generateComponentConstruct(p *printer, b *strings.Builder, ci *componentInf
 func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	var gen strings.Builder
 	for _, f := range ci.fields {
-		if s, ok := ownedRefPrepare(f); ok {
+		if s, ok := ownedRefPrepare(p, f); ok {
 			gen.WriteString(s)
 			continue
 		}
