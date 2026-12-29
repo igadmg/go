@@ -229,6 +229,78 @@ func writes(q Q, r *Row) *Vel {
 	return q.Vel // cannot use as a value
 }
 
+// An accessor is on the line of the field it reads, as the generator puts it.
+type Bag struct {
+	List []*Other ` + "`ecs:\"a\"`" + `; Tab map[string]int ` + "`ecs:\"a: Table\"`" + `; sub *Other ` + "`ecs:\"a\"`" + `; Own []int ` + "`ecs:\"a\"`" + `; Off []int ` + "`ecs:\"a_\"`" + ` }; func (q BagQ) List() []*Other { return q.Bag.List }; func (q BagQ) GetList(i int) *Other { return q.Bag.List[i] }; func (q BagQ) Table() map[string]int { return q.Bag.Tab }; func (q BagQ) Sub() *Other { return q.Bag.sub }; func (e BagTile) List() []*Other { return e.Bag.List }; func (q BagRW) List() []*Other { return q.Bag.List }; func (q BagOff) List() []*Other { return q.Two.List }; func (q BagQ) Off() []int { return nil }
+
+type Two struct{ Bag }
+
+type BagQ struct {
+	ecs.Query
+	Bag *Bag ` + "`ecs:\"read\"`" + `
+}
+
+func (q BagQ) Own() []int { return append([]int(nil), q.Bag.Own...) }
+
+type BagTile struct {
+	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
+	ecs.Archetype
+	Bag Bag
+}
+
+type BagHeir struct {
+	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
+	BagTile
+}
+
+type BagRow struct{ BagQ }
+
+type BagRW struct {
+	ecs.Query
+	Bag *Bag
+}
+
+// List is the one of Two.
+type BagOff struct {
+	ecs.Query
+	Bag *Bag ` + "`ecs:\"read, a_\"`" + `
+	Two *Two
+}
+
+func readsBag(q BagQ, w BagRW, o BagOff, e BagTile) []*Other {
+	w.List()[0].M = q.List()[0].M + len(q.List()) + q.Table()["a"]
+	w.List()[0] = q.GetList(0)
+	o.List()[0] = nil
+	q.Own()[0] = 1
+	q.Off()[0] = 1
+	l := q.List()
+	l[0] = nil
+	f := q.List
+	f()[0] = nil
+	for _, o := range q.List() {
+		o.Touch()
+	}
+	q.Sub().Touch()
+	copy(w.List(), q.List())
+	return e.List()
+}
+
+func writesBag(q BagQ, r BagRow, e BagTile, h *BagHeir) {
+	q.List()[0] = nil // cannot assign through q.List(): query BagQ only reads Bag
+	q.List()[0].M = 1 // cannot assign
+	q.GetList(0).M++ // cannot assign through q.GetList(0): query BagQ
+	(q.List)()[0] = nil // cannot assign
+	(q.List())[0] = nil // cannot assign
+	q.Table()["a"] = 1 // cannot assign through q.Table()
+	q.Sub().M = 1 // cannot assign through q.Sub()
+	use(&q.List()[0]) // cannot take an address
+	copy(q.List(), q.Bag.List) // cannot copy
+	clear(q.Table()) // cannot clear
+	r.List()[0] = nil // cannot assign through r.List(): query BagQ only reads Bag
+	e.List()[0] = nil // cannot assign through e.List(): entity BagTile computes Bag
+	h.List()[0] = nil // cannot assign through h.List(): entity BagTile computes Bag
+}
+
 func generated(q Q) []any {
 	return []any{q.Vel}
 }

@@ -269,6 +269,20 @@ func asFieldsOf(comps *components, key, base string) []asField {
 	return out
 }
 
+// AccessorName returns the name of the method that reads a component field with
+// the struct tag tag, or "" if it has no accessors. Those of a slice or an
+// ecs.Ref have other names made of it (asMethods).
+func AccessorName(field, tag string) string {
+	flags, name := parseFieldTag(strconv.Quote(tag))
+	switch {
+	case flags&flagA == 0:
+		return ""
+	case name != "":
+		return name
+	}
+	return upperCamel(field)
+}
+
 // classifyAsField decides which methods the field gets. Behind an alias it
 // takes the slice or ref only if the element type is spelled the same in the
 // field's file, where the accessors are placed. Like the shared Id classifier

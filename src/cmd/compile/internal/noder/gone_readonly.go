@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"cmd/compile/internal/gone"
+	ecsgen "cmd/compile/internal/gone/gen/ecs"
 	"cmd/compile/internal/syntax"
 	"cmd/compile/internal/types2"
 )
@@ -31,6 +32,9 @@ import (
 // whenever it hands out the entity (D131). A write to it would be lost, so it
 // is checked in the same way.
 //
+// A generated accessor (ecs:"a", D38) that hands out a field of the component is
+// the same as that field: q.Items()[0] = 1 is q.Inv.Items[0] = 1 (D134).
+//
 // A slice, a map or a pointer read out of the component is a value like any
 // other in Go, and what is done with a copy of it is not followed.
 
@@ -42,6 +46,7 @@ type readUse struct {
 	field  string
 	value  bool // a copy of the component, not a pointer tagged ecs:"read"
 	entity bool // a computed field of an entity
+	call   bool // reached by calling an accessor
 }
 
 // why says what makes the field read-only.
@@ -61,10 +66,17 @@ func (u readUse) why() string {
 func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax.Decl, sink gone.Sink) {
 	// Nearly every package has none, and finding that out takes no walk.
 	uses := make(map[*syntax.SelectorExpr]readUse)
-	kinds := make(map[*types2.Struct]rowKind)
+	rows := readRows{make(map[*types2.Struct]rowKind), make(map[*types2.Func]*readUse)}
 	for x, sel := range info.Selections {
-		if u, ok := readField(sel, kinds); ok {
-			uses[x] = u
+		var u *readUse
+		switch sel.Kind() {
+		case types2.FieldVal:
+			u = rows.field(sel)
+		case types2.MethodVal:
+			u = rows.accessor(sel.Obj().(*types2.Func))
+		}
+		if u != nil {
+			uses[x] = *u
 		}
 	}
 	if len(uses) == 0 {
@@ -86,12 +98,18 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 			}
 			if x, ok := n.(*syntax.SelectorExpr); ok {
 				if u, ok := uses[x]; ok {
-					if what := readViolation(info, x, stack, u.value); what != "" {
+					what, expr := "", syntax.Expr(x)
+					if !u.call {
+						what = readViolation(info, x, stack, u.value)
+					} else if call, outer := callOf(x, stack); call != nil {
+						what, expr = readViolation(info, call, outer, true), call
+					}
+					if what != "" {
 						hint := ""
 						if strings.HasPrefix(what, callsMethod) {
 							hint = "; a method that changes nothing can have a value receiver"
 						}
-						sink.Errorf(x.Pos(), "%s %s: %s%s", what, syntax.String(x), u.why(), hint)
+						sink.Errorf(x.Pos(), "%s %s: %s%s", what, syntax.String(expr), u.why(), hint)
 					}
 				}
 			}
@@ -101,46 +119,198 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 	}
 }
 
-// readField reports whether sel selects a field that a query or an entity holds
-// by value, or that a query tags ecs:"read". It keeps in kinds what the structs
-// are.
-func readField(sel *types2.Selection, kinds map[*types2.Struct]rowKind) (readUse, bool) {
-	if sel.Kind() != types2.FieldVal {
-		return readUse{}, false
+// callOf returns the call of the method x and the parents of the call, or nil
+// if the method is not called there. The parents of x are on stack.
+func callOf(x *syntax.SelectorExpr, stack []syntax.Node) (*syntax.CallExpr, []syntax.Node) {
+	var fun syntax.Node = x
+	for i := len(stack) - 1; i >= 0; i-- {
+		switch p := stack[i].(type) {
+		case *syntax.ParenExpr:
+			fun = p
+			continue
+		case *syntax.CallExpr:
+			if p.Fun == fun {
+				return p, stack[:i]
+			}
+		}
+		break
 	}
+	return nil, nil
+}
+
+// readRows finds the read-only fields of queries and entities, and remembers
+// what it has looked at.
+type readRows struct {
+	kinds   map[*types2.Struct]rowKind
+	methods map[*types2.Func]*readUse // nil: not an accessor of a read-only field
+}
+
+func (r readRows) kind(st *types2.Struct) rowKind {
+	kind, seen := r.kinds[st]
+	if !seen {
+		kind = rowKindOf(st)
+		r.kinds[st] = kind
+	}
+	return kind
+}
+
+// readOnly returns what field i of st, the struct of the type t, is if it is
+// read-only: a field that a query or an entity holds by value, or that a query
+// tags ecs:"read". Otherwise it returns nil.
+func (r readRows) readOnly(t types2.Type, st *types2.Struct, i int) *readUse {
+	f := st.Field(i)
+	if f.Embedded() { // ecs.Query itself
+		return nil
+	}
+	_, pointer := f.Type().Underlying().(*types2.Pointer)
+	if pointer && (st.Tag(i) == "" || !gone.ParseECSTag(st.Tag(i)).Has("read")) {
+		return nil
+	}
+	kind := r.kind(st)
+	if kind == noRow || kind == entityRow && (pointer || f.Name() == "_") {
+		return nil
+	}
+	name := "?"
+	if n := namedUnder(t); n != nil {
+		name = n.Obj().Name()
+	}
+	return &readUse{query: name, field: f.Name(), value: !pointer, entity: kind == entityRow}
+}
+
+// field returns the read-only field that sel selects, or nil.
+func (r readRows) field(sel *types2.Selection) *readUse {
 	t := sel.Recv()
 	index := sel.Index()
 	for _, i := range index[:len(index)-1] {
 		st := structUnder(t)
 		if st == nil {
-			return readUse{}, false
+			return nil
 		}
 		t = st.Field(i).Type()
 	}
-	st, last := structUnder(t), index[len(index)-1]
-	if st == nil || st.Field(last).Embedded() { // ecs.Query itself
-		return readUse{}, false
+	st := structUnder(t)
+	if st == nil {
+		return nil
 	}
-	_, pointer := st.Field(last).Type().Underlying().(*types2.Pointer)
-	if pointer && (st.Tag(last) == "" || !gone.ParseECSTag(st.Tag(last)).Has("read")) {
-		return readUse{}, false
-	}
-	kind, seen := kinds[st]
+	return r.readOnly(t, st, index[len(index)-1])
+}
+
+// accessor returns the read-only field whose component the method m hands out a
+// part of, or nil. m is a generated accessor of a query or an entity, of this
+// package or another one.
+func (r readRows) accessor(m *types2.Func) *readUse {
+	use, seen := r.methods[m]
 	if !seen {
-		kind = rowKindOf(st)
-		kinds[st] = kind
+		if recv := m.Signature().Recv(); recv != nil && m.Signature().Results().Len() == 1 {
+			if row := namedUnder(recv.Type()); row != nil {
+				use = r.accessorIn(m, row, row)
+			}
+		}
+		r.methods[m] = use
 	}
-	if kind == noRow || kind == entityRow && (pointer || st.Field(last).Name() == "_") {
-		return readUse{}, false
+	return use
+}
+
+// accessorIn looks for the component that m is an accessor of in the fields of
+// t, which is row or an entity that row derives from. A row has one accessor of
+// a name: the generator reports two.
+func (r readRows) accessorIn(m *types2.Func, row, t *types2.Named) *readUse {
+	st, ok := t.Underlying().(*types2.Struct)
+	if !ok || r.kind(st) == noRow {
+		return nil
 	}
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		if f.Embedded() {
+			if base, ok := types2.Unalias(f.Type()).(*types2.Named); ok {
+				if use := r.accessorIn(m, row, base); use != nil {
+					return use
+				}
+			}
+			continue
+		}
+		if gone.ParseECSTag(st.Tag(i)).Has("a_") { // no accessors of this one (D112)
+			continue
+		}
+		if c := namedUnder(f.Type()); c != nil && handsOut(m, row, c) {
+			use := r.readOnly(t, st, i)
+			if use != nil {
+				use.call = true
+			}
+			return use
+		}
+	}
+	return nil
+}
+
+// handsOut reports whether m is the accessor that the ECS generator made for
+// row to return a field of the component c, or an element of a slice in it. The
+// accessors that follow an ecs.Ref return another entity.
+//
+// A method that the user wrote in place of an accessor may return a copy. Export
+// data does not say who wrote a method, but its position does: an accessor is
+// put on the line of the field it reads, or on that of row if the component is
+// from another package.
+//
+// It goes through the fields as asFieldsOf and importedAsFields of the generator
+// do.
+func handsOut(m *types2.Func, row, c *types2.Named) bool {
+	st, ok := c.Underlying().(*types2.Struct)
+	if !ok {
+		return false
+	}
+	local := c.Obj().Pkg() == row.Obj().Pkg()
+	result := m.Signature().Results().At(0).Type()
+	for i := range st.NumFields() {
+		f := st.Field(i)
+		if !local && !f.Exported() {
+			continue
+		}
+		if f.Embedded() {
+			part, ok := types2.Unalias(f.Type()).(*types2.Named)
+			if ok && (!local || part.Obj().Pkg() == c.Obj().Pkg()) && handsOut(m, row, part) {
+				return true
+			}
+			continue
+		}
+		name := ecsgen.AccessorName(f.Name(), st.Tag(i))
+		if name == "" {
+			continue
+		}
+		t := f.Type()
+		if m.Name() == "Get"+name {
+			s, ok := t.Underlying().(*types2.Slice)
+			if !ok {
+				continue
+			}
+			t = s.Elem()
+		} else if m.Name() != name {
+			continue
+		}
+		at := row.Obj().Pos()
+		if local {
+			at = f.Pos()
+		}
+		if types2.Identical(result, t) && sameLine(m.Pos(), at) {
+			return true
+		}
+	}
+	return false
+}
+
+// sameLine reports whether a and b are on one line of a source file, by the
+// //line directives.
+func sameLine(a, b syntax.Pos) bool {
+	return a.IsKnown() && b.IsKnown() && a.RelLine() == b.RelLine() && a.RelFilename() == b.RelFilename()
+}
+
+// namedUnder returns the named type that t, or what t points to, is, or nil.
+func namedUnder(t types2.Type) *types2.Named {
 	if p, ok := types2.Unalias(t).(*types2.Pointer); ok {
 		t = p.Elem()
 	}
-	name := "?"
-	if n, ok := types2.Unalias(t).(*types2.Named); ok {
-		name = n.Obj().Name()
-	}
-	return readUse{query: name, field: st.Field(last).Name(), value: !pointer, entity: kind == entityRow}, true
+	n, _ := types2.Unalias(t).(*types2.Named)
+	return n
 }
 
 // structUnder returns the struct that t, or what t points to, is.
@@ -191,8 +361,9 @@ func rowKindOf(st *types2.Struct) rowKind {
 
 // readViolation returns what is done with the component that x, a read-only
 // field, points to or, if value is set, is a copy of, or "" if it is only read.
+// A call of an accessor is a value: a part of the component.
 // The parents of x are on stack, the nearest one last.
-func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Node, value bool) string {
+func readViolation(info *types2.Info, x syntax.Node, stack []syntax.Node, value bool) string {
 	const (
 		assigns = "cannot assign through"
 		address = "cannot take an address inside"

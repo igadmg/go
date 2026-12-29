@@ -295,6 +295,130 @@ func main() {
 	}
 }
 
+// D134: an accessor of a read-only field is that field, also in another package,
+// of a component from a third one, and with -trimpath. A method written by hand
+// is not.
+func TestReadAccessorWrites(t *testing.T) {
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"bag/bag.gone": `package bag
+
+import "ecs"
+
+type Part struct {
+	Slots []int ` + "`ecs:\"a\"`" + `
+}
+
+type Bag struct {
+	Part
+	items []int      ` + "`ecs:\"a\"`" + `
+	Mine  []int      ` + "`ecs:\"a\"`" + `
+	Refs  []ecs.Ref[Unit] ` + "`ecs:\"a\"`" + `
+	Unit  ecs.Ref[Unit]   ` + "`ecs:\"a: Owner\"`" + `
+}
+
+type Unit entity { HP *HP }
+
+type HP struct{ V int }
+
+type BagQuery query {
+	Bag *Bag ` + "`ecs:\"read\"`" + `
+}
+
+func (q BagQuery) Mine() []int { return append([]int(nil), q.Bag.Mine...) }
+`,
+		"far/far.gone": `package far
+
+import (
+	"ecs"
+
+	"example.com/m/bag"
+)
+
+type FarQuery query { Bag bag.Bag }
+
+type WriteQuery query { Bag *bag.Bag }
+
+var _ ecs.Id
+
+func write(q FarQuery) { q.Slots()[0] = 1 }
+`,
+		"main.go": `package main
+
+import (
+	"example.com/m/bag"
+	"example.com/m/far"
+)
+
+func ok(q bag.BagQuery, f far.FarQuery, w far.WriteQuery) {
+	_ = q.Items()[0] + f.Slots()[0]
+	q.Mine()[0] = 1
+	q.Owner().HP.V = 1
+	q.GetRefs(0).HP.V = 1
+	w.Slots()[0] = 1
+}
+
+func bad(q bag.BagQuery, f far.FarQuery) {
+	q.Items()[0] = 1
+	q.Slots()[0] = 1
+	q.Refs()[0] = q.OwnerRef()
+	f.Slots()[0] = 1
+	f.Mine()[0] = 1
+}
+
+func main() {}
+`,
+	} {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(testGoCmd(), "build", "./far")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if want := "cannot assign through q.Slots(): query FarQuery has a copy of Bag"; err == nil || !strings.Contains(string(out), want) {
+		t.Errorf("go build ./far: %v, no %q in\n%s", err, want, out)
+	}
+	// far must compile for main to be checked.
+	far := filepath.Join(root, "far/far.gone")
+	data, err := os.ReadFile(far)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(far, []byte(strings.Replace(string(data), "q.Slots()[0] = 1", "_ = q.Slots()[0]", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"build"}, {"build", "-trimpath"}} {
+		cmd := exec.Command(testGoCmd(), append(args, "-o", os.DevNull, ".")...)
+		cmd.Dir = root
+		data, err := cmd.CombinedOutput()
+		out := string(data)
+		if err == nil || strings.Count(out, "main.go:") != 5 {
+			t.Errorf("go %v: %v, want five errors", args, err)
+		}
+		for _, want := range []string{
+			"main.go:17:3: cannot assign through q.Items(): query BagQuery only reads Bag",
+			"main.go:18:3: cannot assign through q.Slots()",
+			"main.go:19:3: cannot assign through q.Refs()",
+			"main.go:20:3: cannot assign through f.Slots(): query FarQuery has a copy of Bag",
+			"main.go:21:3: cannot assign through f.Mine()",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("go %v: no %q in the errors", args, want)
+			}
+		}
+		if t.Failed() {
+			t.Log(out)
+		}
+	}
+}
+
 // D131: a computed field of an entity is found by the queries of other packages
 // that take it by value, in tasks too, and code cannot write to it.
 func TestComputedFields(t *testing.T) {
