@@ -3,10 +3,15 @@
 // license that can be found in the LICENSE file.
 
 // Package gonetext finds what is not Go in the text of a .gone file, for the
-// tools that work on the text with go/parser: gofmt and cover.
+// tools that work on the text with go/parser: gofmt, cover and gonepls.
+//
+// gonepls is of another module, which has a copy: tools/internal/gonetext. A
+// test there compares them.
 package gonetext
 
 import (
+	"bytes"
+	"errors"
 	"go/scanner"
 	"go/token"
 	"strings"
@@ -97,4 +102,99 @@ func Decls(src []byte, toks []Token) []Decl {
 		i = last
 	}
 	return out
+}
+
+// A Form is what it takes to turn the result of ToGo back into a .gone file:
+// for each struct type after a name in the order of the text, the GONE word it
+// stands for, or "" for a struct of the source.
+type Form []string
+
+// ToGo returns a .gone file as Go to be parsed and printed (D149). Its
+// declarations are written as structs and get their words back from ToGone.
+// The width of a bits field becomes a struct tag, which stands in the same
+// place and is as long:
+//
+//	type Id bits {            type Id struct {
+//		Type  TypeT : 15          Type  TypeT `15`
+//		World uint8 : 4           World uint8 `4`
+//	}                         }
+//
+// Every line keeps its number.
+func ToGo(src []byte) ([]byte, Form) {
+	var form Form
+	toks := Tokens(src)
+	decls := Decls(src, toks)
+	var out []byte
+	done := 0
+	replace := func(start, end int, text string) {
+		out = append(append(out, src[done:start]...), text...)
+		done = end
+	}
+	for i := range toks {
+		if len(decls) > 0 && decls[0].Keyword == i {
+			d := decls[0]
+			decls = decls[1:]
+			word := string(src[toks[i].Start:toks[i].End])
+			form = append(form, word)
+			replace(toks[i].Start, toks[i].End, "struct")
+			for j := d.Lbrace + 1; word == "bits" && j+1 < d.Rbrace; j++ {
+				colon, width := toks[j], toks[j+1]
+				// A comment between them has no place in a tag: the parser
+				// reports the colon then.
+				if colon.Tok == token.COLON && width.Tok == token.INT && len(bytes.TrimSpace(src[colon.End:width.Start])) == 0 {
+					replace(colon.Start, width.End, "`"+string(src[width.Start:width.End])+"`")
+				}
+			}
+		} else if namedStruct(toks, i) {
+			form = append(form, "")
+		}
+	}
+	return append(out, src[done:]...), form
+}
+
+// namedStruct reports whether toks[i] is the struct of "name struct {".
+func namedStruct(toks []Token, i int) bool {
+	return toks[i].Tok == token.STRUCT && i > 0 && toks[i-1].Tok == token.IDENT
+}
+
+// ToGone undoes ToGo in text, which was printed from its result: the struct
+// types are the same, in the same order.
+func (form Form) ToGone(text []byte) ([]byte, error) {
+	toks := Tokens(text)
+	var out []byte
+	done := 0
+	replace := func(start, end int, s string) {
+		out = append(append(out, text[done:start]...), s...)
+		done = end
+	}
+	for i := range toks {
+		if !namedStruct(toks, i) {
+			continue
+		}
+		if len(form) == 0 {
+			return nil, errors.New("internal error: more struct types in the formatted text of a .gone file")
+		}
+		word := form[0]
+		form = form[1:]
+		if word == "" {
+			continue
+		}
+		replace(toks[i].Start, toks[i].End, word)
+		if i+1 < len(toks) && toks[i+1].Start == toks[i].End {
+			replace(done, done, " ") // struct{ X } on one line
+		}
+		if word != "bits" {
+			continue
+		}
+		for j := i + 2; j < len(toks) && toks[j].Tok != token.RBRACE; j++ {
+			// Any other tag is of the source, which does not compile with it.
+			if lit := text[toks[j].Start:toks[j].End]; toks[j].Tok == token.STRING && lit[0] == '`' && '0' <= lit[1] && lit[1] <= '9' {
+				replace(toks[j].Start, toks[j].End, ": "+string(bytes.Trim(lit, "`")))
+			}
+		}
+	}
+	if len(form) != 0 {
+		return nil, errors.New("internal error: fewer struct types in the formatted text of a .gone file")
+	}
+	return append(out, text[done:]...), nil
 }
