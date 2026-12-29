@@ -43,6 +43,7 @@ type Package struct {
 	constructor map[*doc.Func]bool  // Constructors.
 	fs          *token.FileSet      // Needed for printing.
 	buf         pkgBuffer
+	goneWords   map[string]string // see parseGoneFiles. GONE-HOOK: gone files
 }
 
 func (pkg *Package) ToText(w io.Writer, text, prefix, codePrefix string) {
@@ -160,6 +161,7 @@ func parsePackage(writer io.Writer, pkg *load.Package, userPath string) *Package
 	if err != nil {
 		log.Fatal(err)
 	}
+	goneWords := parseGoneFiles(fset, pkg, pkgs) // GONE-HOOK: gone files
 	if len(pkgs) == 0 {
 		log.Fatalf("no source-code package in directory %s", pkg.Dir)
 	}
@@ -219,6 +221,7 @@ func parsePackage(writer io.Writer, pkg *load.Package, userPath string) *Package
 		constructor: constructor,
 		build:       pkg,
 		fs:          fset,
+		goneWords:   goneWords, // GONE-HOOK: gone files
 	}
 	p.buf.pkg = p
 	return p
@@ -258,10 +261,12 @@ func (pkg *Package) emit(comment string, node ast.Node) {
 				Comments: pkg.file.Comments,
 			}
 		}
+		start := pkg.buf.Len()
 		err := format.Node(&pkg.buf, pkg.fs, arg)
 		if err != nil {
 			log.Fatal(err)
 		}
+		pkg.restoreGone(start) // GONE-HOOK: gone declarations
 		if comment != "" && !showSrc {
 			pkg.newlines(1)
 			pkg.ToText(&pkg.buf, comment, indent, indent+indent)
@@ -339,7 +344,11 @@ func (pkg *Package) oneLineNodeDepth(node ast.Node, depth int) string {
 			sep = " = "
 		}
 		tparams := pkg.formatTypeParams(n.TypeParams, depth)
-		return fmt.Sprintf("type %s%s%s%s", n.Name.Name, tparams, sep, pkg.oneLineNodeDepth(n.Type, depth))
+		typ := pkg.oneLineNodeDepth(n.Type, depth)
+		if body, ok := strings.CutPrefix(typ, "struct"); ok { // GONE-HOOK: gone declarations
+			typ = pkg.typeWord(n.Name.Name) + body
+		}
+		return fmt.Sprintf("type %s%s%s%s", n.Name.Name, tparams, sep, typ)
 
 	case *ast.FuncType:
 		var params []string
@@ -1179,7 +1188,7 @@ func (pkg *Package) printFieldDoc(symbol, fieldName string) bool {
 					continue
 				}
 				if !found {
-					pkg.Printf("type %s struct {\n", typ.Name)
+					pkg.Printf("type %s %s {\n", typ.Name, pkg.typeWord(typ.Name)) // GONE-HOOK: gone declarations
 				}
 				if field.Doc != nil {
 					// To present indented blocks in comments correctly, process the comment as
@@ -1191,7 +1200,7 @@ func (pkg *Package) printFieldDoc(symbol, fieldName string) bool {
 						fmt.Fprintf(&pkg.buf, "%s// %s\n", indent, scanner.Bytes())
 					}
 				}
-				s := pkg.oneLineNode(field.Type)
+				s := pkg.oneLineNode(field.Type) + pkg.bitsWidth(typ.Name, field) // GONE-HOOK: gone declarations
 				lineComment := ""
 				if field.Comment != nil {
 					lineComment = fmt.Sprintf("  %s", field.Comment.List[0].Text)

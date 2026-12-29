@@ -80,7 +80,8 @@ job_cmdgo() {
 	"$gobin" test -count=1 -short cmd/go/internal/work \
 		cmd/go/internal/load cmd/go/internal/list cmd/go/internal/imports \
 		cmd/go/internal/modindex cmd/go/internal/modload cmd/go/internal/fsys \
-		cmd/cover cmd/gofmt
+		cmd/cover cmd/gofmt &&
+		"$gobin" test -count=1 cmd/go/internal/doc
 }
 
 job_api() {

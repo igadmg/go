@@ -21,11 +21,17 @@
 //	gone build [go build arguments]
 //	gone test [go test arguments]
 //	gone run [go run arguments]
+//	gone install [go install arguments]
 //	gone vet [go vet arguments]
+//	gone fix [go fix arguments]
 //	gone fmt [packages or files]
 //	gone clean
 //	gone list
 //	gone overlay [packages]
+//	gone doc|env|get|mod|tool|version|work|... [arguments of the go command]
+//
+// The last ones need nothing generated and are the go command's own, as are
+// gone list and gone clean with arguments (forward.go).
 //
 // A package with .gone files is materialized with the compiler flag
 // -gone-materialize; the artifact is cached under $GOCACHE/gone (or
@@ -68,6 +74,10 @@ func main() {
 		}
 	}
 
+	if goArgs := forwarded(os.Args[1], args); goArgs != nil {
+		os.Exit(runForwarded(goArgs))
+	}
+
 	d, err := newDriver()
 	if err != nil {
 		log.Fatal(err)
@@ -78,12 +88,16 @@ func main() {
 		err = d.generateCmd(args)
 	case "build":
 		err = d.build(args)
+	case "install":
+		err = d.install(args)
 	case "test":
 		err = d.test(args)
 	case "run":
 		err = d.run(args)
 	case "vet":
 		err = d.vet(args)
+	case "fix":
+		err = d.fix(args)
 	case "fmt":
 		err = d.fmt(args)
 	case "clean":
@@ -111,12 +125,20 @@ func usage() {
   gone build  [arguments]    generate the named packages and run go build
   gone test   [arguments]    generate the named packages and run go test
   gone run    [arguments]    generate the named package and run go run
+  gone install [arguments]   generate the named packages and run go install
   gone vet    [arguments]    generate the named packages and run go vet
+  gone fix    [arguments]    generate the named packages and run go fix, which
+                             leaves the packages with .gone files alone
   gone fmt    [packages]     format the .gone and .go files of the packages, or
                              the named files, and print which ones changed
   gone clean                 remove the GONE cache, the generated files and .gone
   gone list                  show the active generators and packages
   gone overlay [packages]    write the editor overlay (GONE_OVERLAY) and exit
+
+These are the commands of go, with its arguments and nothing generated:
+  gone bug, doc, env, get, mod, telemetry, tool, version, work
+  gone list, clean           with arguments, as in gone list -m all
+  gone help <topic>          see gone help help
 
 As with the go command, -C dir must be the first flag after the command.
 

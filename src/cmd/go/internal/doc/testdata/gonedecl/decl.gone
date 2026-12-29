@@ -1,0 +1,35 @@
+// Package gonedecl has only a .gone file, and a test after it.
+package gonedecl
+
+import "ecs"
+
+// HP is health.
+type HP struct{ V int }
+
+// Unit is an entity, not a struct.
+type Unit entity {
+	// Health of the unit.
+	HP    *HP // points
+	cache *HP
+}
+
+type Units query {
+	Unit
+	HP *HP
+}
+
+type World world { Unit }
+
+// Packed is in one word.
+type Packed bits {
+	Kind uint16 : 15 // the kind
+	Gen  uint8  : 4
+	low  uint8  : 2
+}
+
+// Hit takes a struct{ X int }.
+func (u Unit) Hit(Unit struct{ X int }) {
+	// a comment inside
+	type Packed struct{ X int }
+	_ = ecs.Id{}
+}

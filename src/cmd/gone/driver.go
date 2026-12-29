@@ -176,26 +176,33 @@ func siblingGo() string {
 	return ""
 }
 
+// goCommand returns the go command to run: driver.goCmd.
+func goCommand() (string, error) {
+	if name := os.Getenv("GONE_GO"); name != "" {
+		return name, nil
+	}
+	if name := siblingGo(); name != "" {
+		return name, nil
+	}
+	name, err := exec.LookPath("go")
+	if err != nil {
+		return "", fmt.Errorf("no go command: %v", err)
+	}
+	return name, nil
+}
+
 func newDriver() (*driver, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
 	d := &driver{
-		goCmd: os.Getenv("GONE_GO"),
 		cwd:   cwd,
 		root:  os.Getenv("GONE_ROOT"),
 		cache: os.Getenv("GONE_CACHE"),
 	}
-	if d.goCmd == "" {
-		d.goCmd = siblingGo()
-	}
-	if d.goCmd == "" {
-		path, err := exec.LookPath("go")
-		if err != nil {
-			return nil, fmt.Errorf("no go command: %v", err)
-		}
-		d.goCmd = path
+	if d.goCmd, err = goCommand(); err != nil {
+		return nil, err
 	}
 
 	if d.root == "" {

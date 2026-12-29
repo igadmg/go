@@ -1412,6 +1412,18 @@ func packageOfFile(name string) string {
 
 func (d *driver) build(args []string) error { return d.generateAndRun("build", args, buildArgs) }
 
+// install runs go install (D151). With versions, as in example.com/cmd@latest,
+// go install takes nothing from the main module, and there is nothing in it to
+// generate for.
+func (d *driver) install(args []string) error {
+	for _, pkg := range packageArgs(args, buildArgs) {
+		if strings.Contains(pkg, "@") {
+			return d.runGo(append([]string{"install"}, args...)...)
+		}
+	}
+	return d.generateAndRun("install", args, buildArgs)
+}
+
 func (d *driver) test(args []string) error {
 	d.testDeps = true
 	err := d.generateAndRun("test", args, testArgs)
@@ -1428,6 +1440,14 @@ func (d *driver) test(args []string) error {
 func (d *driver) vet(args []string) error {
 	d.testDeps = true
 	return d.generateAndRun("vet", args, buildArgs)
+}
+
+// fix runs go fix (D151). It skips the packages with .gone files, but checks the
+// types of the others, which may use generated code. As with vet, that is of the
+// test files too.
+func (d *driver) fix(args []string) error {
+	d.testDeps = true
+	return d.generateAndRun("fix", args, buildArgs)
 }
 
 // generateAndRun generates the packages of args, then runs go verb args with

@@ -67,7 +67,7 @@ gone/scripts/ext-demo.sh           # внешние генераторы gog/net
 | `src/cmd/compile/internal/syntax/gone*.go` | разбор и печать GONE-деклараций, директивы `//gone:` |
 | `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
 | `src/cmd/compile/gonefmt/` | проверка принтера компилятора на обычном Go; `.gone` форматирует `gone fmt` |
-| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `vet`, `fmt`, `clean`, `list`, `overlay` |
+| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `install`, `test`, `run`, `vet`, `fix`, `fmt`, `clean`, `list`, `overlay`; остальное передаёт в `go` |
 | `src/ecs/` | рантайм ECS, пакет `ecs` |
 | `tools/`, `extensions/vscode-gone/` | подмодули: gonepls и расширение VS Code |
 | `.vscode/refresh-extension.sh` | ставит расширение из дерева в профиль VS Code; нужны `node` и `npm` |
