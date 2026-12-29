@@ -312,6 +312,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 			componentNames[name] = true
 		}
 	}
+	comps.checkGoTags(componentNames, sink)
 	var schema *schemaState
 	if firstSpec != nil {
 		schema = newSchemaState(stateDir(ctx, firstSpec.File), firstSpec.File)

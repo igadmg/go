@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"go/token"
+	"maps"
 	"slices"
 	"strings"
 
@@ -154,6 +155,29 @@ func (c *components) embedded(key string) []embedding {
 		out = append(out, embedding{field: embeddedFieldName(f.Type), key: sub, index: i, alias: spelled != sub, exported: token.IsExported(embeddedFieldName(f.Type))})
 	}
 	return out
+}
+
+// checkGoTags reports the unknown keys in the ecs tags of the components names,
+// and of those embedded in them, that are declared in .go files: the generator
+// reads these tags too. gone.CheckECSTags has seen the .gone files.
+func (c *components) checkGoTags(names map[string]bool, sink gone.Sink) {
+	seen := make(map[string]bool)
+	var check func(key string)
+	check = func(key string) {
+		if seen[key] || c.decl[key] == nil {
+			return
+		}
+		seen[key] = true
+		if file := c.file[key]; !gone.IsGoneSource(file) {
+			gone.CheckStructTags(file, c.decl[key].Type.(*syntax.StructType), sink)
+		}
+		for _, e := range c.embedded(key) {
+			check(e.key)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		check(name)
+	}
 }
 
 // superRef is a component embedded, directly or not, in another one, with

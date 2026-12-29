@@ -50,8 +50,8 @@ type NewInheritedComponentBase2 struct {
 }
 
 type NewInheritedComponent struct {
-	NewInheritedComponentBase1 `ecs:"new"`
-	NewInheritedComponentBase2 `ecs:"new"`
+	NewInheritedComponentBase1
+	NewInheritedComponentBase2
 	Baz                        ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
 }
 

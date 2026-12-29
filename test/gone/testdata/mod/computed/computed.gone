@@ -43,8 +43,7 @@ type Voxel entity {
 type Depth struct{ XYZ vector3.Int }
 
 type Place entity {
-	ecs.MetaTag `ecs:"abstract"`
-	Depth       Depth
+	Depth Depth
 }
 
 func (Place) fill_Depth(cell vector3.Int) Depth { return Depth{XYZ: cell} }
