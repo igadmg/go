@@ -3603,7 +3603,7 @@ func SelectCoverPackages(s *modload.Loader, roots []*Package, match []func(*modl
 		// doesn't make much sense to lump together coverage metrics
 		// (ex: percent stmts covered) of *_test.go files with
 		// non-test Go code.
-		if len(p.GoFiles)+len(p.CgoFiles) == 0 {
+		if len(p.GoFiles)+len(p.CgoFiles)+len(p.GoneFiles) == 0 { // GONE-HOOK: gone files
 			continue
 		}
 

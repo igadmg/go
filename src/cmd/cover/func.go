@@ -93,7 +93,11 @@ func funcOutput(profile, outputFile string) error {
 // findFuncs parses the file and returns a slice of FuncExtent descriptors.
 func findFuncs(name string) ([]*FuncExtent, error) {
 	fset := token.NewFileSet()
-	parsedFile, err := parser.ParseFile(fset, name, nil, parser.SkipObjectResolution)
+	content, err := os.ReadFile(name) // GONE-HOOK: gone files
+	if err != nil {
+		return nil, err
+	}
+	parsedFile, err := parser.ParseFile(fset, name, goneSource(name, content), parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}

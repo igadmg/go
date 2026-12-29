@@ -669,7 +669,7 @@ func (b *Builder) runCover(a, buildAction *Action, objdir string, gofiles, cgofi
 	outfiles := []string{}
 	infiles := []string{}
 	for i, file := range str.StringList(gofiles, cgofiles) {
-		if base.IsTestFile(file) {
+		if base.IsTestFile(file) || goneVirtual(p, file) { // GONE-HOOK: gone files
 			continue // Not covering this file.
 		}
 
@@ -693,6 +693,8 @@ func (b *Builder) runCover(a, buildAction *Action, objdir string, gofiles, cgofi
 			cgofiles[i-len(gofiles)] = coverFile
 		}
 	}
+
+	goneFiles := goneCoverFiles(p, objdir, &infiles, &outfiles) // GONE-HOOK: gone files
 
 	if len(infiles) != 0 {
 		// Coverage instrumentation creates new top level
@@ -720,7 +722,7 @@ func (b *Builder) runCover(a, buildAction *Action, objdir string, gofiles, cgofi
 			b.cacheObjdirFile(buildAction, cache.Default(), ca.covMetaFileName)
 		}
 	}
-	return &coverProvider{gofiles, cgofiles}, nil
+	return &coverProvider{gofiles, cgofiles, goneFiles}, nil // GONE-HOOK: gone files
 }
 
 // build is the action for building a single package.
@@ -931,8 +933,12 @@ func (b *Builder) build(ctx context.Context, a *Action) (err error) {
 	}
 
 	// GONE-HOOK: gone files
-	// .gone files go to the compiler only: not to cgo, cover or vet.
-	gofiles = append(gofiles, p.GoneFiles...)
+	// .gone files go to the compiler, instrumented if covered; not to cgo.
+	if p.Internal.Cover.Mode != "" {
+		gofiles = append(gofiles, coverPr.goneSources...)
+	} else {
+		gofiles = append(gofiles, p.GoneFiles...)
+	}
 
 	// Compile Go.
 	objpkg := objdir + "_pkg_.a"

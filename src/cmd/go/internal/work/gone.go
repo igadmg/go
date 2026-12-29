@@ -20,6 +20,7 @@ import (
 	"cmd/go/internal/base"
 	"cmd/go/internal/cache"
 	"cmd/go/internal/cfg"
+	"cmd/go/internal/fsys"
 	"cmd/go/internal/gover"
 	"cmd/go/internal/load"
 	"cmd/go/internal/str"
@@ -247,4 +248,30 @@ func (b *Builder) goneVetFiles(a *Action, vcfg *vetConfig) error {
 	}
 	vcfg.GoFiles = files
 	return nil
+}
+
+// goneVirtual reports whether the source file of p with the given name is in
+// the overlay only, not on disk, as are the query files and the generator
+// output of the gone driver (D148). It is not covered: cover reads the disk, and
+// a profile that names such a file is of no use to go tool cover.
+func goneVirtual(p *load.Package, file string) bool {
+	name := mkAbs(p.Dir, file)
+	if !fsys.Replaced(name) {
+		return false
+	}
+	_, err := os.Stat(name)
+	return err != nil
+}
+
+// goneCoverFiles adds the .gone files of p to the files cover instruments, and
+// returns the names of the results. They are .gone files as well: the compiler
+// generates for them what it does for the sources.
+func goneCoverFiles(p *load.Package, objdir string, infiles, outfiles *[]string) []string {
+	out := make([]string, len(p.GoneFiles))
+	for i, file := range p.GoneFiles {
+		out[i] = objdir + strings.TrimSuffix(file, ".gone") + ".cover.gone"
+		*infiles = append(*infiles, mkAbs(p.Dir, file))
+		*outfiles = append(*outfiles, out[i])
+	}
+	return out
 }

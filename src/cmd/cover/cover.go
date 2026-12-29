@@ -787,7 +787,7 @@ func (p *Package) annotateFile(name string, fd io.Writer) {
 	if err != nil {
 		log.Fatalf("cover: %s: %s", name, err)
 	}
-	parsedFile, err := parser.ParseFile(fset, name, content, parser.ParseComments|parser.SkipObjectResolution)
+	parsedFile, err := parser.ParseFile(fset, name, goneSource(name, content), parser.ParseComments|parser.SkipObjectResolution) // GONE-HOOK: gone files
 	if err != nil {
 		log.Fatalf("cover: %s: %s", name, err)
 	}

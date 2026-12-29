@@ -134,7 +134,7 @@ GONE-код пишется в файлах `*.gone` рядом с `*.go` тог�
 `entity`, `query`, `world`, `bits`, `void` и `none` — ключевые слова. В `.go`
 остаётся обычный Go. Язык описан в [`doc/01.language.md`](doc/01.language.md).
 Собирают и проверяют такой модуль командой `gone`: `gone build`, `gone test`,
-`gone run`, `gone vet`. Стоковые `gopls`, `go vet`, `gofmt` и `-cover` файлы
+`gone run`, `gone vet`. Стоковые `gopls`, `go vet`, `gofmt` и `go tool cover` файлы
 `.gone` не видят; для редактора есть gonepls
 ([`doc/15.editor.md`](doc/15.editor.md)).
 
