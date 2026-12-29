@@ -161,6 +161,32 @@ func (g *taskGraph) run() {
 	}
 }
 
+// end does what the tasks left for the end of the frame, in list order, on the
+// calling goroutine.
+func (g *taskGraph) end() {
+	for i := range g.tasks {
+		if t := &g.tasks[i]; len(t.last) > 0 {
+			t.end()
+		}
+	}
+}
+
+func (t *Task) end() {
+	ended := false
+	defer func() {
+		if ended {
+			return
+		}
+		if v := recover(); v != nil {
+			panic(&TaskPanic{Task: t.Name(), Value: v, Stack: debug.Stack()})
+		}
+	}()
+	for _, end := range t.last {
+		end()
+	}
+	ended = true
+}
+
 // start starts the task i, which waits for nothing. r.mu must be held.
 func (r *graphRun) start(i int) {
 	r.running++

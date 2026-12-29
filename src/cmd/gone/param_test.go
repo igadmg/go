@@ -1226,3 +1226,215 @@ func main() {
 		t.Errorf("gone build: %v\n%s\nwant sum 3 and, without the unit, sum 2", err, out)
 	}
 }
+
+// D137: Commands.Defer frees an entity with what it owns. The Defer method may
+// touch anything, so it waits for the end of the frame.
+func TestTaskCommandsDefer(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Hold struct{ Mesh ecs.Ref[Mesh] }
+
+type Data struct{ N int }
+
+type Mesh entity { Data *Data }
+
+type Unit entity {
+	Pos  *Pos
+	Hold *Hold
+}
+
+type Boss entity { Unit }
+
+var log []int
+
+func (u Unit) Defer() {
+	log = append(log, u.Pos.X)
+	if u.Pos.X < 0 {
+		panic("boom")
+	}
+	u.Hold.Mesh.Defer()
+}
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type W world {
+	Mesh
+	Unit
+	Boss
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"errors"
+	"slices"
+	"testing"
+	"time"
+
+	"ecs"
+)
+
+func makeUnit(w *W, x int) Unit {
+	u := w.Unit.Make()
+	u.Pos.X = x
+	u.Hold.Mesh = w.Mesh.Make().Ref()
+	return u
+}
+
+func Test(t *testing.T) {
+	ecs.DefaultFreeDelay = 0
+	w := NewW()
+	defer w.Destroy()
+	id := w.EcsWorldId()
+	check := func(what string, units, meshes int, want ...int) {
+		t.Helper()
+		if w.Unit.Len()+w.Boss.Len() != units || w.Mesh.Len() != meshes || !slices.Equal(log, want) {
+			t.Errorf("%s: %d units, %d meshes, Defer of %v, want %d, %d, %v", what, w.Unit.Len()+w.Boss.Len(), w.Mesh.Len(), log, units, meshes, want)
+		}
+		log = nil
+	}
+
+	a, b, lone := makeUnit(w, 1).Ref(), makeUnit(w, 2).Ref(), w.Mesh.Make().Ref()
+	boss := w.Boss.Make()
+	boss.Pos.X = 4
+	boss.Hold.Mesh = w.Mesh.Make().Ref()
+	bossRef := ecs.MakeRef[Unit](boss.Ref().Id)
+
+	// The entities are there until all tasks have ended, and gone in the
+	// processes. The order is that of the list, whatever ran first.
+	seen, inProcess := 0, -1
+	run := ecs.MakeWorldIn(id)
+	frame := 0
+	run.Tasks(
+		func(units ecs.Commands[Unit], _ ecs.Rows[PosQuery]) {
+			if frame == 1 {
+				time.Sleep(5 * time.Millisecond)
+				units.Defer(bossRef)
+				units.Defer(a)
+				units.Defer(a)
+				units.Defer(ecs.Ref[Unit]{})
+			}
+		},
+		func(units ecs.Commands[Unit], meshes ecs.Commands[Mesh]) {
+			if frame == 1 {
+				units.Defer(b)
+				meshes.Free(lone) // it has no Defer
+			}
+		},
+		func(rows ecs.Rows[PosQuery]) {
+			seen = 0
+			for range rows.All() {
+				seen++
+			}
+		},
+	)
+	run.Go(func(wait func(time.Duration) bool) {
+		for wait(0) {
+			if frame == 1 {
+				inProcess = w.Unit.Len() + w.Boss.Len()
+			}
+		}
+	})
+	run.Update(1)
+	check("nothing asked", 3, 4)
+	frame = 1
+	run.Update(1)
+	check("a frame", 0, 0, 4, 1, 2)
+	if seen != 3 || inProcess != 0 {
+		t.Errorf("a task below sees %d units, a process %d, want 3 and 0", seen, inProcess)
+	}
+	frame = 2
+	run.Update(1)
+	check("the next frame", 0, 0)
+	run.Defer()
+
+	// Every row of a walk in several parts.
+	for i := range 3000 {
+		makeUnit(w, i)
+	}
+	run = ecs.MakeWorldIn(id)
+	kill := false
+	run.Tasks(ecs.Each1(func(p PosQuery, units ecs.Commands[Unit]) {
+		if kill {
+			units.Defer(ecs.MakeRef[Unit](p.Id))
+			return
+		}
+		n := p.Pos.X
+		for i := range 2000 { // for the walk to be split
+			n = n*31 + i
+		}
+		if n == 1 {
+			units.Defer(ecs.Ref[Unit]{})
+		}
+	}))
+	for range 5 {
+		run.Update(1)
+	}
+	kill = true
+	var rows []int
+	for u := range w.Unit.Enum() {
+		rows = append(rows, u.Pos.X)
+	}
+	run.Update(1)
+	if len(log) != 3000 || !slices.Equal(log, rows) || w.Unit.Len() != 0 || w.Mesh.Len() != 0 {
+		t.Errorf("Each: Defer of %d units, in the order of the rows: %v; %d units and %d meshes left", len(log), slices.Equal(log, rows), w.Unit.Len(), w.Mesh.Len())
+	}
+	log = nil
+
+	// Without a frame.
+	free := func(ref ecs.Ref[Unit]) func(ecs.Commands[Unit]) {
+		return func(units ecs.Commands[Unit]) { units.Defer(ref) }
+	}
+	ecs.TaskOf(id, free(makeUnit(w, 5).Ref())).Run()
+	check("Run", 0, 0, 5)
+	u := makeUnit(w, 6)
+	ecs.CallsOf(id).Add(u.Id, ecs.OnTask[int](func(_ int, units ecs.Commands[Unit]) { units.Defer(u.Ref()) }), 0)
+	ecs.TaskOf(id, ecs.Dispatch).Run()
+	check("Dispatch", 0, 0, 6)
+
+	// A panic names the task. What a frame that panicked was asked is
+	// forgotten: its entities are still there.
+	update := func(tasks ...any) (p *ecs.TaskPanic) {
+		run := ecs.MakeWorldIn(id)
+		run.Tasks(tasks...)
+		defer func() {
+			err, _ := recover().(error)
+			errors.As(err, &p)
+		}()
+		run.Update(1)
+		return nil
+	}
+	bad := makeUnit(w, -1)
+	if p := update(ecs.TaskOf(id, free(bad.Ref())).Named("culprit")); p == nil || p.Task != "culprit" || p.Value != "boom" {
+		t.Errorf("a Defer that panics: %v", p)
+	}
+	check("a panic of Defer", 1, 1, -1)
+	bad.Pos.X = 7
+	if p := update(free(bad.Ref()), func(ecs.Rows[PosQuery]) { panic("other") }); p == nil || p.Value != "other" {
+		t.Errorf("a task that panics: %v", p)
+	}
+	check("a panic of a task", 1, 1)
+
+	// Free would leave what the entity owns: that of T, or of its base.
+	const want = " has a Defer method, which Free does not call: use Commands.Defer"
+	for name, task := range map[string]any{
+		"game.Unit": func(units ecs.Commands[Unit]) { units.Free(bad.Ref()) },
+		"game.Boss": func(units ecs.Commands[Boss]) { units.Free(ecs.Ref[Boss]{}) },
+	} {
+		if p := update(task); p == nil || p.Value != "ecs: Commands.Free: "+name+want {
+			t.Errorf("Free of a %s: %v", name, p)
+		}
+	}
+	check("a refused Free", 1, 1)
+}
+`,
+	}
+	t.Run("on", func(t *testing.T) { testModule(t, files, "-tags", "ecscheck", "./...") })
+	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
+}

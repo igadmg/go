@@ -25,16 +25,20 @@ import (
 // below it in the list see what this one made, and this one does not. The task
 // itself uses nothing of T: it runs next to those that walk the entities T.
 //
-// T may be the base of other entities: Free frees those too.
+// Defer is the exception: it waits for the end of the frame.
+//
+// T may be the base of other entities: Free and Defer free those too.
 type Commands[T Entity[T]] struct {
 	world WorldT
 	list  *[]command[T]
+	last  *[]Ref[T] // to Defer at the end of the frame
 }
 
 // command makes an entity, if init is not nil, or frees ref.
 type command[T Entity[T]] struct {
-	init func(T)
-	ref  Ref[T]
+	init  func(T)
+	ref   Ref[T]
+	owned bool // free what the entity owns too: Defer
 }
 
 // Make makes an entity and calls init with it. init runs after the task, next
@@ -48,14 +52,38 @@ func (c Commands[T]) Make(init func(T)) {
 }
 
 // Free frees the entity of ref, or the whole block of a ref to its first one,
-// as Free of the storage does: it does not call a Defer method. A ref to an
-// entity that is gone by then does nothing.
+// as Free of the storage does. A ref to an entity that is gone by then does
+// nothing.
+//
+// It does not call a Defer method, and what the entity owns would stay. So it
+// panics, whatever ref is, if T has that method: use Defer (D137). A method
+// that only an entity derived from T has goes unnoticed, as in Ref.Defer.
 func (c Commands[T]) Free(ref Ref[T]) {
+	var t T
+	if _, ok := any(t).(IsDeferable); ok {
+		name := shortName(typeName(reflect.TypeFor[T]()))
+		panic(fmt.Sprintf("ecs: Commands.Free: %s has a Defer method, which Free does not call: use Commands.Defer", name))
+	}
 	*c.list = append(*c.list, command[T]{ref: ref})
 }
 
+// Defer frees the entity of ref with what it owns, as Ref.Defer does: with the
+// Defer method of the entity, that of T if the entity is derived from T.
+//
+// That method may touch anything, so it is called at the end of the frame,
+// after all tasks and before the processes, on the goroutine that called
+// World.Update: in the order of the tasks and, in one, of its commands
+// (D137). Until then the entity is there, and the tasks below this one see it.
+// Task.Run and Dispatch, which do not wait for a frame, call it right after
+// the task or the handler. If the frame panics it is not called.
+//
+// A ref to an entity that is gone by then does nothing.
+func (c Commands[T]) Defer(ref Ref[T]) {
+	*c.list = append(*c.list, command[T]{ref: ref, owned: true})
+}
+
 func (c *Commands[T]) bind(t Task, w WorldT) Task {
-	c.world, c.list = w, new([]command[T])
+	c.world, c.list, c.last = w, new([]command[T]), new([]Ref[T])
 	name := typeName(reflect.TypeFor[T]())
 	after := MakeTask(0, c.apply).Named("Commands[" + shortName(name) + "]")
 	types := derivedTypes(name)
@@ -66,6 +94,7 @@ func (c *Commands[T]) bind(t Task, w WorldT) Task {
 		after = after.Block(id)
 	}
 	t.after = append(t.after, after)
+	t.last = append(t.last, c.end)
 	// A task that takes only Commands has said what it uses.
 	t.addType(reflect.TypeFor[commandsMark](), false)
 	return t
@@ -75,19 +104,28 @@ func (c *Commands[T]) bind(t Task, w WorldT) Task {
 type commandsMark struct{}
 
 func (c *Commands[T]) begin() {
+	c.clear()
+	*c.last = (*c.last)[:0] // of a frame that panicked
+}
+
+func (c *Commands[T]) clear() {
 	clear(*c.list)
 	*c.list = (*c.list)[:0]
 }
 
-// apply carries the commands out.
+// apply carries the commands out, but for those of Defer: end does.
 func (c *Commands[T]) apply() {
 	if len(*c.list) == 0 {
 		return
 	}
-	defer c.begin()
+	defer c.clear()
 	name := typeName(reflect.TypeFor[T]())
 	s, _ := StorageFor(c.world, FindTypeIdByName(name)).(interface{ Make(size ...int) T })
 	for _, cmd := range *c.list {
+		if cmd.owned {
+			*c.last = append(*c.last, cmd.ref)
+			continue
+		}
 		if cmd.init == nil {
 			if id := cmd.ref.Id; !id.IsNull() && !id.IsRemote() && id.IsAllocated() {
 				var t T
@@ -103,6 +141,14 @@ func (c *Commands[T]) apply() {
 		}
 		cmd.init(s.Make())
 	}
+}
+
+// end carries out the commands of Defer. Nothing runs next to it.
+func (c *Commands[T]) end() {
+	for _, ref := range *c.last {
+		ref.Defer()
+	}
+	*c.last = (*c.last)[:0]
 }
 
 // derivedTypes returns the entity types with a storage that are the entity

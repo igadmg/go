@@ -90,6 +90,9 @@ func (h *handler[E]) call(w WorldT, e E) {
 	for _, a := range h.task.after {
 		a.call()
 	}
+	for _, end := range h.task.last {
+		end()
+	}
 }
 
 // Calls is the queue of the handlers to call, one for the whole world: they

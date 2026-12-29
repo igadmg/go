@@ -111,7 +111,7 @@ func (c *Commands[T]) fork(splitParam) {
 func (c *Commands[T]) join(parent splitParam) {
 	to := parent.(*Commands[T]).list
 	*to = append(*to, *c.list...)
-	c.begin()
+	c.clear()
 }
 
 // rowFunc makes the RowFunc of fn. body makes the function to call with every

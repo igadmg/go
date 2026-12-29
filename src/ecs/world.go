@@ -172,7 +172,8 @@ func (w *World) applyPendingTasks() bool {
 }
 
 // Update runs a frame: every task once, those that do not touch the same data
-// at the same time (Task), and then a step of every process (Go). It returns
+// at the same time (Task), then what they asked of Commands.Defer, and then a
+// step of every process (Go). It returns
 // when all of them have ended. If a task panics, Update panics with a
 // *TaskPanic after the tasks that run have ended.
 func (w *World) Update(dt time.Duration) {
@@ -181,6 +182,7 @@ func (w *World) Update(dt time.Duration) {
 		w.graph = w.tasks.graph()
 	}
 	w.graph.run()
+	w.graph.end()
 	w.stepProcesses(dt)
 }
 
