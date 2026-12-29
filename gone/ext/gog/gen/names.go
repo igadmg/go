@@ -82,7 +82,7 @@ func (p *printer) declareConstructors(entities []*entity) {
 		}
 	}
 	for _, e := range entities {
-		if e.storage != nil {
+		if e.storage != nil && blockSizes(e.storage) == nil {
 			take("New"+e.name, e)
 		}
 	}
@@ -90,7 +90,7 @@ func (p *printer) declareConstructors(entities []*entity) {
 		if e.storage == nil || storageEcsPkg(e) == nil {
 			continue // the pool and block constructors need the ECS runtime
 		}
-		if e.typeVar() != "" {
+		if e.typeVar() != "" && blockSizes(e.storage) == nil {
 			take("NewFromPool"+e.name, e)
 		}
 		take("New"+e.name+"Block", e)

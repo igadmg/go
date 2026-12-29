@@ -31,6 +31,11 @@ func TestMatch(t *testing.T) {
 	deep := column("A", Super{Key: "m.base", Path: ".base"}, Super{Key: "m.Pos", Path: ".base.Pos"})
 	lower := Component{Field: "pos", Key: "m.Pos", Type: "*Pos"}
 
+	value := func(name string) Field { return Field{Name: name, Key: "m." + name, Type: name, Value: true} }
+	computed := func(name string, supers ...Super) Component {
+		return Component{Field: name, Key: "m." + name, Type: name, Value: true, Supers: supers}
+	}
+
 	const several = "several fields embed the component of Pos: A, B"
 	for _, tt := range []struct {
 		name    string
@@ -67,6 +72,15 @@ func TestMatch(t *testing.T) {
 		{"unexported embedding", "", []Component{deep}, []Field{pos}, "&e.A.base.Pos", ""},
 		{"unexported embedding of another package", "x", []Component{deep}, []Field{pos}, "no", "the component of Pos is embedded in A through the unexported base"},
 		{"absent, unexported embedding", "x", []Component{deep}, []Field{absent("Pos")}, "no", ""},
+		// D131: only a copy can be taken of a computed field.
+		{"computed", "", []Component{computed("Pos")}, []Field{value("Pos")}, "&e.Pos", ""},
+		{"computed, by pointer", "", []Component{computed("Pos")}, []Field{pos}, "no", ""},
+		{"computed, optional by pointer", "", []Component{computed("Pos"), column("Vel")}, []Field{field("Vel"), optional("Pos", "")}, "e.Vel,", ""},
+		{"computed, absent", "", []Component{computed("Pos"), column("Vel")}, []Field{field("Vel"), absent("Pos")}, "no", ""},
+		{"embedded in computed", "", []Component{computed("A", embedsPos)}, []Field{value("Pos")}, "&e.A.Pos", ""},
+		{"embedded in computed, by pointer", "", []Component{computed("A", embedsPos), column("B", embedsPos)}, []Field{pos}, "&e.B.Pos", ""},
+		{"unexported computed of another package", "x", []Component{{Field: "pos", Key: "m.Pos", Type: "Pos", Value: true}}, []Field{value("Pos")}, "no", ""},
+
 		{"one can be named", "x", []Component{deep, column("B", embedsPos)}, []Field{pos}, "&e.B.Pos", ""},
 	} {
 		pkg := tt.pkg
@@ -89,9 +103,9 @@ func TestMatch(t *testing.T) {
 }
 
 func TestRowWrite(t *testing.T) {
-	q := Query{Fields: []Field{{Name: "Pos"}, {Name: "Vel", Optional: true}, {Name: "_", Absent: true}, {Name: "HP", Value: true}, {Name: "Spot", Value: true}}}
+	q := Query{Fields: []Field{{Name: "Pos"}, {Name: "Vel", Optional: true}, {Name: "_", Absent: true}, {Name: "HP", Value: true}, {Name: "Spot", Value: true}, {Name: "XY", Value: true}}}
 	var b strings.Builder
-	Row{Fields: []string{"P", "", "", "H", "G"}, Exprs: []string{"e.P", "", "", "e.H", "&e.G.Spot"}}.Write(&b, "", q, "x.Q", "ecs")
+	Row{Fields: []string{"P", "", "", "H", "G", "xy"}, Exprs: []string{"e.P", "", "", "e.H", "&e.G.Spot", "&e.xy"}, Computed: []bool{5: true}}.Write(&b, "", q, "x.Q", "ecs")
 	const want = `if !(e.P == nil || e.H == nil || e.G == nil) {
 	if !yield(x.Q{
 		Query: ecs.Query{Id: e.Id},
@@ -99,6 +113,7 @@ func TestRowWrite(t *testing.T) {
 		Vel: nil,
 		HP: *e.H,
 		Spot: e.G.Spot,
+		XY: e.xy,
 	}) {
 		return
 	}

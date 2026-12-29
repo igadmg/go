@@ -27,6 +27,10 @@ import (
 //   - the pointer q.F itself used for anything but reading through it: whoever
 //     gets the pointer can write. A copy may go anywhere.
 //
+// A field of an entity declared by value is a copy too: its storage computes it
+// whenever it hands out the entity (D131). A write to it would be lost, so it
+// is checked in the same way.
+//
 // A slice, a map or a pointer read out of the component is a value like any
 // other in Go, and what is done with a copy of it is not followed.
 
@@ -34,27 +38,32 @@ const callsMethod = "cannot call method "
 
 // readUse is what a field that is only read was found to be.
 type readUse struct {
-	query string // the name of the query type
-	field string
-	value bool // a copy of the component, not a pointer tagged ecs:"read"
+	query  string // the name of the query or entity type
+	field  string
+	value  bool // a copy of the component, not a pointer tagged ecs:"read"
+	entity bool // a computed field of an entity
 }
 
 // why says what makes the field read-only.
 func (u readUse) why() string {
+	if u.entity {
+		return "entity " + u.query + " computes " + u.field + " whenever it is read, nothing stores a change (D131)"
+	}
 	if u.value {
 		return "query " + u.query + " has a copy of " + u.field + "; to write the component, declare the field as a pointer (D130)"
 	}
 	return "query " + u.query + " only reads " + u.field + " (ecs:\"read\", D114)"
 }
 
-// checkReadFields reports the writes through the read-only query fields in files.
+// checkReadFields reports the writes through the read-only fields of queries and
+// entities in files.
 // Generated code is left out: EcsFields hands out the pointers on purpose.
 func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax.Decl, sink gone.Sink) {
 	// Nearly every package has none, and finding that out takes no walk.
 	uses := make(map[*syntax.SelectorExpr]readUse)
-	queries := make(map[*types2.Struct]bool)
+	kinds := make(map[*types2.Struct]rowKind)
 	for x, sel := range info.Selections {
-		if u, ok := readField(sel, queries); ok {
+		if u, ok := readField(sel, kinds); ok {
 			uses[x] = u
 		}
 	}
@@ -92,9 +101,10 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 	}
 }
 
-// readField reports whether sel selects a field that a query holds by value or
-// tags ecs:"read". It keeps in queries which structs are queries.
-func readField(sel *types2.Selection, queries map[*types2.Struct]bool) (readUse, bool) {
+// readField reports whether sel selects a field that a query or an entity holds
+// by value, or that a query tags ecs:"read". It keeps in kinds what the structs
+// are.
+func readField(sel *types2.Selection, kinds map[*types2.Struct]rowKind) (readUse, bool) {
 	if sel.Kind() != types2.FieldVal {
 		return readUse{}, false
 	}
@@ -115,12 +125,12 @@ func readField(sel *types2.Selection, queries map[*types2.Struct]bool) (readUse,
 	if pointer && (st.Tag(last) == "" || !gone.ParseECSTag(st.Tag(last)).Has("read")) {
 		return readUse{}, false
 	}
-	query, seen := queries[st]
+	kind, seen := kinds[st]
 	if !seen {
-		query = isQuery(st)
-		queries[st] = query
+		kind = rowKindOf(st)
+		kinds[st] = kind
 	}
-	if !query {
+	if kind == noRow || kind == entityRow && (pointer || st.Field(last).Name() == "_") {
 		return readUse{}, false
 	}
 	if p, ok := types2.Unalias(t).(*types2.Pointer); ok {
@@ -130,7 +140,7 @@ func readField(sel *types2.Selection, queries map[*types2.Struct]bool) (readUse,
 	if n, ok := types2.Unalias(t).(*types2.Named); ok {
 		name = n.Obj().Name()
 	}
-	return readUse{query: name, field: st.Field(last).Name(), value: !pointer}, true
+	return readUse{query: name, field: st.Field(last).Name(), value: !pointer, entity: kind == entityRow}, true
 }
 
 // structUnder returns the struct that t, or what t points to, is.
@@ -142,20 +152,41 @@ func structUnder(t types2.Type) *types2.Struct {
 	return st
 }
 
-// isQuery reports whether st is a query: it embeds ecs.Query.
-func isQuery(st *types2.Struct) bool {
+// rowKind is what a struct with read-only fields can be.
+type rowKind uint8
+
+const (
+	noRow rowKind = iota
+	queryRow
+	entityRow
+)
+
+// rowKindOf reports what st is: a query embeds ecs.Query, and an entity,
+// derived ones included, an ecs.MetaTag that says so.
+func rowKindOf(st *types2.Struct) rowKind {
 	for i := range st.NumFields() {
 		f := st.Field(i)
 		if !f.Embedded() {
 			continue
 		}
-		if n, ok := types2.Unalias(f.Type()).(*types2.Named); ok {
-			if o := n.Obj(); o.Name() == "Query" && o.Pkg() != nil && o.Pkg().Path() == "ecs" {
-				return true
+		n, ok := types2.Unalias(f.Type()).(*types2.Named)
+		if !ok {
+			continue
+		}
+		o := n.Obj()
+		if o.Pkg() == nil || o.Pkg().Path() != "ecs" {
+			continue
+		}
+		switch o.Name() {
+		case "Query":
+			return queryRow
+		case "MetaTag":
+			if gone.ParseECSTag(st.Tag(i)).Kind() == "archetype" {
+				return entityRow
 			}
 		}
 	}
-	return false
+	return noRow
 }
 
 // readViolation returns what is done with the component that x, a read-only

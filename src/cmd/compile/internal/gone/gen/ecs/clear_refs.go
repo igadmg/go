@@ -148,7 +148,7 @@ func (p *pkgState) generateClearSaveRefs(holdsRefs func(name string) bool) []gon
 	for _, em := range entities {
 		var body strings.Builder
 		for _, f := range em.fields {
-			if !clears(f.key) {
+			if !clears(f.key) || f.fill != nil {
 				continue
 			}
 			acc := "e" + f.decls[0].prefix + "." + f.name

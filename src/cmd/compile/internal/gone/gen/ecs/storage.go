@@ -39,7 +39,7 @@ func (p *pkgState) emitEntities() error {
 		}
 		refs := make(map[string]typeHash)
 		for _, f := range em.fields {
-			if cd := p.componentByName[f.key]; cd != nil {
+			if cd := p.componentByName[f.key]; cd != nil && f.fill == nil {
 				refs[f.name] = cd.hash
 			}
 		}
@@ -93,6 +93,9 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 		for i, f := range em.fields {
 			if i > 0 {
 				b.WriteString(", ")
+			}
+			if f.fill != nil {
+				b.WriteString("&") // as for a query (D130)
 			}
 			b.WriteString("e." + f.name)
 		}
@@ -164,34 +167,7 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	fmt.Fprintf(&b, "\treturn %s.SaveStorage{Name: s.TypeName(), Version: s.Version(), Hash: s.EcsDesc().Fingerprint(), Components: []string{%s}}\n}\n\n", alias, strings.Join(comps, ", "))
 	fmt.Fprintf(&b, "func (s *%s) ClearAll() {\n\ts.Reset()\n}\n\n", storage)
 
-	fmt.Fprintf(&b, "func (s *%s) Make(size ...int) %s {\n", storage, name)
-	b.WriteString("\tif len(size) > 1 {\n")
-	fmt.Fprintf(&b, "\t\tpanic(\"ecs: %s.Make: at most one block size\")\n", name)
-	b.WriteString("\t}\n")
-	b.WriteString("\tif len(size) == 1 {\n")
-	b.WriteString("\t\tn := size[0]\n")
-	b.WriteString("\t\tif n <= 0 {\n")
-	fmt.Fprintf(&b, "\t\t\tpanic(\"ecs: %s.Make: block size must be positive\")\n", name)
-	b.WriteString("\t\t}\n")
-	b.WriteString("\t\tblock := s.ForgeBlock(n)\n")
-	if len(em.components) > 0 {
-		// A block gets a page of its own in every column (D63).
-		b.WriteString("\t\tloc := s.Loc(block)\n")
-		for _, c := range em.components {
-			fmt.Fprintf(&b, "\t\ts.%s.NewBlock(loc)\n", c.field)
-		}
-	}
-	b.WriteString("\t\treturn s.entityAt(block)\n")
-	b.WriteString("\t}\n")
-	b.WriteString("\tid := s.ForgeId()\n")
-	if len(em.components) > 0 {
-		b.WriteString("\tloc := s.Loc(id)\n")
-		for _, c := range em.components {
-			fmt.Fprintf(&b, "\ts.%s.ReserveAt(loc)\n", c.field)
-			fmt.Fprintf(&b, "\t*s.%s.At(loc) = *new(%s)\n", c.field, c.expr)
-		}
-	}
-	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
+	renderMake(&b, em)
 
 	fmt.Fprintf(&b, "func (s *%s) entityAt(id %s.Id) %s {\n", storage, alias, name)
 	renderEntity(&b, em, alias, p.comps, "")
@@ -199,10 +175,13 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 
 	fmt.Fprintf(&b, "func (s *%s) Enum() func(yield func(%s) bool) {\n", storage, name)
 	fmt.Fprintf(&b, "\treturn func(yield func(%s) bool) {\n", name)
-	if len(em.components) > 0 {
+	if len(em.components) > 0 || em.dims > 0 {
 		renderEnumRuns(&b, em, alias, p.comps, "EntityRuns()")
 		b.WriteString("\t}\n}\n\n")
-		renderPagesAt(&b, em, alias)
+		if len(em.components) > 0 {
+			renderPagesAt(&b, em, alias)
+		}
+		renderCells(&b, em, alias)
 	} else {
 		b.WriteString("\t\tfor id := range s.EntityIds() {\n")
 		b.WriteString("\t\t\tif !yield(s.entityAt(id)) {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t}\n}\n\n")
@@ -381,4 +360,51 @@ func renderStorage(p *pkgState, em *entityMeta, alias, fullName string, entry sc
 	b.WriteString("}\n\n")
 
 	return b.String()
+}
+
+// renderMake writes Make. An entity with computed fields is made only as a
+// block of the sizes that its cell has (D131).
+func renderMake(b *strings.Builder, em *entityMeta) {
+	name, storage := em.name, gone.StorageTypeName(em.name)
+	if em.dims > 0 {
+		sizes := makeParams(em.dims)
+		fmt.Fprintf(b, "func (s *%s) Make(%s int) %s {\n", storage, sizes, name)
+		fmt.Fprintf(b, "\tblock := s.ForgeBlockShape(%s)\n", sizes)
+		if len(em.components) > 0 {
+			b.WriteString("\tloc := s.Loc(block)\n")
+			for _, c := range em.components {
+				fmt.Fprintf(b, "\ts.%s.NewBlock(loc)\n", c.field)
+			}
+		}
+		b.WriteString("\treturn s.entityAt(block)\n}\n\n")
+		return
+	}
+	fmt.Fprintf(b, "func (s *%s) Make(size ...int) %s {\n", storage, name)
+	b.WriteString("\tif len(size) > 1 {\n")
+	fmt.Fprintf(b, "\t\tpanic(\"ecs: %s.Make: at most one block size\")\n", name)
+	b.WriteString("\t}\n")
+	b.WriteString("\tif len(size) == 1 {\n")
+	b.WriteString("\t\tn := size[0]\n")
+	b.WriteString("\t\tif n <= 0 {\n")
+	fmt.Fprintf(b, "\t\t\tpanic(\"ecs: %s.Make: block size must be positive\")\n", name)
+	b.WriteString("\t\t}\n")
+	b.WriteString("\t\tblock := s.ForgeBlock(n)\n")
+	if len(em.components) > 0 {
+		// A block gets a page of its own in every column (D63).
+		b.WriteString("\t\tloc := s.Loc(block)\n")
+		for _, c := range em.components {
+			fmt.Fprintf(b, "\t\ts.%s.NewBlock(loc)\n", c.field)
+		}
+	}
+	b.WriteString("\t\treturn s.entityAt(block)\n")
+	b.WriteString("\t}\n")
+	b.WriteString("\tid := s.ForgeId()\n")
+	if len(em.components) > 0 {
+		b.WriteString("\tloc := s.Loc(id)\n")
+		for _, c := range em.components {
+			fmt.Fprintf(b, "\ts.%s.ReserveAt(loc)\n", c.field)
+			fmt.Fprintf(b, "\t*s.%s.At(loc) = *new(%s)\n", c.field, c.expr)
+		}
+	}
+	b.WriteString("\treturn s.entityAt(id)\n}\n\n")
 }

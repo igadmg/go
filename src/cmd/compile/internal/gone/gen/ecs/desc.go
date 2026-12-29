@@ -59,6 +59,7 @@ const (
 	flagSelf
 	flagRef
 	flagRead
+	flagComputed // an entity field by value (D131); no tag sets it
 )
 
 func fieldFlagsAt(st *syntax.StructType, i int) uint32 {
@@ -174,7 +175,7 @@ func componentData(pkg, key string) string {
 func entityDescFields(pkg string, em *entityMeta) []descField {
 	fields := make([]descField, 0, len(em.fields))
 	for _, f := range em.fields {
-		d := descField{name: f.name, typ: "*" + f.expr, flags: f.flags, data: componentData(pkg, f.key)}
+		d := descField{name: f.name, typ: fieldTypeString(f.expr, f.fill == nil), flags: f.flags, data: componentData(pkg, f.key)}
 		if f.save {
 			d.inherited = flagSave &^ f.flags
 			d.flags |= flagSave

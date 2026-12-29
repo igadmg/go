@@ -294,3 +294,152 @@ func main() {
 		t.Logf("%s", out)
 	}
 }
+
+// D131: a computed field of an entity is found by the queries of other packages
+// that take it by value, in tasks too, and code cannot write to it.
+func TestComputedFields(t *testing.T) {
+	const land = `package land
+
+import (
+	"ecs"
+	"gamemath/vector2"
+
+	"example.com/m/move"
+)
+
+type Tile entity {
+	Pos   move.Pos
+	Model *Model
+}
+
+func (Tile) fill_Pos(cell vector2.Int) move.Pos { return move.Pos{X: cell.X, Y: cell.Y} }
+
+type Model struct{ Sum int }
+
+type Unit entity {
+	Pos   *move.Pos
+	Model *Model
+}
+
+type Land world {
+	Tile
+	Unit
+}
+
+type SumQuery query {
+	Pos   move.Pos
+	Model *Model
+}
+
+func Sum(q SumQuery) { q.Model.Sum += q.Pos.X + 1000*q.Pos.Y }
+
+func Spawn(c ecs.Commands[Tile]) { c.Make(nil) }
+`
+	const landTest = `package land
+
+import (
+	"ecs"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"example.com/m/move"
+)
+
+func Test(t *testing.T) {
+	ecs.RunQueryRegistrations()
+	w := NewLand()
+	defer w.Destroy()
+	w.Tile.Make(100, 90)
+	w.Unit.Make().Pos.X = 5
+	n := 0
+	for range ecs.QuerySeq[move.LookQuery](w.EcsWorldId()) {
+		n++
+	}
+	if n != 9001 {
+		t.Errorf("%d positions by value, want 9001", n)
+	}
+	n = 0
+	for range ecs.QuerySeq[move.MoveQuery](w.EcsWorldId()) {
+		n++
+	}
+	if n != 1 {
+		t.Errorf("%d positions by pointer, want 1", n)
+	}
+
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(ecs.Each(Sum))
+	run.Update(time.Millisecond)
+	i := 0
+	for e := range w.Tile.Enum() {
+		if want := i%100 + 1000*(i/100); e.Model.Sum != want {
+			t.Fatalf("tile %d: %d, want %d", i, e.Model.Sum, want)
+		}
+		i++
+	}
+}
+
+func TestCommands(t *testing.T) {
+	w := NewLand()
+	defer w.Destroy()
+	defer func() {
+		if s := fmt.Sprint(recover()); !strings.Contains(s, "is made only as a block") {
+			t.Errorf("panic %q", s)
+		}
+	}()
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(Spawn)
+	run.Update(time.Millisecond)
+}
+`
+	const move = `package move
+
+import "ecs"
+
+type Pos struct{ X, Y int }
+
+func (p *Pos) Stop() { p.X = 0 }
+
+type LookQuery query { Pos Pos }
+
+type MoveQuery query { Pos *Pos }
+`
+	files := map[string]string{
+		"go.mod":            "module example.com/m\n\ngo 1.27\n",
+		"move/move.gone":    move,
+		"land/land.gone":    land,
+		"land/land_test.go": landTest,
+	}
+	testModule(t, files, "./...")
+
+	files["land/write.go"] = "package land\n\nfunc write(e Tile) {\n\te.Pos.X = 1\n\te.Pos.Stop()\n}\n"
+	root := tempDir(t)
+	for name, data := range files {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(testGoCmd(), "build", "./...")
+	cmd.Dir = root
+	data, err := cmd.CombinedOutput()
+	out := string(data)
+	for _, want := range []string{
+		"write.go:4", "cannot assign through e.Pos: entity Tile computes Pos whenever it is read",
+		"write.go:5", "cannot call method Stop, which has a pointer receiver, on e.Pos",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in the errors", want)
+		}
+	}
+	if err == nil {
+		t.Error("the writes compile")
+	}
+	if t.Failed() {
+		t.Log(out)
+	}
+}

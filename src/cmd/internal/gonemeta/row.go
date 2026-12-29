@@ -15,8 +15,8 @@ import (
 // may be unexported or blank.
 func (r Row) Write(b *strings.Builder, indent string, q Query, typ, ecs string) {
 	var conds []string
-	for _, field := range r.Fields {
-		if field != "" {
+	for i, field := range r.Fields {
+		if field != "" && !r.Computed[i] {
 			conds = append(conds, "e."+field+" == nil")
 		}
 	}

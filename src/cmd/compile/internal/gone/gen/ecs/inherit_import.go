@@ -103,6 +103,9 @@ func (t *importedTypes) entity(key string, file *syntax.File, pos syntax.Pos) *e
 		case !f.Exported:
 			t.sink.Errorf(pos, "ecs: base entity %s has unexported field %s; a base entity of another package must export its fields (D35)", full, f.Name)
 			continue
+		case !f.Pointer && f.TypeName != "":
+			t.sink.Errorf(pos, "ecs: base entity %s has the computed field %s; an entity of another package cannot inherit it (D131)", full, f.Name)
+			continue
 		case !f.Pointer || f.TypeName == "":
 			t.sink.Errorf(pos, "ecs: base entity %s field %s: unsupported type (use *Struct or *pkg.Struct)", full, f.Name)
 			continue

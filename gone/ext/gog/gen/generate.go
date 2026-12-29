@@ -431,6 +431,7 @@ type param struct {
 // concrete entity, in gogen-gog's protocol:
 //
 //	NewX(s, params)               e := s.Make(); e = e.Construct(); e.Init(ecs.ReentrySet{}, params)
+//	                              (not for an entity made only as a block, D131)
 //	Construct() X                 ConstructPersistent(ecs.ReentrySet{}); ConstructTransient(ecs.ReentrySet{})
 //	Init(rs, params)              BeforeInit; InitPersistent(ecs.ReentrySet{}, params); InitTransient(rs); AfterInit
 //	ConstructPersistent(rs)       owned entities, components; AfterConstructPersistent
@@ -619,9 +620,34 @@ func generateConstructor(p *printer, b *strings.Builder, e *entity, components m
 		// As in gogen-gog, the entities of a block are allocated, not
 		// constructed or initialized.
 		x := p.TypeString(e.typ)
+		if sizes := blockSizes(e.storage); sizes != nil {
+			names := make([]string, len(sizes))
+			for i, prm := range sizes {
+				names[i] = prm.name
+			}
+			list := strings.Join(names, ", ")
+			fmt.Fprintf(b, "\n// %s allocates a block of %s %s entities in s and returns the first.\n", blockName, strings.Join(names, "*"), e.name)
+			fmt.Fprintf(b, "func %s(s *%s, %s int) %s.Ref[%s] {\n", blockName, p.TypeString(e.storage), list, q, x)
+			fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(%s).Id)\n}\n", q, x, list)
+			return nil
+		}
 		fmt.Fprintf(b, "\n// %s allocates length contiguous %s entities in s and returns the first.\n", blockName, e.name)
 		fmt.Fprintf(b, "func %s(s *%s, length int) %s.Ref[%s] {\n", blockName, p.TypeString(e.storage), q, x)
 		fmt.Fprintf(b, "\treturn %s.MakeRef[%s](s.Make(length).Id)\n}\n", q, x)
+	}
+	return nil
+}
+
+// blockSizes returns the parameters of Make of the storage of an entity with
+// computed fields, which is made only as a block of these sizes (D131), or nil
+// if Make takes any number of them.
+func blockSizes(storage *types.Named) []param {
+	for i := 0; storage != nil && i < storage.NumMethods(); i++ {
+		fn := storage.Method(i)
+		if fn.Name() != "Make" || fn.Type().(*types.Signature).Variadic() {
+			continue
+		}
+		return signatureParams(fn)
 	}
 	return nil
 }

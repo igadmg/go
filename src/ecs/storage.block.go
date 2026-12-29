@@ -34,6 +34,7 @@ type block struct {
 	serial  uint32    // idState.blockSerial when it was made: a loop leaves out the newer ones
 	freedAt time.Time // when it was freed, for SetFreeDelay; the latest one for a merged window
 	stale   uint16    // generations that stale ids into these numbers may have; only grows until a pack (all of 0..13 set: wrap, as for ordinary ids)
+	shape   []int     // the sizes of a block made with several (D131), or nil; never changed in place
 	page    int       // the components page of a live block in every column (1-based, D63); 0 for a free window
 }
 
@@ -96,11 +97,13 @@ func (s *BaseStorage) reuseBlock(length int) *block {
 		rest.start += length
 		rest.length -= length
 		rest.shift += length
+		rest.shape = nil
 		s.blocks[best].length = length
 		s.blocks = slices.Insert(s.blocks, best+1, rest)
 	}
 	b := &s.blocks[best]
 	b.free = false
+	b.shape = nil
 	s.blockSerial++
 	b.serial = s.blockSerial
 	b.page = s.allocPage()

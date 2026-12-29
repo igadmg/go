@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"fmt"
 	"iter"
 	"slices"
 
@@ -21,6 +22,17 @@ func MakeGrid[T Entity[T]](size vector2.Int, start Ref[T]) Grid[T] {
 		Size:  size,
 		Start: start,
 	}
+}
+
+// GridOf returns the grid of the block of s whose first entity is start, with
+// the sizes the block was made with (D131). It panics if start is not the first
+// entity of a live block of two sizes.
+func GridOf[T Entity[T]](s *BaseStorage, start Ref[T]) Grid[T] {
+	shape := s.BlockShape(start.Id)
+	if len(shape) != 2 || !s.IsCurrent(start.Id.Restore()) || s.Loc(start.Id).Index != 0 {
+		panic(fmt.Sprintf("ecs: GridOf: %v is not the first entity of a live block of two sizes", start.Id))
+	}
+	return MakeGrid(vector2.Int{X: shape[0], Y: shape[1]}, start)
 }
 
 func (g Grid[T]) IsValid(xy vector2.Int) bool {

@@ -96,6 +96,9 @@ func (c *Commands[T]) apply() {
 			continue
 		}
 		if s == nil {
+			if StorageFor(c.world, FindTypeIdByName(name)) != nil {
+				panic(fmt.Sprintf("ecs: Commands.Make: %s has computed fields and is made only as a block, with the Make of its storage (D131)", shortName(name)))
+			}
 			panic(fmt.Sprintf("ecs: Commands.Make: the world %s has no storage of %s", worldName(c.world), shortName(name)))
 		}
 		cmd.init(s.Make())

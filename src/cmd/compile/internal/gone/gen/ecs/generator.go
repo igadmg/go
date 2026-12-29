@@ -130,6 +130,7 @@ type entityField struct {
 	save    bool       // ecs:"save" here or on an overridden base field
 	noAs    bool       // ecs:"a_" here or on an overridden base field: no accessors
 	pos     syntax.Pos // unset for a field of an imported base
+	fill    *filler    // computes a field declared by value, which has no column (D131)
 
 	// Inheritance (D35). decls lists the levels of the chain that declare
 	// the field, the entity itself or its nearest overriding base first.
@@ -152,6 +153,7 @@ type entityMeta struct {
 	spec       *gone.Spec
 	fields     []entityField // with inherited fields, see flattenEntity
 	components []componentMeta
+	dims       int // the sizes of a block of em if it has computed fields, or 0 (D131)
 
 	info     *gone.EntityInfo
 	abstract bool       // cannot be created: no storage (D35)

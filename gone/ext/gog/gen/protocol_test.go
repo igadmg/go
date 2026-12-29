@@ -138,3 +138,32 @@ func (Unit) AfterPrepare()  {}
 		t.Errorf("a user GeneratedPrepare: want it called, not generated:\n%s", out)
 	}
 }
+
+// D131: an entity with computed fields is made only as a block of the sizes
+// that its Make takes: there is no constructor of one entity.
+func TestBlockEntity(t *testing.T) {
+	src := func(params string) string {
+		return `package p
+import "ecs"
+type C struct{ N int ` + "`gog:\"new\"`" + ` }
+type Pos struct{ X int }
+` + strings.Replace(ecsEntity("Tile", "\txy Pos\n\tC *C `gog:\"new\"`"), "Make(size ...int)", "Make("+params+")", 1)
+	}
+	out := generate(t, src("w, h int"))
+	wantAll(t, out,
+		"func NewTileBlock(s *TileStorage, w, h int) ecs.Ref[Tile] {\n\treturn ecs.MakeRef[Tile](s.Make(w, h).Id)\n}",
+		"func (e Tile) Init(rs ecs.ReentrySet, n int) {",
+	)
+	for _, no := range []string{"func NewTile(", "func NewFromPoolTile(", "GogAllocate", "e.xy"} {
+		if strings.Contains(out, no) {
+			t.Errorf("%q in\n%s", no, out)
+		}
+	}
+	wantAll(t, generate(t, src("n int")), "func NewTileBlock(s *TileStorage, n int) ecs.Ref[Tile] {")
+
+	// Nothing to initialize, and nobody can own one tile.
+	wantError(t, strings.Replace(src("w, h int"), "xy Pos", "xy Pos `gog:\"new: xy\"`", 1),
+		"Tile.xy: gog new: the field is computed, there is nothing to initialize (D131)")
+	wantError(t, src("w, h int")+"type Owner struct{ Tile ecs.Ref[Tile] `gog:\"new\"` }\n"+ecsEntity("Unit", "\tOwner *Owner `gog:\"new\"`"),
+		"Tile has computed fields and is made only as a block, with NewTileBlock (D131)")
+}

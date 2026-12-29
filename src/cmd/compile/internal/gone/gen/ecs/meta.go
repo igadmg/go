@@ -107,8 +107,9 @@ func (p *pkgState) metaOfEntity(em *entityMeta) gonemeta.Entity {
 		mc := gonemeta.Component{
 			Field: f.name,
 			Key:   canonicalMetaKey(p.pkg, f.key),
-			Type:  "*" + f.expr,
+			Type:  fieldTypeString(f.expr, f.fill == nil),
 			Flags: f.flags,
+			Value: f.fill != nil,
 		}
 		for _, r := range p.comps.supersOf(f.key) {
 			mc.Supers = append(mc.Supers, gonemeta.Super{Key: canonicalMetaKey(p.pkg, r.key), Path: r.path, Several: r.several})

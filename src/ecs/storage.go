@@ -404,11 +404,12 @@ func (s *BaseStorage) PopId() (id Id) {
 // save writes it next to the storage's ids: EntityIds yields the ordinary
 // entities first and then the members of each live block in a row, so the
 // last sum(lengths) saved ids are the blocks, one after another. restoreIDs
-// reads it back.
+// reads it back. After the length of a block with a shape come its sizes
+// (appendSaved, D131).
 func (s *BaseStorage) SavedBlocks() []int {
 	var lens []int
 	for b := range s.liveBlocks() {
-		lens = append(lens, b.length)
+		lens = b.appendSaved(lens)
 	}
 	return lens
 }
@@ -451,9 +452,13 @@ func (s *BaseStorage) restoreIDs(ids []Id, blocks []int) error {
 // reissue is restoreIDs. It returns the saved ids, type and world replaced
 // with those of s, by saved number, with the ids they got.
 func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, error) {
+	blocks, shapes, ok := splitSaved(blocks)
+	if !ok {
+		return nil, ErrInvalidSave
+	}
 	total := 0
 	for _, n := range blocks {
-		if n <= 0 || n > len(ids)-total {
+		if n > len(ids)-total {
 			return nil, ErrInvalidSave
 		}
 		total += n
@@ -495,7 +500,7 @@ func (s *BaseStorage) reissue(ids []Id, blocks []int) (map[uint64]reissued, erro
 	s.id_last = plain
 	shift := 0
 	for next, bi := plain, 0; next < len(ids); next, bi = next+blocks[bi], bi+1 {
-		b := block{start: s.id_last + 1, length: blocks[bi], shift: shift, gen: packGen, page: s.allocPage()}
+		b := block{start: s.id_last + 1, length: blocks[bi], shape: shapes[bi], shift: shift, gen: packGen, page: s.allocPage()}
 		s.blocks = append(s.blocks, b)
 		for k := range b.length {
 			n := ids[next+k].GetId()

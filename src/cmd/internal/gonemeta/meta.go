@@ -44,6 +44,7 @@ type Component struct {
 	Type   string  `json:"type"`
 	Flags  uint32  `json:"flags,omitempty"`
 	Supers []Super `json:"supers,omitempty"`
+	Value  bool    `json:"value,omitempty"` // computed, not stored (D131)
 }
 
 // Super is a component embedded in the component of a column (D35): a query
@@ -88,10 +89,13 @@ type WorldEntity struct {
 // Row is how the row of a query is made of an entity e. Fields and Exprs are,
 // for every field of the query, the entity field and the value of the row:
 // e.F, or &e.F.Path for an embedded component. Both are "" where the row has
-// nothing: an optional field the entity does not have, or an absent one.
+// nothing: an optional field the entity does not have, or an absent one. For a
+// computed field, which Computed marks, the value is &e.F: only a query field
+// by value takes it, and there is nothing in it to be nil.
 type Row struct {
-	Fields []string
-	Exprs  []string
+	Fields   []string
+	Exprs    []string
+	Computed []bool
 }
 
 // Match reports whether q finds the entity ent, for code of package pkg.
@@ -101,10 +105,14 @@ type Row struct {
 // none; a named optional group needs one of its fields. An absent field needs
 // that there is none, embedded ones included.
 //
+// A computed field of the entity (D131) has the component for a field by value
+// and for an absent one. A pointer to it would be one to a copy, so a field
+// that is a pointer finds only what is stored.
+//
 // problem says why an entity that has the components of the query is left
 // out: several columns embed one of them, or code of pkg cannot name it.
 func Match(ent Entity, q Query, pkg string) (row Row, ok bool, problem error) {
-	row = Row{Fields: make([]string, len(q.Fields)), Exprs: make([]string, len(q.Fields))}
+	row = Row{Fields: make([]string, len(q.Fields)), Exprs: make([]string, len(q.Fields)), Computed: make([]bool, len(q.Fields))}
 	groups := map[string]bool{} // whether a field of the group is there
 	for i, f := range q.Fields {
 		col := findColumn(ent, f, pkg)
@@ -120,7 +128,7 @@ func Match(ent Entity, q Query, pkg string) (row Row, ok bool, problem error) {
 		if problem == nil && (!f.Optional || col.several) {
 			problem = col.problem
 		}
-		row.Fields[i], row.Exprs[i] = col.field, col.expr
+		row.Fields[i], row.Exprs[i], row.Computed[i] = col.field, col.expr, col.computed
 		if f.Group != "" {
 			groups[f.Group] = groups[f.Group] || col.field != ""
 		}
@@ -147,6 +155,7 @@ type column struct {
 	field, expr string // "" if there is none that code of the package can name
 	there       bool   // the entity has the component
 	several     bool   // embedded in several columns
+	computed    bool   // the entity field is computed
 	problem     error  // why field is "" though it is there, or not the only one
 }
 
@@ -155,6 +164,9 @@ func findColumn(ent Entity, f Field, pkg string) column {
 	var embeds []string
 	imported := PackageOf(ent.Name) != pkg
 	for _, c := range ent.Components {
+		if c.Value && !f.Value && !f.Absent {
+			continue
+		}
 		// Unexported fields of an entity of another package are not
 		// accessible from this one: its own package yields the entity.
 		hidden := imported && !token.IsExported(c.Field)
@@ -163,7 +175,11 @@ func findColumn(ent Entity, f Field, pkg string) column {
 			if hidden {
 				continue
 			}
-			return column{field: c.Field, expr: "e." + c.Field, there: true}
+			expr := "e." + c.Field
+			if c.Value {
+				expr = "&" + expr
+			}
+			return column{field: c.Field, expr: expr, there: true, computed: c.Value}
 		}
 		for _, sup := range c.Supers {
 			if sup.Key != f.Key {
@@ -183,7 +199,7 @@ func findColumn(ent Entity, f Field, pkg string) column {
 				out.problem = fmt.Errorf("%s embeds the component of %s in several places", c.Field, f.Name)
 			}
 			if out.field == "" {
-				out.field, out.expr = c.Field, "&e."+c.Field+sup.Path
+				out.field, out.expr, out.computed = c.Field, "&e."+c.Field+sup.Path, c.Value
 			}
 			break
 		}

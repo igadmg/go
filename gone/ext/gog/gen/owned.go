@@ -120,6 +120,9 @@ func isReentrySet(t types.Type) bool {
 // gogen-gog names: field_param unless the tag renames them. It reports false
 // when the entity has no Init.
 func ownedInitCall(pkg *types.Package, where string, o ownedRef, components map[*types.Named]*componentInfo) (call, []param, bool, error) {
+	if blockSizes(codegen.StorageType(o.entity)) != nil {
+		return call{}, nil, false, codegen.Errorf(o.field.pos, "%s: gog new: %s has computed fields and is made only as a block, with New%sBlock (D131)", where, o.entity.Obj().Name(), o.entity.Obj().Name())
+	}
 	has, target, err := entityInit(pkg, o.entity, components)
 	if err != nil {
 		return call{}, nil, false, codegen.Errorf(o.field.pos, "%s: %v", where, err)
@@ -170,8 +173,8 @@ func (o ownedRef) prepareStmt(r string) string {
 func generateEntityOwnership(p *printer, b *strings.Builder, e *entity, hasConstruct bool) {
 	// Only an entity of package ecs can be referred to, hence owned.
 	ecsPkg := storageEcsPkg(e)
-	if ecsPkg == nil || e.storage == nil {
-		return
+	if ecsPkg == nil || e.storage == nil || blockSizes(e.storage) != nil {
+		return // or only a whole block can be made (D131)
 	}
 	typeVar := e.typeVar()
 	if typeVar == "" || !p.newMethod(e.typ, "GogAllocate") {

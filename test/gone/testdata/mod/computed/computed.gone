@@ -1,0 +1,109 @@
+// Package computed has entities with fields that their storage computes from
+// the cell of the entity in its block (D131).
+package computed
+
+import (
+	"ecs"
+	"gamemath/vector2"
+	"gamemath/vector3"
+)
+
+type Position struct {
+	XY vector2.Int `ecs:"a"`
+}
+
+type Model struct {
+	V int `ecs:"dto"`
+}
+
+// Big has pages of a few components: a run of a block ends with its page.
+type Big struct{ V [60]int }
+
+type Tile entity {
+	xy    Position
+	Model *Model `ecs:"save"`
+	Big   *Big
+}
+
+func (Tile) fill_xy(cell vector2.Int) Position { return Position{XY: cell} }
+
+// Door is a tile with a component of its own.
+type Door entity {
+	Tile
+	Lock *Lock
+}
+
+type Lock struct{ N int }
+
+// Voxel has no column at all.
+type Voxel entity {
+	Place
+}
+
+type Depth struct{ XYZ vector3.Int }
+
+type Place entity {
+	ecs.MetaTag `ecs:"abstract"`
+	Depth       Depth
+}
+
+func (Place) fill_Depth(cell vector3.Int) Depth { return Depth{XYZ: cell} }
+
+type Slot entity {
+	N     Index
+	Cell  Model
+	Label *Big
+}
+
+type Index struct{ I int }
+
+func (Slot) fill_N(i int) Index      { return Index{I: i} }
+func (Slot) fill_Cell(i [1]int) Model { return Model{V: -i[0]} }
+
+type Hyper entity {
+	Cell Cell4
+}
+
+type Cell4 struct{ C [4]int }
+
+func (Hyper) fill_Cell(c [4]int) Cell4 { return Cell4{C: c} }
+
+type Unit entity {
+	Pos *Position
+}
+
+type Rock entity {
+	Model *Model
+}
+
+type Link struct {
+	To ecs.Ref[Tile] `ecs:"dto"`
+}
+
+type Marker entity {
+	Link *Link `ecs:"save"`
+}
+
+type MapWorld world {
+	Tile
+	Door
+	Voxel
+	Slot
+	Hyper
+	Unit
+	Rock
+	Marker
+}
+
+type PositionQuery query {
+	Position Position
+}
+
+type PositionPointerQuery query {
+	Pos *Position
+}
+
+type NoPositionQuery query {
+	Model *Model
+	_     *Position `ecs:"absent"`
+}

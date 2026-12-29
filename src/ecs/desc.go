@@ -72,6 +72,10 @@ const (
 	// FlagRead marks a query field whose component is only read: a pointer
 	// tagged ecs:"read" (D114) or a value (D130).
 	FlagRead
+
+	// FlagComputed marks an entity field declared by value: it has no column,
+	// its storage computes it when it hands out the entity (D131).
+	FlagComputed
 )
 
 var fieldFlagNames = []struct {
@@ -90,6 +94,7 @@ var fieldFlagNames = []struct {
 	{FlagSelf, "self"},
 	{FlagRef, "ref"},
 	{FlagRead, "read"},
+	{FlagComputed, "computed"},
 }
 
 // Has reports whether every flag of o is set.

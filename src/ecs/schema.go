@@ -65,15 +65,15 @@ func writeString(h hash.Hash, s string) {
 
 // Fingerprint returns an MD5 of the type structure. Version is excluded so
 // that it can be bumped independently when the structure changes; codegen-only
-// flags are excluded as well (codegenFlags), and so are transient fields,
-// which are never saved.
+// flags are excluded as well (codegenFlags), and so are transient and computed
+// fields, which are never saved.
 func (d *TypeDesc) Fingerprint() [16]byte {
 	if h := parseHash(d.Hash); h != [16]byte{} {
 		return h
 	}
 	fields := make([]ecsschema.Field, 0, len(d.Fields))
 	for _, f := range d.Fields {
-		if f.Flags.Has(FlagTransient) {
+		if f.Flags&(FlagTransient|FlagComputed) != 0 {
 			// Never saved: not part of the save schema (gen/ecs
 			// schemaFields).
 			continue

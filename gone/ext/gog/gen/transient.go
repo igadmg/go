@@ -352,7 +352,7 @@ func nestedComponent(f *field) *types.Named {
 		return c
 	}
 	// The pointer rule is about entity fields: a value struct field of an
-	// entity is data (a scalar). A field of a component owns its struct, so
+	// entity is computed when the entity is read (isComputed). A field of a component owns its struct, so
 	// a value field is a nested component there just like a pointer one.
 	if !f.embedded && (f.owner == nil || isEntityType(f.owner)) {
 		return nil
@@ -365,6 +365,20 @@ func nestedComponent(f *field) *types.Named {
 		return nil
 	}
 	return named
+}
+
+// isComputed reports a field of an entity that its storage computes: a
+// component declared by value (D131).
+func isComputed(f *field) bool {
+	if f.owner == nil || !isEntityType(f.owner) || f.embedded || f.name == "_" {
+		return false
+	}
+	named, ok := types.Unalias(f.typ).(*types.Named)
+	if !ok || isRef(named) {
+		return false
+	}
+	_, ok = named.Underlying().(*types.Struct)
+	return ok
 }
 
 // clearable reports a plain field that a transient release clears: not the

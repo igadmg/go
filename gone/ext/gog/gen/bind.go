@@ -553,6 +553,9 @@ func entityPlan(pkg *types.Package, named *types.Named, components map[*types.Na
 		if !spec.present {
 			continue
 		}
+		if isComputed(fd) {
+			return nil, nil, codegen.Errorf(f.Pos(), "%s: gog new: the field is computed, there is nothing to initialize (D131)", where)
+		}
 		cl, exposed, err := memberInitCalls(pkg, where, fd, spec, components, mode, false)
 		if err != nil {
 			return nil, nil, err

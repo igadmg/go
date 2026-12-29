@@ -1,0 +1,249 @@
+{
+  "package": "gone.test/demo/computed",
+  "package_name": "computed",
+  "entities": [
+    {
+      "name": "gone.test/demo/computed.Door",
+      "local": "Door",
+      "storage": "DoorStorage",
+      "components": [
+        {
+          "field": "xy",
+          "key": "gone.test/demo/computed.Position",
+          "type": "Position",
+          "flags": 4096,
+          "value": true
+        },
+        {
+          "field": "Model",
+          "key": "gone.test/demo/computed.Model",
+          "type": "*Model",
+          "flags": 4
+        },
+        {
+          "field": "Big",
+          "key": "gone.test/demo/computed.Big",
+          "type": "*Big"
+        },
+        {
+          "field": "Lock",
+          "key": "gone.test/demo/computed.Lock",
+          "type": "*Lock"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Hyper",
+      "local": "Hyper",
+      "storage": "HyperStorage",
+      "components": [
+        {
+          "field": "Cell",
+          "key": "gone.test/demo/computed.Cell4",
+          "type": "Cell4",
+          "flags": 4096,
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Marker",
+      "local": "Marker",
+      "storage": "MarkerStorage",
+      "components": [
+        {
+          "field": "Link",
+          "key": "gone.test/demo/computed.Link",
+          "type": "*Link",
+          "flags": 4
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Place",
+      "local": "Place",
+      "storage": "PlaceStorage",
+      "components": [
+        {
+          "field": "Depth",
+          "key": "gone.test/demo/computed.Depth",
+          "type": "Depth",
+          "flags": 4096,
+          "value": true
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Rock",
+      "local": "Rock",
+      "storage": "RockStorage",
+      "components": [
+        {
+          "field": "Model",
+          "key": "gone.test/demo/computed.Model",
+          "type": "*Model"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Slot",
+      "local": "Slot",
+      "storage": "SlotStorage",
+      "components": [
+        {
+          "field": "N",
+          "key": "gone.test/demo/computed.Index",
+          "type": "Index",
+          "flags": 4096,
+          "value": true
+        },
+        {
+          "field": "Cell",
+          "key": "gone.test/demo/computed.Model",
+          "type": "Model",
+          "flags": 4096,
+          "value": true
+        },
+        {
+          "field": "Label",
+          "key": "gone.test/demo/computed.Big",
+          "type": "*Big"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Tile",
+      "local": "Tile",
+      "storage": "TileStorage",
+      "components": [
+        {
+          "field": "xy",
+          "key": "gone.test/demo/computed.Position",
+          "type": "Position",
+          "flags": 4096,
+          "value": true
+        },
+        {
+          "field": "Model",
+          "key": "gone.test/demo/computed.Model",
+          "type": "*Model",
+          "flags": 4
+        },
+        {
+          "field": "Big",
+          "key": "gone.test/demo/computed.Big",
+          "type": "*Big"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Unit",
+      "local": "Unit",
+      "storage": "UnitStorage",
+      "components": [
+        {
+          "field": "Pos",
+          "key": "gone.test/demo/computed.Position",
+          "type": "*Position"
+        }
+      ]
+    },
+    {
+      "name": "gone.test/demo/computed.Voxel",
+      "local": "Voxel",
+      "storage": "VoxelStorage",
+      "components": [
+        {
+          "field": "Depth",
+          "key": "gone.test/demo/computed.Depth",
+          "type": "Depth",
+          "flags": 4096,
+          "value": true
+        }
+      ]
+    }
+  ],
+  "queries": [
+    {
+      "name": "NoPositionQuery",
+      "package": "gone.test/demo/computed",
+      "fields": [
+        {
+          "name": "Model",
+          "key": "gone.test/demo/computed.Model",
+          "type": "*Model"
+        },
+        {
+          "name": "_",
+          "key": "gone.test/demo/computed.Position",
+          "type": "*Position",
+          "flags": 256,
+          "absent": true
+        }
+      ]
+    },
+    {
+      "name": "PositionPointerQuery",
+      "package": "gone.test/demo/computed",
+      "fields": [
+        {
+          "name": "Pos",
+          "key": "gone.test/demo/computed.Position",
+          "type": "*Position"
+        }
+      ]
+    },
+    {
+      "name": "PositionQuery",
+      "package": "gone.test/demo/computed",
+      "fields": [
+        {
+          "name": "Position",
+          "key": "gone.test/demo/computed.Position",
+          "type": "Position",
+          "flags": 2048,
+          "value": true
+        }
+      ]
+    }
+  ],
+  "worlds": [
+    {
+      "name": "MapWorld",
+      "entities": [
+        {
+          "field": "Tile",
+          "name": "Tile"
+        },
+        {
+          "field": "Door",
+          "name": "Door"
+        },
+        {
+          "field": "Voxel",
+          "name": "Voxel"
+        },
+        {
+          "field": "Slot",
+          "name": "Slot"
+        },
+        {
+          "field": "Hyper",
+          "name": "Hyper"
+        },
+        {
+          "field": "Unit",
+          "name": "Unit"
+        },
+        {
+          "field": "Rock",
+          "name": "Rock"
+        },
+        {
+          "field": "Marker",
+          "name": "Marker"
+        }
+      ]
+    }
+  ]
+}

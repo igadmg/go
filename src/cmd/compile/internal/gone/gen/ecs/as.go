@@ -32,7 +32,8 @@ package ecs
 // user declared wins over the generated one (Plan.Generate), as in gogen.
 //
 // A query field that is only read, a value (D130) or a pointer tagged
-// ecs:"read" (D114), gets only the methods that change nothing.
+// ecs:"read" (D114), and a computed field of an entity (D131) get only the
+// methods that change nothing.
 //
 // The flag adds methods only: it does not describe the stored data, and the
 // schema hashes ignore it (D38), so tagging a field bumps no type version.
@@ -152,7 +153,7 @@ func (p *pkgState) generateAs() []gone.Output {
 			t.inherits = func(method, key, path string) bool {
 				return ext.inheritsAccessor(em, user, f.name, method, key, path)
 			}
-			emit(t, f.key, f.name, f.decls[0].prefix+"."+f.name, false, em.spec.File, em.spec.Pos())
+			emit(t, f.key, f.name, f.decls[0].prefix+"."+f.name, f.fill != nil, em.spec.File, em.spec.Pos())
 		}
 	}
 

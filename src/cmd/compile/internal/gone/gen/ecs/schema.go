@@ -105,13 +105,13 @@ func writeSchemaString(h hash.Hash, s string) {
 // the runtime fingerprint.
 const schemaCodegenFlags uint32 = flagA | flagRef | flagRead
 
-// A transient field is never saved, so it is not part of the save schema:
-// adding, changing or removing one changes no type version. ecs.TypeDesc
-// Fingerprint leaves it out the same way.
+// A transient or a computed (D131) field is never saved, so it is not part of
+// the save schema: adding, changing or removing one changes no type version.
+// ecs.TypeDesc.Fingerprint leaves them out the same way.
 func schemaFields(fields []descField) []descField {
 	out := fields[:0:0]
 	for _, f := range fields {
-		if f.flags&flagTransient == 0 {
+		if f.flags&(flagTransient|flagComputed) == 0 {
 			out = append(out, f)
 		}
 	}

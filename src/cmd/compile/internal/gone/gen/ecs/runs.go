@@ -28,24 +28,31 @@ func renderEnumRuns(b *strings.Builder, em *entityMeta, alias string, comps *com
 	} else {
 		b.WriteString("\t\t\tn := r.Loc().Len\n")
 	}
+	renderFirstCell(b, em)
 	b.WriteString("\t\t\tfor j := range r.Take(n) {\n")
+	renderNextCell(b, em)
 	b.WriteString("\t\t\t\tid := r.Id(j)\n")
 	b.WriteString("\t\t\t\tif id.IsNull() {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n")
 	byStorage := map[string]string{}
 	for i, c := range em.components {
 		byStorage[c.field] = pages[i]
 	}
-	at := func(f string) string { return alias + ".PageItem(" + byStorage[f] + ", j)" }
+	at := func(f entityField) string {
+		if f.fill != nil {
+			return f.fill.value(em.spec.File, "y")
+		}
+		return alias + ".PageItem(" + byStorage[f.storage] + ", j)"
+	}
 	if len(em.chain) == 0 {
 		fmt.Fprintf(b, "\t\t\t\tif !yield(%s{\n\t\t\t\t\tArchetype: %s.Archetype{Id: id},\n", em.name, alias)
 		for _, f := range em.fields {
-			fmt.Fprintf(b, "\t\t\t\t\t%s: %s,\n", f.name, at(f.storage))
+			fmt.Fprintf(b, "\t\t\t\t\t%s: %s,\n", f.name, at(f))
 		}
 		b.WriteString("\t\t\t\t}) {\n")
 	} else {
 		fmt.Fprintf(b, "\t\t\t\te := %s{}\n\t\t\t\te.Id = id\n", em.name)
 		for _, f := range em.fields {
-			fmt.Fprintf(b, "\t\t\t\te.%s = %s\n", f.name, at(f.storage))
+			fmt.Fprintf(b, "\t\t\t\te.%s = %s\n", f.name, at(f))
 		}
 		renderBaseAssignments(b, em, comps)
 		b.WriteString("\t\t\t\tif !yield(e) {\n")

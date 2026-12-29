@@ -1,0 +1,84 @@
+{
+  "types": {
+    "gone.test/demo/computed.Big": {
+      "version": 1,
+      "hash": "2:c7af213391f06e6a0bd8a16da21acf2b"
+    },
+    "gone.test/demo/computed.Cell4": {
+      "version": 1,
+      "hash": "2:30427cff740a27c525eea7e39540d3ea"
+    },
+    "gone.test/demo/computed.Depth": {
+      "version": 1,
+      "hash": "2:0c8527051d794e08d3a7a9866c3b0522"
+    },
+    "gone.test/demo/computed.Door": {
+      "version": 1,
+      "hash": "2:fdd4d24ddc79ed008c73de1ed6dca7a3"
+    },
+    "gone.test/demo/computed.Hyper": {
+      "version": 1,
+      "hash": "2:ff7547408e2e8746cbb2b4a9c0786fd7"
+    },
+    "gone.test/demo/computed.Index": {
+      "version": 1,
+      "hash": "2:f836f061d49e60d031a26a5ff64eb8fc"
+    },
+    "gone.test/demo/computed.Link": {
+      "version": 2,
+      "hash": "2:5bbbe8488d6304163b10a75b5545839f"
+    },
+    "gone.test/demo/computed.Lock": {
+      "version": 1,
+      "hash": "2:1ae445a1abcdacf616ee348ca9256a7b"
+    },
+    "gone.test/demo/computed.Marker": {
+      "version": 2,
+      "hash": "2:3751f20606d39099bd766386417fbb6d"
+    },
+    "gone.test/demo/computed.Model": {
+      "version": 1,
+      "hash": "2:45a5ea47bdf284e7af388df4c4eff3e0"
+    },
+    "gone.test/demo/computed.NoPositionQuery": {
+      "version": 1,
+      "hash": "2:bb79587475cc132a5c5af36332f3bc73"
+    },
+    "gone.test/demo/computed.Place": {
+      "version": 1,
+      "hash": "2:380812a3f5460a208e0dbff6339cfe44"
+    },
+    "gone.test/demo/computed.Position": {
+      "version": 1,
+      "hash": "2:48b247893a796244963d4c27346c7c34"
+    },
+    "gone.test/demo/computed.PositionPointerQuery": {
+      "version": 1,
+      "hash": "2:17a46b03939b3794c460d748fc27d09c"
+    },
+    "gone.test/demo/computed.PositionQuery": {
+      "version": 1,
+      "hash": "2:17c2de1f05c5b195f76fb9e79f91806e"
+    },
+    "gone.test/demo/computed.Rock": {
+      "version": 1,
+      "hash": "2:122a99ed190a3e3f16095760163e64de"
+    },
+    "gone.test/demo/computed.Slot": {
+      "version": 1,
+      "hash": "2:11e4f59d7937f37be6d2b27fe458ac71"
+    },
+    "gone.test/demo/computed.Tile": {
+      "version": 1,
+      "hash": "2:8fc5755d3702423dd84c538296c64c2c"
+    },
+    "gone.test/demo/computed.Unit": {
+      "version": 1,
+      "hash": "2:2fcfc35032db6b1a48dd78a4dda2109e"
+    },
+    "gone.test/demo/computed.Voxel": {
+      "version": 1,
+      "hash": "2:90a5cfc2c569ed966fb12ae56025a338"
+    }
+  }
+}

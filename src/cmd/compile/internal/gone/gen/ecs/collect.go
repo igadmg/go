@@ -137,10 +137,6 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 					sink.Errorf(f.Pos(), "ecs: entity %s field %s is not a component (use *Struct)", em.name, f.Name.Value)
 					continue
 				}
-				if !pointer {
-					sink.Errorf(f.Pos(), "ecs: entity %s field %s must be a pointer component", em.name, f.Name.Value)
-					continue
-				}
 				if !imported(key) {
 					componentNames[key] = true
 				}
@@ -149,7 +145,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 				}
 				_, spelled, _, _ := typeRef(f.Type, spec.File)
 				pkg, _, _ := splitKey(spelled)
-				own.fields = append(own.fields, entityField{
+				field := entityField{
 					name:  f.Name.Value,
 					expr:  expr,
 					key:   key,
@@ -157,7 +153,14 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 					flags: fieldFlagsAt(spec.Struct, i),
 					noAs:  accessorsOffAt(spec.Struct, i),
 					pos:   f.Pos(),
-				})
+				}
+				if !pointer {
+					if field.fill = findFiller(ctx.Files, em, &field, comps, sink); field.fill == nil {
+						continue
+					}
+					field.flags |= flagComputed
+				}
+				own.fields = append(own.fields, field)
 			}
 		}
 		owns[em] = own
@@ -188,6 +191,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		}
 		flattenEntity(em, own, base, comps, sink)
 		checkOneComponent(em, base, sink)
+		setDims(em, sink)
 		flattened[em] = true
 		// The storage shape is decided from local syntax (HasStorageInterface):
 		// an abstract field left by an imported base is not seen there.
@@ -400,11 +404,15 @@ func queryFields(spec *gone.Spec, structs map[string]*syntax.TypeDecl, component
 	return fields
 }
 
-// buildComponentStorage gives every field of em its column.
+// buildComponentStorage gives every field of em its column. A computed one
+// has none.
 func buildComponentStorage(em *entityMeta) {
 	used := make(map[string]bool)
 	for i := range em.fields {
 		f := &em.fields[i]
+		if f.fill != nil {
+			continue
+		}
 		base := "comp" + upperCamel(lastTypeName(f.expr))
 		field := base
 		for n := 2; used[field]; n++ {

@@ -121,6 +121,10 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, comps *compo
 				sink.Errorf(em.pos(), "ecs: entity %s field %s overrides non-virtual %s.%s (mark it ecs:\"virtual\" or ecs:\"abstract\") (D35)", em.name, o.name, base.name, o.name)
 				continue
 			}
+			if o.fill != nil {
+				sink.Errorf(o.pos, "ecs: entity %s field %s: a field by value cannot override %s.%s, a component that is stored (D131)", em.name, o.name, base.name, o.name)
+				continue
+			}
 			if _, ok := comps.superPath(o.key, bf.key); !ok {
 				sink.Errorf(em.pos(), "ecs: entity %s field %s: %s does not embed %s in one place, cannot override %s.%s (D35)", em.name, o.name, "*"+o.expr, "*"+bf.expr, base.name, o.name)
 				continue
@@ -175,7 +179,11 @@ func checkOneComponent(em, base *entityMeta, sink gone.Sink) {
 		if base != nil && i < len(base.fields) {
 			pos = em.pos()
 		}
-		sink.Errorf(pos, "ecs: entity %s: fields %s and %s are both *%s; an entity has one component of a type: declare another one for one of them, type T struct{ %s }", em.name, a.name, b.name, a.expr, a.expr)
+		both := "are both *" + a.expr
+		if a.fill != nil || b.fill != nil {
+			both = "both have the component " + a.expr
+		}
+		sink.Errorf(pos, "ecs: entity %s: fields %s and %s %s; an entity has one component of a type: declare another one for one of them, type T struct{ %s }", em.name, a.name, b.name, both, a.expr)
 	}
 }
 
@@ -204,26 +212,41 @@ func storeType(em *entityMeta) string {
 // store-forwarding stall on every entity of a loop). A derived one gets its
 // components, then the pointers along the base chain (renderBaseAssignments).
 func renderEntity(b *strings.Builder, em *entityMeta, alias string, comps *components, more string) {
-	if len(em.chain) == 0 {
-		if len(em.components) > 0 {
-			b.WriteString("\tloc := s.Loc(id)\n")
+	value := func(f entityField) string {
+		if f.fill != nil {
+			return f.fill.value(em.spec.File, "x")
 		}
+		return "s." + f.storage + ".At(loc)"
+	}
+	if len(em.chain) == 0 {
+		renderLoc(b, em)
 		fmt.Fprintf(b, "\treturn %s{\n\t\tArchetype: %s.Archetype{Id: id},\n", em.name, alias)
 		for _, f := range em.fields {
-			fmt.Fprintf(b, "\t\t%s: s.%s.At(loc),\n", f.name, f.storage)
+			fmt.Fprintf(b, "\t\t%s: %s,\n", f.name, value(f))
 		}
 		b.WriteString("\t}" + more + "\n")
 		return
 	}
 	b.WriteString("\te := " + em.name + "{}\n\te.Id = id\n")
-	if len(em.components) > 0 {
-		b.WriteString("\tloc := s.Loc(id)\n")
-		for _, f := range em.fields {
-			fmt.Fprintf(b, "\te.%s = s.%s.At(loc)\n", f.name, f.storage)
-		}
+	renderLoc(b, em)
+	for _, f := range em.fields {
+		fmt.Fprintf(b, "\te.%s = %s\n", f.name, value(f))
 	}
 	renderBaseAssignments(b, em, comps)
 	b.WriteString("\treturn e" + more + "\n")
+}
+
+// renderLoc writes the statement that finds where the components of the entity
+// id are, and its cell if it has computed fields.
+func renderLoc(b *strings.Builder, em *entityMeta) {
+	switch {
+	case em.dims > 0 && len(em.components) == 0:
+		fmt.Fprintf(b, "\t_, %s := s.cellAt(id)\n", vars("x", em.dims))
+	case em.dims > 0:
+		fmt.Fprintf(b, "\tloc, %s := s.cellAt(id)\n", vars("x", em.dims))
+	case len(em.components) > 0:
+		b.WriteString("\tloc := s.Loc(id)\n")
+	}
 }
 
 // renderLoad writes the statements that return the entity em with the id id

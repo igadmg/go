@@ -18,6 +18,10 @@ const readEcs = `package ecs
 
 type Query struct{ Id int }
 
+type MetaTag struct{}
+
+type Archetype struct{ Id int }
+
 type Ref struct{ Id int }
 
 func (r Ref) Get() int { return r.Id }
@@ -74,6 +78,45 @@ type ByValue struct {
 type ValueRow struct{ ByValue }
 
 type PlainValue struct{ Vel Vel }
+
+type Tile struct {
+	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
+	ecs.Archetype
+	Vel Vel
+	Pos *Vel
+}
+
+type Heir struct {
+	ecs.MetaTag ` + "`ecs:\"archetype\"`" + `
+	Tile
+	HP *Other
+}
+
+type World struct {
+	ecs.MetaTag ` + "`ecs:\"world\"`" + `
+	Vel Vel
+}
+
+func readsEntity(e Tile, h Heir, w *World) Vel {
+	e.Pos.DX = e.Vel.DX + e.Vel.Len()
+	*e.Pos = h.Vel
+	e.Pos = nil
+	e.Id = 1
+	h.HP.M = h.Pos.DX
+	v := h.Vel
+	v.DX = 1
+	w.Vel.DX = 1
+	return e.Vel
+}
+
+func writesEntity(e Tile, h *Heir) {
+	e.Vel.DX = 1 // cannot assign through e.Vel: entity Tile computes Vel whenever it is read
+	e.Vel = Vel{} // cannot assign
+	use(&e.Vel) // cannot take an address
+	e.Vel.Scale() // cannot call method Scale, which has a pointer receiver, on e.Vel
+	h.Vel.DX++ // cannot assign through h.Vel: entity Tile computes
+	h.Tile.Vel.DX = 1 // cannot assign
+}
 
 func use(...any)    {}
 func take(v *Vel)   {}
