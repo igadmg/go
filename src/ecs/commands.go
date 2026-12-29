@@ -44,6 +44,10 @@ type command[T Entity[T]] struct {
 // Make makes an entity and calls init with it. init runs after the task, next
 // to other ones, and may use only the new entity: it is to hold copies of what
 // it needs, not rows or pointers to components. It may be nil.
+//
+// An entity with computed fields has a place in a block (D131), and an abstract
+// one has no storage: Make of either is a compile error (D142). In a generic
+// function, where T is not known, it panics after the task.
 func (c Commands[T]) Make(init func(T)) {
 	if init == nil {
 		init = func(T) {}

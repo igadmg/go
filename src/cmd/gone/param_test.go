@@ -1732,3 +1732,138 @@ func TestWrites(t *testing.T) {
 	t.Run("on", func(t *testing.T) { testModule(t, files, "-tags", "ecscheck", "./...") })
 	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
 }
+
+// D142: Commands.Make of an entity that cannot be made one at a time is a
+// compile error, of an entity of another package too. Freeing one is not.
+func TestCommandsMake(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go build")
+	}
+	setGoEnv(t)
+	root := tempDir(t)
+	write := func(name, data string) {
+		t.Helper()
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com/m\n\ngo 1.27\n")
+	write("land/land.gone", `package land
+
+import (
+	"ecs"
+	"gamemath/vector2"
+)
+
+type Pos struct{ XY vector2.Int }
+
+type Lock struct{ N int }
+
+type Tile entity { Pos Pos }
+
+func (Tile) fill_Pos(cell vector2.Int) Pos { return Pos{XY: cell} }
+
+type Door entity {
+	Tile
+	Lock *Lock
+}
+
+type Shape entity { Lock *Lock `+"`ecs:\"abstract\"`"+` }
+
+type Unit entity { Lock *Lock }
+
+type W world {
+	Tile
+	Door
+	Unit
+}
+`)
+	write("game/game.go", `package game
+
+import (
+	"ecs"
+
+	"example.com/m/land"
+)
+
+func Fine(units ecs.Commands[land.Unit], tiles ecs.Commands[land.Tile]) {
+	units.Make(func(u land.Unit) { u.Lock.N = 1 })
+	tiles.Free(ecs.Ref[land.Tile]{})
+	tiles.Dispose(ecs.Ref[land.Tile]{})
+}
+
+func Generic[T ecs.Entity[T]](c ecs.Commands[T]) { c.Make(nil) }
+
+type other struct{}
+
+func (other) Make(func(land.Tile)) {}
+
+func Other(o other) { o.Make(nil) }
+`)
+	build := func(pkg string) (string, error) {
+		cmd := exec.Command(testGoCmd(), "build", pkg)
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		return filepath.ToSlash(string(out)), err
+	}
+	if out, err := build("./game"); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+
+	write("land/make.gone", `package land
+
+import "ecs"
+
+func Dig(tiles ecs.Commands[Tile]) {
+	tiles.Make(nil)
+}
+`)
+	write("bad/bad.go", `package bad
+
+import (
+	"ecs"
+
+	"example.com/m/land"
+)
+
+type own struct{ ecs.Commands[land.Tile] }
+
+func Build(tiles ecs.Commands[land.Tile], doors ecs.Commands[land.Door], shapes *ecs.Commands[land.Shape], o own) {
+	tiles.Make(func(land.Tile) {})
+	f := doors.Make
+	f(nil)
+	shapes.Make(nil)
+	o.Make(nil)
+}
+`)
+	const tile = "ecs: Commands.Make: Tile is made only as a block, it computes Pos from its place there (D131); call the Make of TileStorage in a task that says BlockType(Tile_Type)"
+	check := func(pkg string, want ...string) {
+		t.Helper()
+		out, err := build(pkg)
+		if err == nil {
+			t.Errorf("%s: built", pkg)
+		}
+		for _, w := range want {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: no %q in:\n%s", pkg, w, out)
+			}
+		}
+		if n := strings.Count(out, "ecs: Commands.Make"); n != len(want) {
+			t.Errorf("%s: %d errors, want %d:\n%s", pkg, n, len(want), out)
+		}
+	}
+	check("./land", "land/make.gone:6:7: "+tile)
+	if err := os.Remove(filepath.Join(root, "land", "make.gone")); err != nil {
+		t.Fatal(err)
+	}
+	check("./bad",
+		"bad/bad.go:12:7: "+tile,
+		"bad/bad.go:13:12: ecs: Commands.Make: Door is made only as a block",
+		"bad/bad.go:15:8: ecs: Commands.Make: Shape is abstract, an abstract entity cannot be created (D35)",
+		"bad/bad.go:16:3: "+tile,
+	)
+}

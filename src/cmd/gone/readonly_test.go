@@ -457,7 +457,8 @@ type SumQuery query {
 
 func Sum(q SumQuery) { q.Model.Sum += q.Pos.X + 1000*q.Pos.Y }
 
-func Spawn(c ecs.Commands[Tile]) { c.Make(nil) }
+// The compiler does not know T here (D142).
+func Spawn[T ecs.Entity[T]](c ecs.Commands[T]) { c.Make(nil) }
 `
 	const landTest = `package land
 
@@ -513,7 +514,7 @@ func TestCommands(t *testing.T) {
 		}
 	}()
 	run := ecs.MakeWorldIn(w.EcsWorldId())
-	run.Tasks(Spawn)
+	run.Tasks(Spawn[Tile])
 	run.Update(time.Millisecond)
 }
 `
