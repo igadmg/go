@@ -1867,3 +1867,118 @@ func Build(tiles ecs.Commands[land.Tile], doors ecs.Commands[land.Door], shapes 
 		"bad/bad.go:16:3: "+tile,
 	)
 }
+
+// D143: Explain tells a query that the query phase left out for an entity from
+// one that finds nothing.
+func TestExplainSkippedQueries(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"comp/comp.go": `package comp
+
+type HP struct{ V int }
+
+type Place struct{ X int }
+
+type Left struct{ Place }
+
+type Right struct{ Place }
+`,
+		// ant and bee do not import each other, and each has a query that finds
+		// the entity of the other. Only the first one can import the second.
+		"ant/ant.gone": `package ant
+
+import (
+	"ecs"
+
+	"example.com/m/comp"
+)
+
+type Ant entity { HP *comp.HP }
+
+type AntQuery query { HP *comp.HP }
+
+type PlaceQuery query { Place *comp.Place }
+
+func Heal(q AntQuery) { q.HP.V++ }
+`,
+		"bee/bee.gone": `package bee
+
+import (
+	"ecs"
+
+	"example.com/m/comp"
+)
+
+type Bee entity { HP *comp.HP }
+
+type BeeQuery query { HP *comp.HP }
+`,
+		"game/game.gone": `package game
+
+import (
+	"ecs"
+
+	"example.com/m/ant"
+	"example.com/m/bee"
+	"example.com/m/comp"
+)
+
+type Twin entity {
+	Left  *comp.Left
+	Right *comp.Right
+}
+
+type Mark struct{ N int }
+
+type Cell entity {
+	Mark Mark
+	Pair *Pair
+}
+
+func (Cell) fill_Mark(i int) Mark { return Mark{N: i} }
+
+type Pair struct{ N int }
+
+type W world {
+	ant.Ant
+	bee.Bee
+	Twin
+	Cell
+}
+
+type MarkQuery query { Mark *Mark }
+`,
+		"game/game_test.go": `package game
+
+import (
+	"testing"
+
+	"ecs"
+	"example.com/m/ant"
+	"example.com/m/bee"
+)
+
+func ants(ecs.Rows[ant.AntQuery])    {}
+func bees(ecs.Rows[bee.BeeQuery])    {}
+func places(ecs.Rows[ant.PlaceQuery])    {}
+func marks(ecs.Rows[MarkQuery])      {}
+
+func TestExplain(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(ants, bees, places, marks, ecs.Each(ant.Heal))
+	run.Update(1)
+	want := ` + "`" + `game.ants    (ant.AntQuery finds bee.Bee, but the query phase left the rows out) starts at once
+game.bees    <- game.ants (comp.HP)
+game.places  (ant.PlaceQuery finds game.Twin, but the query phase left the rows out) starts at once
+game.marks   (no entity has what game.MarkQuery asks for) starts at once
+ant.Heal     (ant.AntQuery finds bee.Bee, but the query phase left the rows out) <- game.bees (comp.HP)
+` + "`" + `
+	if got := run.Explain(); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+`,
+	}, "./game")
+}

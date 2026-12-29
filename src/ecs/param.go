@@ -101,13 +101,20 @@ type Rows[Q HasAccess] struct {
 func (r *Rows[Q]) bind(t Task, w WorldT) Task {
 	r.world = w
 	RunQueryRegistrations()
-	if lost := lostEntities[Q](w); len(lost) > 0 {
+	lost, skipped := lostEntities[Q](w)
+	if len(lost) > 0 {
 		// D135. Without the rows the task would do nothing, without a word.
 		panic(fmt.Sprintf("ecs: %s asks for the rows of %s, but the program was built without the global query phase, which finds them in %s: build it with gone, not with go build",
 			t.Name(), typeName(reflect.TypeFor[Q]()), strings.Join(lost, ", ")))
 	}
-	if !QueryHandled[Q]() {
-		t.note += " (no entity has what " + shortName(typeName(reflect.TypeFor[Q]())) + " asks for)"
+	name := shortName(typeName(reflect.TypeFor[Q]()))
+	if len(skipped) > 0 { // D143
+		for i, s := range skipped {
+			skipped[i] = shortName(s)
+		}
+		t.note += " (" + name + " finds " + strings.Join(skipped, ", ") + ", but the query phase left the rows out)"
+	} else if !QueryHandled[Q]() {
+		t.note += " (no entity has what " + name + " asks for)"
 	}
 	var q Q
 	return t.Uses(q)
@@ -116,12 +123,13 @@ func (r *Rows[Q]) bind(t Task, w WorldT) Task {
 func (r *Rows[Q]) begin() { r.byId = queryRowsOf[Q]() }
 
 // lostEntities returns the names of the entity types that the world w has and Q
-// finds, but the global query phase has not seen.
+// finds, but that have no rows: the global query phase has not seen those of
+// lost, and has left out those of skipped, for example because a package would
+// import itself (D103).
 //
 // The phase alone knows the whole rule (gonemeta.Match). What is not certain
-// here is taken for no match: a pointer to a component of an entity with
-// computed fields, which it may be one of.
-func lostEntities[Q any](w WorldT) (lost []string) {
+// here is taken for no match (hasColumn).
+func lostEntities[Q any](w WorldT) (lost, skipped []string) {
 	queryRegistryMu.RLock()
 	defer queryRegistryMu.RUnlock()
 	registerMu.Lock()
@@ -130,20 +138,24 @@ func lostEntities[Q any](w WorldT) (lost []string) {
 	rows := queryRows[reflect.TypeFor[Q]()]
 	for id, typ := range registeredTypes {
 		id := TypeT(id)
-		if typ == nil || queryEntities[id] || rows[id] != nil {
+		if typ == nil || rows[id] != nil {
 			continue
 		}
 		s, ok := StorageFor(w, id).(interface{ EcsDesc() *TypeDesc })
-		if ok && queryFinds(reflect.TypeFor[Q](), s.EcsDesc()) {
+		if !ok || !queryFinds(reflect.TypeFor[Q](), s.EcsDesc()) {
+			continue
+		}
+		if queryEntities[id] {
+			skipped = append(skipped, typ.TypeName())
+		} else {
 			lost = append(lost, typ.TypeName())
 		}
 	}
-	return lost
+	return lost, skipped
 }
 
 // queryFinds reports whether the query q finds the entity d.
 func queryFinds(q reflect.Type, d *TypeDesc) bool {
-	computed := slices.ContainsFunc(d.Fields, func(f FieldDesc) bool { return f.Flags.Has(FlagComputed) })
 	groups := map[string]bool{} // of optional fields: whether one is there
 	for i := range q.NumField() {
 		f := q.Field(i)
@@ -162,8 +174,8 @@ func queryFinds(q reflect.Type, d *TypeDesc) bool {
 				return false
 			}
 			continue
-		case pointer && computed:
-			there = false
+		case pointer:
+			there = there && hasColumn(d, c)
 		}
 		switch {
 		case group != "":
@@ -178,6 +190,27 @@ func queryFinds(q reflect.Type, d *TypeDesc) bool {
 		}
 	}
 	return true
+}
+
+// hasColumn reports whether the entity d, which has the component c, stores it:
+// a pointer in a query does not find a computed one (D131). The descriptor has
+// the types of the fields as they are written, so in an entity with computed
+// fields a component that is embedded in another one is not certain.
+func hasColumn(d *TypeDesc, c reflect.Type) bool {
+	computed, stored := false, false
+	for _, f := range d.Fields {
+		typ := strings.TrimPrefix(f.Type, "*")
+		same := typ[strings.LastIndexByte(typ, '.')+1:] == c.Name()
+		if f.Flags.Has(FlagComputed) {
+			if same {
+				return false
+			}
+			computed = true
+		} else if same {
+			stored = true
+		}
+	}
+	return stored || !computed
 }
 
 // queryFieldTag returns the options of a query field that say which entities it

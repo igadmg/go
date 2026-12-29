@@ -226,3 +226,26 @@ func TestQueryFinds(t *testing.T) {
 		}
 	}
 }
+
+// D143: a pointer finds what an entity with computed fields stores.
+func TestHasColumn(t *testing.T) {
+	d := &TypeDesc{Fields: []FieldDesc{
+		{Name: "At", Type: "game.lostPos", Flags: FlagComputed},
+		{Name: "Vel", Type: "*game.lostVel"},
+	}}
+	stored := &TypeDesc{Fields: d.Fields[1:]}
+	for _, c := range []struct {
+		d    *TypeDesc
+		c    reflect.Type
+		want bool
+	}{
+		{d, reflect.TypeFor[lostPos](), false},
+		{d, reflect.TypeFor[lostVel](), true},
+		{d, reflect.TypeFor[lostTile](), false}, // embedded in either
+		{stored, reflect.TypeFor[lostTile](), true},
+	} {
+		if got := hasColumn(c.d, c.c); got != c.want {
+			t.Errorf("hasColumn(%d fields, %v) = %v", len(c.d.Fields), c.c, got)
+		}
+	}
+}
