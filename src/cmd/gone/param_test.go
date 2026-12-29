@@ -1596,3 +1596,139 @@ func Test(t *testing.T) {
 `,
 	}, "./...")
 }
+
+// D141: with -tags ecscheck a task that writes a component it said it only
+// reads panics, whatever it got the component through. An ordinary build does
+// not look.
+func TestTaskWrites(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import (
+	"ecs"
+	"sync/atomic"
+)
+
+type Pos struct{ X, Y int }
+
+type Fuse struct{ Left int }
+
+type Goal struct {
+	Pos
+	Speed int
+}
+
+type Uses struct {
+	N    atomic.Int64
+	Name string
+}
+
+type Bullet entity {
+	Pos  *Pos
+	Fuse *Fuse
+}
+
+type Runner entity { Goal *Goal }
+
+type Door entity { Uses *Uses }
+
+type Clock entity { Fuse *Fuse }
+
+type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
+
+type GoalQuery query { Goal *Goal ` + "`ecs:\"read\"`" + ` }
+
+type UsesQuery query { Uses *Uses ` + "`ecs:\"read\"`" + ` }
+
+type MovedQuery query { Pos *Pos }
+
+type W world {
+	Bullet
+	Runner
+	Door
+	Clock
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"ecs"
+)
+
+func TestWrites(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	id := w.EcsWorldId()
+	w.Bullet.Make()
+	bullet, runner, door := w.Bullet.Make().Ref(), w.Runner.Make().Ref(), w.Door.Make().Ref()
+	block := w.Bullet.Make(4).Ref()
+	clock := w.Clock.Make().Ref()
+	type rows = ecs.Rows[PosQuery]
+	type moved = ecs.Rows[MovedQuery]
+	for _, c := range []struct {
+		what string
+		task ecs.Task
+		want string
+	}{
+		{"nothing", ecs.TaskOf(id, func(r rows) { for q := range r.All() { _ = q.Pos.X }; _ = bullet.Get().Pos.X }), ""},
+		{"through a Ref", ecs.TaskOf(id, func(rows) { bullet.Get().Pos.Y++ }), "writes game.Pos.Y of a game.Bullet"},
+		{"in a loop", ecs.TaskOf(id, func(rows) { for b := range w.Bullet.Enum() { b.Pos.X++ } }), "writes game.Pos.X of a game.Bullet"},
+		{"in a block", ecs.TaskOf(id, func(rows) { block.Get().Pos.X++ }), "writes game.Pos.X of a game.Bullet"},
+		{"in a goroutine", ecs.TaskOf(id, func(rows) {
+			done := make(chan bool)
+			go func() { bullet.Get().Pos.X++; done <- true }()
+			<-done
+		}), "writes game.Pos.X of a game.Bullet"},
+		{"for writing", ecs.TaskOf(id, func(moved) { bullet.Get().Pos.X++ }), ""},
+		{"one that is read and written", ecs.TaskOf(id, func(rows, moved) { bullet.Get().Pos.X++ }), ""},
+		{"not named", ecs.TaskOf(id, func(rows) { bullet.Get().Fuse.Left++ }), ""},
+		{"a part", ecs.TaskOf(id, func(rows) { runner.Get().Goal.X++ }), "writes game.Goal.Pos.X of a game.Runner"},
+		{"the rest of a part", ecs.TaskOf(id, func(rows) { runner.Get().Goal.Speed++ }), ""},
+		{"the whole of a part", ecs.TaskOf(id, func(ecs.Rows[GoalQuery]) { runner.Get().Goal.X++ }), "writes game.Goal.Pos.X of a game.Runner"},
+		{"a part for writing", ecs.TaskOf(id, func(ecs.Rows[GoalQuery], moved) { runner.Get().Goal.X++ }), ""},
+		{"the rest, next to it", ecs.TaskOf(id, func(ecs.Rows[GoalQuery], moved) { runner.Get().Goal.Speed++ }), "writes game.Goal.Speed of a game.Runner"},
+		{"an atomic", ecs.TaskOf(id, func(ecs.Rows[UsesQuery]) { door.Get().Uses.N.Add(1) }), ""},
+		{"next to an atomic", ecs.TaskOf(id, func(ecs.Rows[UsesQuery]) { door.Get().Uses.Name += "x" }), "writes game.Uses.Name of a game.Door"},
+		{"Read", ecs.TaskOf(id, func(ecs.Read[Goal]) { runner.Get().Goal.Speed++ }), "writes game.Goal.Speed of a game.Runner"},
+		{"Write", ecs.TaskOf(id, func(ecs.Write[Goal]) { runner.Get().Goal.Speed++ }), ""},
+		{"ReadType of an entity", ecs.TaskOf(id, func(rows) { clock.Get().Fuse.Left++ }).ReadType(Clock_Type), "writes game.Fuse.Left of a game.Clock"},
+		{"BlockType of an entity", ecs.TaskOf(id, func(rows) { clock.Get().Fuse.Left++ }).BlockType(Clock_Type), ""},
+		{"WallRead", ecs.MakeTask(0, func() { clock.Get().Fuse.Left++ }).WallRead(EcsPackage.Id), "writes game.Fuse.Left of a game.Clock"},
+		{"WallBlock", ecs.MakeTask(0, func() { clock.Get().Fuse.Left++ }).WallBlock(EcsPackage.Id), ""},
+		{"alone", ecs.TaskOf(id, func(rows) { bullet.Get().Pos.X++ }).Alone(), ""},
+		{"Commands", ecs.TaskOf(id, func(c ecs.Commands[Bullet]) { c.Make(func(b Bullet) { b.Pos.X = 7 }) }), ""},
+		{"Each", ecs.TaskOf(id, ecs.Each(func(PosQuery) { bullet.Get().Pos.X++ })), "writes game.Pos.X of a game.Bullet"},
+	} {
+		run := ecs.MakeWorldIn(id)
+		run.Tasks(c.task.Named("culprit"))
+		var got string
+		func() {
+			defer func() {
+				if err, _ := recover().(error); err != nil {
+					var p *ecs.TaskPanic
+					errors.As(err, &p)
+					got = p.Value.(string)
+				}
+			}()
+			run.Update(1)
+		}()
+		if !checked {
+			c.want = ""
+		}
+		if (got == "") != (c.want == "") || !strings.Contains(got, c.want) || got != "" && !strings.Contains(got, "culprit") {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+}
+`,
+		"game/on_test.go":  "//go:build ecscheck\n\npackage game\n\nconst checked = true\n",
+		"game/off_test.go": "//go:build !ecscheck\n\npackage game\n\nconst checked = false\n",
+	}
+	t.Run("on", func(t *testing.T) { testModule(t, files, "-tags", "ecscheck", "./...") })
+	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
+}

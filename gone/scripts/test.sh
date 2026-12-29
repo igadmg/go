@@ -89,6 +89,7 @@ job_api() {
 job_std() {
 	# ecs uses GONE syntax (ecs.Id is a bits type), which go vet cannot parse.
 	"$gobin" test -count=1 -vet=off ecs/...
+	"$gobin" test -count=1 -vet=off -tags ecscheck ecs
 	"$gobin" test -count=1 lazy xiter/... goex/... gamemath/... constraints
 }
 

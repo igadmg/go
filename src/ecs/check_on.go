@@ -19,9 +19,9 @@ import (
 // and Free in a task is compared with its barriers, and one that they do not
 // cover panics with the names of the task and of the entity.
 //
-// It is the entity that is checked: a task that writes a component it said it
-// reads passes. Outside of tasks, in a process, in a handler and in a task that
-// runs alone anything goes.
+// A component that the task said it only reads must be the same when the task
+// ends (check_write.go, D141). Outside of tasks, in a process, in a handler and
+// in a task that runs alone anything goes.
 const checkTasks = true
 
 // checkedTask is the labels of a goroutine that runs a task, which the
@@ -33,7 +33,10 @@ const checkTasks = true
 type checkedTask struct {
 	label.Set
 	task *Task
-	uses sync.Map // TypeT -> bool: whether the task may use its entities
+	uses sync.Map // *BaseStorage -> bool: whether the task may use its entities
+
+	mu     sync.Mutex // the first use of a storage
+	copies []pageCopy // what the task may only read of the storages it uses
 }
 
 // taskLabel is the key of the last label of a checkedTask. It is told from an
@@ -61,6 +64,7 @@ func (t *Task) call() {
 	runtime_setProfLabel(unsafe.Pointer(c))
 	defer runtime_setProfLabel(old)
 	t.fn()
+	c.checkWrites()
 }
 
 // currentTask returns the task that the goroutine runs or was started by, or
@@ -83,15 +87,30 @@ func (s *BaseStorage) checkUse() {
 	if c == nil {
 		return
 	}
-	ok, found := c.uses.Load(s.typeId)
+	ok, found := c.uses.Load(s)
 	if !found {
-		ok = c.task.barriers.covers(s.typeId)
-		c.uses.Store(s.typeId, ok)
+		ok = c.firstUse(s)
 	}
 	if !ok.(bool) {
 		name := shortName(RegisteredTypeName(s.typeId))
 		panic(fmt.Sprintf("ecs: task %s uses a %s, and does not say so: take an ecs.Rows, Read or Write of what it has", c.task.Name(), name))
 	}
+}
+
+// firstUse reports whether the task may use the entities of s, and copies what
+// it may only read of them before it gets at any.
+func (c *checkedTask) firstUse(s *BaseStorage) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if ok, found := c.uses.Load(s); found { // another goroutine of the task was first
+		return ok.(bool)
+	}
+	ok := c.task.barriers.covers(s.typeId)
+	if ok && !c.task.barriers.alone() {
+		c.copyRead(s)
+	}
+	c.uses.Store(s, ok)
+	return ok
 }
 
 // checkMake panics if the task that runs did not say that it makes and frees
