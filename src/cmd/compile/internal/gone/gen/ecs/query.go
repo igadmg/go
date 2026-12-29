@@ -150,9 +150,12 @@ func renderQuery(qm *queryMeta, matches []queryMatch, alias, fullName string, en
 			if i > 0 {
 				b.WriteString(", ")
 			}
-			if f.name == "_" {
+			switch {
+			case f.name == "_":
 				fmt.Fprintf(&b, "(*%s)(nil)", f.expr)
-			} else {
+			case f.value: // a pointer as well, to the copy
+				b.WriteString("&q." + f.name)
+			default:
 				b.WriteString("q." + f.name)
 			}
 		}

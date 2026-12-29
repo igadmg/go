@@ -32,6 +32,12 @@ func (r Row) Write(b *strings.Builder, indent string, q Query, typ, ecs string) 
 		expr := r.Exprs[i]
 		if expr == "" {
 			expr = "nil"
+		} else if f.Value { // never optional: expr is there
+			if part, ok := strings.CutPrefix(expr, "&"); ok {
+				expr = part
+			} else {
+				expr = "*" + expr
+			}
 		}
 		fmt.Fprintf(b, "%s\t\t%s: %s,\n", indent, f.Name, expr)
 	}

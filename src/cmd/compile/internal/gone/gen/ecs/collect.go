@@ -380,11 +380,22 @@ func queryFields(spec *gone.Spec, structs map[string]*syntax.TypeDecl, component
 			continue
 		}
 		if !pointer {
-			// Entities hold their components by pointer: no row has it.
-			sink.Errorf(f.Pos(), "ecs: query %s field %s must be a pointer: *%s", spec.Name(), f.Name.Value, expr)
-			continue
+			// A value field holds a copy of the component: it is only read
+			// (D130).
+			switch {
+			case flags&flagAbsent != 0:
+				sink.Errorf(f.Pos(), "ecs: query %s field %s must be a pointer: *%s: there is nothing to copy from an ecs:\"absent\" component", spec.Name(), f.Name.Value, expr)
+				continue
+			case flags&flagOptional != 0:
+				sink.Errorf(f.Pos(), "ecs: query %s field %s must be a pointer: *%s with ecs:\"read\" if it is only read: a value cannot tell that an ecs:\"optional\" component is missing (D130)", spec.Name(), f.Name.Value, expr)
+				continue
+			case flags&flagRead != 0:
+				sink.Errorf(f.Pos(), "ecs: query %s field %s: a value is only read as it is: remove ecs:\"read\", or use *%s to read without a copy (D130)", spec.Name(), f.Name.Value, expr)
+				continue
+			}
+			flags |= flagRead
 		}
-		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, flags: flags, noAs: accessorsOffAt(spec.Struct, i), optionalGroup: optionalGroupAt(spec.Struct, i)})
+		fields = append(fields, queryField{name: f.Name.Value, expr: expr, key: key, value: !pointer, flags: flags, noAs: accessorsOffAt(spec.Struct, i), optionalGroup: optionalGroupAt(spec.Struct, i)})
 	}
 	return fields
 }

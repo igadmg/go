@@ -16,32 +16,45 @@ import (
 // read and not change: the barriers of a task are made of the queries it
 // runs, so a write through such a field would be a data race.
 //
-// The field is a pointer to the component. The check follows every use q.F of
-// it outwards, q.F.X[i].Y, while it stays inside the component, and reports
+// The field is a pointer to the component, or a copy of it if it is declared
+// by value (D130): a write to the copy would be lost, and one through a slice
+// or a pointer in it would be a race again. The check follows every use q.F of
+// the field outwards, q.F.X[i].Y, while it stays inside the component, and
+// reports
 //
 //   - an assignment to it, an address taken of it, a method with a pointer
 //     receiver called on it;
 //   - the pointer q.F itself used for anything but reading through it: whoever
-//     gets the pointer can write.
+//     gets the pointer can write. A copy may go anywhere.
 //
 // A slice, a map or a pointer read out of the component is a value like any
 // other in Go, and what is done with a copy of it is not followed.
 
 const callsMethod = "cannot call method "
 
-// readUse is what a field tagged ecs:"read" was found to be.
+// readUse is what a field that is only read was found to be.
 type readUse struct {
 	query string // the name of the query type
 	field string
+	value bool // a copy of the component, not a pointer tagged ecs:"read"
 }
 
-// checkReadFields reports the writes through ecs:"read" fields in files.
+// why says what makes the field read-only.
+func (u readUse) why() string {
+	if u.value {
+		return "query " + u.query + " has a copy of " + u.field + "; to write the component, declare the field as a pointer (D130)"
+	}
+	return "query " + u.query + " only reads " + u.field + " (ecs:\"read\", D114)"
+}
+
+// checkReadFields reports the writes through the read-only query fields in files.
 // Generated code is left out: EcsFields hands out the pointers on purpose.
 func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax.Decl, sink gone.Sink) {
 	// Nearly every package has none, and finding that out takes no walk.
 	uses := make(map[*syntax.SelectorExpr]readUse)
+	queries := make(map[*types2.Struct]bool)
 	for x, sel := range info.Selections {
-		if u, ok := readField(sel); ok {
+		if u, ok := readField(sel, queries); ok {
 			uses[x] = u
 		}
 	}
@@ -64,12 +77,12 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 			}
 			if x, ok := n.(*syntax.SelectorExpr); ok {
 				if u, ok := uses[x]; ok {
-					if what := readViolation(info, x, stack); what != "" {
+					if what := readViolation(info, x, stack, u.value); what != "" {
 						hint := ""
 						if strings.HasPrefix(what, callsMethod) {
 							hint = "; a method that changes nothing can have a value receiver"
 						}
-						sink.Errorf(x.Pos(), "%s %s: query %s only reads %s (ecs:\"read\", D114)%s", what, syntax.String(x), u.query, u.field, hint)
+						sink.Errorf(x.Pos(), "%s %s: %s%s", what, syntax.String(x), u.why(), hint)
 					}
 				}
 			}
@@ -79,9 +92,9 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 	}
 }
 
-// readField reports whether sel selects a field that a query tags
-// ecs:"read".
-func readField(sel *types2.Selection) (readUse, bool) {
+// readField reports whether sel selects a field that a query holds by value or
+// tags ecs:"read". It keeps in queries which structs are queries.
+func readField(sel *types2.Selection, queries map[*types2.Struct]bool) (readUse, bool) {
 	if sel.Kind() != types2.FieldVal {
 		return readUse{}, false
 	}
@@ -95,7 +108,19 @@ func readField(sel *types2.Selection) (readUse, bool) {
 		t = st.Field(i).Type()
 	}
 	st, last := structUnder(t), index[len(index)-1]
-	if st == nil || st.Tag(last) == "" || !gone.ParseECSTag(st.Tag(last)).Has("read") || !isQuery(st) {
+	if st == nil || st.Field(last).Embedded() { // ecs.Query itself
+		return readUse{}, false
+	}
+	_, pointer := st.Field(last).Type().Underlying().(*types2.Pointer)
+	if pointer && (st.Tag(last) == "" || !gone.ParseECSTag(st.Tag(last)).Has("read")) {
+		return readUse{}, false
+	}
+	query, seen := queries[st]
+	if !seen {
+		query = isQuery(st)
+		queries[st] = query
+	}
+	if !query {
 		return readUse{}, false
 	}
 	if p, ok := types2.Unalias(t).(*types2.Pointer); ok {
@@ -105,7 +130,7 @@ func readField(sel *types2.Selection) (readUse, bool) {
 	if n, ok := types2.Unalias(t).(*types2.Named); ok {
 		name = n.Obj().Name()
 	}
-	return readUse{query: name, field: st.Field(last).Name()}, true
+	return readUse{query: name, field: st.Field(last).Name(), value: !pointer}, true
 }
 
 // structUnder returns the struct that t, or what t points to, is.
@@ -133,18 +158,18 @@ func isQuery(st *types2.Struct) bool {
 	return false
 }
 
-// readViolation returns what is done with the component that x, an ecs:"read"
-// field, points to, or "" if it is only read. The parents of x are on stack,
-// the nearest one last.
-func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Node) string {
+// readViolation returns what is done with the component that x, a read-only
+// field, points to or, if value is set, is a copy of, or "" if it is only read.
+// The parents of x are on stack, the nearest one last.
+func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Node, value bool) string {
 	const (
 		assigns = "cannot assign through"
 		address = "cannot take an address inside"
 		escapes = "cannot use as a value the pointer"
 	)
 	var cur syntax.Node = x
-	inside := false // cur is a part of the component, not the pointer to it
-	value := func() string {
+	inside := value // cur is the component or a part of it, not the pointer to it
+	used := func() string {
 		if inside {
 			return ""
 		}
@@ -157,7 +182,7 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 		case *syntax.SelectorExpr:
 			sel := info.Selections[p]
 			if sel == nil {
-				return value()
+				return used()
 			}
 			if sel.Kind() != types2.FieldVal {
 				if changesReceiver(sel, inside) {
@@ -169,7 +194,7 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 
 		case *syntax.IndexExpr:
 			if p.X != cur {
-				return value()
+				return used()
 			}
 			inside = true
 
@@ -179,7 +204,7 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 					return address
 				}
 			}
-			return value()
+			return used()
 
 		case *syntax.Operation:
 			switch {
@@ -190,7 +215,7 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 			case p.Op == syntax.Eql || p.Op == syntax.Neq:
 				return ""
 			default:
-				return value()
+				return used()
 			}
 
 		case *syntax.ListExpr:
@@ -200,13 +225,13 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 			if p.Lhs == cur {
 				return assigns
 			}
-			return value()
+			return used()
 
 		case *syntax.RangeClause:
 			if p.Lhs == cur {
 				return assigns
 			}
-			return value()
+			return used()
 
 		case *syntax.CallExpr:
 			if name, ok := syntax.Unparen(p.Fun).(*syntax.Name); ok && len(p.ArgList) > 0 && p.ArgList[0] == cur {
@@ -217,14 +242,14 @@ func readViolation(info *types2.Info, x *syntax.SelectorExpr, stack []syntax.Nod
 					}
 				}
 			}
-			return value()
+			return used()
 
 		default:
-			return value()
+			return used()
 		}
 		cur = stack[i]
 	}
-	return value()
+	return used()
 }
 
 // typeOf returns the type of the expression n.

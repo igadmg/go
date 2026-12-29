@@ -397,7 +397,7 @@ func (t Task) WallBlock(pkgId int) Task {
 // Access is a component that a query gives to its user, by full name.
 type Access struct {
 	Component string
-	Write     bool // false for a field tagged ecs:"read"
+	Write     bool // false for a value field and one tagged ecs:"read"
 	Part      bool // embedded in a component of the query, not a field of it
 }
 
@@ -407,8 +407,8 @@ type HasAccess interface {
 }
 
 // Uses adds the barriers of the query q (D114): the task reads the components
-// of its ecs:"read" fields and blocks those of the others. Only the type of q
-// matters:
+// of its value fields (D130) and of the pointers tagged ecs:"read", and blocks
+// those of the other pointers. Only the type of q matters:
 //
 //	ecs.MakeTask(phase, fn).Uses(MoverQuery{})
 //

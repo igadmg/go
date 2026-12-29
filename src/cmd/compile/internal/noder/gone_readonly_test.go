@@ -65,6 +65,16 @@ type Plain struct {
 
 type Row struct{ Q }
 
+type ByValue struct {
+	ecs.Query
+	Pos *Vel
+	Vel Vel
+}
+
+type ValueRow struct{ ByValue }
+
+type PlainValue struct{ Vel Vel }
+
 func use(...any)    {}
 func take(v *Vel)   {}
 
@@ -94,6 +104,50 @@ func reads(q Q, r *Row, p Plain) *Vel {
 	_ = r.Vel.DX
 	q.Pos.Arr[q.Vel.DX] = 1
 	return q.Pos
+}
+
+func give(v Vel) {}
+
+func readsValue(q ByValue, r *ValueRow, p PlainValue) Vel {
+	q.Pos.DX = q.Vel.DX
+	*q.Pos = q.Vel
+	give(q.Vel)
+	v := q.Vel
+	v.DX = 1
+	v.Scale()
+	_ = &v
+	use(q.Vel.Arr[0], q.Vel.List[1:], len(q.Vel.List), q.Vel.Len(), q.Vel.Get(), q.Vel.Target.Get())
+	for i, x := range q.Vel.List {
+		use(i, x)
+	}
+	q.Vel.Touch()
+	q.Vel.Fn()
+	q.Id = 1
+	q.Query = ecs.Query{}
+	q.Pos = nil
+	q = ByValue{Vel: r.Vel}
+	p.Vel.DX = 1
+	p.Vel.Scale()
+	return q.Vel
+}
+
+func writesValue(q ByValue, r *ValueRow) {
+	q.Vel.DX = 1 // cannot assign through q.Vel: query ByValue has a copy of Vel; to write
+	q.Vel.DX++ // cannot assign
+	q.Vel = Vel{} // cannot assign
+	q.Vel.Arr[1] = 1 // cannot assign
+	q.Vel.List[0].N = 1 // cannot assign
+	q.Vel.Map["a"] = 1 // cannot assign
+	q.Vel.Owner.M = 1 // cannot assign
+	r.Vel.DX = 1 // cannot assign through r.Vel
+	use(&q.Vel) // cannot take an address
+	use(&q.Vel.DX) // cannot take an address
+	use(q.Vel.Arr[:]) // cannot take an address
+	q.Vel.Scale() // cannot call method Scale, which has a pointer receiver, on q.Vel
+	q.Vel.Set() // cannot call method Set
+	q.Vel.Target.Store() // cannot call method Store
+	copy(q.Vel.List, q.Pos.List) // cannot copy
+	clear(q.Vel.Map) // cannot clear
 }
 
 func writes(q Q, r *Row) *Vel {

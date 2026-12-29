@@ -187,10 +187,14 @@ type queryField struct {
 	name          string
 	expr          string
 	key           string
+	value         bool // T, not *T: a copy, and flags has flagRead (D130)
 	flags         uint32
 	noAs          bool   // ecs:"a_": no accessors
 	optionalGroup string // ecs:"optional: <group>": at least one field of the group must be present
 }
+
+// typ returns the declared type of f.
+func (f queryField) typ() string { return fieldTypeString(f.expr, !f.value) }
 
 type queryMeta struct {
 	spec   *gone.Spec

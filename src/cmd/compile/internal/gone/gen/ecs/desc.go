@@ -187,7 +187,7 @@ func entityDescFields(pkg string, em *entityMeta) []descField {
 func queryDescFields(pkg string, fields []queryField) []descField {
 	out := make([]descField, 0, len(fields))
 	for _, f := range fields {
-		d := descField{name: f.name, typ: "*" + f.expr, flags: f.flags, data: componentData(pkg, f.key)}
+		d := descField{name: f.name, typ: f.typ(), flags: f.flags, data: componentData(pkg, f.key)}
 		if f.optionalGroup != "" {
 			d.data += " optional: " + f.optionalGroup
 		}

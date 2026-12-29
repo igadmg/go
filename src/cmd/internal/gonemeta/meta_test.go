@@ -89,14 +89,16 @@ func TestMatch(t *testing.T) {
 }
 
 func TestRowWrite(t *testing.T) {
-	q := Query{Fields: []Field{{Name: "Pos"}, {Name: "Vel", Optional: true}, {Name: "_", Absent: true}}}
+	q := Query{Fields: []Field{{Name: "Pos"}, {Name: "Vel", Optional: true}, {Name: "_", Absent: true}, {Name: "HP", Value: true}, {Name: "Spot", Value: true}}}
 	var b strings.Builder
-	Row{Fields: []string{"P", "", ""}, Exprs: []string{"e.P", "", ""}}.Write(&b, "", q, "x.Q", "ecs")
-	const want = `if !(e.P == nil) {
+	Row{Fields: []string{"P", "", "", "H", "G"}, Exprs: []string{"e.P", "", "", "e.H", "&e.G.Spot"}}.Write(&b, "", q, "x.Q", "ecs")
+	const want = `if !(e.P == nil || e.H == nil || e.G == nil) {
 	if !yield(x.Q{
 		Query: ecs.Query{Id: e.Id},
 		Pos: e.P,
 		Vel: nil,
+		HP: *e.H,
+		Spot: e.G.Spot,
 	}) {
 		return
 	}

@@ -31,8 +31,8 @@ package ecs
 // both components have the field X, and e.X() is the one of Pos. A method the
 // user declared wins over the generated one (Plan.Generate), as in gogen.
 //
-// A query field tagged ecs:"read" gets only the methods that change nothing
-// (D114).
+// A query field that is only read, a value (D130) or a pointer tagged
+// ecs:"read" (D114), gets only the methods that change nothing.
 //
 // The flag adds methods only: it does not describe the stored data, and the
 // schema hashes ignore it (D38), so tagging a field bumps no type version.

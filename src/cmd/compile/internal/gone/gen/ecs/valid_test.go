@@ -137,13 +137,38 @@ func TestQueryRead(t *testing.T) {
 	wantErrors(t, errs, `entity E field HP: ecs:"read" applies to query fields`)
 }
 
+// D130: a query field by value is a copy of the component, which is only read.
+func TestQueryValue(t *testing.T) {
+	source := func(field string) string {
+		return "package demo\n\nimport \"ecs\"\n\ntype Place struct{ X int `ecs:\"a\"` }\n\ntype Goal struct{ Place }\n\ntype HP struct{ N int `ecs:\"a\"` }\n\ntype E entity {\n\tGoal *Goal\n\tHP *HP\n}\n\ntype Q query {\n\tPlace *Place\n\t" + field + "\n}\n\ntype P query { Place Place }\n"
+	}
+	out, errs := eventSource(t, nil, source("HP HP"))
+	wantErrors(t, errs)
+	for want, there := range map[string]bool{
+		"HP: *e.HP,": true, "Place: &e.Goal.Place,": true, "Place: e.Goal.Place,": true,
+		"e.HP == nil": true, "return []any{q.Place, &q.HP}": true,
+		"func (q Q) N()": true, "func (q Q) SetN(": false,
+		"func (q P) X()": true, "func (q P) SetX(": false,
+		`Name: "HP", Type: "HP",`:          true,
+		`HP", Write: false, Part: false`:   true,
+		`Place", Write: true, Part: false`: true, `Place", Write: false, Part: false`: true,
+	} {
+		if strings.Contains(out, want) != there {
+			t.Errorf("%s generated: %v, want %v\n%s", want, !there, there, out)
+		}
+	}
+}
+
 // R72: what a query does not do is an error, not a query without rows.
 func TestQueryErrors(t *testing.T) {
 	for _, tt := range []struct{ name, query, want string }{
 		{"absent and optional", "Pos *Pos\n\tHP *HP `ecs:\"absent, optional\"`", `query Q field HP is both ecs:"absent" and ecs:"optional"`},
 		{"absent and read", "Pos *Pos\n\tHP *HP `ecs:\"absent, read\"`", `query Q field HP is both ecs:"absent" and ecs:"read"`},
 		{"blank", "Pos *Pos\n\t_ *HP", `query Q: only an ecs:"absent" field may be blank`},
-		{"by value", "Pos Pos", "query Q field Pos must be a pointer: *Pos"},
+		{"absent by value", "Pos *Pos\n\tHP HP `ecs:\"absent\"`", "query Q field HP must be a pointer: *HP"},
+		{"optional by value", "Pos *Pos\n\tHP HP `ecs:\"optional\"`", "query Q field HP must be a pointer: *HP with ecs:\"read\""},
+		{"read by value", "Pos *Pos\n\tHP HP `ecs:\"read\"`", "query Q field HP: a value is only read as it is"},
+		{"not a component", "Pos *Pos\n\tN int", "query Q field N is not a component"},
 		{"embedded query", "Other\n\tHP *HP", "query Q embeds Other"},
 		{"embedded component", "*Pos\n\tHP *HP", "query Q embeds *Pos"},
 	} {

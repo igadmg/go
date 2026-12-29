@@ -125,12 +125,13 @@ func metaOfQuery(pkg string, qm *queryMeta) gonemeta.Query {
 		mq.Fields = append(mq.Fields, gonemeta.Field{
 			Name:  f.name,
 			Key:   canonicalMetaKey(pkg, f.key),
-			Type:  "*" + f.expr,
+			Type:  f.typ(),
 			Flags: f.flags,
 
 			Optional: f.flags&flagOptional != 0,
 			Group:    f.optionalGroup,
 			Absent:   f.flags&flagAbsent != 0,
+			Value:    f.value,
 		})
 	}
 	return mq

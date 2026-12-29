@@ -91,8 +91,8 @@ func makeParams(of string, typ reflect.Type, name string, first int) (params []t
 }
 
 // Rows are the entities that the query Q finds, those of other packages too.
-// The task reads the components of the ecs:"read" fields of Q and writes the
-// others (D114).
+// The task writes the components that Q has pointers to, and reads those that it
+// has values of (D130) or tags ecs:"read" (D114).
 type Rows[Q HasAccess] struct {
 	world WorldT
 	byId  map[TypeT]any // func(WorldT, Id) (Q, bool)

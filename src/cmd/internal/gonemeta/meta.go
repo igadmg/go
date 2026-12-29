@@ -71,6 +71,7 @@ type Field struct {
 	Optional bool   `json:"optional,omitempty"` // ecs:"optional"
 	Group    string `json:"group,omitempty"`    // the name of its group, or ""
 	Absent   bool   `json:"absent,omitempty"`   // ecs:"absent"
+	Value    bool   `json:"value,omitempty"`    // a copy of the component, not a pointer (D130)
 }
 
 type World struct {

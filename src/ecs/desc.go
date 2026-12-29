@@ -69,7 +69,8 @@ const (
 	// game data are cyclic by nature.
 	FlagRef
 
-	// FlagRead marks a query field whose component is only read (D114).
+	// FlagRead marks a query field whose component is only read: a pointer
+	// tagged ecs:"read" (D114) or a value (D130).
 	FlagRead
 )
 
@@ -111,7 +112,8 @@ func (f FieldFlags) String() string {
 // FieldDesc describes one field of an ecs type.
 //
 // Its index in TypeDesc.Fields is the index of the field's value in the
-// generated EcsFields() []any of an entity or a query.
+// generated EcsFields() []any of an entity or a query. A component is a pointer
+// there, also of a query field that holds a copy of it (D130).
 type FieldDesc struct {
 	Name  string // as declared, unexported fields included
 	Type  string // Go type as declared, e.g. "*UnitModelComponent", "ecs.Ref[NationEntity]"
