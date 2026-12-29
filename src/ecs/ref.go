@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"iter"
+	"log/slog"
 	"slices"
 )
 
@@ -329,11 +330,18 @@ func Ids[A Entity[A]](s []Ref[A]) iter.Seq[Id] {
 }
 
 // Enum yields the entities of refs. A ref without an entity here is skipped:
-// a stale or a remote one, or one whose storage is not registered.
+// a stale or a remote one, or one whose storage is not registered. Every skip
+// is logged with its index and id.
 func Enum[T Entity[T]](refs []Ref[T]) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		for _, ref := range refs {
-			if t, ok := ref.Load(); ok && !yield(t) {
+		for i, ref := range refs {
+			t, ok := ref.Load()
+			if !ok {
+				slog.Warn("ecs: Enum: a ref does not load and is skipped",
+					"index", i, "id", ref.Id, "world", ref.Id.GetWorld())
+				continue
+			}
+			if !yield(t) {
 				return
 			}
 		}
