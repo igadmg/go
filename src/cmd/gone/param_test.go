@@ -1438,3 +1438,161 @@ func Test(t *testing.T) {
 	t.Run("on", func(t *testing.T) { testModule(t, files, "-tags", "ecscheck", "./...") })
 	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
 }
+
+// D138: a ref to a base reaches the Defer, Store and Restore of the entity
+// itself, which may be of a package that the base does not know.
+func TestLifecycleThroughBase(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"ui/ui.gone": `package ui
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type View entity { Pos *Pos }
+
+type Group entity { View }
+
+var Log []string
+
+func (v View) Defer() { Log = append(Log, "View.Defer") }
+
+func (v View) Store() { Log = append(Log, "View.Store") }
+
+func (v View) Restore() { Log = append(Log, "View.Restore") }
+
+type Bare entity { Size *Size }
+
+type Size struct{ W int }
+
+var _ ecs.Id
+`,
+		"game/game.gone": `package game
+
+import (
+	"ecs"
+
+	"example.com/m/ui"
+)
+
+type Res struct{ N int }
+
+type Button entity {
+	ui.View
+	Res *Res
+}
+
+type Icon entity {
+	ui.Bare
+	Res *Res
+}
+
+func (b Button) Defer() {
+	ui.Log = append(ui.Log, "Button.Defer")
+	b.Res.N++
+	b.View.Defer()
+}
+
+func (b Button) DeferTransient() { ui.Log = append(ui.Log, "Button.DeferTransient") }
+
+func (b Button) DeferPersistent() { ui.Log = append(ui.Log, "Button.DeferPersistent") }
+
+func (b Button) Store() {
+	ui.Log = append(ui.Log, "Button.Store")
+	b.View.Store()
+}
+
+func (b Button) ConstructTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Button.ConstructTransient") }
+
+func (b Button) InitTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Button.InitTransient") }
+
+func (i Icon) Defer() { ui.Log = append(ui.Log, "Icon.Defer") }
+
+type W world {
+	ui.View
+	ui.Group
+	ui.Bare
+	Button
+	Icon
+}
+`,
+		"game/game_test.go": `package game
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"ecs"
+
+	"example.com/m/ui"
+)
+
+func Test(t *testing.T) {
+	ecs.DefaultFreeDelay = 0
+	w := NewW()
+	defer w.Destroy()
+	id := w.EcsWorldId()
+	check := func(what string, left int, want ...string) {
+		t.Helper()
+		if n := w.View.Len() + w.Group.Len() + w.Bare.Len() + w.Button.Len() + w.Icon.Len(); n != left || !slices.Equal(ui.Log, want) {
+			t.Errorf("%s: %d entities, called %v, want %d and %v", what, n, ui.Log, left, want)
+		}
+		ui.Log = nil
+	}
+
+	w.Button.Make().Ref().Defer()
+	check("Defer", 0, "Button.Defer", "View.Defer")
+	r := ecs.MakeRef[ui.View](w.Button.Make().Id)
+	stale := r
+	if r = r.Defer(); !r.Id.IsNull() || stale.IsValid() {
+		t.Error("Defer of a base keeps the entity")
+	}
+	check("Defer of a base", 0, "Button.Defer", "View.Defer")
+	stale.Defer()
+	check("Defer of a stale ref", 0)
+	ecs.MakeRef[ui.View](w.Group.Make().Id).Defer()
+	check("Defer of an entity without its own", 0, "View.Defer")
+	ecs.MakeRef[ui.Bare](w.Icon.Make().Id).Defer()
+	check("Defer that the base has not", 0, "Icon.Defer")
+
+	icon := w.Icon.Make()
+	ecs.MakeRef[ui.View](icon.Id).Defer()
+	check("a ref to what the entity is not", 1)
+	icon.Ref().Defer()
+	ui.Log = nil
+
+	r = ecs.MakeRef[ui.View](w.Button.Make().Id)
+	r.Store()
+	check("Store", 1, "Button.Store", "View.Store", "Button.DeferTransient")
+	r.Restore()
+	check("Restore", 1, "Button.ConstructTransient", "View.Restore", "Button.InitTransient")
+	r.Store()
+	ui.Log = nil
+	r.Defer()
+	check("Defer of a stored one", 0, "Button.DeferPersistent")
+
+	// The commands of a task.
+	r = ecs.MakeRef[ui.View](w.Button.Make().Id)
+	ecs.TaskOf(id, func(views ecs.Commands[ui.View]) { views.Defer(r) }).Run()
+	check("Commands.Defer", 0, "Button.Defer", "View.Defer")
+	bare, own := w.Bare.Make().Ref(), ecs.MakeRef[ui.Bare](w.Icon.Make().Id)
+	run := ecs.MakeWorldIn(id)
+	run.Tasks(func(all ecs.Commands[ui.Bare]) {
+		all.Free(bare)
+		all.Free(own)
+	})
+	defer func() {
+		err, _ := recover().(error)
+		var p *ecs.TaskPanic
+		if !errors.As(err, &p) || p.Value != "ecs: Commands.Free: game.Icon has a Defer method, which Free does not call: use Commands.Defer" {
+			t.Errorf("Commands.Free of a base: %v", err)
+		}
+		check("Commands.Free of a base", 1)
+	}()
+	run.Update(1)
+}
+`,
+	}, "./...")
+}

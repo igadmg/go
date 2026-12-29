@@ -56,19 +56,23 @@ func (c Commands[T]) Make(init func(T)) {
 // nothing.
 //
 // It does not call a Defer method, and what the entity owns would stay. So it
-// panics, whatever ref is, if T has that method: use Defer (D137). A method
-// that only an entity derived from T has goes unnoticed, as in Ref.Defer.
+// panics, whatever ref is, if T has that method: use Defer (D137). If only the
+// entity of ref has it, which is derived from T, the panic comes when the
+// command is carried out (D138).
 func (c Commands[T]) Free(ref Ref[T]) {
 	var t T
 	if _, ok := any(t).(IsDeferable); ok {
-		name := shortName(typeName(reflect.TypeFor[T]()))
-		panic(fmt.Sprintf("ecs: Commands.Free: %s has a Defer method, which Free does not call: use Commands.Defer", name))
+		panicFreeOwner(typeName(reflect.TypeFor[T]()))
 	}
 	*c.list = append(*c.list, command[T]{ref: ref})
 }
 
+func panicFreeOwner(name string) {
+	panic(fmt.Sprintf("ecs: Commands.Free: %s has a Defer method, which Free does not call: use Commands.Defer", shortName(name)))
+}
+
 // Defer frees the entity of ref with what it owns, as Ref.Defer does: with the
-// Defer method of the entity, that of T if the entity is derived from T.
+// Defer method of the entity, also if that is derived from T.
 //
 // That method may touch anything, so it is called at the end of the frame,
 // after all tasks and before the processes, on the goroutine that called
@@ -120,7 +124,8 @@ func (c *Commands[T]) apply() {
 	}
 	defer c.clear()
 	name := typeName(reflect.TypeFor[T]())
-	s, _ := StorageFor(c.world, FindTypeIdByName(name)).(interface{ Make(size ...int) T })
+	seen := FindTypeIdByName(name)
+	s, _ := StorageFor(c.world, seen).(interface{ Make(size ...int) T })
 	for _, cmd := range *c.list {
 		if cmd.owned {
 			*c.last = append(*c.last, cmd.ref)
@@ -128,6 +133,16 @@ func (c *Commands[T]) apply() {
 		}
 		if cmd.init == nil {
 			if id := cmd.ref.Id; !id.IsNull() && !id.IsRemote() && id.IsAllocated() {
+				// Free has looked at T, not at what is derived from it. The
+				// entities of a type are all alike: one look is enough.
+				if id.GetType() != seen {
+					if e, ok := cmd.ref.whole(); ok {
+						if _, ok := e.(IsDeferable); ok {
+							panicFreeOwner(RegisteredTypeName(id.GetType()))
+						}
+						seen = id.GetType()
+					}
+				}
 				var t T
 				t.EcsRelease(id.Restore())
 			}

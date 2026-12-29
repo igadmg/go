@@ -186,8 +186,29 @@ func (r Ref[T]) With(fn func(t T)) bool {
 	return false
 }
 
+// whole is Load that returns the entity as what it is: r may be a ref to a base
+// of it, and Defer, Store and Restore are to reach the methods and the
+// components of the derived entity too (D138).
+func (r Ref[T]) whole() (any, bool) {
+	if r.Id.IsNull() || r.Id.IsRemote() || !r.Id.IsAllocated() {
+		return nil, false
+	}
+	s := StorageFor(r.Id.GetWorld(), r.Id.GetType())
+	if s, ok := s.(interface{ EcsItem(id Id) (any, bool) }); ok {
+		var t T
+		if !t.EcsHeldBy(s) {
+			return nil, false
+		}
+		return s.EcsItem(r.Id.Restore())
+	}
+	return r.Load() // a storage that is not generated
+}
+
 // Defer deallocates the referenced object and returns the null ref, which
 // the caller stores back: r = r.Defer(). A stale ref does nothing.
+//
+// The Defer method it calls is that of the entity itself, also if r is a ref to
+// a base of it; the method of the derived entity calls that of the base (D138).
 //
 // A stored entity (asleep with the screen that owns it, see Store) has
 // released its transient part already: only its persistent part is left to
@@ -205,7 +226,7 @@ func (r Ref[T]) Defer() Ref[T] {
 		return Ref[T]{}
 	}
 
-	e, ok := r.Load()
+	t, ok := r.whole()
 	if !ok {
 		return Ref[T]{}
 	}
@@ -219,7 +240,6 @@ func (r Ref[T]) Defer() Ref[T] {
 		b.deferring = append(b.deferring, id)
 		defer func() { b.deferring = b.deferring[:len(b.deferring)-1] }()
 	}
-	var t any = e
 	if r.Id.IsStored() {
 		if dp, ok := t.(IsPersistentDeferable); ok {
 			dp.DeferPersistent()
@@ -233,6 +253,7 @@ func (r Ref[T]) Defer() Ref[T] {
 		di.Defer()
 	}
 
+	var e T
 	e.EcsRelease(id)
 
 	return Ref[T]{}
@@ -241,19 +262,19 @@ func (r Ref[T]) Defer() Ref[T] {
 // Store puts the referenced entity to sleep: the user's Store, then
 // DeferTransient. The ref keeps the entity and is marked stored until
 // Restore. A ref whose entity is gone becomes the null ref, as in Defer; a
-// remote ref is left alone: its entity lives elsewhere.
+// remote ref is left alone: its entity lives elsewhere. The methods are those
+// of the entity itself, as in Defer.
 func (r *Ref[T]) Store() {
 	// Remote before IsStored: the link of a remote id takes that bit.
 	if r.Id.IsNull() || r.Id.IsRemote() || r.Id.IsStored() {
 		return
 	}
 
-	e, ok := r.Load()
+	t, ok := r.whole()
 	if !ok {
 		*r = Ref[T]{}
 		return
 	}
-	var t any = e
 	if si, ok := t.(IsStorable); ok {
 		si.Store()
 	}
@@ -272,18 +293,18 @@ func (r *Ref[T]) Store() {
 // prepared part before then takes it itself (gfx's draw pass calls
 // LayerComponent.EnsureLayer).
 //
-// A ref whose entity was freed while it slept becomes the null ref.
+// A ref whose entity was freed while it slept becomes the null ref. The methods
+// are those of the entity itself, as in Defer.
 func (r *Ref[T]) Restore() {
 	if r.Id.IsRemote() || !r.Id.IsStored() {
 		return
 	}
 
-	e, ok := r.Load()
+	t, ok := r.whole()
 	if !ok {
 		*r = Ref[T]{}
 		return
 	}
-	var t any = e
 	if si, ok := t.(IsTransientConstructable); ok {
 		si.ConstructTransient(ReentrySet{})
 	}
