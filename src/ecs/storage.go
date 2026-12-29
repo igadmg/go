@@ -253,6 +253,7 @@ func (s *BaseStorage) ForgeId() (id Id) {
 	}
 	s.States = slicesex.Reserve(s.States, index+1)
 	s.States[index] = id
+	traceMake(id, 1)
 
 	return
 }
@@ -274,7 +275,9 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 		panic(fmt.Sprintf("ecs: ForgeBlock: block length %d, want a positive one", length))
 	}
 	if b := s.reuseBlock(length); b != nil {
-		return s.blockId(b, b.start)
+		id = s.blockId(b, b.start)
+		traceMake(id, length)
+		return id
 	}
 	if int64(length) > maxIdNumber-int64(s.id_last) {
 		s.panicIdOverflow(length)
@@ -298,6 +301,7 @@ func (s *BaseStorage) ForgeBlock(length int) (id Id) {
 		Restore()
 
 	s.id_last += length - 1
+	traceMake(id, length)
 
 	return
 }
