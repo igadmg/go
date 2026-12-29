@@ -14,7 +14,7 @@ func TestBaseComponent(t *testing.T) {
 import "ecs"
 type Layer struct{ n int }
 func (l *Layer) Prepare() {}
-func (l *Layer) Defer()   {}
+func (l *Layer) Dispose()   {}
 type ScreenView struct {
 	Bound int    ` + "`gog:\"new\"`" + `
 	Layer *Layer ` + "`gog:\"new\"`" + `
@@ -30,10 +30,10 @@ type SubScreenView struct {
 		"func (e *SubScreenView) InitPersistent(rs ecs.ReentrySet, bound int, extra int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.ScreenView.InitPersistent(rs, bound)\n\te.Extra = extra\n}",
 		"func (e *SubScreenView) GeneratedPrepare() {\n\te.ScreenView.Prepare()\n}",
 		"func (e *SubScreenView) Prepare() {\n\te.GeneratedPrepare()\n}",
-		"func (e *SubScreenView) Defer() {\n\te.ScreenView.Defer()\n}",
+		"func (e *SubScreenView) Dispose() {\n\te.ScreenView.Dispose()\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, bound int, extra int) {\n\te.View.InitPersistent(rs, bound, extra)\n}",
 		"e.View.Prepare()",
-		"e.View.Defer()",
+		"e.View.Dispose()",
 	)
 }
 
@@ -65,7 +65,7 @@ type DrawFn func()
 type Draw struct {
 	Call DrawFn ` + "`gog:\"new\"`" + `
 }
-func (d *Draw) Defer() {}
+func (d *Draw) Dispose() {}
 type Sprite struct {
 	Draw ` + "`ecs:\"transient\"`" + `
 	N int ` + "`gog:\"new\"`" + `
@@ -78,8 +78,8 @@ func (Unit) Render() {}
 		// A transient base goes wholly into the transient part.
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
 		"func (e *Sprite) InitTransient(rs ecs.ReentrySet, call DrawFn) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Draw.InitPersistent(rs, call)\n}",
-		"func (e *Sprite) DeferTransient() {\n\te.Draw.Defer()\n\te.Draw = Draw{}\n}",
-		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n}",
+		"func (e *Sprite) DisposeTransient() {\n\te.Draw.Dispose()\n\te.Draw = Draw{}\n}",
+		"func (e *Sprite) Dispose() {\n\te.DisposeTransient()\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs, e.Render)\n}",
 	)
 }

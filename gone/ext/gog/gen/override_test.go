@@ -9,12 +9,12 @@ import (
 	"testing"
 )
 
-// overrideBase is a base entity whose Prepare and Defer are declared, as an
+// overrideBase is a base entity whose Prepare and Dispose are declared, as an
 // imported base's generated ones are: a subclass calls them.
 const overrideBase = `
 type T struct{ N int }
 func (t *T) Prepare() {}
-func (t *T) Defer()   {}
+func (t *T) Dispose()   {}
 `
 
 func overrideSrc(view, extra string) string {
@@ -22,7 +22,7 @@ func overrideSrc(view, extra string) string {
 import "ecs"
 ` + overrideBase + extra + ecsEntity("Base", "\tView *T `ecs:\"virtual\"`") + `
 func (Base) Prepare() {}
-func (Base) Defer()   {}
+func (Base) Dispose()   {}
 ` + ecsEntity("Sub", "\tBase\n\tView "+view+" `ecs:\"virtual\"`")
 }
 
@@ -43,13 +43,13 @@ type C struct {
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n\tif e.View != nil {\n\t\tif x, ok := e.View.M.Mark.Load(); ok {",
-		"func (e Sub) DeferPersistent() {\n\tif e.View != nil {\n\t\te.View.M.Mark = e.View.M.Mark.Defer()\n\t}\n}",
+		"func (e Sub) DisposePersistent() {\n\tif e.View != nil {\n\t\te.View.M.Mark = e.View.M.Mark.Dispose()\n\t}\n}",
 		// M's owned Mark sleeps first (D89), then its persistent part goes.
-		"func (e Sub) Defer() {\n\te.Base.Defer()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DeferPersistent()\n}",
+		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DisposePersistent()\n}",
 	)
-	for _, m := range []string{"GeneratedPrepare", "Defer"} {
+	for _, m := range []string{"GeneratedPrepare", "Dispose"} {
 		body := declOf(out, "func (e Sub) "+m+"()")
-		if strings.Contains(body, "e.View.Prepare()") || strings.Contains(body, "e.View.Defer()") {
+		if strings.Contains(body, "e.View.Prepare()") || strings.Contains(body, "e.View.Dispose()") {
 			t.Errorf("Sub.%s runs the whole override, base part included:\n%s", m, body)
 		}
 	}
@@ -73,7 +73,7 @@ func TestOverrideSameType(t *testing.T) {
 	out := generate(t, overrideSrc("*T", ""))
 	wantAll(t, out,
 		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n}",
-		"func (e Sub) Defer() {\n\te.Base.Defer()\n}",
+		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n}",
 	)
 }
 
@@ -85,29 +85,29 @@ type C struct {
 	T
 	X int
 }
-func (c *C) Defer() {}
+func (c *C) Dispose() {}
 `)
 	err := generateErr(t, src)
-	if err == nil || !strings.Contains(err.Error(), "C.Defer is written by hand") {
-		t.Fatalf("err = %v, want the override's hand-written Defer reported", err)
+	if err == nil || !strings.Contains(err.Error(), "C.Dispose is written by hand") {
+		t.Fatalf("err = %v, want the override's hand-written Dispose reported", err)
 	}
 }
 
-// A base that declares Defer and DeferTransient: the subclass's Defer calls
-// the base's Defer, which runs the base's transient part; it must not run it
-// again through DeferTransient.
-func TestBaseDeferTransientOnce(t *testing.T) {
+// A base that declares Dispose and DisposeTransient: the subclass's Dispose calls
+// the base's Dispose, which runs the base's transient part; it must not run it
+// again through DisposeTransient.
+func TestBaseDisposeTransientOnce(t *testing.T) {
 	src := `package p
 import "ecs"
 type Tr struct{ N int }
-func (t *Tr) Defer() {}
+func (t *Tr) Dispose() {}
 ` + ecsEntity("Base", "\tN int") + `
-func (Base) Defer()          {}
-func (Base) DeferTransient() {}
+func (Base) Dispose()          {}
+func (Base) DisposeTransient() {}
 ` + ecsEntity("Sub", "\tBase\n\tTr *Tr `ecs:\"transient\"`")
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Sub) DeferTransient() {\n\te.Base.DeferTransient()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t\t*e.Tr = Tr{}\n\t}\n}",
-		"func (e Sub) Defer() {\n\te.Base.Defer()\n\tif e.Tr != nil {\n\t\te.Tr.Defer()\n\t\t*e.Tr = Tr{}\n\t}\n}",
+		"func (e Sub) DisposeTransient() {\n\te.Base.DisposeTransient()\n\tif e.Tr != nil {\n\t\te.Tr.Dispose()\n\t\t*e.Tr = Tr{}\n\t}\n}",
+		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n\tif e.Tr != nil {\n\t\te.Tr.Dispose()\n\t\t*e.Tr = Tr{}\n\t}\n}",
 	)
 }

@@ -1093,7 +1093,7 @@ func generateInputScheme(g *inputGen, b *strings.Builder, scheme *schemeGen) {
 	fmt.Fprintf(b, "\nfunc (o *%s) Prepare() { o.Rebuild() }\n", name)
 	writeInputKeys(g, b, name, fields)
 	writeInputLayout(g, b, name, fields)
-	writeInputDefer(b, name, fields)
+	writeInputDispose(b, name, fields)
 	fmt.Fprintf(b, "\nfunc (o *%s) Rebuild() { o.Build() }\n", name)
 	writeInputBuild(g, b, scheme)
 }
@@ -1145,10 +1145,10 @@ func writeInputLayout(g *inputGen, b *strings.Builder, name string, fields []*in
 	b.WriteString("}\n")
 }
 
-func writeInputDefer(b *strings.Builder, name string, fields []*inputTrigger) {
-	fmt.Fprintf(b, "\nfunc (o *%s) Defer() {\n", name)
+func writeInputDispose(b *strings.Builder, name string, fields []*inputTrigger) {
+	fmt.Fprintf(b, "\nfunc (o *%s) Dispose() {\n", name)
 	for _, f := range fields {
-		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\to.%s = o.%s.Defer()\n\t}\n",
+		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\to.%s = o.%s.Dispose()\n\t}\n",
 			f.Field, f.Field, f.Field)
 	}
 	b.WriteString("}\n")
@@ -1178,10 +1178,10 @@ func writeInputBuild(g *inputGen, b *strings.Builder, scheme *schemeGen) {
 			b.WriteString("\t}\n")
 		}
 	}
-	// Triggers whose condition turned false (or that are gone) are deferred.
+	// Triggers whose condition turned false (or that are gone) are disposed of.
 	for _, f := range fields {
 		field := f.Field
-		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\tif _, ok := used[o.%s.Id]; !ok {\n\t\t\to.%s = o.%s.Defer()\n\t\t}\n\t}\n",
+		fmt.Fprintf(b, "\tif o.%s.IsValid() {\n\t\tif _, ok := used[o.%s.Id]; !ok {\n\t\t\to.%s = o.%s.Dispose()\n\t\t}\n\t}\n",
 			field, field, field, field)
 	}
 	b.WriteString("}\n")
@@ -1489,7 +1489,7 @@ func (g *inputGen) hasInput(t *types.Named) bool {
 }
 
 // schemeMethods are the methods of a generated scheme type.
-var schemeMethods = []string{"Init", "Prepare", "Keys", "Layout", "Defer", "Rebuild", "Build"}
+var schemeMethods = []string{"Init", "Prepare", "Keys", "Layout", "Dispose", "Rebuild", "Build"}
 
 // schemeMembers returns the names that a scheme has besides its triggers: its
 // embedded base, its methods and those that InputScheme needs. The field of a

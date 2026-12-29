@@ -41,7 +41,7 @@ type Process struct {
 //
 // wait gives way to the frame and returns in the first one that ends the given
 // time later, by the dt of World.Update; wait(0) returns in the next frame. It
-// returns false when the process is to end: Process.Stop or World.Defer.
+// returns false when the process is to end: Process.Stop or World.Dispose.
 //
 // The processes run at the end of World.Update, after all tasks, one by one in
 // the order they were started, on the goroutine that called Update. So a
@@ -116,7 +116,7 @@ func (w *World) stopProcesses() {
 	w.takeStarted()
 	for _, p := range slices.Backward(w.processes) {
 		p.Stop()
-		if !p.stepping { // it called Defer; it ends in its next wait
+		if !p.stepping { // it called Dispose; it ends in its next wait
 			p.step(0)
 		}
 	}

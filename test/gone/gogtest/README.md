@@ -12,8 +12,8 @@ features that bunnymark does not:
 - entity `InitPersistent` calling component `InitPersistent` with named
   parameters (`gog:"new: drawCall"`);
 - inheritance (`DoubleDrawEntity`, `AnimatedSprite`) with component parameters;
-- a user `Prepare` and `DeferPersistent` on `LayerComponent`; gog generates the
-  `Defer` wrapper and the entity calls it;
+- a user `Prepare` and `DisposePersistent` on `LayerComponent`; gog generates the
+  `Dispose` wrapper and the entity calls it;
 - `prepare: { Layer: 'Named(LayerUI)' }` on an embedded base, rendered as
   `e.Layer.PrepareNamed(LayerUI)`;
 - `gog:"new: '@.Render'"` on an embedded base: the value binds the base's
@@ -25,17 +25,17 @@ features that bunnymark does not:
   `gog:"new: drawCall"`):
   `ConstructPersistent` allocates and constructs it in the owner's world
   (`GogAllocate`), `InitPersistent` calls `DrawEntity.Init(ecs.ReentrySet{},
-  drawCall)`, `Defer` releases it, `Store` and `Restore` of the owner put it to
+  drawCall)`, `Dispose` releases it, `Store` and `Restore` of the owner put it to
   sleep and wake it; `ecs:"reference"` (`Peer`) is left alone;
 - persistent/transient (`ViewComponent`): `ecs:"transient"` fields go to
-  `InitTransient`/`ConstructTransient`/`DeferTransient`; `ecs.Ref.Store`
+  `InitTransient`/`ConstructTransient`/`DisposeTransient`; `ecs.Ref.Store`
   releases the transient owned entity, `Restore` rebuilds it and the draw
-  call; `Defer` is `DeferTransient` then `DeferPersistent`; one
+  call; `Dispose` is `DisposeTransient` then `DisposePersistent`; one
   `ecs.ReentrySet` runs a component's pass once;
 - a base component (`LabelComponent` embeds `PanelComponent` by value, with
   no tag): `LabelComponent.InitPersistent`/`InitTransient` expose the base's
   parameters and call the base's, and its construction, `Prepare` and
-  `DeferTransient` chain to the base's, including the base's transient
+  `DisposeTransient` chain to the base's, including the base's transient
   owned entity across `Store`/`Restore`;
 - `NewFromPoolViewEntity` initializes a pooled entity again without
   constructing it (its owned entity stays), an empty pool makes a new one;
@@ -43,14 +43,14 @@ features that bunnymark does not:
 - an imported base (`derived.LabelSprite` embeds `gfx.DrawEntity`): the
   base's passes are in gfx's export data (gone generates gfx in an earlier
   round, also from a clean checkout), so the derived entity calls them
-  (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Defer`) instead
+  (`e.DrawEntity.InitPersistent(rs, e.Render)`, `Prepare`, `Dispose`) instead
   of handling the base's fields itself;
 - `AnimatedSpriteStrange`: the original has value components (`DrawCall
   DrawComponent`), which GONE entity fields do not support, so it uses pointers;
 - base `DrawEntity` gets `NewDrawEntity`: it has subclasses, but the concrete
   `DrawEntityStorage` exists and is looked up by name;
 - `MarksComponent` owns a slice of entity refs: gog does not make them, but
-  `Prepare` prepares each and `Defer` releases them all; `MarkEntity` writes
+  `Prepare` prepares each and `Dispose` releases them all; `MarkEntity` writes
   its own `Prepare` and calls `GeneratedPrepare` from it (gfx uses its own
   generated code, which gone generates before `derived` reads gfx);
 - abstract `ScreenEntity` (its `Model` is `ecs:"abstract"`) gets its passes
@@ -62,7 +62,7 @@ features that bunnymark does not:
   no generated type names it;
 - `derived.SubScreen` overrides `gfx.VirtualScreen`'s virtual `View` with
   `SubView` (embeds `gfx.VirtualView` and `OwnView`): the imported base's
-  `Prepare`/`Defer` run the `VirtualView` part, `SubScreen` runs only
+  `Prepare`/`Dispose` run the `VirtualView` part, `SubScreen` runs only
   `e.View.OwnView`'s, so each user pass runs once;
 - `var _ interface{ GeneratedPrepare() } = MarkEntity{}` uses gog output
   before gog has written it: materialization still passes (clean checkout);

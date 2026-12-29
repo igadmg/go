@@ -9,65 +9,65 @@ import (
 	"testing"
 )
 
-// An entity's persistent release steps go to DeferPersistent, and Defer
+// An entity's persistent release steps go to DisposePersistent, and Dispose
 // calls both parts, as in gogen-gog.
-func TestEntityDeferPersistent(t *testing.T) {
+func TestEntityDisposePersistent(t *testing.T) {
 	src := `package p
 import "ecs"
 type C struct{}
-func (c *C) Defer() {}
+func (c *C) Dispose() {}
 ` + ecsEntity("E", "\tC *C")
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e E) DeferPersistent() {\n\tif e.C != nil {\n\t\te.C.Defer()\n\t}\n}",
-		"func (e E) Defer() {\n\te.DeferPersistent()\n}",
+		"func (e E) DisposePersistent() {\n\tif e.C != nil {\n\t\te.C.Dispose()\n\t}\n}",
+		"func (e E) Dispose() {\n\te.DisposePersistent()\n}",
 	)
 }
 
-// A hand-written DeferPersistent replaces the generated one and is called
-// from Defer.
-func TestEntityUserDeferPersistent(t *testing.T) {
+// A hand-written DisposePersistent replaces the generated one and is called
+// from Dispose.
+func TestEntityUserDisposePersistent(t *testing.T) {
 	src := `package p
 import "ecs"
 type C struct{}
-func (c *C) Defer() {}
+func (c *C) Dispose() {}
 ` + ecsEntity("E", "\tC *C") + `
-func (E) DeferPersistent() {}
+func (E) DisposePersistent() {}
 `
 	out := generate(t, src)
-	if strings.Contains(out, "func (e E) DeferPersistent()") {
-		t.Fatalf("DeferPersistent generated despite the user's method:\n%s", out)
+	if strings.Contains(out, "func (e E) DisposePersistent()") {
+		t.Fatalf("DisposePersistent generated despite the user's method:\n%s", out)
 	}
-	wantAll(t, out, "func (e E) Defer() {\n\te.DeferPersistent()\n}")
+	wantAll(t, out, "func (e E) Dispose() {\n\te.DisposePersistent()\n}")
 }
 
-// A base with DeferPersistent but no Defer owns its persistent part: the
-// subclass calls the base's method from its own DeferPersistent.
-func TestBaseDeferPersistent(t *testing.T) {
+// A base with DisposePersistent but no Dispose owns its persistent part: the
+// subclass calls the base's method from its own DisposePersistent.
+func TestBaseDisposePersistent(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Base", "") + `
-func (Base) DeferPersistent() {}
+func (Base) DisposePersistent() {}
 ` + ecsEntity("Sub", "\tBase")
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Sub) DeferPersistent() {\n\te.Base.DeferPersistent()\n}",
-		"func (e Sub) Defer() {\n\te.DeferPersistent()\n}",
+		"func (e Sub) DisposePersistent() {\n\te.Base.DisposePersistent()\n}",
+		"func (e Sub) Dispose() {\n\te.DisposePersistent()\n}",
 	)
 }
 
-// A base that declares Defer owns both parts; the subclass must not call the
-// base's DeferPersistent again.
-func TestBaseDeferOwnsPersistent(t *testing.T) {
+// A base that declares Dispose owns both parts; the subclass must not call the
+// base's DisposePersistent again.
+func TestBaseDisposeOwnsPersistent(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Base", "") + `
-func (Base) Defer()          {}
-func (Base) DeferPersistent() {}
+func (Base) Dispose()          {}
+func (Base) DisposePersistent() {}
 ` + ecsEntity("Sub", "\tBase")
 	out := generate(t, src)
-	if strings.Contains(out, "e.Base.DeferPersistent()") {
+	if strings.Contains(out, "e.Base.DisposePersistent()") {
 		t.Fatalf("the subclass calls the base's persistent part twice:\n%s", out)
 	}
-	wantAll(t, out, "func (e Sub) Defer() {\n\te.Base.Defer()\n}")
+	wantAll(t, out, "func (e Sub) Dispose() {\n\te.Base.Dispose()\n}")
 }

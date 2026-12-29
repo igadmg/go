@@ -25,20 +25,20 @@ import (
 // below it in the list see what this one made, and this one does not. The task
 // itself uses nothing of T: it runs next to those that walk the entities T.
 //
-// Defer is the exception: it waits for the end of the frame.
+// Dispose is the exception: it waits for the end of the frame.
 //
-// T may be the base of other entities: Free and Defer free those too.
+// T may be the base of other entities: Free and Dispose free those too.
 type Commands[T Entity[T]] struct {
 	world WorldT
 	list  *[]command[T]
-	last  *[]Ref[T] // to Defer at the end of the frame
+	last  *[]Ref[T] // to Dispose at the end of the frame
 }
 
 // command makes an entity, if init is not nil, or frees ref.
 type command[T Entity[T]] struct {
 	init  func(T)
 	ref   Ref[T]
-	owned bool // free what the entity owns too: Defer
+	owned bool // free what the entity owns too: Dispose
 }
 
 // Make makes an entity and calls init with it. init runs after the task, next
@@ -55,24 +55,24 @@ func (c Commands[T]) Make(init func(T)) {
 // as Free of the storage does. A ref to an entity that is gone by then does
 // nothing.
 //
-// It does not call a Defer method, and what the entity owns would stay. So it
-// panics, whatever ref is, if T has that method: use Defer (D137). If only the
+// It does not call a Dispose method, and what the entity owns would stay. So it
+// panics, whatever ref is, if T has that method: use Dispose (D137). If only the
 // entity of ref has it, which is derived from T, the panic comes when the
 // command is carried out (D138).
 func (c Commands[T]) Free(ref Ref[T]) {
 	var t T
-	if _, ok := any(t).(IsDeferable); ok {
+	if _, ok := any(t).(IsDisposable); ok {
 		panicFreeOwner(typeName(reflect.TypeFor[T]()))
 	}
 	*c.list = append(*c.list, command[T]{ref: ref})
 }
 
 func panicFreeOwner(name string) {
-	panic(fmt.Sprintf("ecs: Commands.Free: %s has a Defer method, which Free does not call: use Commands.Defer", shortName(name)))
+	panic(fmt.Sprintf("ecs: Commands.Free: %s has a Dispose method, which Free does not call: use Commands.Dispose", shortName(name)))
 }
 
-// Defer frees the entity of ref with what it owns, as Ref.Defer does: with the
-// Defer method of the entity, also if that is derived from T.
+// Dispose frees the entity of ref with what it owns, as Ref.Dispose does: with the
+// Dispose method of the entity, also if that is derived from T.
 //
 // That method may touch anything, so it is called at the end of the frame,
 // after all tasks and before the processes, on the goroutine that called
@@ -82,7 +82,7 @@ func panicFreeOwner(name string) {
 // the task or the handler. If the frame panics it is not called.
 //
 // A ref to an entity that is gone by then does nothing.
-func (c Commands[T]) Defer(ref Ref[T]) {
+func (c Commands[T]) Dispose(ref Ref[T]) {
 	*c.list = append(*c.list, command[T]{ref: ref, owned: true})
 }
 
@@ -117,7 +117,7 @@ func (c *Commands[T]) clear() {
 	*c.list = (*c.list)[:0]
 }
 
-// apply carries the commands out, but for those of Defer: end does.
+// apply carries the commands out, but for those of Dispose: end does.
 func (c *Commands[T]) apply() {
 	if len(*c.list) == 0 {
 		return
@@ -137,7 +137,7 @@ func (c *Commands[T]) apply() {
 				// entities of a type are all alike: one look is enough.
 				if id.GetType() != seen {
 					if e, ok := cmd.ref.whole(); ok {
-						if _, ok := e.(IsDeferable); ok {
+						if _, ok := e.(IsDisposable); ok {
 							panicFreeOwner(RegisteredTypeName(id.GetType()))
 						}
 						seen = id.GetType()
@@ -158,10 +158,10 @@ func (c *Commands[T]) apply() {
 	}
 }
 
-// end carries out the commands of Defer. Nothing runs next to it.
+// end carries out the commands of Dispose. Nothing runs next to it.
 func (c *Commands[T]) end() {
 	for _, ref := range *c.last {
-		ref.Defer()
+		ref.Dispose()
 	}
 	*c.last = (*c.last)[:0]
 }

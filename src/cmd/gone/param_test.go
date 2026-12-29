@@ -614,7 +614,7 @@ func TestChecks(t *testing.T) {
 		{"Len of another", ecs.TaskOf(id, func(rows) { w.Rock.Make() }), "makes or frees a game.Rock, and does not say so: take an ecs.Commands[game.Rock]"},
 		{"Make of a block", ecs.TaskOf(id, func(rows) { w.Rock.Make(2) }), "makes or frees a game.Rock"},
 		{"Free", ecs.TaskOf(id, func(rows) { w.Bullet.Free(bullet.Get()) }), "makes or frees a game.Bullet"},
-		{"Defer", ecs.TaskOf(id, func(rows) { bullet.Defer() }), "makes or frees a game.Bullet"},
+		{"Dispose", ecs.TaskOf(id, func(rows) { bullet.Dispose() }), "makes or frees a game.Bullet"},
 		{"Reset", ecs.TaskOf(id, func(rows) { w.Rock.Reset() }), "makes or frees a game.Rock"},
 		{"Block", ecs.TaskOf(id, func(rows) { w.Rock.Make() }).BlockType(Rock_Type), ""},
 		{"Block, and a Ref", ecs.TaskOf(id, func(rows) { gun.Get() }).BlockType(Rock_Type), "uses a game.Gun, and"},
@@ -1180,7 +1180,7 @@ func main() {
 		run.Tasks(sum)
 	}
 	run.Update(time.Millisecond)
-	unit.Ref().Defer()
+	unit.Ref().Dispose()
 	run.Update(time.Millisecond)
 }
 `
@@ -1227,9 +1227,9 @@ func main() {
 	}
 }
 
-// D137: Commands.Defer frees an entity with what it owns. The Defer method may
+// D137: Commands.Dispose frees an entity with what it owns. The Dispose method may
 // touch anything, so it waits for the end of the frame.
-func TestTaskCommandsDefer(t *testing.T) {
+func TestTaskCommandsDispose(t *testing.T) {
 	files := map[string]string{
 		"go.mod": "module example.com/m\n\ngo 1.27\n",
 		"game/game.gone": `package game
@@ -1253,12 +1253,12 @@ type Boss entity { Unit }
 
 var log []int
 
-func (u Unit) Defer() {
+func (u Unit) Dispose() {
 	log = append(log, u.Pos.X)
 	if u.Pos.X < 0 {
 		panic("boom")
 	}
-	u.Hold.Mesh.Defer()
+	u.Hold.Mesh.Dispose()
 }
 
 type PosQuery query { Pos *Pos ` + "`ecs:\"read\"`" + ` }
@@ -1295,7 +1295,7 @@ func Test(t *testing.T) {
 	check := func(what string, units, meshes int, want ...int) {
 		t.Helper()
 		if w.Unit.Len()+w.Boss.Len() != units || w.Mesh.Len() != meshes || !slices.Equal(log, want) {
-			t.Errorf("%s: %d units, %d meshes, Defer of %v, want %d, %d, %v", what, w.Unit.Len()+w.Boss.Len(), w.Mesh.Len(), log, units, meshes, want)
+			t.Errorf("%s: %d units, %d meshes, Dispose of %v, want %d, %d, %v", what, w.Unit.Len()+w.Boss.Len(), w.Mesh.Len(), log, units, meshes, want)
 		}
 		log = nil
 	}
@@ -1315,16 +1315,16 @@ func Test(t *testing.T) {
 		func(units ecs.Commands[Unit], _ ecs.Rows[PosQuery]) {
 			if frame == 1 {
 				time.Sleep(5 * time.Millisecond)
-				units.Defer(bossRef)
-				units.Defer(a)
-				units.Defer(a)
-				units.Defer(ecs.Ref[Unit]{})
+				units.Dispose(bossRef)
+				units.Dispose(a)
+				units.Dispose(a)
+				units.Dispose(ecs.Ref[Unit]{})
 			}
 		},
 		func(units ecs.Commands[Unit], meshes ecs.Commands[Mesh]) {
 			if frame == 1 {
-				units.Defer(b)
-				meshes.Free(lone) // it has no Defer
+				units.Dispose(b)
+				meshes.Free(lone) // it has no Dispose
 			}
 		},
 		func(rows ecs.Rows[PosQuery]) {
@@ -1352,7 +1352,7 @@ func Test(t *testing.T) {
 	frame = 2
 	run.Update(1)
 	check("the next frame", 0, 0)
-	run.Defer()
+	run.Dispose()
 
 	// Every row of a walk in several parts.
 	for i := range 3000 {
@@ -1362,7 +1362,7 @@ func Test(t *testing.T) {
 	kill := false
 	run.Tasks(ecs.Each1(func(p PosQuery, units ecs.Commands[Unit]) {
 		if kill {
-			units.Defer(ecs.MakeRef[Unit](p.Id))
+			units.Dispose(ecs.MakeRef[Unit](p.Id))
 			return
 		}
 		n := p.Pos.X
@@ -1370,7 +1370,7 @@ func Test(t *testing.T) {
 			n = n*31 + i
 		}
 		if n == 1 {
-			units.Defer(ecs.Ref[Unit]{})
+			units.Dispose(ecs.Ref[Unit]{})
 		}
 	}))
 	for range 5 {
@@ -1383,18 +1383,18 @@ func Test(t *testing.T) {
 	}
 	run.Update(1)
 	if len(log) != 3000 || !slices.Equal(log, rows) || w.Unit.Len() != 0 || w.Mesh.Len() != 0 {
-		t.Errorf("Each: Defer of %d units, in the order of the rows: %v; %d units and %d meshes left", len(log), slices.Equal(log, rows), w.Unit.Len(), w.Mesh.Len())
+		t.Errorf("Each: Dispose of %d units, in the order of the rows: %v; %d units and %d meshes left", len(log), slices.Equal(log, rows), w.Unit.Len(), w.Mesh.Len())
 	}
 	log = nil
 
 	// Without a frame.
 	free := func(ref ecs.Ref[Unit]) func(ecs.Commands[Unit]) {
-		return func(units ecs.Commands[Unit]) { units.Defer(ref) }
+		return func(units ecs.Commands[Unit]) { units.Dispose(ref) }
 	}
 	ecs.TaskOf(id, free(makeUnit(w, 5).Ref())).Run()
 	check("Run", 0, 0, 5)
 	u := makeUnit(w, 6)
-	ecs.CallsOf(id).Add(u.Id, ecs.OnTask[int](func(_ int, units ecs.Commands[Unit]) { units.Defer(u.Ref()) }), 0)
+	ecs.CallsOf(id).Add(u.Id, ecs.OnTask[int](func(_ int, units ecs.Commands[Unit]) { units.Dispose(u.Ref()) }), 0)
 	ecs.TaskOf(id, ecs.Dispatch).Run()
 	check("Dispatch", 0, 0, 6)
 
@@ -1412,9 +1412,9 @@ func Test(t *testing.T) {
 	}
 	bad := makeUnit(w, -1)
 	if p := update(ecs.TaskOf(id, free(bad.Ref())).Named("culprit")); p == nil || p.Task != "culprit" || p.Value != "boom" {
-		t.Errorf("a Defer that panics: %v", p)
+		t.Errorf("a Dispose that panics: %v", p)
 	}
-	check("a panic of Defer", 1, 1, -1)
+	check("a panic of Dispose", 1, 1, -1)
 	bad.Pos.X = 7
 	if p := update(free(bad.Ref()), func(ecs.Rows[PosQuery]) { panic("other") }); p == nil || p.Value != "other" {
 		t.Errorf("a task that panics: %v", p)
@@ -1422,7 +1422,7 @@ func Test(t *testing.T) {
 	check("a panic of a task", 1, 1)
 
 	// Free would leave what the entity owns: that of T, or of its base.
-	const want = " has a Defer method, which Free does not call: use Commands.Defer"
+	const want = " has a Dispose method, which Free does not call: use Commands.Dispose"
 	for name, task := range map[string]any{
 		"game.Unit": func(units ecs.Commands[Unit]) { units.Free(bad.Ref()) },
 		"game.Boss": func(units ecs.Commands[Boss]) { units.Free(ecs.Ref[Boss]{}) },
@@ -1439,7 +1439,7 @@ func Test(t *testing.T) {
 	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
 }
 
-// D138: a ref to a base reaches the Defer, Store and Restore of the entity
+// D138: a ref to a base reaches the Dispose, Store and Restore of the entity
 // itself, which may be of a package that the base does not know.
 func TestLifecycleThroughBase(t *testing.T) {
 	testModule(t, map[string]string{
@@ -1456,7 +1456,7 @@ type Group entity { View }
 
 var Log []string
 
-func (v View) Defer() { Log = append(Log, "View.Defer") }
+func (v View) Dispose() { Log = append(Log, "View.Dispose") }
 
 func (v View) Store() { Log = append(Log, "View.Store") }
 
@@ -1488,15 +1488,15 @@ type Icon entity {
 	Res *Res
 }
 
-func (b Button) Defer() {
-	ui.Log = append(ui.Log, "Button.Defer")
+func (b Button) Dispose() {
+	ui.Log = append(ui.Log, "Button.Dispose")
 	b.Res.N++
-	b.View.Defer()
+	b.View.Dispose()
 }
 
-func (b Button) DeferTransient() { ui.Log = append(ui.Log, "Button.DeferTransient") }
+func (b Button) DisposeTransient() { ui.Log = append(ui.Log, "Button.DisposeTransient") }
 
-func (b Button) DeferPersistent() { ui.Log = append(ui.Log, "Button.DeferPersistent") }
+func (b Button) DisposePersistent() { ui.Log = append(ui.Log, "Button.DisposePersistent") }
 
 func (b Button) Store() {
 	ui.Log = append(ui.Log, "Button.Store")
@@ -1507,7 +1507,7 @@ func (b Button) ConstructTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Bu
 
 func (b Button) InitTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Button.InitTransient") }
 
-func (i Icon) Defer() { ui.Log = append(ui.Log, "Icon.Defer") }
+func (i Icon) Dispose() { ui.Log = append(ui.Log, "Icon.Dispose") }
 
 type W world {
 	ui.View
@@ -1542,41 +1542,41 @@ func Test(t *testing.T) {
 		ui.Log = nil
 	}
 
-	w.Button.Make().Ref().Defer()
-	check("Defer", 0, "Button.Defer", "View.Defer")
+	w.Button.Make().Ref().Dispose()
+	check("Dispose", 0, "Button.Dispose", "View.Dispose")
 	r := ecs.MakeRef[ui.View](w.Button.Make().Id)
 	stale := r
-	if r = r.Defer(); !r.Id.IsNull() || stale.IsValid() {
-		t.Error("Defer of a base keeps the entity")
+	if r = r.Dispose(); !r.Id.IsNull() || stale.IsValid() {
+		t.Error("Dispose of a base keeps the entity")
 	}
-	check("Defer of a base", 0, "Button.Defer", "View.Defer")
-	stale.Defer()
-	check("Defer of a stale ref", 0)
-	ecs.MakeRef[ui.View](w.Group.Make().Id).Defer()
-	check("Defer of an entity without its own", 0, "View.Defer")
-	ecs.MakeRef[ui.Bare](w.Icon.Make().Id).Defer()
-	check("Defer that the base has not", 0, "Icon.Defer")
+	check("Dispose of a base", 0, "Button.Dispose", "View.Dispose")
+	stale.Dispose()
+	check("Dispose of a stale ref", 0)
+	ecs.MakeRef[ui.View](w.Group.Make().Id).Dispose()
+	check("Dispose of an entity without its own", 0, "View.Dispose")
+	ecs.MakeRef[ui.Bare](w.Icon.Make().Id).Dispose()
+	check("Dispose that the base has not", 0, "Icon.Dispose")
 
 	icon := w.Icon.Make()
-	ecs.MakeRef[ui.View](icon.Id).Defer()
+	ecs.MakeRef[ui.View](icon.Id).Dispose()
 	check("a ref to what the entity is not", 1)
-	icon.Ref().Defer()
+	icon.Ref().Dispose()
 	ui.Log = nil
 
 	r = ecs.MakeRef[ui.View](w.Button.Make().Id)
 	r.Store()
-	check("Store", 1, "Button.Store", "View.Store", "Button.DeferTransient")
+	check("Store", 1, "Button.Store", "View.Store", "Button.DisposeTransient")
 	r.Restore()
 	check("Restore", 1, "Button.ConstructTransient", "View.Restore", "Button.InitTransient")
 	r.Store()
 	ui.Log = nil
-	r.Defer()
-	check("Defer of a stored one", 0, "Button.DeferPersistent")
+	r.Dispose()
+	check("Dispose of a stored one", 0, "Button.DisposePersistent")
 
 	// The commands of a task.
 	r = ecs.MakeRef[ui.View](w.Button.Make().Id)
-	ecs.TaskOf(id, func(views ecs.Commands[ui.View]) { views.Defer(r) }).Run()
-	check("Commands.Defer", 0, "Button.Defer", "View.Defer")
+	ecs.TaskOf(id, func(views ecs.Commands[ui.View]) { views.Dispose(r) }).Run()
+	check("Commands.Dispose", 0, "Button.Dispose", "View.Dispose")
 	bare, own := w.Bare.Make().Ref(), ecs.MakeRef[ui.Bare](w.Icon.Make().Id)
 	run := ecs.MakeWorldIn(id)
 	run.Tasks(func(all ecs.Commands[ui.Bare]) {
@@ -1586,7 +1586,7 @@ func Test(t *testing.T) {
 	defer func() {
 		err, _ := recover().(error)
 		var p *ecs.TaskPanic
-		if !errors.As(err, &p) || p.Value != "ecs: Commands.Free: game.Icon has a Defer method, which Free does not call: use Commands.Defer" {
+		if !errors.As(err, &p) || p.Value != "ecs: Commands.Free: game.Icon has a Dispose method, which Free does not call: use Commands.Dispose" {
 			t.Errorf("Commands.Free of a base: %v", err)
 		}
 		check("Commands.Free of a base", 1)

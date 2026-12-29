@@ -82,7 +82,7 @@ type InputScheme interface {
 	Prepare()
 	Layout(rect rect2.Float32)
 	Rebuild()
-	Defer()
+	Dispose()
 }
 
 type BaseInputScheme[T ecs.Entity[T]] struct {
@@ -117,7 +117,7 @@ func (c *InputSchemeComponent) SetGroups(groups ...Group) {
 
 func (c *InputSchemeComponent) SelectInputScheme(s InputScheme) {
 	if c.input != nil {
-		c.input.Defer()
+		c.input.Dispose()
 	}
 	c.input = s
 	if s != nil {
@@ -135,7 +135,7 @@ func (c *InputSchemeComponent) EnableInputScheme() {
 
 func (c *InputSchemeComponent) DisableInputScheme() {
 	if c.input != nil {
-		c.input.Defer()
+		c.input.Dispose()
 	}
 }
 

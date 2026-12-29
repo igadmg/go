@@ -7560,8 +7560,8 @@ func (_gone_ecs_e Linker) SetTo(_gone_ecs_v ecs.Ref[DemoEntity]) {
 	_gone_ecs_e.Link.To = _gone_ecs_v
 }
 
-func (_gone_ecs_e *Linker) DeferTo() {
-	_gone_ecs_e.Link.To = _gone_ecs_e.Link.To.Defer()
+func (_gone_ecs_e *Linker) DisposeTo() {
+	_gone_ecs_e.Link.To = _gone_ecs_e.Link.To.Dispose()
 }
 
 func (_gone_ecs_e Linker) ResetTo() {
@@ -7584,8 +7584,8 @@ func (_gone_ecs_e Linker) SetGen(_gone_ecs_v ecs.Ref[DemoEntity]) {
 	_gone_ecs_e.Link.Gen = _gone_ecs_v
 }
 
-func (_gone_ecs_e *Linker) DeferGen() {
-	_gone_ecs_e.Link.Gen = _gone_ecs_e.Link.Gen.Defer()
+func (_gone_ecs_e *Linker) DisposeGen() {
+	_gone_ecs_e.Link.Gen = _gone_ecs_e.Link.Gen.Dispose()
 }
 
 func (_gone_ecs_e Linker) ResetGen() {

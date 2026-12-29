@@ -103,7 +103,7 @@ func TestGenerateAsAccessors(t *testing.T) {
 		"func (e Unit) ToRef() ecs.Ref[Unit]",
 		"func (e Unit) WithTo(fn func(Unit)) bool",
 		"func (e Unit) SetTo(v ecs.Ref[Unit])",
-		"func (e *Unit) DeferTo()",
+		"func (e *Unit) DisposeTo()",
 		"func (e Unit) ResetTo()",
 		"func (e Unit) Nxt() Unit",
 		// []ecs.Ref[T]
@@ -116,7 +116,7 @@ func TestGenerateAsAccessors(t *testing.T) {
 		"func (e Unit) PeerRef() ecs.Ref[Unit]",
 		"func (e Unit) WithPeer(fn func(Unit)) bool",
 		"func (e Unit) SetPeer(v ecs.Ref[Unit])",
-		"func (e *Unit) DeferPeer()",
+		"func (e *Unit) DisposePeer()",
 		"func (e Unit) ResetPeer()",
 		// query rows get the same accessors
 		"func (q UnitQuery) X() int",

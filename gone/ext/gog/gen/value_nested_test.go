@@ -67,7 +67,7 @@ import "ecs"
 type Handle struct{ N int }
 func (h Handle) Init()    {}
 func (h Handle) Prepare() {}
-func (h Handle) Defer()   {}
+func (h Handle) Dispose()   {}
 
 type View struct {
 	Own    Handle
@@ -85,9 +85,9 @@ type Panel struct{ Layout Layout }
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e *View) GeneratedPrepare() {\n\te.Own.Prepare()\n}",
-		"func (e *View) Defer() {\n\te.Own.Defer()\n}",
+		"func (e *View) Dispose() {\n\te.Own.Dispose()\n}",
 		"e.Shared = shared",
-		"e.Owned = e.Owned.Defer()",
+		"e.Owned = e.Owned.Dispose()",
 	)
 	for _, no := range []string{"e.Shared.", "e._", "e.Target"} {
 		if strings.Contains(out, no) {

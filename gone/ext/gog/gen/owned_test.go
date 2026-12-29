@@ -69,14 +69,14 @@ type Sprite struct {
 		// and initializes it with the field-prefixed parameter.
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, call_x)\n\t}\n}",
 		// releases what it owns, not the reference.
-		"\te.Call = e.Call.Defer()\n",
+		"\te.Call = e.Call.Dispose()\n",
 		"if x, ok := e.Call.Load(); ok {\n\t\tif p, ok := any(x).(interface{ Prepare() }); ok {",
 		// The unit allocates owned entities in Construct, initializes them in Init.
 		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitPersistent(rs ecs.ReentrySet, call_x int) {\n\te.Sprite.InitPersistent(rs, call_x)\n}",
 		"func (e Unit) Construct() Unit {\n\te.ConstructPersistent(ecs.ReentrySet{})\n\te.ConstructTransient(ecs.ReentrySet{})\n\treturn e\n}",
 		// The owned Draw sleeps with the unit and wakes with it (D89).
-		"func (e *Sprite) DeferTransient() {\n\te.Call.Store()\n}",
+		"func (e *Sprite) DisposeTransient() {\n\te.Call.Store()\n}",
 		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.Call.Restore()\n}",
 		"func (Unit) GogAllocate(world ecs.WorldT) Unit {",
 		"\treturn s.Make().Construct()\n}",
@@ -114,8 +114,8 @@ type Sprite struct {
 	for _, want := range []string{
 		"e.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)",
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, px int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, px)\n\t}\n}",
-		"\te.Call = e.Call.Defer()\n",
-		"\tfor _, r := range e.All {\n\t\tr.Defer()\n\t}\n\te.All = nil\n",
+		"\te.Call = e.Call.Dispose()\n",
+		"\tfor _, r := range e.All {\n\t\tr.Dispose()\n\t}\n\te.All = nil\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)

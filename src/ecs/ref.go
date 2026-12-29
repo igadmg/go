@@ -45,16 +45,16 @@ type IsTransientInitable interface {
 	InitTransient(rs ReentrySet)
 }
 
-type IsDeferable interface {
-	Defer()
+type IsDisposable interface {
+	Dispose()
 }
 
-type IsTransientDeferable interface {
-	DeferTransient()
+type IsTransientDisposable interface {
+	DisposeTransient()
 }
 
-type IsPersistentDeferable interface {
-	DeferPersistent()
+type IsPersistentDisposable interface {
+	DisposePersistent()
 }
 
 type IsFreeable interface {
@@ -187,7 +187,7 @@ func (r Ref[T]) With(fn func(t T)) bool {
 }
 
 // whole is Load that returns the entity as what it is: r may be a ref to a base
-// of it, and Defer, Store and Restore are to reach the methods and the
+// of it, and Dispose, Store and Restore are to reach the methods and the
 // components of the derived entity too (D138).
 func (r Ref[T]) whole() (any, bool) {
 	if r.Id.IsNull() || r.Id.IsRemote() || !r.Id.IsAllocated() {
@@ -204,10 +204,10 @@ func (r Ref[T]) whole() (any, bool) {
 	return r.Load() // a storage that is not generated
 }
 
-// Defer deallocates the referenced object and returns the null ref, which
-// the caller stores back: r = r.Defer(). A stale ref does nothing.
+// Dispose deallocates the referenced object and returns the null ref, which
+// the caller stores back: r = r.Dispose(). A stale ref does nothing.
 //
-// The Defer method it calls is that of the entity itself, also if r is a ref to
+// The Dispose method it calls is that of the entity itself, also if r is a ref to
 // a base of it; the method of the derived entity calls that of the base (D138).
 //
 // A stored entity (asleep with the screen that owns it, see Store) has
@@ -215,13 +215,12 @@ func (r Ref[T]) whole() (any, bool) {
 // release, then the entity itself. Before D89 a stored entity was not
 // released at all, a leftover of the stored entities kept in a database.
 //
-// Inside a loop over the members of a block, Defer of the block panics, as
+// Inside a loop over the members of a block, Dispose of the block panics, as
 // Free does, before anything is released (D101).
 //
-// While the Defer method of an entity runs, Defer of a ref to that entity
+// While the Dispose method of an entity runs, Dispose of a ref to that entity
 // does nothing: of two entities that own each other each is released once.
-// TODO(iga): rename to Dispose?
-func (r Ref[T]) Defer() Ref[T] {
+func (r Ref[T]) Dispose() Ref[T] {
 	if r.Id.IsRemote() || !isCurrentId(r.Id) {
 		return Ref[T]{}
 	}
@@ -234,23 +233,23 @@ func (r Ref[T]) Defer() Ref[T] {
 	if s, ok := StorageFor(id.GetWorld(), id.GetType()).(interface{ EcsBase() *BaseStorage }); ok {
 		b := s.EcsBase()
 		b.checkNotInLoop(id)
-		if slices.Contains(b.deferring, id) {
+		if slices.Contains(b.disposing, id) {
 			return Ref[T]{}
 		}
-		b.deferring = append(b.deferring, id)
-		defer func() { b.deferring = b.deferring[:len(b.deferring)-1] }()
+		b.disposing = append(b.disposing, id)
+		defer func() { b.disposing = b.disposing[:len(b.disposing)-1] }()
 	}
 	if r.Id.IsStored() {
-		if dp, ok := t.(IsPersistentDeferable); ok {
-			dp.DeferPersistent()
-		} else if _, ok := t.(IsTransientDeferable); !ok {
-			// No transient part: Defer is all persistent.
-			if di, ok := t.(IsDeferable); ok {
-				di.Defer()
+		if dp, ok := t.(IsPersistentDisposable); ok {
+			dp.DisposePersistent()
+		} else if _, ok := t.(IsTransientDisposable); !ok {
+			// No transient part: Dispose is all persistent.
+			if di, ok := t.(IsDisposable); ok {
+				di.Dispose()
 			}
 		}
-	} else if di, ok := t.(IsDeferable); ok {
-		di.Defer()
+	} else if di, ok := t.(IsDisposable); ok {
+		di.Dispose()
 	}
 
 	var e T
@@ -260,10 +259,10 @@ func (r Ref[T]) Defer() Ref[T] {
 }
 
 // Store puts the referenced entity to sleep: the user's Store, then
-// DeferTransient. The ref keeps the entity and is marked stored until
-// Restore. A ref whose entity is gone becomes the null ref, as in Defer; a
+// DisposeTransient. The ref keeps the entity and is marked stored until
+// Restore. A ref whose entity is gone becomes the null ref, as in Dispose; a
 // remote ref is left alone: its entity lives elsewhere. The methods are those
-// of the entity itself, as in Defer.
+// of the entity itself, as in Dispose.
 func (r *Ref[T]) Store() {
 	// Remote before IsStored: the link of a remote id takes that bit.
 	if r.Id.IsNull() || r.Id.IsRemote() || r.Id.IsStored() {
@@ -279,8 +278,8 @@ func (r *Ref[T]) Store() {
 		si.Store()
 	}
 
-	if di, ok := t.(IsTransientDeferable); ok {
-		di.DeferTransient()
+	if di, ok := t.(IsTransientDisposable); ok {
+		di.DisposeTransient()
 	}
 
 	r.Id = r.Id.Store()
@@ -294,7 +293,7 @@ func (r *Ref[T]) Store() {
 // LayerComponent.EnsureLayer).
 //
 // A ref whose entity was freed while it slept becomes the null ref. The methods
-// are those of the entity itself, as in Defer.
+// are those of the entity itself, as in Dispose.
 func (r *Ref[T]) Restore() {
 	if r.Id.IsRemote() || !r.Id.IsStored() {
 		return

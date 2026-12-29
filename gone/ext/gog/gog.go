@@ -5,7 +5,7 @@
 // Package gog is the runtime side of the gog generator.
 //
 // The generated code calls the methods of the entity and its components
-// directly, found by name: Construct, Init, Prepare, Defer and their
+// directly, found by name: Construct, Init, Prepare, Dispose and their
 // persistent and transient parts, with the signatures of the protocol in
 // gone/doc/14.external-generators.md §6. The package declares no interface
 // for them: the parameters of Init are the type's own, so no Go interface

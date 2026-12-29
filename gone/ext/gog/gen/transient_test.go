@@ -30,8 +30,8 @@ func (Unit) Render() {}
 		"func NewUnit(s *UnitStorage, bound int) Unit",
 		// Store clears the transient field; Restore's InitTransient sets it
 		// again.
-		"func (e *View) DeferTransient() {\n\te.Draw = nil\n}",
-		"func (e Unit) DeferTransient() {\n\tif e.View != nil {\n\t\te.View.DeferTransient()\n\t}\n}",
+		"func (e *View) DisposeTransient() {\n\te.Draw = nil\n}",
+		"func (e Unit) DisposeTransient() {\n\tif e.View != nil {\n\t\te.View.DisposeTransient()\n\t}\n}",
 	)
 	if strings.Contains(out, "ConstructTransient") {
 		t.Errorf("a scalar has nothing to construct:\n%s", out)
@@ -69,14 +69,14 @@ type Sprite struct {
 		"func (e *Sprite) ConstructPersistent(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Keep.Id.IsNull() {",
 		"func (e *Sprite) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Call.Id.IsNull() {\n\t\te.Call = ecs.MakeRef[Draw]((Draw{}).GogAllocate(world).Id)\n\t}\n\te.Keep.Restore()\n}",
 		// the persistent Keep sleeps with its owner (D89),
-		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n\te.Keep.Store()\n}",
+		"func (e *Sprite) DisposeTransient() {\n\te.Call = e.Call.Dispose()\n\te.Keep.Store()\n}",
 		// initialized in its own pass, each owned entity with a set of its own,
 		"func (e *Sprite) InitPersistent(rs ecs.ReentrySet, keep_x int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Keep.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, keep_x)\n\t}\n}",
 		"func (e *Sprite) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Call.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
-		// and released in its own part; Defer releases both.
-		"func (e *Sprite) DeferPersistent() {\n\te.Keep = e.Keep.Defer()\n",
-		"func (e *Sprite) DeferTransient() {\n\te.Call = e.Call.Defer()\n",
-		"func (e *Sprite) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
+		// and released in its own part; Dispose releases both.
+		"func (e *Sprite) DisposePersistent() {\n\te.Keep = e.Keep.Dispose()\n",
+		"func (e *Sprite) DisposeTransient() {\n\te.Call = e.Call.Dispose()\n",
+		"func (e *Sprite) Dispose() {\n\te.DisposeTransient()\n\te.DisposePersistent()\n}",
 		// The entity: Construct runs both construction passes, Init both
 		// initialization passes, each persistent pass with a set of its own.
 		"func (e Unit) ConstructPersistent(rs ecs.ReentrySet) {\n\te.Sprite.ConstructPersistent(rs, e.Id.GetWorld())\n}",
@@ -85,9 +85,9 @@ type Sprite struct {
 		"func NewUnit(s *UnitStorage, keep_x int) Unit {\n\te := s.Make()\n\te = e.Construct()\n\te.Init(ecs.ReentrySet{}, keep_x)\n\treturn e\n}",
 		"func (e Unit) ConstructTransient(rs ecs.ReentrySet) {\n\te.Sprite.ConstructTransient(rs, e.Id.GetWorld())\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs)\n}",
-		"func (e Unit) DeferTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferTransient()\n\t}\n}",
-		"func (e Unit) DeferPersistent() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DeferPersistent()\n\t}\n}",
-		"func (e Unit) Defer() {\n\te.DeferTransient()\n\te.DeferPersistent()\n}",
+		"func (e Unit) DisposeTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DisposeTransient()\n\t}\n}",
+		"func (e Unit) DisposePersistent() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DisposePersistent()\n\t}\n}",
+		"func (e Unit) Dispose() {\n\te.DisposeTransient()\n\te.DisposePersistent()\n}",
 	)
 }
 
@@ -95,7 +95,7 @@ func TestTransientMembers(t *testing.T) {
 	src := `package p
 import "ecs"
 type Layer struct{ n int }
-func (l *Layer) Defer() {}
+func (l *Layer) Dispose() {}
 type Panel struct {
 	ecs.MetaTag ` + "`ecs:\"component, transient\"`" + `
 	N int ` + "`gog:\"new\"`" + `
@@ -107,10 +107,10 @@ type Panel struct {
 		"func (e *Panel) InitPersistent(rs ecs.ReentrySet, n int) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\te.N = n\n}",
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Panel.InitPersistent(rs, 7)\n}",
 		"func (e Unit) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
-		// A transient field is released by DeferTransient, and a transient
+		// A transient field is released by DisposeTransient, and a transient
 		// component cleared whole: InitTransient sets it again.
-		"func (e Unit) DeferTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Defer()\n\t\t*e.Layer = Layer{}\n\t}\n\tif e.Panel != nil {\n\t\t*e.Panel = Panel{}\n\t}\n}",
-		"func (e Unit) Defer() {\n\te.DeferTransient()\n}",
+		"func (e Unit) DisposeTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Dispose()\n\t\t*e.Layer = Layer{}\n\t}\n\tif e.Panel != nil {\n\t\t*e.Panel = Panel{}\n\t}\n}",
+		"func (e Unit) Dispose() {\n\te.DisposeTransient()\n}",
 	)
 }
 
@@ -121,7 +121,7 @@ type DrawFn func()
 type DrawC struct {
 	Call DrawFn ` + "`gog:\"new\"`" + `
 }
-func (c *DrawC) Defer() {}
+func (c *DrawC) Dispose() {}
 type Base struct {
 	ecs.MetaTag ` + "`ecs:\"archetype, transient\"`" + `
 	ecs.Archetype
@@ -142,15 +142,15 @@ func (Sprite) Render() {}
 	wantAll(t, out,
 		// The transient base itself is not split.
 		"func (e Base) InitPersistent(rs ecs.ReentrySet, drawCall DrawFn) {\n\te.Draw.InitPersistent(rs, drawCall)\n}",
-		"func (e Base) DeferPersistent() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t}\n}",
-		"func (e Base) Defer() {\n\te.DeferPersistent()\n}",
+		"func (e Base) DisposePersistent() {\n\tif e.Draw != nil {\n\t\te.Draw.Dispose()\n\t}\n}",
+		"func (e Base) Dispose() {\n\te.DisposePersistent()\n}",
 		// The derived entity builds and releases it in its transient part.
 		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.InitPersistent(rs, e.Render)\n}",
 		"func (e Sprite) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
-		"func (e Sprite) DeferTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Defer()\n\t\t*e.Draw = DrawC{}\n\t}\n}",
-		"func (e Sprite) Defer() {\n\te.DeferTransient()\n}",
+		"func (e Sprite) DisposeTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Dispose()\n\t\t*e.Draw = DrawC{}\n\t}\n}",
+		"func (e Sprite) Dispose() {\n\te.DisposeTransient()\n}",
 	)
-	if strings.Contains(out, "func (e Base) DeferTransient") {
+	if strings.Contains(out, "func (e Base) DisposeTransient") {
 		t.Errorf("a transient entity has no transient part of its own:\n%s", out)
 	}
 }
@@ -161,20 +161,20 @@ func TestTransientParamNotReserved(t *testing.T) {
 	}
 }
 
-// A transient base whose Defer is declared (as an imported base's is) is
-// released whole by Store: its Defer is the subclass's DeferTransient.
-func TestTransientBaseDeclaredDefer(t *testing.T) {
+// A transient base whose Dispose is declared (as an imported base's is) is
+// released whole by Store: its Dispose is the subclass's DisposeTransient.
+func TestTransientBaseDeclaredDispose(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`") + `
-func (Draw) Defer() {}
+func (Draw) Dispose() {}
 ` + ecsEntity("Bunny", "\tDraw\n\tN int")
 	// ecsEntity gives Draw a second MetaTag line; keep the transient one.
 	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n}",
-		"func (e Bunny) Defer() {\n\te.DeferTransient()\n}",
+		"func (e Bunny) DisposeTransient() {\n\te.Draw.Dispose()\n}",
+		"func (e Bunny) Dispose() {\n\te.DisposeTransient()\n}",
 	)
 }
 
@@ -186,12 +186,12 @@ func TestTransientBaseClearsComponents(t *testing.T) {
 import "ecs"
 type Call struct{ Fn func() }
 ` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`\n\tCall *Call") + `
-func (Draw) Defer() {}
+func (Draw) Dispose() {}
 ` + ecsEntity("Bunny", "\tDraw\n\tN int")
 	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Bunny) DeferTransient() {\n\te.Draw.Defer()\n\tif e.Draw.Call != nil {\n\t\t*e.Draw.Call = Call{}\n\t}\n}",
+		"func (e Bunny) DisposeTransient() {\n\te.Draw.Dispose()\n\tif e.Draw.Call != nil {\n\t\t*e.Draw.Call = Call{}\n\t}\n}",
 	)
 }
 
@@ -213,8 +213,8 @@ type View struct {
 	wantAll(t, out,
 		"func (e *View) ConstructTransient(rs ecs.ReentrySet, world ecs.WorldT) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif e.Back.Id.IsNull() {",
 		"func (e *View) InitTransient(rs ecs.ReentrySet) {\n\tif !rs.Once(e) {\n\t\treturn\n\t}\n\tif _x, _ok := e.Back.Load(); _ok {\n\t\t_x.Init(ecs.ReentrySet{}, 1)\n\t}\n}",
-		"func (e *View) DeferTransient() {\n\te.Back = e.Back.Defer()\n}",
-		"func (e Unit) DeferTransient() {\n\tif e.View != nil {\n\t\te.View.DeferTransient()\n\t}\n}",
+		"func (e *View) DisposeTransient() {\n\te.Back = e.Back.Dispose()\n}",
+		"func (e Unit) DisposeTransient() {\n\tif e.View != nil {\n\t\te.View.DisposeTransient()\n\t}\n}",
 	)
 	if strings.Contains(out, "func (e *View) ConstructPersistent") {
 		t.Errorf("the transient entity is made with the persistent part:\n%s", out)

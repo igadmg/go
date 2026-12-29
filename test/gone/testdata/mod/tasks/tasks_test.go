@@ -54,7 +54,7 @@ func TestTaskBarriers(t *testing.T) {
 	}
 
 	w := ecs.MakeWorld()
-	defer w.Defer()
+	defer w.Dispose()
 	var order []string
 	w.Schedule(ecs.MakeTask(0, func() { order = append(order, "a") }).BlockType(Speed_Type))
 	w.Schedule(ecs.MakeTask(0, func() { order = append(order, "b") }).ReadType(Speed_Type))

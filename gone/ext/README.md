@@ -8,7 +8,7 @@ sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output,
             generated header, _gone_<gen>_ prefix for locals (D70)
 gog/        the contract of the generated code; a package comment only, the
             code uses package ecs
-gog/gen/    the gog generator: New/Construct/Init/Prepare/Defer, gog:"input"
+gog/gen/    the gog generator: New/Construct/Init/Prepare/Dispose, gog:"input"
             (entity templates on the item types, generated Go, no runtime contract)
 net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
             Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)

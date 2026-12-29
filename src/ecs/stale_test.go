@@ -196,23 +196,23 @@ func TestRefGetLoadsThroughEntity(t *testing.T) {
 	}
 }
 
-func TestRefDeferReleases(t *testing.T) {
+func TestRefDisposeReleases(t *testing.T) {
 	s := newStaleStorage(t, 7006, 3)
 	id := s.ForgeId()
 
-	// A stored ref owns its sleeping entity: Defer releases it (D89).
+	// A stored ref owns its sleeping entity: Dispose releases it (D89).
 	stored := MakeRef[staleThing](id.Store())
-	assert.Equal(t, Ref[staleThing]{}, stored.Defer())
-	assert.False(t, s.IsCurrent(id), "Defer of a stored ref must release the entity")
+	assert.Equal(t, Ref[staleThing]{}, stored.Dispose())
+	assert.False(t, s.IsCurrent(id), "Dispose of a stored ref must release the entity")
 
 	id = s.ForgeId()
 	r := MakeRef[staleThing](id)
-	assert.Equal(t, Ref[staleThing]{}, r.Defer())
-	assert.False(t, s.IsCurrent(id), "Defer must release the entity")
+	assert.Equal(t, Ref[staleThing]{}, r.Dispose())
+	assert.False(t, s.IsCurrent(id), "Dispose must release the entity")
 	assert.False(t, r.IsValid())
 
-	// Deferring a stale ref is a no-op.
-	assert.Equal(t, Ref[staleThing]{}, r.Defer())
+	// Disposing a stale ref is a no-op.
+	assert.Equal(t, Ref[staleThing]{}, r.Dispose())
 }
 
 // A world id RegisterWorld never gives out is refused: the storage would

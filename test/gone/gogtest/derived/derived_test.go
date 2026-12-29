@@ -68,13 +68,13 @@ func TestOverrideOfImportedBasePassesOnce(t *testing.T) {
 	defer w.Destroy()
 
 	e := NewSubScreen(&w.SubScreen)
-	gfx.ViewPrepared, gfx.ViewDeferred, OwnPrepared, OwnDeferred = 0, 0, 0, 0
+	gfx.ViewPrepared, gfx.ViewDisposed, OwnPrepared, OwnDisposed = 0, 0, 0, 0
 	e.Prepare()
 	if gfx.ViewPrepared != 1 || OwnPrepared != 1 {
 		t.Errorf("prepared: base part %d, own part %d times; want 1, 1", gfx.ViewPrepared, OwnPrepared)
 	}
-	e.Defer()
-	if gfx.ViewDeferred != 1 || OwnDeferred != 1 {
-		t.Errorf("deferred: base part %d, own part %d times; want 1, 1", gfx.ViewDeferred, OwnDeferred)
+	e.Dispose()
+	if gfx.ViewDisposed != 1 || OwnDisposed != 1 {
+		t.Errorf("disposed: base part %d, own part %d times; want 1, 1", gfx.ViewDisposed, OwnDisposed)
 	}
 }

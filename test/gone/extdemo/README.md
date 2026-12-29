@@ -14,7 +14,7 @@ End-to-end example of external GONE generators:
   even when there is no GONE declaration;
 - `cmd/app/` is a `main` package with GONE entities: materialization keys it
   by its import path, not by `-p main`;
-- `demo_test.go` checks `New`/`Construct`/`Init`/`Prepare`/`Defer`, refs,
+- `demo_test.go` checks `New`/`Construct`/`Init`/`Prepare`/`Dispose`, refs,
   inheritance, imported parameter types, an overloaded-operator body,
   `Rpc_Register` dispatch and a call through the `Remote_Player` proxy.
 

@@ -28,6 +28,9 @@ func generatePackage(pkg *toolsPackage, entities []*entity) (string, error) {
 	if err := checkGogTags(entities, components); err != nil {
 		return "", err
 	}
+	if err := checkRenamedMethods(entities, components); err != nil {
+		return "", err
+	}
 	var body strings.Builder
 	for _, ci := range sortedComponents(components) {
 		if err := generateComponent(p, &body, ci, components); err != nil {
@@ -117,13 +120,13 @@ func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*t
 	return generateConstructor(p, b, e, components)
 }
 
-// generateLifecycle emits Prepare and the Defer methods. Construction and
+// generateLifecycle emits Prepare and the Dispose methods. Construction and
 // initialization are generateConstructor's.
 func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	if err := generateEntityPrepare(p, b, e, components); err != nil {
 		return err
 	}
-	if err := generateEntityDefer(p, b, e, components); err != nil {
+	if err := generateEntityDispose(p, b, e, components); err != nil {
 		return err
 	}
 	// gogen entities satisfied ecs.IsFreeable/IsStorable. GONE storage lives in
@@ -236,28 +239,28 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 	return nil
 }
 
-// generateEntityDefer emits Defer and, when the entity has a transient or
-// persistent part, DeferTransient/DeferPersistent: Store releases the
-// transient part, Defer calls DeferTransient then DeferPersistent, as in
+// generateEntityDispose emits Dispose and, when the entity has a transient or
+// persistent part, DisposeTransient/DisposePersistent: Store releases the
+// transient part, Dispose calls DisposeTransient then DisposePersistent, as in
 // gogen-gog.
-func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
+func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	baseHandled, baseT := false, false
 	if e.base != nil {
-		if fn := ownMethod(e.base, "Defer"); fn != nil {
+		if fn := ownMethod(e.base, "Dispose"); fn != nil {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.Defer has parameters; call it explicitly", e.name, e.base.Obj().Name())
+				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.Dispose has parameters; call it explicitly", e.name, e.base.Obj().Name())
 			}
 			baseHandled = true
 		}
-		baseT = ownMethod(e.base, "DeferTransient") != nil
+		baseT = ownMethod(e.base, "DisposeTransient") != nil
 	}
-	// A base with a split DeferPersistent but no Defer (a hand-written split
+	// A base with a split DisposePersistent but no Dispose (a hand-written split
 	// pass, or an imported base) owns its persistent part: the subclass calls
 	// it instead of running the base's fields itself. Own method only: a
 	// promoted one belongs to the base's own base, not to the base's fields.
 	baseDP := false
 	if !baseHandled && e.base != nil {
-		if fn := ownMethod(e.base, "DeferPersistent"); fn != nil {
+		if fn := ownMethod(e.base, "DisposePersistent"); fn != nil {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() == 0 {
 				baseDP = true
 			}
@@ -266,19 +269,19 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 	basePHandled := baseHandled || baseDP
 	transient := isTransientType(e.typ)
 	// A transient base (gfx.DrawCallEntity) is released whole by Store: its
-	// declared Defer is the transient part of this entity.
+	// declared Dispose is the transient part of this entity.
 	baseWholeT := baseHandled && !transient && baseIsTransient(e)
 	if baseWholeT {
 		baseT = false
 	}
-	var deferP, deferT []call
+	var disposeP, disposeT []call
 	for _, f := range e.fields {
 		if isAbstractField(f) {
 			continue
 		}
 		inherited := f.owner != e.typ
 		base := overriddenBase(e, f)
-		for _, cl := range memberDeferCalls(f, memberModeOf(transient, f), components, false) {
+		for _, cl := range memberDisposeCalls(f, memberModeOf(transient, f), components, false) {
 			if basePHandled && base != nil && cl.kind == callMethod {
 				// The base's persistent pass ran the base part of the override.
 				s, err := overrideCall(p, components, e, f, base, cl.method)
@@ -293,75 +296,75 @@ func generateEntityDefer(p *printer, b *strings.Builder, e *entity, components m
 			switch {
 			case !cl.transient:
 				if !(basePHandled && inherited) {
-					deferP = append(deferP, cl)
+					disposeP = append(disposeP, cl)
 				}
 			case !(inherited && (baseT || baseHandled)):
-				deferT = append(deferT, cl)
+				disposeT = append(disposeT, cl)
 			}
 		}
 	}
 
-	userDT := hasOwnMethod(e.typ, "DeferTransient")
+	userDT := hasOwnMethod(e.typ, "DisposeTransient")
 	hasDT := userDT
-	if !hasDT && (len(deferT) != 0 || baseT || baseWholeT) && p.newMethod(e.typ, "DeferTransient") {
+	if !hasDT && (len(disposeT) != 0 || baseT || baseWholeT) && p.newMethod(e.typ, "DisposeTransient") {
 		hasDT = true
-		fmt.Fprintf(b, "\nfunc (e %s) DeferTransient() {\n", e.name)
+		fmt.Fprintf(b, "\nfunc (e %s) DisposeTransient() {\n", e.name)
 		switch {
 		case baseWholeT:
-			fmt.Fprintf(b, "\te.%s.Defer()\n", e.baseField)
+			fmt.Fprintf(b, "\te.%s.Dispose()\n", e.baseField)
 			// Released whole, as a transient component is: its components
 			// are cleared too, InitTransient initializes them again. A
 			// sleeping view must not keep its draw call (D89).
 			zeroComponents(p, b, "e."+e.baseField, e.base)
 		case baseT:
-			fmt.Fprintf(b, "\te.%s.DeferTransient()\n", e.baseField)
+			fmt.Fprintf(b, "\te.%s.DisposeTransient()\n", e.baseField)
 		}
-		renderCalls(p, b, deferT)
+		renderCalls(p, b, disposeT)
 		b.WriteString("}\n")
 	}
-	if hasOwnMethod(e.typ, "Defer") {
+	if hasOwnMethod(e.typ, "Dispose") {
 		return nil
 	}
 
-	userDP := hasOwnMethod(e.typ, "DeferPersistent")
+	userDP := hasOwnMethod(e.typ, "DisposePersistent")
 	var dpBody strings.Builder
 	if !userDP {
 		if baseDP {
-			fmt.Fprintf(&dpBody, "\te.%s.DeferPersistent()\n", e.baseField)
+			fmt.Fprintf(&dpBody, "\te.%s.DisposePersistent()\n", e.baseField)
 		}
-		renderCalls(p, &dpBody, deferP)
+		renderCalls(p, &dpBody, disposeP)
 	}
 	hasDP := userDP || dpBody.Len() != 0
-	if dpBody.Len() != 0 && p.newMethod(e.typ, "DeferPersistent") {
-		fmt.Fprintf(b, "\nfunc (e %s) DeferPersistent() {\n%s}\n", e.name, dpBody.String())
+	if dpBody.Len() != 0 && p.newMethod(e.typ, "DisposePersistent") {
+		fmt.Fprintf(b, "\nfunc (e %s) DisposePersistent() {\n%s}\n", e.name, dpBody.String())
 	}
 
 	var body strings.Builder
-	if hasOwnMethod(e.typ, "BeforeDefer") {
-		body.WriteString("\te.BeforeDefer()\n")
+	if hasOwnMethod(e.typ, "BeforeDispose") {
+		body.WriteString("\te.BeforeDispose()\n")
 	}
 	switch {
 	case baseHandled && !baseWholeT:
-		// The base's Defer runs the base's transient part too; the
-		// generated DeferTransient would run it again (e.Base.DeferTransient),
+		// The base's Dispose runs the base's transient part too; the
+		// generated DisposeTransient would run it again (e.Base.DisposeTransient),
 		// so only this entity's own transient steps follow.
-		fmt.Fprintf(&body, "\te.%s.Defer()\n", e.baseField)
+		fmt.Fprintf(&body, "\te.%s.Dispose()\n", e.baseField)
 		if userDT {
-			body.WriteString("\te.DeferTransient()\n")
+			body.WriteString("\te.DisposeTransient()\n")
 		} else {
-			renderCalls(p, &body, deferT)
+			renderCalls(p, &body, disposeT)
 		}
 	case hasDT:
-		body.WriteString("\te.DeferTransient()\n")
+		body.WriteString("\te.DisposeTransient()\n")
 	}
 	if hasDP {
-		body.WriteString("\te.DeferPersistent()\n")
+		body.WriteString("\te.DisposePersistent()\n")
 	}
-	if hasOwnMethod(e.typ, "AfterDefer") {
-		body.WriteString("\te.AfterDefer()\n")
+	if hasOwnMethod(e.typ, "AfterDispose") {
+		body.WriteString("\te.AfterDispose()\n")
 	}
-	if body.Len() != 0 && p.newMethod(e.typ, "Defer") {
-		fmt.Fprintf(b, "\nfunc (e %s) Defer() {\n%s}\n", e.name, body.String())
+	if body.Len() != 0 && p.newMethod(e.typ, "Dispose") {
+		fmt.Fprintf(b, "\nfunc (e %s) Dispose() {\n%s}\n", e.name, body.String())
 	}
 	return nil
 }
@@ -441,7 +444,7 @@ type param struct {
 //
 // Construction and initialization are apart, so an entity can be made
 // dormant without being released: ecs.Ref.Store releases the transient part
-// (DeferTransient), Restore builds it again (ConstructTransient, then
+// (DisposeTransient), Restore builds it again (ConstructTransient, then
 // InitTransient). A method the user declared is not generated.
 func generateConstructor(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	calls, params, err := entityPlan(p.Pkg(), e.typ, components, map[*types.Named]bool{})
@@ -698,7 +701,7 @@ func lowerFirst(s string) string {
 
 // zeroComponents clears the components of entity type t held at path, those
 // of its embedded base entities included: the components a transient base
-// keeps after its Defer.
+// keeps after its Dispose.
 func zeroComponents(p *printer, b *strings.Builder, path string, t *types.Named) {
 	st, ok := t.Underlying().(*types.Struct)
 	if !ok {

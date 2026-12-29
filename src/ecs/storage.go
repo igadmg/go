@@ -31,7 +31,7 @@ type BaseStorage struct {
 
 	resets uint32 // the number of FreeAll calls: the pages a loop holds are gone (Runs)
 
-	deferring []Id // the entities whose Ref.Defer runs, the innermost last
+	disposing []Id // the entities whose Ref.Dispose runs, the innermost last
 
 	pack       []packEntry // the pack table while PackWorlds runs
 	packingGen uint8       // the generation that pack gives

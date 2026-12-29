@@ -55,7 +55,7 @@ func TestGenerateLifecycle(t *testing.T) {
 type C struct{ A int }
 func (c *C) Init(a int) { c.A = a }
 func (c *C) Prepare() {}
-func (c *C) Defer() {}
+func (c *C) Dispose() {}
 
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
@@ -67,7 +67,7 @@ type EStorage struct{}
 	out := generate(t, src)
 	for _, want := range []string{
 		"func (e E) Prepare()",
-		"func (e E) Defer()",
+		"func (e E) Dispose()",
 		// gogen-gog's protocol: the values go to Init, not to Construct.
 		"func (e E) InitPersistent(rs ecs.ReentrySet, a int) {\n\te.C.Init(a)\n}",
 		"func (e E) Init(rs ecs.ReentrySet, a int) {\n\te.InitPersistent(ecs.ReentrySet{}, a)\n}",
@@ -404,7 +404,7 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	for _, name := range []string{"Init", "Prepare", "Defer"} {
+	for _, name := range []string{"Init", "Prepare", "Dispose"} {
 		if strings.Contains(out, "func (e E) "+name+"()") {
 			t.Errorf("empty %s was generated:\n%s", name, out)
 		}
@@ -439,11 +439,11 @@ type EStorage struct{}
 	}
 }
 
-func TestComponentDeferWrapper(t *testing.T) {
+func TestComponentDisposeWrapper(t *testing.T) {
 	src := `package p
 ` + marker + `
 type C struct{}
-func (c *C) DeferPersistent() {}
+func (c *C) DisposePersistent() {}
 type E struct {
 	MetaTag ` + "`ecs:\"archetype\"`" + `
 	Archetype
@@ -453,10 +453,10 @@ type EStorage struct{}
 `
 	out := generate(t, src)
 	for _, want := range []string{
-		"func (e *C) Defer()",
-		"e.DeferPersistent()",
-		"func (e E) Defer()",
-		"e.C.Defer()",
+		"func (e *C) Dispose()",
+		"e.DisposePersistent()",
+		"func (e E) Dispose()",
+		"e.C.Dispose()",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output does not contain %q:\n%s", want, out)
@@ -575,9 +575,9 @@ func (*View) Init()  {}
 func (*Panel) Init() {}
 ` + ecsEntity("Mark", "") + ecsEntity("E", "\tView *View\n\tPanel *Panel")
 	out := generate(t, src)
-	for _, bad := range []string{"e.Panel.Prepare()", "e.Owner.Prepare()", "e.Panel.Defer()", "e.Owner.Defer()"} {
+	for _, bad := range []string{"e.Panel.Prepare()", "e.Owner.Prepare()", "e.Panel.Dispose()", "e.Owner.Dispose()"} {
 		for _, c := range []string{"View", "Panel"} {
-			for _, m := range []string{"GeneratedPrepare", "Defer"} {
+			for _, m := range []string{"GeneratedPrepare", "Dispose"} {
 				if body := declOf(out, "func (e *"+c+") "+m+"()"); strings.Contains(body, bad) {
 					t.Errorf("%s.%s goes through a reference:\n%s", c, m, body)
 				}

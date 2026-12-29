@@ -72,36 +72,36 @@ func TestProcessStop(t *testing.T) {
 	w.Update(0)
 	w.Go(body("late"))
 	log = nil
-	w.Defer()
+	w.Dispose()
 	if !slices.Equal(log, []string{"c ends", "b ends"}) || !never.Done() || Processes() != 0 {
-		t.Errorf("after Defer: %v, %d processes", log, Processes())
+		t.Errorf("after Dispose: %v, %d processes", log, Processes())
 	}
 
 	// A process may stop itself and the world.
 	log = nil
 	w.Go(func(wait waitFn) {
-		w.Defer()
+		w.Dispose()
 		log = append(log, fmt.Sprint(wait(time.Hour)))
 	})
 	w.Update(0)
 	w.Update(0)
 	if !slices.Equal(log, []string{"false"}) || Processes() != 0 {
-		t.Errorf("Defer in a process: %v, %d processes", log, Processes())
+		t.Errorf("Dispose in a process: %v, %d processes", log, Processes())
 	}
 }
 
-// A process that calls World.Defer ends the others at once and itself in the
+// A process that calls World.Dispose ends the others at once and itself in the
 // same step: nobody may call Update again.
-func TestProcessDefersWorld(t *testing.T) {
-	for self := range 3 { // the place of the one that calls Defer
+func TestProcessDisposesWorld(t *testing.T) {
+	for self := range 3 { // the place of the one that calls Dispose
 		w := MakeWorld()
 		var log []string
 		for i := range 3 {
 			w.Go(func(wait waitFn) {
 				wait(0)
 				if i == self {
-					w.Go(func(waitFn) { t.Error("a process started before Defer ran") })
-					w.Defer()
+					w.Go(func(waitFn) { t.Error("a process started before Dispose ran") })
+					w.Dispose()
 				}
 				log = append(log, fmt.Sprint(i, wait(time.Hour)))
 			})
@@ -109,7 +109,7 @@ func TestProcessDefersWorld(t *testing.T) {
 		w.Update(0)
 		w.Update(0)
 		if len(log) != 3 || log[2] != fmt.Sprint(self, false) || Processes() != 0 {
-			t.Errorf("Defer in process %d: %v, %d processes", self, log, Processes())
+			t.Errorf("Dispose in process %d: %v, %d processes", self, log, Processes())
 		}
 		w.Update(0)
 	}

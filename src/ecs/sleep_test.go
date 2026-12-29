@@ -18,17 +18,17 @@ func (sleepThing) EcsLoad(id Id) (sleepThing, bool) {
 	return sleepThing{t}, ok
 }
 
-func (sleepThing) Store()           { sleepCalls = append(sleepCalls, "Store") }
-func (sleepThing) Restore()         { sleepCalls = append(sleepCalls, "Restore") }
-func (sleepThing) DeferTransient()  { sleepCalls = append(sleepCalls, "DeferTransient") }
-func (sleepThing) DeferPersistent() { sleepCalls = append(sleepCalls, "DeferPersistent") }
-func (sleepThing) Defer()           { sleepCalls = append(sleepCalls, "Defer") }
+func (sleepThing) Store()             { sleepCalls = append(sleepCalls, "Store") }
+func (sleepThing) Restore()           { sleepCalls = append(sleepCalls, "Restore") }
+func (sleepThing) DisposeTransient()  { sleepCalls = append(sleepCalls, "DisposeTransient") }
+func (sleepThing) DisposePersistent() { sleepCalls = append(sleepCalls, "DisposePersistent") }
+func (sleepThing) Dispose()           { sleepCalls = append(sleepCalls, "Dispose") }
 
 // A sleeping entity (D89: owned by a screen pushed down the stack) is
-// released by Defer: only its persistent part is left, its transient part
+// released by Dispose: only its persistent part is left, its transient part
 // went with Store. Before D89 a stored ref was not released at all, and the
 // views of a screen freed while it slept leaked.
-func TestDeferReleasesStoredEntity(t *testing.T) {
+func TestDisposeReleasesStoredEntity(t *testing.T) {
 	s := newStaleStorage(t, 7101, 3)
 
 	sleepCalls = nil
@@ -38,25 +38,25 @@ func TestDeferReleasesStoredEntity(t *testing.T) {
 		t.Fatal("Store did not mark the ref stored")
 	}
 	live := r
-	r = r.Defer()
+	r = r.Dispose()
 
-	want := []string{"Store", "DeferTransient", "DeferPersistent"}
+	want := []string{"Store", "DisposeTransient", "DisposePersistent"}
 	if !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
 	if !r.Id.IsNull() {
-		t.Errorf("Defer returned %v, want the null ref", r.Id)
+		t.Errorf("Dispose returned %v, want the null ref", r.Id)
 	}
 	if live.IsValid() {
 		t.Error("the stored entity was not released")
 	}
 
-	// Awake, Defer runs the whole Defer.
+	// Awake, Dispose runs the whole Dispose.
 	sleepCalls = nil
 	r = MakeRef[sleepThing](s.ForgeId())
 	live = r
-	r.Defer()
-	if want := []string{"Defer"}; !equalCalls(sleepCalls, want) {
+	r.Dispose()
+	if want := []string{"Dispose"}; !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
 	if live.IsValid() {
@@ -93,12 +93,12 @@ func (e needsEntity) hook() {
 
 func (e needsEntity) Store()                        { e.hook() }
 func (e needsEntity) Restore()                      { e.hook() }
-func (e needsEntity) DeferTransient()               { e.hook() }
+func (e needsEntity) DisposeTransient()             { e.hook() }
 func (e needsEntity) ConstructTransient(ReentrySet) { e.hook() }
 func (e needsEntity) InitTransient(ReentrySet)      { e.hook() }
 
 // Store and Restore of a ref whose entity is gone run no hook and leave the
-// null ref, as Defer does (R81).
+// null ref, as Dispose does (R81).
 func TestStoreRestoreStaleRef(t *testing.T) {
 	s := newStaleStorage(t, 7102, 3)
 
@@ -148,7 +148,7 @@ func TestEnumSkipsRefsWithoutEntity(t *testing.T) {
 	}
 }
 
-// pairThing owns another entity and releases it in its Defer.
+// pairThing owns another entity and releases it in its Dispose.
 type pairThing struct {
 	staleThing
 	id Id
@@ -161,24 +161,24 @@ func (pairThing) EcsLoad(id Id) (pairThing, bool) {
 	return pairThing{t, id}, ok
 }
 
-func (p pairThing) Defer() {
-	sleepCalls = append(sleepCalls, "Defer")
+func (p pairThing) Dispose() {
+	sleepCalls = append(sleepCalls, "Dispose")
 	if len(sleepCalls) > 100 {
-		panic("Defer does not end")
+		panic("Dispose does not end")
 	}
-	pairOf[p.id].Defer()
+	pairOf[p.id].Dispose()
 }
 
-// Two entities that own each other are released once each: Defer of one
-// called Defer of the other and back without an end (R91).
-func TestDeferOfMutualOwners(t *testing.T) {
+// Two entities that own each other are released once each: Dispose of one
+// called Dispose of the other and back without an end (R91).
+func TestDisposeOfMutualOwners(t *testing.T) {
 	s := newStaleStorage(t, 7101, 3)
 	sleepCalls = nil
 	a, b := MakeRef[pairThing](s.ForgeId()), MakeRef[pairThing](s.ForgeId())
 	pairOf = map[Id]Ref[pairThing]{a.Id: b, b.Id: a}
 
-	a.Defer()
-	if want := []string{"Defer", "Defer"}; !equalCalls(sleepCalls, want) {
+	a.Dispose()
+	if want := []string{"Dispose", "Dispose"}; !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
 	if a.IsValid() || b.IsValid() {
@@ -186,16 +186,16 @@ func TestDeferOfMutualOwners(t *testing.T) {
 	}
 }
 
-// A Defer that panics leaves the entity as it was: it can be released again.
-func TestDeferAfterPanic(t *testing.T) {
+// A Dispose that panics leaves the entity as it was: it can be released again.
+func TestDisposeAfterPanic(t *testing.T) {
 	s := newStaleStorage(t, 7101, 3)
 	sleepCalls = make([]string, 100)
 	a := MakeRef[pairThing](s.ForgeId())
 	pairOf = nil
-	wantPanic(t, "Defer", func() { a.Defer() })
+	wantPanic(t, "Dispose", func() { a.Dispose() })
 	sleepCalls = nil
-	a.Defer()
+	a.Dispose()
 	if a.IsValid() || len(sleepCalls) != 1 {
-		t.Errorf("after a panic Defer released nothing: calls %v", sleepCalls)
+		t.Errorf("after a panic Dispose released nothing: calls %v", sleepCalls)
 	}
 }

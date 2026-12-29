@@ -258,7 +258,7 @@ func (c call) render(p *printer, b *strings.Builder) {
 		// c.field may be a path into a component (ownPart).
 		f := *c.owned.field
 		f.name = c.field
-		s, _ := ownedRefDefer(p, &f)
+		s, _ := ownedRefDispose(p, &f)
 		b.WriteString(s)
 	case callSleepOwned, callWakeOwned:
 		m := "Store"
@@ -285,7 +285,7 @@ func (c call) render(p *printer, b *strings.Builder) {
 func renderCalls(p *printer, b *strings.Builder, calls []call) {
 	for i := 0; i < len(calls); i++ {
 		c := calls[i]
-		// A component's Defer and its clearing share one nil check.
+		// A component's Dispose and its clearing share one nil check.
 		if i+1 < len(calls) && c.kind == callMethod && c.nilCheck && c.alloc == nil {
 			if z := calls[i+1]; z.kind == callZero && z.nilCheck && z.field == c.field {
 				fmt.Fprintf(b, "\tif e.%s != nil {\n\t\te.%s.%s(%s)\n\t\t*e.%s = %s\n\t}\n",

@@ -55,9 +55,9 @@ func TestLayerLifecycle(t *testing.T) {
 	}
 
 	e.Layer.Layer = &Layer{}
-	e.Defer()
+	e.Dispose()
 	if e.Layer.Layer != nil {
-		t.Fatal("Defer did not reach DeferPersistent")
+		t.Fatal("Dispose did not reach DisposePersistent")
 	}
 }
 
@@ -77,9 +77,9 @@ func TestNestedComponent(t *testing.T) {
 		t.Fatal("nested Prepare did not reach the layer")
 	}
 	e.Nested.Layer.Layer = &Layer{}
-	e.Defer()
+	e.Dispose()
 	if e.Nested.Layer.Layer != nil {
-		t.Fatal("nested Defer did not reach the layer")
+		t.Fatal("nested Dispose did not reach the layer")
 	}
 }
 
@@ -123,15 +123,15 @@ func TestOwnedEntity(t *testing.T) {
 		t.Fatal("the owned DrawEntity was not initialized")
 	}
 
-	e.Defer()
+	e.Dispose()
 	if _, ok := seg.Load(); ok {
-		t.Fatal("Defer did not release the owned DrawEntity")
+		t.Fatal("Dispose did not release the owned DrawEntity")
 	}
 	if !e.Trail.Segment.Id.IsNull() {
-		t.Fatal("Defer did not clear the owned ref")
+		t.Fatal("Dispose did not clear the owned ref")
 	}
 	if _, ok := peer.Ref().Load(); !ok {
-		t.Fatal("Defer released a referenced entity")
+		t.Fatal("Dispose released a referenced entity")
 	}
 }
 
@@ -216,9 +216,9 @@ func TestBaseComponent(t *testing.T) {
 		t.Fatalf("base Prepare ran %d times", panelPrepared)
 	}
 	shadow = e.Label.Shadow
-	e.Defer()
+	e.Dispose()
 	if _, ok := shadow.Load(); ok {
-		t.Fatal("Defer did not release the base component's entity")
+		t.Fatal("Dispose did not release the base component's entity")
 	}
 }
 
@@ -300,7 +300,7 @@ func TestPoolAndBlock(t *testing.T) {
 }
 
 // A component owns the entities of a slice of refs: Prepare prepares each
-// (MarkEntity's own Prepare, which calls GeneratedPrepare), Defer releases
+// (MarkEntity's own Prepare, which calls GeneratedPrepare), Dispose releases
 // them all and clears the slice.
 func TestRefSlice(t *testing.T) {
 	w := NewGfxWorld()
@@ -316,12 +316,12 @@ func TestRefSlice(t *testing.T) {
 		t.Fatalf("Prepare: %d entity Prepare, %d component Prepare; want 2 and 2", markEntityPrepared, markPrepared)
 	}
 
-	e.Defer()
+	e.Dispose()
 	if e.Marks.Marks != nil {
-		t.Fatal("Defer did not clear the slice")
+		t.Fatal("Dispose did not clear the slice")
 	}
 	if _, ok := a.Ref().Load(); ok {
-		t.Fatal("Defer did not release the owned entities")
+		t.Fatal("Dispose did not release the owned entities")
 	}
 }
 

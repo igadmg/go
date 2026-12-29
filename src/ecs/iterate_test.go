@@ -157,11 +157,11 @@ func testFreeOfBlockAfterPanic(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]
 	}
 }
 
-// Ref.Defer panics before it calls the Defer of the entity: that one
+// Ref.Dispose panics before it calls the Dispose of the entity: that one
 // releases what the entity owns, and would run again after the loop.
-func TestDeferOfBlockInLoop(t *testing.T) { eachLoop(t, testDeferOfBlockInLoop) }
+func TestDisposeOfBlockInLoop(t *testing.T) { eachLoop(t, testDisposeOfBlockInLoop) }
 
-func testDeferOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
+func testDisposeOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 	s := newStaleStorage(t, 7031, 3)
 	first := s.ForgeBlock(2)
 	for _, stored := range []bool{false, true} {
@@ -171,18 +171,18 @@ func testDeferOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]) {
 		}
 		sleepCalls = nil
 		for range ids(s.EcsBase()) {
-			msg := wantPanic(t, "Defer", func() { r.Defer() })
+			msg := wantPanic(t, "Dispose", func() { r.Dispose() })
 			if !strings.Contains(msg, "inside a loop over its members") {
-				t.Fatalf("Defer panics with %q", msg)
+				t.Fatalf("Dispose panics with %q", msg)
 			}
 		}
 		if len(sleepCalls) != 0 || !s.IsCurrent(first) {
-			t.Fatalf("stored %v: a refused Defer called %v, block current: %v", stored, sleepCalls, s.IsCurrent(first))
+			t.Fatalf("stored %v: a refused Dispose called %v, block current: %v", stored, sleepCalls, s.IsCurrent(first))
 		}
 	}
-	MakeRef[sleepThing](first).Defer()
-	if want := []string{"Defer"}; !equalCalls(sleepCalls, want) || s.IsCurrent(first) {
-		t.Fatalf("after the loop Defer called %v, block current: %v", sleepCalls, s.IsCurrent(first))
+	MakeRef[sleepThing](first).Dispose()
+	if want := []string{"Dispose"}; !equalCalls(sleepCalls, want) || s.IsCurrent(first) {
+		t.Fatalf("after the loop Dispose called %v, block current: %v", sleepCalls, s.IsCurrent(first))
 	}
 }
 

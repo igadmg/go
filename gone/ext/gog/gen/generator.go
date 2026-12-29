@@ -18,10 +18,10 @@
 //	Init(rs, params...)        // InitPersistent + InitTransient, BeforeInit/AfterInit
 //	Prepare()                  // BeforePrepare + GeneratedPrepare + AfterPrepare
 //	GeneratedPrepare()         // the members' Prepare (owned ref slices too)
-//	Defer()                    // component Defer methods, Before/AfterDefer
+//	Dispose()                    // component Dispose methods, Before/AfterDispose
 //
 // The transient passes are what ecs.Ref.Store/Restore call (transient.go):
-// DeferTransient(), ConstructTransient(rs), InitTransient(rs).
+// DisposeTransient(), ConstructTransient(rs), InitTransient(rs).
 //
 // A method the user declared wins: gog does not generate it.
 package gen

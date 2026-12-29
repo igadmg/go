@@ -16,7 +16,7 @@ import (
 //
 // A component field that refers to an entity (ecs.Ref[X], alone or in a
 // slice) owns that entity unless its ecs tag says
-// `reference`. The component's Defer releases what it owns and its Prepare
+// `reference`. The component's Dispose releases what it owns and its Prepare
 // prepares it. An owned single ref with gog:"new" is also created by the
 // component: ConstructPersistent(rs, world) allocates and constructs the
 // entity in the world of the entity that holds the component (gogen-gog's
@@ -157,9 +157,9 @@ func (o ownedRef) allocExpr(p *printer, world string) string {
 	return fmt.Sprintf("%s[%s](%s.Id)", o.ecsName(p, "MakeRef"), x, alloc)
 }
 
-// deferStmt releases the entity r refers to, calling its Defer first.
-func (o ownedRef) deferStmt(r string) string {
-	return r + ".Defer()"
+// disposeStmt releases the entity r refers to, calling its Dispose first.
+func (o ownedRef) disposeStmt(r string) string {
+	return r + ".Dispose()"
 }
 
 // prepareStmt calls Prepare of the entity r refers to, if it has one.

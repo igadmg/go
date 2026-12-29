@@ -15,7 +15,7 @@ type worldTestSystem struct {
 	updates int
 }
 
-func (s *worldTestSystem) Defer()                 {}
+func (s *worldTestSystem) Dispose()               {}
 func (s *worldTestSystem) Update(_ time.Duration) { s.updates++ }
 
 // Scheduling (or unscheduling) a task during a running frame — including from
@@ -72,20 +72,20 @@ func TestWorldRemoveSystemUnschedulesItsTask(t *testing.T) {
 	}
 }
 
-// Defer takes the tasks of its systems out of the queue: a later Update ran
+// Dispose takes the tasks of its systems out of the queue: a later Update ran
 // systems that were released already (R87).
-func TestWorldDeferUnschedulesSystems(t *testing.T) {
+func TestWorldDisposeUnschedulesSystems(t *testing.T) {
 	w := MakeWorld()
 	s := &worldTestSystem{}
 	w.AddSystem(s)
 	w.Update(time.Millisecond)
-	w.Defer()
+	w.Dispose()
 	w.Update(time.Millisecond)
 	if s.updates != 1 {
 		t.Fatalf("the system ran %d times, want 1: it was released before the second Update", s.updates)
 	}
 	if len(w.Systems) != 0 || len(w.systemTasks) != 0 {
-		t.Fatalf("Defer left %d systems and %d tasks", len(w.Systems), len(w.systemTasks))
+		t.Fatalf("Dispose left %d systems and %d tasks", len(w.Systems), len(w.systemTasks))
 	}
 }
 

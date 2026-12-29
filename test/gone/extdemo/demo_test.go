@@ -25,7 +25,7 @@ func TestGogLifecycle(t *testing.T) {
 	}
 
 	p.Prepare()
-	p.Defer()
+	p.Dispose()
 }
 
 func TestNetDispatch(t *testing.T) {
@@ -102,7 +102,7 @@ func TestGogInheritance(t *testing.T) {
 		t.Fatalf("derived component not initialized: %+v", d.Extra)
 	}
 	d.Prepare()
-	d.Defer()
+	d.Dispose()
 }
 
 func TestImportedParam(t *testing.T) {

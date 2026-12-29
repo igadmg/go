@@ -7,7 +7,7 @@ package ecs
 import "time"
 
 type SystemI interface {
-	IsDeferable
+	IsDisposable
 
 	Phase() int
 	SetPhase(phase int)

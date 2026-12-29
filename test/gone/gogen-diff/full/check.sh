@@ -23,7 +23,9 @@ cp -a "$here/gone" "$work/gone"
 	export GO111MODULE=off
 	"$gobin" build -o "$work/extract" .
 )
-"$work/extract" -src "$here/gone" -gen "$work/gen" | LC_ALL=C sort -u >"$work/got.txt"
+# gogen called Dispose Defer (D139); the baseline is what it wrote.
+"$work/extract" -src "$here/gone" -gen "$work/gen" |
+	sed 's/) Dispose\([A-Z]\)/) Defer\1/' | LC_ALL=C sort -u >"$work/got.txt"
 comm -23 "$here/expected.txt" "$work/got.txt" >"$work/missing.txt"
 # DTO differences caused by ecs.Ref[T] saved as ecs.Id, embedded DTOs and the port's
 # adjusted save tags are recorded, not silently ignored.

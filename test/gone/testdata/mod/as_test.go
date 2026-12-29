@@ -95,12 +95,12 @@ func TestGenericRefAccessors(t *testing.T) {
 		}
 	}
 
-	link.DeferGen()
+	link.DisposeGen()
 	if link.GenRef().Id != ecs.InvalidId {
-		t.Fatalf("GenRef().Id = %v after DeferGen, want InvalidId", link.GenRef().Id)
+		t.Fatalf("GenRef().Id = %v after DisposeGen, want InvalidId", link.GenRef().Id)
 	}
 	if _, ok := demo.Ref().Load(); ok {
-		t.Fatal("DeferGen did not release the entity")
+		t.Fatal("DisposeGen did not release the entity")
 	}
 	if got := link.GetGens(0); got.Id == demo.Id {
 		t.Fatal("a stale generic ref still loads the released entity")

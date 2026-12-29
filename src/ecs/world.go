@@ -14,7 +14,7 @@ import (
 )
 
 type WorldI interface {
-	IsDeferable
+	IsDisposable
 
 	AddSystem(system SystemI)
 	RemoveSystem(system SystemI)
@@ -63,12 +63,12 @@ func MakeWorldIn(id WorldT) World {
 	return w
 }
 
-// Defer ends the processes, releases the systems, the last one added first,
+// Dispose ends the processes, releases the systems, the last one added first,
 // and removes them: no later Update runs a released system.
-func (w *World) Defer() {
+func (w *World) Dispose() {
 	w.stopProcesses()
 	for _, s := range slices.Backward(slices.Clone(w.Systems)) {
-		s.Defer()
+		s.Dispose()
 		w.RemoveSystem(s)
 	}
 }
@@ -172,7 +172,7 @@ func (w *World) applyPendingTasks() bool {
 }
 
 // Update runs a frame: every task once, those that do not touch the same data
-// at the same time (Task), then what they asked of Commands.Defer, and then a
+// at the same time (Task), then what they asked of Commands.Dispose, and then a
 // step of every process (Go). It returns
 // when all of them have ended. If a task panics, Update panics with a
 // *TaskPanic after the tasks that run have ended.

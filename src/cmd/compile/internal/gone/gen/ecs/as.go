@@ -19,7 +19,7 @@ package ecs
 //
 // The set of methods follows gogen-ecs: a plain field gets a getter and a
 // setter, a slice gets Get/Set/Append/Delete/Reset, ecs.Ref[T] gets
-// With/Ref/Set/Defer/Reset, and []ecs.Ref[T] gets a Seq iterator.
+// With/Ref/Set/Dispose/Reset, and []ecs.Ref[T] gets a Seq iterator.
 //
 // ecs:"a: Name" renames the methods, ecs:"a_" disables them. On a field of an
 // entity or a query ecs:"a_" disables the accessors of the whole component
@@ -401,7 +401,7 @@ func asMethods(receiver, recv, alias string, af asField) []asMethod {
 		add(af.method+"Ref", "func (%s %s) %sRef() %s {\n\treturn %s\n}\n\n", recv, receiver, af.method, refType, val)
 		add("With"+af.method, "func (%s %s) With%s(fn func(%s)) bool {\n\treturn %s.With(fn)\n}\n\n", recv, receiver, af.method, af.elem, val)
 		set("Set"+af.method, "func (%s %s) Set%s(v %s) {\n\t%s = v\n}\n\n", recv, receiver, af.method, refType, val)
-		set("Defer"+af.method, "func (%s *%s) Defer%s() {\n\t%s = %s.Defer()\n}\n\n", recv, receiver, af.method, val, val)
+		set("Dispose"+af.method, "func (%s *%s) Dispose%s() {\n\t%s = %s.Dispose()\n}\n\n", recv, receiver, af.method, val, val)
 		set("Reset"+af.method, "func (%s %s) Reset%s() {\n\t%s.Id = %s.InvalidId\n}\n\n", recv, receiver, af.method, val, alias)
 
 	case af.slice:

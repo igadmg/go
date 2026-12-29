@@ -221,7 +221,7 @@ type Task struct {
 	note     string // for Explain
 	barriers barriers
 	after    []Task   // run right after this one: its Commands
-	last     []func() // called after all tasks of the frame: Commands.Defer
+	last     []func() // called after all tasks of the frame: Commands.Dispose
 	split    *split   // of a RowFunc, or nil
 }
 

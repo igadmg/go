@@ -73,7 +73,7 @@ func names(root string) map[string]map[string]bool {
 			if am := reAlias.FindStringSubmatch(tag); am != nil {
 				base = am[1]
 			}
-			for _, s := range []string{"", "Set", "Get", "Append", "Delete", "Reset", "With", "Defer"} {
+			for _, s := range []string{"", "Set", "Get", "Append", "Delete", "Reset", "With", "Dispose"} {
 				out[p][s+base] = true
 				out[p][s+base+"Ref"] = true
 			}

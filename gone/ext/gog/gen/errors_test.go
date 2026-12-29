@@ -183,10 +183,21 @@ func TestFieldWithMethodName(t *testing.T) {
 import "ecs"; var _ ecs.Id
 type Layer struct{ N int }
 func (l *Layer) Prepare() {}
-func (l *Layer) Defer() {}
+func (l *Layer) Dispose() {}
 `
 	wantError(t, layer+"type C struct {\n\tLayer *Layer `gog:\"new\"`\n\tPrepare func()\n}\n",
 		"p.go:8:2: C: generated name Prepare clashes with a field")
 	wantError(t, layer+ecsEntity("Unit", "\tLayer *Layer\n\tIsValid *Layer"),
 		"p.go:11:2: Unit: generated name IsValid clashes with a field")
+}
+
+// gog calls no method under the name it had before D139: one left is an error,
+// also in a component of a package without entities.
+func TestRenamedMethods(t *testing.T) {
+	const comp = "package p\nimport \"ecs\"; var _ ecs.Id\ntype C struct {\n\tecs.MetaTag `ecs:\"component\"`\n\tN int\n}\n"
+	wantError(t, comp+"func (c *C) Defer() {}\n", "p.go:7:13: method Defer of C is called Dispose now, and nothing calls Defer: rename it (D139)")
+	wantError(t, comp+"func (c *C) Dispose() {}\nfunc (c *C) BeforeDefer() C { return *c }\n", "method BeforeDefer of C is called BeforeDispose now")
+	if _, err := runGog(t, comp+"func (c *C) Defer(n int) {}\nfunc (c *C) Dispose() {}\n"); err != nil {
+		t.Errorf("a method that never was one of them: %v", err)
+	}
 }

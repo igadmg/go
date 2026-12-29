@@ -70,7 +70,7 @@ func TestGeneratedEnabledIsPerItem(t *testing.T) {
 		t.Fatal("a must stay: it has no .enabled")
 	}
 	if scheme.B.IsValid() {
-		t.Fatal("b was not deferred after its .enabled turned false")
+		t.Fatal("b was not disposed of after its .enabled turned false")
 	}
 }
 

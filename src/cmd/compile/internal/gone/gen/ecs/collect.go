@@ -313,6 +313,7 @@ func collectPackage(ctx *gone.Context, sink gone.Sink) *pkgState {
 		}
 	}
 	comps.checkGoTags(componentNames, sink)
+	comps.checkRenamedMethods(ctx.Files, entities, componentNames, sink)
 	var schema *schemaState
 	if firstSpec != nil {
 		schema = newSchemaState(stateDir(ctx, firstSpec.File), firstSpec.File)

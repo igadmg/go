@@ -16,14 +16,14 @@ import (
 // componentInfo is the lifecycle plan for a local component type.
 //
 // Each pass has a persistent and a transient list (transient.go), as in
-// gogen-gog; every pass but Defer runs once per reentry set:
+// gogen-gog; every pass but Dispose runs once per reentry set:
 //
 //	InitPersistent(rs, params)     initCalls    gog:"new" members, base components
 //	InitTransient(rs, params)      initTCalls
 //	ConstructPersistent(rs, world) consP        owned entities, nested components
 //	ConstructTransient(rs, world)  consT
-//	DeferPersistent()              deferP       Defer when nothing is transient
-//	DeferTransient()               deferT
+//	DisposePersistent()              disposeP       Dispose when nothing is transient
+//	DisposeTransient()               disposeT
 //
 // A method the user declared wins and is not generated. A user Init(params)
 // (without a reentry set) initializes the whole component.
@@ -32,15 +32,15 @@ type componentInfo struct {
 	typ    *types.Named
 	fields []*field
 
-	initUser   *types.Func // the user's Init initializes the whole component
-	initPUser  bool        // the user's InitPersistent initializes the persistent part
-	initCalls  []call
-	initTCalls []call
-	consP      []call
-	consT      []call
-	deferP     []call
-	deferT     []call
-	splitDefer bool // Defer is DeferTransient + DeferPersistent
+	initUser     *types.Func // the user's Init initializes the whole component
+	initPUser    bool        // the user's InitPersistent initializes the persistent part
+	initCalls    []call
+	initTCalls   []call
+	consP        []call
+	consT        []call
+	disposeP     []call
+	disposeT     []call
+	splitDispose bool // Dispose is DisposeTransient + DisposePersistent
 
 	parts compParts
 	state int // 0 not planned, 1 planning, 2 planned
@@ -235,7 +235,7 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 		}
 	}
 
-	// ConstructPersistent/ConstructTransient, Defer and Prepare.
+	// ConstructPersistent/ConstructTransient, Dispose and Prepare.
 	cp.hasPrepare = declaresPrepare(ci.typ)
 	for _, f := range ci.fields {
 		mode := memberModeOf(transient, f)
@@ -247,11 +247,11 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 				ci.consP = append(ci.consP, cl)
 			}
 		}
-		for _, cl := range memberDeferCalls(f, mode, infos, true) {
+		for _, cl := range memberDisposeCalls(f, mode, infos, true) {
 			if cl.transient {
-				ci.deferT = append(ci.deferT, cl)
+				ci.disposeT = append(ci.disposeT, cl)
 			} else {
-				ci.deferP = append(ci.deferP, cl)
+				ci.disposeP = append(ci.disposeP, cl)
 			}
 		}
 		if _, ok := ownedRefOf(f); ok {
@@ -268,40 +268,40 @@ func planComponent(ci *componentInfo, infos map[*types.Named]*componentInfo) {
 	cp.consP = ownMethod(ci.typ, "ConstructPersistent") != nil || len(ci.consP) > 0
 	cp.consT = ownMethod(ci.typ, "ConstructTransient") != nil || len(ci.consT) > 0
 
-	userD := ownMethod(ci.typ, "Defer") != nil
-	userDP := ownMethod(ci.typ, "DeferPersistent") != nil
-	userDT := ownMethod(ci.typ, "DeferTransient") != nil
-	hooks := hasOwnMethod(ci.typ, "BeforeDefer") || hasOwnMethod(ci.typ, "AfterDefer")
+	userD := ownMethod(ci.typ, "Dispose") != nil
+	userDP := ownMethod(ci.typ, "DisposePersistent") != nil
+	userDT := ownMethod(ci.typ, "DisposeTransient") != nil
+	hooks := hasOwnMethod(ci.typ, "BeforeDispose") || hasOwnMethod(ci.typ, "AfterDispose")
 	switch {
 	case userD:
-		// The user's Defer releases the whole component.
-		cp.hasDefer = true
-		cp.deferPCall = "Defer"
+		// The user's Dispose releases the whole component.
+		cp.hasDispose = true
+		cp.disposePCall = "Dispose"
 		if userDP {
-			cp.deferPCall = "DeferPersistent"
+			cp.disposePCall = "DisposePersistent"
 		}
 		if userDT {
-			cp.deferTCall = "DeferTransient"
+			cp.disposeTCall = "DisposeTransient"
 		}
-	case !userDP && !userDT && len(ci.deferT) == 0:
-		// Nothing transient: one Defer.
-		cp.hasDefer = hooks || len(ci.deferP) > 0
-		if cp.hasDefer {
-			cp.deferPCall = "Defer"
+	case !userDP && !userDT && len(ci.disposeT) == 0:
+		// Nothing transient: one Dispose.
+		cp.hasDispose = hooks || len(ci.disposeP) > 0
+		if cp.hasDispose {
+			cp.disposePCall = "Dispose"
 		}
 	default:
-		ci.splitDefer = true
-		hasDP := userDP || len(ci.deferP) > 0
-		hasDT := userDT || len(ci.deferT) > 0
-		cp.hasDefer = hooks || hasDP || hasDT
+		ci.splitDispose = true
+		hasDP := userDP || len(ci.disposeP) > 0
+		hasDT := userDT || len(ci.disposeT) > 0
+		cp.hasDispose = hooks || hasDP || hasDT
 		switch {
 		case hasDT:
-			cp.deferTCall = "DeferTransient"
+			cp.disposeTCall = "DisposeTransient"
 			if hasDP {
-				cp.deferPCall = "DeferPersistent"
+				cp.disposePCall = "DisposePersistent"
 			}
-		case cp.hasDefer:
-			cp.deferPCall = "Defer"
+		case cp.hasDispose:
+			cp.disposePCall = "Dispose"
 		}
 	}
 }
@@ -313,7 +313,7 @@ func generateComponent(p *printer, b *strings.Builder, ci *componentInfo, infos 
 	generateComponentInit(p, b, ci)
 	generateComponentConstruct(p, b, ci)
 	generateComponentPrepare(p, b, ci, infos)
-	generateComponentDefer(p, b, ci)
+	generateComponentDispose(p, b, ci)
 	return nil
 }
 
@@ -329,16 +329,16 @@ func ownedRefPrepare(f *field) (string, bool) {
 	return "\t" + o.prepareStmt("e."+f.name), true
 }
 
-// ownedRefDefer releases the entities f owns and clears the field.
-func ownedRefDefer(p *printer, f *field) (string, bool) {
+// ownedRefDispose releases the entities f owns and clears the field.
+func ownedRefDispose(p *printer, f *field) (string, bool) {
 	o, ok := ownedRefOf(f)
 	if !ok {
 		return "", false
 	}
 	if o.slice {
-		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t\t%s\n\t}\n\te.%s = nil\n", f.name, o.deferStmt("r"), f.name), true
+		return fmt.Sprintf("\tfor _, r := range e.%s {\n\t\t%s\n\t}\n\te.%s = nil\n", f.name, o.disposeStmt("r"), f.name), true
 	}
-	return fmt.Sprintf("\te.%s = %s\n", f.name, o.deferStmt("e."+f.name)), true
+	return fmt.Sprintf("\te.%s = %s\n", f.name, o.disposeStmt("e."+f.name)), true
 }
 
 // onceGuard makes a pass of a component run once per reentry set.
@@ -424,44 +424,44 @@ func generateComponentPrepare(p *printer, b *strings.Builder, ci *componentInfo,
 	}
 }
 
-// generateComponentDefer emits Defer and, when the component has a transient
-// part, DeferPersistent and DeferTransient; Defer is then a wrapper over
+// generateComponentDispose emits Dispose and, when the component has a transient
+// part, DisposePersistent and DisposeTransient; Dispose is then a wrapper over
 // them, as in gogen-gog.
-func generateComponentDefer(p *printer, b *strings.Builder, ci *componentInfo) {
-	if ownMethod(ci.typ, "Defer") != nil {
+func generateComponentDispose(p *printer, b *strings.Builder, ci *componentInfo) {
+	if ownMethod(ci.typ, "Dispose") != nil {
 		return
 	}
 	var body strings.Builder
-	if hasOwnMethod(ci.typ, "BeforeDefer") {
-		body.WriteString("\te.BeforeDefer()\n")
+	if hasOwnMethod(ci.typ, "BeforeDispose") {
+		body.WriteString("\te.BeforeDispose()\n")
 	}
-	if !ci.splitDefer {
-		renderCalls(p, &body, ci.deferP)
+	if !ci.splitDispose {
+		renderCalls(p, &body, ci.disposeP)
 	} else {
-		if len(ci.deferP) != 0 && p.newMethod(ci.typ, "DeferPersistent") {
-			fmt.Fprintf(b, "\nfunc (e *%s) DeferPersistent() {\n", ci.name)
-			renderCalls(p, b, ci.deferP)
+		if len(ci.disposeP) != 0 && p.newMethod(ci.typ, "DisposePersistent") {
+			fmt.Fprintf(b, "\nfunc (e *%s) DisposePersistent() {\n", ci.name)
+			renderCalls(p, b, ci.disposeP)
 			b.WriteString("}\n")
 		}
-		if len(ci.deferT) != 0 && p.newMethod(ci.typ, "DeferTransient") {
-			fmt.Fprintf(b, "\nfunc (e *%s) DeferTransient() {\n", ci.name)
-			renderCalls(p, b, ci.deferT)
+		if len(ci.disposeT) != 0 && p.newMethod(ci.typ, "DisposeTransient") {
+			fmt.Fprintf(b, "\nfunc (e *%s) DisposeTransient() {\n", ci.name)
+			renderCalls(p, b, ci.disposeT)
 			b.WriteString("}\n")
 		}
-		if ci.parts.deferTCall != "" {
-			body.WriteString("\te.DeferTransient()\n")
+		if ci.parts.disposeTCall != "" {
+			body.WriteString("\te.DisposeTransient()\n")
 		}
-		if ownMethod(ci.typ, "DeferPersistent") != nil || len(ci.deferP) != 0 {
-			body.WriteString("\te.DeferPersistent()\n")
+		if ownMethod(ci.typ, "DisposePersistent") != nil || len(ci.disposeP) != 0 {
+			body.WriteString("\te.DisposePersistent()\n")
 		}
 	}
-	if hasOwnMethod(ci.typ, "AfterDefer") {
-		body.WriteString("\te.AfterDefer()\n")
+	if hasOwnMethod(ci.typ, "AfterDispose") {
+		body.WriteString("\te.AfterDispose()\n")
 	}
-	if body.Len() == 0 || !p.newMethod(ci.typ, "Defer") {
+	if body.Len() == 0 || !p.newMethod(ci.typ, "Dispose") {
 		return
 	}
-	fmt.Fprintf(b, "\nfunc (e *%s) Defer() {\n%s}\n", ci.name, body.String())
+	fmt.Fprintf(b, "\nfunc (e *%s) Dispose() {\n%s}\n", ci.name, body.String())
 }
 
 // prepareCall renders the Prepare call of an entity or a component to its

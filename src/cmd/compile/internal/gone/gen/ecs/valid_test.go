@@ -125,7 +125,7 @@ func TestQueryRead(t *testing.T) {
 		"func (q Q) X()": true, "func (q Q) SetX(": true,
 		"func (q Q) N()": true, "func (q Q) SetN(": false,
 		"func (q Q) GetL(": true, "func (q Q) AppendL(": false, "func (q Q) ResetL(": false,
-		"func (q Q) WithR(": true, "func (q *Q) DeferR(": false,
+		"func (q Q) WithR(": true, "func (q *Q) DisposeR(": false,
 		"func (e E) SetN(":                true,
 		`Goal", Write: true, Part: false`: true, `Place", Write: true, Part: true`: true, `HP", Write: false, Part: false`: true, `Bag", Write`: false,
 	} {

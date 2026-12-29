@@ -16,10 +16,10 @@ import (
 // calls (a base of another package, or a user-written pass): lowering points
 // the base's field into the base part of the override's component
 // (e.ScreenEntity.View = &e.View.ScreenView), so the base's Prepare and
-// Defer already run that part. The subclass runs the rest of the override
+// Dispose already run that part. The subclass runs the rest of the override
 // only: its own members, and the chain into base components other than the
 // one the base's field has. Running the whole override would run the base
-// part twice: Prepare and Defer have no ReentrySet.
+// part twice: Prepare and Dispose have no ReentrySet.
 
 // overriddenBase returns the component the base's passes handle for field f
 // of e: f overrides a field of e's base. It returns nil when f overrides
@@ -50,7 +50,7 @@ func passMethods(method string) []string {
 	if method == "Prepare" {
 		return []string{"Prepare", "GeneratedPrepare", "BeforePrepare", "AfterPrepare"}
 	}
-	return []string{"Defer", "DeferPersistent", "DeferTransient", "BeforeDefer", "AfterDefer"}
+	return []string{"Dispose", "DisposePersistent", "DisposeTransient", "BeforeDispose", "AfterDispose"}
 }
 
 // embedsComponent reports that x embeds base by value, at any depth.
@@ -75,8 +75,8 @@ func embedsComponent(x, base *types.Named) bool {
 	return false
 }
 
-// ownPart renders pass method (Prepare, Defer, DeferPersistent or
-// DeferTransient) of the component at access, of type c, without its part
+// ownPart renders pass method (Prepare, Dispose, DisposePersistent or
+// DisposeTransient) of the component at access, of type c, without its part
 // of type base. A part that gog cannot run alone (an imported component, a
 // user-written pass or hook) is an error: running it whole would run the
 // base part twice.
@@ -140,15 +140,15 @@ func ownPart(p *printer, infos map[*types.Named]*componentInfo, where, access st
 
 	var calls []call
 	switch method {
-	case "DeferPersistent":
-		calls = ci.deferP
-	case "DeferTransient":
-		calls = ci.deferT
-	default: // Defer: DeferTransient, then DeferPersistent
-		if ci.splitDefer {
-			calls = append(calls, ci.deferT...)
+	case "DisposePersistent":
+		calls = ci.disposeP
+	case "DisposeTransient":
+		calls = ci.disposeT
+	default: // Dispose: DisposeTransient, then DisposePersistent
+		if ci.splitDispose {
+			calls = append(calls, ci.disposeT...)
 		}
-		calls = append(calls, ci.deferP...)
+		calls = append(calls, ci.disposeP...)
 	}
 	for _, cl := range calls {
 		if done, err := member(byName[cl.field]); done || err != nil {

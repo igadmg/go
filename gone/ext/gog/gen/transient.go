@@ -16,8 +16,8 @@ import (
 // transient when its ecs tag says `transient` or its type is transient: a
 // struct whose own ecs.MetaTag says `transient`; an owned ref to a transient
 // entity is transient too. A transient member is not stored: ecs.Ref.Store
-// releases it (DeferTransient): an owned entity is released, a component is
-// deferred and then cleared whole, a plain field cleared. Restore builds it
+// releases it (DisposeTransient): an owned entity is released, a component is
+// disposed of and then cleared whole, a plain field cleared. Restore builds it
 // again (ConstructTransient, then InitTransient). Everything else is
 // persistent.
 //
@@ -99,9 +99,9 @@ type compParts struct {
 	consP bool // ConstructPersistent(rs, world)
 	consT bool // ConstructTransient(rs, world)
 
-	hasDefer   bool   // Defer: everything
-	deferPCall string // what the persistent part of a container calls: Defer, DeferPersistent or ""
-	deferTCall string // DeferTransient or ""
+	hasDispose   bool   // Dispose: everything
+	disposePCall string // what the persistent part of a container calls: Dispose, DisposePersistent or ""
+	disposeTCall string // DisposeTransient or ""
 
 	hasPrepare bool
 	err        error
@@ -132,18 +132,18 @@ func importedParts(c *types.Named) compParts {
 	}
 	cp.consP = methodOf(c, "ConstructPersistent") != nil
 	cp.consT = methodOf(c, "ConstructTransient") != nil
-	hasD := noArgMethod(c, "Defer")
-	hasDP := noArgMethod(c, "DeferPersistent")
-	hasDT := noArgMethod(c, "DeferTransient")
-	cp.hasDefer = hasD
+	hasD := noArgMethod(c, "Dispose")
+	hasDP := noArgMethod(c, "DisposePersistent")
+	hasDT := noArgMethod(c, "DisposeTransient")
+	cp.hasDispose = hasD
 	switch {
 	case hasDT:
-		cp.deferTCall = "DeferTransient"
+		cp.disposeTCall = "DisposeTransient"
 		if hasDP {
-			cp.deferPCall = "DeferPersistent"
+			cp.disposePCall = "DisposePersistent"
 		}
 	case hasD:
-		cp.deferPCall = "Defer"
+		cp.disposePCall = "Dispose"
 	}
 	cp.hasPrepare = declaresPrepare(c)
 	return cp
@@ -221,9 +221,9 @@ func memberConsCalls(f *field, mode memberMode, infos map[*types.Named]*componen
 	return out
 }
 
-// memberDeferCalls returns the release steps of member f: the entities it
-// owns (refs: components only), or the Defer methods of a component.
-func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, refs bool) []call {
+// memberDisposeCalls returns the release steps of member f: the entities it
+// owns (refs: components only), or the Dispose methods of a component.
+func memberDisposeCalls(f *field, mode memberMode, infos map[*types.Named]*componentInfo, refs bool) []call {
 	if o, ok := ownedRefOf(f); ok {
 		if !refs {
 			return nil
@@ -232,7 +232,7 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 		if mode == modeSplit {
 			// The owner's Store puts the persistent owned entity to sleep
 			// too (D89): a screen pushed down the stack must not keep the
-			// draw calls of its views. ecs.Ref.Defer releases a sleeping
+			// draw calls of its views. ecs.Ref.Dispose releases a sleeping
 			// entity's persistent part.
 			out = append(out, call{kind: callSleepOwned, field: f.name, owned: o, transient: true})
 		}
@@ -254,19 +254,19 @@ func memberDeferCalls(f *field, mode memberMode, infos map[*types.Named]*compone
 	}
 	var out []call
 	if mode == modeSplit {
-		if cp.deferPCall != "" {
-			out = append(out, mk(cp.deferPCall, false))
+		if cp.disposePCall != "" {
+			out = append(out, mk(cp.disposePCall, false))
 		}
-		if cp.deferTCall != "" {
-			out = append(out, mk(cp.deferTCall, true))
+		if cp.disposeTCall != "" {
+			out = append(out, mk(cp.disposeTCall, true))
 		}
 		return out
 	}
-	if cp.hasDefer {
-		out = append(out, mk("Defer", mode == modeFullT))
+	if cp.hasDispose {
+		out = append(out, mk("Dispose", mode == modeFullT))
 	}
 	if mode == modeFullT {
-		// A transient component is cleared whole after its Defer, its
+		// A transient component is cleared whole after its Dispose, its
 		// embedded components (imported ones too) included; InitTransient
 		// initializes it again.
 		out = append(out, call{kind: callZero, field: f.name, zeroOf: c, nilCheck: isPtr, transient: true})
@@ -332,7 +332,7 @@ func findEcs(pkg *types.Package) *types.Package {
 // itself is a nested component too (an embedded struct is a base component,
 // as in gogen-gog). A nested component's parts are chained into its holder's:
 // InitPersistent and InitTransient expose its parameters, ConstructPersistent,
-// ConstructTransient, Prepare and the Defer methods call its own. Entity bases
+// ConstructTransient, Prepare and the Dispose methods call its own. Entity bases
 // (embedded entities) are not base components. A field of a component tagged
 // ecs:"reference", a pointer or a value, is not a member: nothing cascades
 // through it (R101, D126).

@@ -51,7 +51,7 @@ func (l *List[T]) Remove(v T) {
 	}
 }
 
-func (l *ListNotifier[T]) Defer() {
+func (l *ListNotifier[T]) Dispose() {
 	l.list.Unsubscribe(l)
 }
 

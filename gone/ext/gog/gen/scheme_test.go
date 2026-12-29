@@ -60,7 +60,7 @@ type InputScheme interface {
 	Prepare()
 	Layout(rect rect2.Float32)
 	Rebuild()
-	Defer()
+	Dispose()
 }
 
 type BaseInputScheme[T ecs.Entity[T]] struct{ screen ecs.Ref[T] }
