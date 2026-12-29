@@ -174,7 +174,7 @@ func TestPackageDescriptors(t *testing.T) {
 	if len(d.Fields) != 2 || d.Fields[0].Name != "Data" || d.Fields[0].Type != "*DemoComponent" {
 		t.Fatalf("DemoEntity fields = %+v", d.Fields)
 	}
-	if !d.Fields[0].Flags.Has(ecs.FlagRef) || !d.Fields[1].Flags.Has(ecs.FlagOptional) {
+	if !d.Fields[0].Flags.Has(ecs.FlagRef|ecs.FlagSave) || d.Fields[1].Flags != 0 {
 		t.Fatalf("DemoEntity flags = %+v", d.Fields)
 	}
 
@@ -192,6 +192,9 @@ func TestPackageDescriptors(t *testing.T) {
 	}
 	if q.Kind != ecs.KindQuery {
 		t.Fatalf("DemoQuery kind = %v, want query", q.Kind)
+	}
+	if len(q.Fields) != 2 || !q.Fields[1].Flags.Has(ecs.FlagOptional) {
+		t.Fatalf("DemoQuery fields = %+v", q.Fields)
 	}
 
 	w := NewDemoWorld()

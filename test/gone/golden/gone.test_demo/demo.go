@@ -19,7 +19,7 @@ type DemoEntity struct {
 	ecs.MetaTag `ecs:"archetype"`
 	ecs.Archetype
 	Data *DemoComponent `ecs:"ref, save"`
-	When *time.Time     `ecs:"optional"`
+	When *time.Time
 }
 type DemoQuery struct {
 	ecs.MetaTag `ecs:"query"`
@@ -2619,13 +2619,13 @@ func (_gone_ecs_s *DeepScreenStorage) Reset() {
 
 var _DemoEntityType = ecs.TypeId{
 	Name:    "gone.test/demo.DemoEntity",
-	Version: 6,
+	Version: 7,
 }
 var DemoEntity_Type = &_DemoEntityType
 var _DemoEntityDesc = &ecs.TypeDesc{
 	Name:    "gone.test/demo.DemoEntity",
 	Kind:    ecs.KindArchetype,
-	Version: 6,
+	Version: 7,
 	Fields: []ecs.FieldDesc{{
 		Name:  "Data",
 		Type:  "*DemoComponent",
@@ -2633,7 +2633,7 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 	}, {
 		Name:  "When",
 		Type:  "*time.Time",
-		Flags: 128,
+		Flags: 0,
 	}},
 	Components: []ecs.Access{{
 		Component: "gone.test/demo.DemoComponent",
@@ -2644,8 +2644,7 @@ var _DemoEntityDesc = &ecs.TypeDesc{
 		Write:     true,
 		Part:      false,
 	}},
-	Hash:    "c9a7a2539d6721803580ce8bf90bb270",
-	OldHash: "70efbcc4b7df3e730302e7aeef443782",
+	Hash: "1f1097ac6555293e34d40f0d3e143ccb",
 }
 
 func (_gone_ecs_s *DemoEntityStorage) EcsDesc() *ecs.TypeDesc {

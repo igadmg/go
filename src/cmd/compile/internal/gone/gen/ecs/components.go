@@ -157,7 +157,7 @@ func (c *components) embedded(key string) []embedding {
 	return out
 }
 
-// checkGoTags reports the unknown keys in the ecs tags of the components names,
+// checkGoTags reports what nobody reads in the ecs tags of the components names,
 // and of those embedded in them, that are declared in .go files: the generator
 // reads these tags too. gone.CheckECSTags has seen the .gone files.
 func (c *components) checkGoTags(names map[string]bool, sink gone.Sink) {
@@ -169,7 +169,7 @@ func (c *components) checkGoTags(names map[string]bool, sink gone.Sink) {
 		}
 		seen[key] = true
 		if file := c.file[key]; !gone.IsGoneSource(file) {
-			gone.CheckStructTags(file, c.decl[key].Type.(*syntax.StructType), sink)
+			gone.CheckComponentTags(file, c.decl[key].Type.(*syntax.StructType), sink)
 		}
 		for _, e := range c.embedded(key) {
 			check(e.key)

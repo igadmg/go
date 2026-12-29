@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// D132: a misspelled key of an ecs tag is a compile error, also in a package
+// D132, D133: a misspelled or misplaced key of an ecs tag is a compile error, also in a package
 // that no generator takes, because the misspelled key is the one it looks for.
 func TestUnknownTagKeys(t *testing.T) {
 	setGoEnv(t)
@@ -22,7 +22,8 @@ func TestUnknownTagKeys(t *testing.T) {
 		"comp/hp.gone": "package comp\n\nimport _ \"ecs\"\n\ntype HP struct {\n\tV int `ecs:\"dtoo\"`\n}\n",
 		"unit/unit.gone": "package unit\n\nimport (\n\t\"ecs\"\n\n\t\"example.com/m/good\"\n)\n\n" +
 			"type Unit entity {\n\tMP *good.MP `ecs:\"sav\"`\n}\n\n" +
-			"type Q query {\n\tMP *good.MP `ecs:\"raed\"`\n}\n",
+			"type Pair entity {\n\tMP *good.MP `ecs: \"save\"`\n}\n\n" +
+			"type Q query {\n\tMP *good.MP `ecs:\"save\"`\n}\n",
 		"good/mp.gone": "package good\n\nimport \"ecs\"\n\ntype MP struct {\n\tecs.MetaTag `ecs:\"component: { transient }\"`\n\tV int `ecs:\"a_, dto_\"`\n}\n",
 	} {
 		file := filepath.Join(root, name)
@@ -44,7 +45,7 @@ func TestUnknownTagKeys(t *testing.T) {
 	}
 	for pkg, want := range map[string][]string{
 		"./comp": {`comp/hp.gone:6:8: ecs: unknown key "dtoo"`},
-		"./unit": {`unit/unit.gone:10:14: ecs: unknown key "sav"`, `unit/unit.gone:14:14: ecs: unknown key "raed"`},
+		"./unit": {`unit/unit.gone:10:14: ecs: unknown key "sav"`, `unit/unit.gone:14:14: ecs: the struct tag is not a list`, `unit/unit.gone:18:14: ecs: key "save" in ecs:"save" belongs on a field of an entity`},
 	} {
 		out, err := build(pkg)
 		if err == nil {

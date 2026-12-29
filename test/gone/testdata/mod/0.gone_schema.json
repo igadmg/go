@@ -36,9 +36,8 @@
       "old": "cdf2ba183603f3ea9d110cdba2abb9b2"
     },
     "gone.test/demo.DemoEntity": {
-      "version": 6,
-      "hash": "2:c9a7a2539d6721803580ce8bf90bb270",
-      "old": "70efbcc4b7df3e730302e7aeef443782"
+      "version": 7,
+      "hash": "2:1f1097ac6555293e34d40f0d3e143ccb"
     },
     "gone.test/demo.DemoLink": {
       "version": 4,

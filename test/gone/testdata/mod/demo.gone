@@ -19,7 +19,7 @@ type DemoComponent struct {
 // DemoEntity is a GONE entity declaration.
 type DemoEntity entity {
 	Data *DemoComponent `ecs:"ref, save"`
-	When *time.Time     `ecs:"optional"`
+	When *time.Time
 }
 
 // DemoQuery is a GONE query declaration.

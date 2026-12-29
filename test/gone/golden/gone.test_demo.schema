@@ -12,7 +12,7 @@ entity DeepScreen
   field View *DeepView
 entity DemoEntity
   field Data *DemoComponent `ecs:"ref, save"`
-  field When *time.Time `ecs:"optional"`
+  field When *time.Time
 bits DemoFlags
   field Visible bool : 1
   field _ uint8 : 3

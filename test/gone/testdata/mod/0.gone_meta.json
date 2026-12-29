@@ -114,8 +114,7 @@
         {
           "field": "When",
           "key": "time.Time",
-          "type": "*time.Time",
-          "flags": 128
+          "type": "*time.Time"
         }
       ]
     },
