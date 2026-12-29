@@ -165,11 +165,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 		build = append(build, p)
 	}
 	if len(build) > 0 {
-		blank, err := d.blankOverlay(blanked)
-		if err != nil {
-			return nil, "", err
-		}
-		built, err := d.materializePackages(pkgs, build, keys, matRoot, objRoot, blank)
+		built, err := d.materializePackages(pkgs, build, keys, matRoot, objRoot, blanked)
 		if err != nil {
 			return nil, "", err
 		}
@@ -196,7 +192,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 // A package that failed (its build compiles what it imports) is
 // tried again after the others, in passes, while a pass makes progress. A
 // real syntax error makes no progress and is reported after the last pass.
-func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string]string, matRoot, objRoot, blank string) (map[string]*materializedPackage, error) {
+func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string]string, matRoot, objRoot string, blanked map[string]string) (map[string]*materializedPackage, error) {
 	byPath := make(map[string]*listPackage, len(pkgs))
 	for _, p := range pkgs {
 		byPath[p.ImportPath] = p
@@ -208,7 +204,7 @@ func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string
 
 	one := func(p *listPackage) (*materializedPackage, error) {
 		root := filepath.Join(matRoot, keys[p.ImportPath])
-		m, err := d.materializePackage(p, root, objRoot, blank)
+		m, err := d.materializePackage(p, root, objRoot, blanked)
 		if err != nil {
 			return nil, err
 		}
@@ -331,10 +327,11 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked m
 // there, D93): the manifest, not the exit status, says whether it worked.
 //
 // The build sees the generated files as they are: a package may use what a
-// generator made. When that fails, it is tried again with the generated
-// files blanked (blank, an overlay), as the generators see them: a stale
-// generated file of a dependency must not block its own regeneration.
-func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank string) (materializedManifest, error) {
+// generator made. When that fails, it is tried again with the generated files
+// of p blanked (blankOverlay), as the generators see them: a stale one must not
+// block its own regeneration. Those of its imports stay: an earlier round made
+// them, and the code of the imports may need them (D140).
+func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string, blanked map[string]string) (materializedManifest, error) {
 	dst := filepath.Join(matRoot, objabi.GonePathName(p.ImportPath))
 	manifestName := filepath.Join(dst, "materialize.json")
 	gcflags, err := materializeGcflags(p.ImportPath, matRoot)
@@ -363,11 +360,17 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot, blank stri
 	}
 	out, runErr := build(d.runOverlay)
 	data, err := os.ReadFile(manifestName)
-	if err != nil && blank != "" {
-		// Report the first failure if this one fails too: it is the
-		// build of the tree as it is.
-		build(blank)
-		data, err = os.ReadFile(manifestName)
+	if err != nil {
+		blank, blankErr := d.blankOverlay(p, blanked)
+		if blankErr != nil {
+			return materializedManifest{}, blankErr
+		}
+		if blank != "" {
+			// Report the first failure if this one fails too: it is
+			// the build of the tree as it is.
+			build(blank)
+			data, err = os.ReadFile(manifestName)
+		}
 	}
 	if err != nil {
 		if runErr != nil {
@@ -694,6 +697,7 @@ func (d *driver) collectCache() {
 			name := e.Name()
 			round := strings.HasPrefix(name, "materialize-") && strings.HasSuffix(name, ".hash") ||
 				strings.HasPrefix(name, "overlay-") && strings.HasSuffix(name, ".json") ||
+				strings.HasPrefix(name, "blank-overlay-") && strings.HasSuffix(name, ".json") ||
 				strings.HasPrefix(name, "fast-") && strings.HasSuffix(name, ".json")
 			if round && !e.IsDir() && stale(e) {
 				os.Remove(filepath.Join(d.cache, name))
@@ -849,21 +853,27 @@ func (d *driver) buildOverlay(mat []*materializedPackage, blanked map[string]str
 	return ov, nil
 }
 
-// blankOverlay writes a go build overlay of blanked (blankGenerated) and
-// returns its path; "" when it is empty.
-func (d *driver) blankOverlay(blanked map[string]string) (string, error) {
-	if len(blanked) == 0 {
+// blankOverlay writes a go build overlay of the files of p in blanked
+// (blankGenerated) and returns its path; "" when there are none.
+func (d *driver) blankOverlay(p *listPackage, blanked map[string]string) (string, error) {
+	own := make(map[string]string)
+	for real, empty := range blanked {
+		if filepath.Dir(real) == filepath.Clean(p.Dir) {
+			own[real] = empty
+		}
+	}
+	if len(own) == 0 {
 		return "", nil
 	}
 	// With the query files of generate (D94) and the generator output in
 	// the cache (D98): the blanked build must compile the imports as the
 	// first one did.
-	replace := d.withBuildFiles(blanked)
+	replace := d.withBuildFiles(own)
 	data, err := json.MarshalIndent(overlay{Replace: replace}, "", "  ")
 	if err != nil {
 		return "", err
 	}
-	name := filepath.Join(d.cache, "blank-overlay.json")
+	name := filepath.Join(d.cache, "blank-overlay-"+hashBytes([]byte(p.ImportPath))[:16]+".json")
 	if err := writeFile(name, append(data, '\n')); err != nil {
 		return "", err
 	}

@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -164,6 +165,62 @@ func TestGeneratedImportIsGenerated(t *testing.T) {
 	}
 	if !driver().fastPath([]string{"./app"}) {
 		t.Fatal("no fast path after the build")
+	}
+}
+
+// A generated file that does not compile is written anew, also in a package
+// whose import uses its own generated code (D140): the retry without generated
+// files left the import without them too.
+func TestBrokenGeneratedFileIsGenerated(t *testing.T) {
+	for _, output := range []string{"tree", "cache"} {
+		t.Run(output, func(t *testing.T) {
+			root, driver := stuckModule(t, map[string]string{
+				configFile:       `{"output":"` + output + `","generators":[{"name":"x","tool":"./internal/gen"}]}`,
+				"base/base.gone": "package base\n\nconst Twice = 2 * Gen\n",
+				"sub/sub.gone":   "package sub\n\nimport \"example.com/m/base\"\n\nconst Four = 2 * base.Twice\n",
+			})
+			patterns := []string{"./base", "./sub"}
+			if err := driver().generateFast(patterns); err != nil {
+				t.Fatal(err)
+			}
+			generated := func(pkg string) string {
+				if output == "tree" {
+					return filepath.Join(root, pkg, "0.gen_x.go")
+				}
+				return driver().outPath("example.com/m/"+pkg, "0.gen_x.go")
+			}
+			for i, broken := range [][]string{{"sub"}, {"base"}, {"base", "sub"}} {
+				want := make(map[string]string)
+				for _, pkg := range broken {
+					// The view of a package that did not change is in the cache.
+					source := filepath.Join(root, pkg, pkg+".gone")
+					src, err := os.ReadFile(source)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(source, fmt.Appendf(src, "\nconst V%d = %d\n", i, i), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					name := generated(pkg)
+					data, err := os.ReadFile(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					want[name] = string(data)
+					if err := os.WriteFile(name, append(data, "func broken( {\n"...), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := driver().generateFast(patterns); err != nil {
+					t.Errorf("%v broken: %v", broken, err)
+				}
+				for name, data := range want {
+					if got, err := os.ReadFile(name); err != nil || string(got) != data {
+						t.Errorf("%v broken: %s = %q, %v", broken, name, got, err)
+					}
+				}
+			}
+		})
 	}
 }
 

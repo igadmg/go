@@ -968,30 +968,34 @@ func TestRemoveStaleKeepsOtherPackages(t *testing.T) {
 	}
 }
 
-// The materialization fallback overlay blanks generated files only, and is
-// not written when there are none.
+// The materialization fallback overlay blanks the generated files of the package
+// only, not those of its imports (D140), and is not written when there are none.
 func TestBlankOverlay(t *testing.T) {
-	cache := tempDir(t)
-	pkgDir := tempDir(t)
-	for name, data := range map[string]string{
-		"0.gen_tool.go": generatedHeader + "tool\n\npackage p\n\nbroken(\n",
-		"p.go":          "package p\n",
-	} {
-		if err := os.WriteFile(filepath.Join(pkgDir, name), []byte(data), 0o644); err != nil {
+	root := tempDir(t)
+	pkg := func(name string, files ...string) *listPackage {
+		dir := filepath.Join(root, name)
+		if err := os.MkdirAll(dir, 0o777); err != nil {
 			t.Fatal(err)
 		}
-	}
-	d := &driver{cache: cache}
-	p := &listPackage{Dir: pkgDir, ImportPath: "example.com/p", Name: "p", GoFiles: []string{"0.gen_tool.go", "p.go"}}
-
-	blankOverlay := func(p *listPackage) (string, error) {
-		blanked, err := d.blankGenerated([]*listPackage{p})
-		if err != nil {
-			return "", err
+		for _, file := range files {
+			data := "package " + name + "\n"
+			if strings.HasPrefix(file, "0.gen_") {
+				data = generatedHeader + "tool\n\n" + data + "\nbroken(\n"
+			}
+			if err := os.WriteFile(filepath.Join(dir, file), []byte(data), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
-		return d.blankOverlay(blanked)
+		return &listPackage{Dir: dir, ImportPath: "example.com/" + name, Name: name, GoFiles: files}
 	}
-	name, err := blankOverlay(p)
+	d := &driver{cache: tempDir(t)}
+	p, imported, plain := pkg("p", "0.gen_tool.go", "p.go"), pkg("imported", "0.gen_tool.go"), pkg("plain", "plain.go")
+	blanked, err := d.blankGenerated([]*listPackage{p, imported, plain})
+	if err != nil || len(blanked) != 2 {
+		t.Fatalf("blankGenerated = %v, %v; want two files", blanked, err)
+	}
+
+	name, err := d.blankOverlay(p, blanked)
 	if err != nil || name == "" {
 		t.Fatalf("blankOverlay = %q, %v", name, err)
 	}
@@ -1004,15 +1008,14 @@ func TestBlankOverlay(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(ov.Replace) != 1 {
-		t.Fatalf("Replace = %v, want the generated file only", ov.Replace)
+		t.Fatalf("Replace = %v, want the generated file of p only", ov.Replace)
 	}
-	empty := ov.Replace[filepath.Join(pkgDir, "0.gen_tool.go")]
+	empty := ov.Replace[filepath.Join(p.Dir, "0.gen_tool.go")]
 	if data, err := os.ReadFile(empty); err != nil || string(data) != "package p\n" {
 		t.Fatalf("blanked file = %q, %v", data, err)
 	}
 
-	p.GoFiles = []string{"p.go"}
-	if name, err := blankOverlay(p); name != "" || err != nil {
+	if name, err := d.blankOverlay(plain, blanked); name != "" || err != nil {
 		t.Fatalf("blankOverlay without generated files = %q, %v; want none", name, err)
 	}
 }
