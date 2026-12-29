@@ -34,6 +34,11 @@
               "path": ".InputSchemeComponent"
             }
           ]
+        },
+        {
+          "field": "Owner",
+          "key": "gone.test/goginput.ChildOwner",
+          "type": "*ChildOwner"
         }
       ]
     },

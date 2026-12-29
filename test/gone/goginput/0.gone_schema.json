@@ -11,12 +11,16 @@
       "old": "da5b15f43667af2429ad6bc89df680e3"
     },
     "gone.test/goginput.Child": {
-      "version": 2,
-      "hash": "2:c2049434d1813420737a44f75fc2d043"
+      "version": 3,
+      "hash": "2:320fb13a879d82ccbb874f0455247d9b"
     },
     "gone.test/goginput.ChildInput": {
       "version": 2,
       "hash": "2:706b8cb62b0d2e68b12599287208c47d"
+    },
+    "gone.test/goginput.ChildOwner": {
+      "version": 1,
+      "hash": "2:3fc0f019943b0d7a38d131fac337a263"
     },
     "gone.test/goginput.Hub": {
       "version": 2,

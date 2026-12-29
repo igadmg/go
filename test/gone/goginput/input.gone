@@ -214,6 +214,13 @@ type ChildInput struct {
 
 type Child entity {
 	Input *ChildInput
+	Owner *ChildOwner
+}
+
+// ChildOwner is the way back to the panel. The cascade does not take it: it
+// would go from the panel to its children and back without end (D129).
+type ChildOwner struct {
+	Panel ecs.Ref[Panel] `ecs:"a, reference"`
 }
 
 /*

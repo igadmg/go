@@ -125,6 +125,31 @@ func TestInputCascadeSkipsMissingChild(t *testing.T) {
 	panel.EnableInputScheme()
 }
 
+// The cascade goes from a panel to its child and not back over the child's
+// reference to the panel: that was an endless recursion.
+func TestInputCascadeSkipsReference(t *testing.T) {
+	testWorld = ecs.RegisterWorld("gone.test/goginput")
+	panel := PanelStorageInOrCreate(testWorld).Make()
+	child := ChildStorageInOrCreate(testWorld).Make()
+	child.Owner.Panel = panel.Ref()
+
+	child.SelectInputScheme("desktop")
+	if s := panel.Input.Scheme(); s != nil {
+		t.Errorf("the child selected the scheme %T of the panel it refers to", s)
+	}
+
+	panel.Children.Owned = append(panel.Children.Owned, child.Ref())
+	panel.SelectInputScheme("desktop")
+	panel.DisableInputScheme()
+	if child.Input.Scheme().(*ChildInputScheme_Desktop).D.IsValid() {
+		t.Error("DisableInputScheme did not reach the child")
+	}
+	panel.EnableInputScheme()
+	if !child.Input.Scheme().(*ChildInputScheme_Desktop).D.IsValid() {
+		t.Error("EnableInputScheme did not reach the child")
+	}
+}
+
 // A hook value with only some of the input methods gets only those.
 func TestAdditionalInputEntitesController(t *testing.T) {
 	testWorld = ecs.RegisterWorld("gone.test/goginput")

@@ -1319,6 +1319,12 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 			continue
 		}
 		for i := 0; i < st.NumFields(); i++ {
+			// What a reference field holds, alone or in a list, belongs to
+			// another entity, which switches its input. A child's reference to
+			// its parent would also make the cascade endless (D129).
+			if isReferenceTag(st.Tag(i)) {
+				continue
+			}
 			sf := st.Field(i)
 			elem, list := sf.Type(), false
 			switch t := elem.Underlying().(type) {
@@ -1326,11 +1332,6 @@ func writeInputCascade(g *inputGen, b *strings.Builder, e *entity, method string
 				elem, list = t.Elem(), true
 			case *types.Array:
 				elem, list = t.Elem(), true
-			}
-			// The children of a reference list belong to another entity,
-			// which switches their input.
-			if list && codegen.EcsTagHas(st.Tag(i), "reference") {
-				continue
 			}
 			target, ref := refTarget(elem)
 			if target == nil {

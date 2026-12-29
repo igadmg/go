@@ -265,14 +265,17 @@ func TestInputAccepted(t *testing.T) {
 	}
 }
 
-// The cascade goes into the lists of children too, but not into a list of
-// references: their input is switched by the entity that owns them.
+// The cascade goes into the lists of children too, but not into references,
+// alone or in a list: their input is switched by the entity that owns them.
 func TestInputCascadeLists(t *testing.T) {
 	src := screenSrc(handler("InputA", "", "{ a: { default: { KeyInputEntity: { key: [ rl.A ] } } } }")) + `
 type Lists struct {
 	Refs     []ecs.Ref[Screen] ` + "`ecs:\"a\"`" + `
 	Pointers [2]*Screen
 	Foreign  []ecs.Ref[Screen] ` + "`ecs:\"a, reference\"`" + `
+	Child    ecs.Ref[Screen]
+	Owner    ecs.Ref[Screen] ` + "`ecs:\"a, reference\"`" + `
+	Shared   *Screen ` + "`ecs:\"reference\"`" + `
 	Other    []int
 }
 ` + ecsEntity("Panel", "\tInput *ScreenInput\n\tLists *Lists") + strings.Replace(handler("InputB", "", "{ b: { default: { KeyInputEntity: { key: [ rl.B ] } } } }"), "(s Screen)", "(s Panel)", 1)
@@ -284,12 +287,15 @@ type Lists struct {
 		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().SelectInputScheme(name)\n",
 		"for _, c := range s.Lists.Refs {\n\t\tif c.IsValid() {\n\t\t\tc.Get().DisableInputScheme()\n",
 		"for _, c := range s.Lists.Pointers {\n\t\tif c != nil {\n\t\t\tc.EnableInputScheme()\n",
+		"if c := s.Lists.Child; c.IsValid() {\n\t\tc.Get().SelectInputScheme(name)\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "s.Lists.Foreign") {
-		t.Errorf("the cascade goes into a list of references:\n%s", out)
+	for _, ref := range []string{"Foreign", "Owner", "Shared"} {
+		if strings.Contains(out, "s.Lists."+ref) {
+			t.Errorf("the cascade goes into the reference %s:\n%s", ref, out)
+		}
 	}
 }
