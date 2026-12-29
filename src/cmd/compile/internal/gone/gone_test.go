@@ -777,7 +777,7 @@ func TestWriteMaterialized(t *testing.T) {
 	}
 
 	dir := gonetest.TempDir(t)
-	if err := WriteMaterialized(files, nil, dir, "example.com/p"); err != nil {
+	if err := WriteMaterialized(files, nil, dir, "example.com/p", false); err != nil {
 		t.Fatalf("WriteMaterialized: %v", err)
 	}
 
@@ -847,7 +847,7 @@ func (v *V) Name() int { return v._name }
 	}
 	view.DeclList = append(view.DeclList, gen...)
 	dir := gonetest.TempDir(t)
-	if err := WriteMaterialized(files, gen, dir, "example.com/p"); err != nil {
+	if err := WriteMaterialized(files, gen, dir, "example.com/p", false); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "example.com_p", "v.go"))
@@ -910,7 +910,7 @@ func TestWriteMaterializedGeneratedPart(t *testing.T) {
 	view.DeclList = append(view.DeclList, genV...)
 
 	dir := gonetest.TempDir(t)
-	if err := WriteMaterialized([]*syntax.File{plain, view}, append(genL, genV...), dir, "example.com/p"); err != nil {
+	if err := WriteMaterialized([]*syntax.File{plain, view}, append(genL, genV...), dir, "example.com/p", false); err != nil {
 		t.Fatalf("WriteMaterialized: %v", err)
 	}
 	pkgDir := filepath.Join(dir, "example.com_p")
@@ -993,7 +993,7 @@ const Single = 3
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := materializedFile(f, nil)
+	out, err := materializedFile(f, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1030,7 +1030,7 @@ func TestWriteMaterializedGeneratedLine(t *testing.T) {
 	d.SetPos(entity.Pos())
 	f.DeclList = append(f.DeclList, d)
 
-	out, err := materializedFile(f, nil)
+	out, err := materializedFile(f, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1066,7 +1066,7 @@ func TestWriteMaterializedFieldLine(t *testing.T) {
 	}
 	f.DeclList = append(f.DeclList, decls...)
 
-	got, err := materializedFile(f, map[syntax.Decl]bool{decls[0]: true})
+	got, err := materializedFile(f, map[syntax.Decl]bool{decls[0]: true}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

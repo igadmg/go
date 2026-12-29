@@ -140,7 +140,7 @@ func goneProcess(m *posMap, noders []*noder) {
 		}
 		// plan.PkgPath is "main" for a main package (DF14); the driver
 		// keys materialized packages by their real import path.
-		if err := gone.WriteMaterialized(plan.Files, plan.Generated(), dir, materializePkgPath()); err != nil {
+		if err := gone.WriteMaterialized(plan.Files, plan.Generated(), dir, materializePkgPath(), base.Flag.GoneMarks); err != nil {
 			sink.Errorf(syntax.Pos{}, "materializing GONE package: %v", err)
 		} else {
 			materializeDone()

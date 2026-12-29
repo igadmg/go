@@ -1423,6 +1423,13 @@ func (d *driver) test(args []string) error {
 	return err
 }
 
+// vet runs go vet, which checks the test files too, so what only they import
+// is generated as for go test (D147).
+func (d *driver) vet(args []string) error {
+	d.testDeps = true
+	return d.generateAndRun("vet", args, buildArgs)
+}
+
 // generateAndRun generates the packages of args, then runs go verb args with
 // the query overlay. mode says how args of verb are read.
 func (d *driver) generateAndRun(verb string, args []string, mode argMode) error {

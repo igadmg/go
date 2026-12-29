@@ -1342,10 +1342,6 @@ func (b *Builder) vet(ctx context.Context, a *Action) error {
 		return nil
 	}
 
-	if goneSkipVet(a.Package) { // GONE-HOOK: gone files
-		return nil
-	}
-
 	vcfg := a.Deps[0].vetCfg
 	if vcfg == nil {
 		// Vet config should only be missing if the build failed.
@@ -1353,6 +1349,10 @@ func (b *Builder) vet(ctx context.Context, a *Action) error {
 	}
 
 	sh := b.Shell(a)
+
+	if goneSkipFix(a) { // GONE-HOOK: gone files
+		return nil
+	}
 
 	// We use "vet" terminology even when building action graphs for go fix.
 	vcfg.VetxOnly = a.VetxOnly
@@ -1482,6 +1482,10 @@ func (b *Builder) vet(ctx context.Context, a *Action) error {
 		return nil
 	}
 cachemiss:
+
+	if err := b.goneVetFiles(a, vcfg); err != nil { // GONE-HOOK: gone files
+		return err
+	}
 
 	js, err := json.MarshalIndent(vcfg, "", "\t")
 	if err != nil {

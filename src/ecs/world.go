@@ -58,9 +58,11 @@ func MakeWorld() World {
 // MakeWorldIn returns a World whose Tasks use the entities and events of the
 // world id: EcsWorldId of a declared world.
 func MakeWorldIn(id WorldT) World {
-	w := MakeWorld()
-	w.id, w.hasId = id, true
-	return w
+	return World{
+		systemTasks: map[SystemI]TaskId{},
+		id:          id,
+		hasId:       true,
+	}
 }
 
 // Dispose ends the processes, releases the systems, the last one added first,

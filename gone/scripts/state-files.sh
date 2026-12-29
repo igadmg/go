@@ -107,7 +107,7 @@ done
 grep -q '"gone.test/state/foo.Thing"' "$schema" || fail "the manifest does not list foo.Thing"
 
 # DF2: go test leaves the manifests as go build wrote them.
-"$gobin" test -count=1 -vet=off ./... >/dev/null
+"$gobin" test -count=1 ./... >/dev/null
 for f in 0.gone_schema.json 0.gone_meta.json; do
 	cmp -s "foo/$f" "$work/$f.v1" || {
 		diff "$work/$f.v1" "foo/$f" >&2 || true
@@ -118,7 +118,7 @@ done
 # A changed component bumps Pos and Thing to version 2 in go test too.
 sed 's/type Pos struct{ X, Y int }/type Pos struct{ X, Y, Z int }/' foo/foo.gone >foo/foo.gone.new
 mv foo/foo.gone.new foo/foo.gone
-"$gobin" test -count=1 -vet=off ./... >/dev/null
+"$gobin" test -count=1 ./... >/dev/null
 grep -q '"version": 2' "$schema" || fail "go test did not bump the versions after a component change"
 
 # -overlay hands the compiler a copy of foo.gone from another directory; the

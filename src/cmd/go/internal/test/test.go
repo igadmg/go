@@ -1357,7 +1357,7 @@ func builderTest(ld *modload.Loader, b *work.Builder, ctx context.Context, pkgOp
 		}
 	}
 
-	if len(ptest.GoFiles)+len(ptest.CgoFiles) > 0 {
+	if len(ptest.GoFiles)+len(ptest.CgoFiles)+len(ptest.GoneFiles) > 0 { // GONE-HOOK: gone files
 		addTestVet(ld, b, ptest, vetRunAction, installAction)
 	}
 	if pxtest != nil {

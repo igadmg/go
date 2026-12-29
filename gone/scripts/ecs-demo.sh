@@ -66,7 +66,7 @@ fi
 # Storage save/load round-trip, including refs.
 (
 	cd "$mod"
-	"$gobin" test -vet=off -run '^TestWorldSaveLoad$' . >/dev/null
+	"$gobin" test -run '^TestWorldSaveLoad$' . >/dev/null
 )
 
 echo "ecs-demo.sh: ok"

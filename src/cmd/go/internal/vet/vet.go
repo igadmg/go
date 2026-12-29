@@ -282,11 +282,11 @@ func run(ctx context.Context, cmd *base.Command, args []string) {
 			base.Errorf("%v", perr.Error)
 			continue
 		}
-		if len(ptest.GoFiles) == 0 && len(ptest.CgoFiles) == 0 && pxtest == nil {
+		if len(ptest.GoFiles) == 0 && len(ptest.CgoFiles) == 0 && len(ptest.GoneFiles) == 0 && pxtest == nil { // GONE-HOOK: gone files
 			base.Errorf("go: can't %s %s: no Go files in %s", cmd.Name(), p.ImportPath, p.Dir)
 			continue
 		}
-		if len(ptest.GoFiles) > 0 || len(ptest.CgoFiles) > 0 {
+		if len(ptest.GoFiles) > 0 || len(ptest.CgoFiles) > 0 || len(ptest.GoneFiles) > 0 { // GONE-HOOK: gone files
 			// The test package includes all the files of primary package.
 			addVetAction(ptest)
 		}

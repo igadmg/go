@@ -5,16 +5,22 @@
 package work
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"cmd/go/internal/base"
 	"cmd/go/internal/cache"
 	"cmd/go/internal/cfg"
+	"cmd/go/internal/gover"
 	"cmd/go/internal/load"
 	"cmd/go/internal/str"
 	"cmd/internal/buildid"
@@ -156,11 +162,89 @@ func goneInVendor(dir string) bool {
 	return false
 }
 
-// goneSkipVet reports whether vet must skip p: vet type-checks the package
-// from source with go/types, which does not read .gone files, so a package
-// with GONE source would only produce spurious "undefined" errors. The
-// package itself is still compiled; packages that import it are vetted
-// against its export data as usual.
-func goneSkipVet(p *load.Package) bool {
-	return p != nil && len(p.GoneFiles) > 0
+// goneSkipFix reports whether the vet action a is to do nothing: its package
+// has .gone files and fixes are asked for (go fix, go vet -fix). They would be
+// edits of the Go files of goneVetFiles, not of the source.
+func goneSkipFix(a *Action) bool {
+	p := a.Package
+	if len(p.GoneFiles) == 0 || cfg.CmdName != "fix" && !slices.Contains(VetFlags, "-fix") {
+		return false
+	}
+	if !a.VetxOnly {
+		fmt.Fprintf(os.Stderr, "go: no fixes for %s: it has .gone files\n", p.ImportPath)
+	}
+	return true
+}
+
+// goneVetFiles adds to the files of vcfg, the vet config of a, what the .gone
+// files of the package are for go/types, which reads plain Go only (D147).
+//
+// The compiler writes them (-gone-materialize), with the declarations it
+// generates and the positions of the source. That is quick: it stops before
+// the type check. A .go file that the compiler generates declarations for is
+// replaced as well; the others, with their comments, stay what vet reads.
+func (b *Builder) goneVetFiles(a *Action, vcfg *vetConfig) error {
+	p := a.Package
+	if len(p.GoneFiles) == 0 {
+		return nil
+	}
+	sh := b.Shell(a)
+
+	var icfg bytes.Buffer
+	icfg.WriteString("# import config\n")
+	for _, raw := range slices.Sorted(maps.Keys(vcfg.ImportMap)) {
+		if final := vcfg.ImportMap[raw]; final != raw {
+			fmt.Fprintf(&icfg, "importmap %s=%s\n", raw, final)
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(vcfg.PackageFile)) {
+		fmt.Fprintf(&icfg, "packagefile %s=%s\n", path, vcfg.PackageFile[path])
+	}
+	importcfg := a.Objdir + "vet.importcfg"
+	if err := sh.writeFile(importcfg, icfg.Bytes()); err != nil {
+		return err
+	}
+
+	files := slices.Concat(vcfg.GoFiles, actualFiles(mkAbsFiles(p.Dir, p.GoneFiles)))
+	const view = "view" // names the directory, whatever package this is
+	dir := a.Objdir + "vet.gone"
+	args := []any{
+		cfg.BuildToolexec, base.Tool("compile"), "-o", a.Objdir + "vet.gone.a",
+		"-p", pkgPath(a), "-lang=go" + gover.Lang(strings.TrimPrefix(vcfg.GoVersion, "go")),
+		"-importcfg", importcfg,
+		"-gone-materialize", dir, "-gone-pkgpath", view, "-gone-marks",
+	}
+	if p.Standard {
+		args = append(args, "-std")
+	}
+	args = append(args, goneCompileArgs(p)...)
+	out, err := sh.runOut(base.Cwd(), cfgChangedEnv, append(args, files)...)
+	if err := sh.reportCmd("", "", out, err); err != nil {
+		return err
+	}
+	if cfg.BuildN {
+		return nil
+	}
+
+	dir = filepath.Join(dir, objabi.GonePathName(view))
+	data, err := os.ReadFile(filepath.Join(dir, "materialize.json"))
+	if err != nil {
+		return err
+	}
+	var m struct { // cmd/compile/internal/gone.MaterializedManifest
+		Files []struct{ Output, Generated string }
+	}
+	if err := json.Unmarshal(data, &m); err != nil {
+		return fmt.Errorf("materialize.json of %s: %v", p.ImportPath, err)
+	}
+	if len(m.Files) != len(files) {
+		return fmt.Errorf("materialize.json of %s has %d files, not %d", p.ImportPath, len(m.Files), len(files))
+	}
+	for i, f := range m.Files {
+		if i >= len(vcfg.GoFiles) || f.Generated != "" {
+			files[i] = filepath.Join(dir, f.Output)
+		}
+	}
+	vcfg.GoFiles = files
+	return nil
 }

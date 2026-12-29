@@ -191,7 +191,11 @@ const materializedGenDir = "_gen"
 // generated are the declarations the generators added (Plan.Generated):
 // they are written as generated code whatever their position (see
 // materializedFile).
-func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPath string) error {
+//
+// marks asks for the view that vet reads: with exact positions inside the
+// user's declarations too (markPositions), and with the struct tags on one
+// line (joinTagLines, which changes files).
+func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPath string, marks bool) error {
 	pkgDir := filepath.Join(dir, objabi.GonePathName(pkgPath))
 	if err := os.MkdirAll(pkgDir, 0o777); err != nil {
 		return err
@@ -200,6 +204,9 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 	gen := make(map[syntax.Decl]bool, len(generated))
 	for _, d := range generated {
 		gen[d] = true
+	}
+	if marks {
+		joinTagLines(files)
 	}
 	names := dumpFileNames(files)
 	embedded := embeddedInGo(files, gen)
@@ -218,7 +225,7 @@ func WriteMaterialized(files []*syntax.File, generated []syntax.Decl, dir, pkgPa
 		if strings.HasSuffix(materializedSourceName(f, i), GoneFileExt) {
 			f = stubEmbedded(f, gen, embedded)
 		}
-		src, err := materializedFile(f, gen)
+		src, err := materializedFile(f, gen, marks)
 		if err != nil {
 			return err
 		}
@@ -288,6 +295,21 @@ func (w *goWriter) decl(d syntax.Decl) {
 	w.WriteByte('\n')
 }
 
+// markedDecl writes d, which the last //line directive puts at line of file,
+// with the position of what stands elsewhere in the source.
+func (w *goWriter) markedDecl(d syntax.Decl, file string, line int) {
+	var b strings.Builder
+	if _, err := syntax.Fprint(&b, d, 0); err != nil && w.err == nil {
+		w.err = err
+	}
+	kw, g := materializedGroup(d)
+	if g == nil {
+		kw = ""
+	}
+	w.WriteString(markPositions(b.String(), d, kw, file, line))
+	w.WriteByte('\n')
+}
+
 func (w *goWriter) importDecl(d *syntax.ImportDecl) {
 	if d.LocalPkgName != nil {
 		fmt.Fprintf(w, "import %s %s\n", d.LocalPkgName.Value, d.Path.Value)
@@ -311,7 +333,7 @@ func (w *goWriter) finish() (string, error) {
 // gen marks the declarations a generator added. Besides them, a declaration
 // at the position of one written before it is taken for generated code (the
 // declarations of lowering share the position of their entity).
-func materializedFile(f *syntax.File, gen map[syntax.Decl]bool) (string, error) {
+func materializedFile(f *syntax.File, gen map[syntax.Decl]bool, marks bool) (string, error) {
 	var w goWriter
 	if f.PkgName != nil {
 		fmt.Fprintf(&w, "package %s\n\n", f.PkgName.Value)
@@ -376,7 +398,11 @@ func materializedFile(f *syntax.File, gen map[syntax.Decl]bool) (string, error) 
 			fmt.Fprintf(&w, "//line %s:%d\n", goneFile, goneLine)
 		}
 		if imp, ok := d.(*syntax.ImportDecl); !ok {
-			w.decl(d)
+			if marks && !generated && goneFile != "" && goneCol == 0 {
+				w.markedDecl(d, goneFile, goneLine)
+			} else {
+				w.decl(d)
+			}
 		} else if imp.Path != nil {
 			w.importDecl(imp)
 		}

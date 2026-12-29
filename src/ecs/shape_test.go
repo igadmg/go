@@ -115,9 +115,9 @@ func TestSavedShapes(t *testing.T) {
 	for id := range s.EntityIds() {
 		ids = append(ids, id)
 	}
-	restored := func(blocks []int) (BaseStorage, error) {
+	restored := func(blocks []int) (*BaseStorage, error) {
 		s := MakeBaseStorageWorld(3, 1)
-		return s, s.restoreIDs(ids, blocks)
+		return &s, s.restoreIDs(ids, blocks)
 	}
 	r, err := restored(saved)
 	if err != nil {

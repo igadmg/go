@@ -21,7 +21,9 @@ import (
 //     AddModCommonFlags;
 //   - cmd/go/internal/run/run.go: -exec;
 //   - cmd/go/internal/test/testflag.go: the test flags (also accepted with
-//     the "test." prefix).
+//     the "test." prefix);
+//   - cmd/go/internal/vet: -vettool, and the flags of go tool vet -flags. Its
+//     -c takes a value, but that of go test does not: -c=N works for both.
 //
 // Every other flag is a boolean (-a, -n, -x, -v, -race, -msan, -asan,
 // -buildvcs, -cover, -json, -c, -short, ...): -buildvcs=false works through
@@ -37,6 +39,10 @@ var buildFlagsWithValue = map[string]bool{
 	"-debug-actiongraph": true, "-debug-runtime-trace": true, "-debug-trace": true,
 	// go run, go test
 	"-exec": true,
+	// go vet
+	"-vettool": true, "-printf.funcs": true, "-unusedresult.funcs": true,
+	"-unusedresult.stringmethods": true, "-printfuncs": true,
+	"-unusedfuncs": true, "-unusedstringmethods": true,
 	// test flags
 	"-vet": true, "-bench": true, "-benchtime": true, "-blockprofile": true,
 	"-blockprofilerate": true, "-count": true, "-coverprofile": true,

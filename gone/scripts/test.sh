@@ -29,6 +29,7 @@ set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
 gobin="$root/bin/go"
+gonebin="$root/bin/gone" # tests everything outside GOROOT/src
 self="$root/gone/scripts/test.sh"
 
 # The longest jobs come first, so that none of them is left to run alone.
@@ -87,9 +88,9 @@ job_api() {
 
 # The std packages added by GONE.
 job_std() {
-	# ecs uses GONE syntax (ecs.Id is a bits type), which go vet cannot parse.
-	"$gobin" test -count=1 -vet=off ecs/...
-	"$gobin" test -count=1 -vet=off -tags ecscheck ecs
+	"$gobin" test -count=1 ecs/...
+	"$gobin" test -count=1 -tags ecscheck ecs
+	"$gobin" vet ecs/... lazy xiter/... goex/... gamemath/... constraints
 	"$gobin" test -count=1 lazy xiter/... goex/... gamemath/... constraints
 }
 
@@ -145,7 +146,7 @@ EOT
 # The external generators: unit tests, then the generated code of three
 # modules.
 job_ext() {
-	modtest gone/ext "$gobin"
+	modtest gone/ext "$gonebin"
 }
 
 job_extdemo() {
@@ -153,25 +154,21 @@ job_extdemo() {
 }
 
 job_gogtest() {
-	modtest test/gone/gogtest "$root/bin/gone$goexe"
-	(cd "$root/test/gone/gogtest" && "$root/bin/gone$goexe" clean)
+	modtest test/gone/gogtest "$gonebin"
+	(cd "$root/test/gone/gogtest" && "$gonebin" clean)
 }
 
 job_goginput() {
-	modtest test/gone/goginput "$root/bin/gone$goexe"
-	(cd "$root/test/gone/goginput" && "$root/bin/gone$goexe" clean)
+	modtest test/gone/goginput "$gonebin"
+	(cd "$root/test/gone/goginput" && "$gonebin" clean)
 }
 
 # Golden files and behaviour of test/gone/testdata/mod. One job: both build
 # that module, and a build may write its state files.
 job_lang() {
 	"$root/gone/scripts/golden.sh" check
-	# A module outside GOROOT/src: module mode, .gone files, no vet
-	# (vet cannot parse GONE declarations).
-	(
-		cd "$root/test/gone/testdata/mod"
-		GO111MODULE=on "$gobin" test -count=1 -vet=off ./...
-	)
+	modtest test/gone/testdata/mod "$gonebin"
+	(cd "$root/test/gone/testdata/mod" && "$gonebin" clean)
 }
 
 job_state_files() {
