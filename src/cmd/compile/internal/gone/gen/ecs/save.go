@@ -113,6 +113,8 @@ func renderWorldSave(spec *gone.Spec, fields []worldSaveField, alias string) str
 	for _, f := range events {
 		fmt.Fprintf(&b, "\tw.%s.Reset()\n", f.field)
 	}
+	// Those of <Item>StorageInOrCreate, which the world does not declare.
+	fmt.Fprintf(&b, "\t%s.DestroyStorages(_%sId)\n", alias, name)
 	b.WriteString("}\n\n")
 
 	fmt.Fprintf(&b, "func (w *%s) EcsWorldId() %s.WorldT {\n\treturn _%sId\n}\n\n", name, alias, name)

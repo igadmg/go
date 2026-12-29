@@ -104,8 +104,10 @@ func storeStorage(world WorldT, typ TypeT, v any) {
 }
 
 // StorageFor returns the storage for (world, type): the registered instance,
-// a deadStorage tombstone if its world was destroyed, or nil. It is small
-// enough to inline into the generated EcsLoad.
+// a deadStorage tombstone if its world was destroyed, or nil. A new world of that
+// name still has the tombstones of the storages it does not declare, so assert
+// what the storage is to do, not just that there is one. It is small enough to
+// inline into the generated EcsLoad.
 func StorageFor(world WorldT, typ TypeT) any {
 	if uint(world) >= MaxWorlds {
 		return nil
@@ -115,6 +117,33 @@ func StorageFor(world WorldT, typ TypeT) any {
 		return nil
 	}
 	return (*p)[typ]
+}
+
+// DestroyStorages resets and unregisters the storages that are still registered
+// for world: those that <Item>StorageInOrCreate or SetWorld bound to it, which it
+// does not declare. The generated Destroy calls it after its own ones. They
+// would outlive the world otherwise, and the next one of its name would start
+// with their entities (D146).
+func DestroyStorages(world WorldT) {
+	if uint(world) >= MaxWorlds {
+		return
+	}
+	p := storageTables[world].Load()
+	if p == nil {
+		return
+	}
+	for typ, v := range *p {
+		if v == nil {
+			continue
+		}
+		if _, dead := v.(deadStorage); dead {
+			continue
+		}
+		if s, ok := v.(interface{ Reset() }); ok {
+			s.Reset()
+		}
+		UnregisterStorage(world, TypeT(typ), v)
+	}
 }
 
 // forEachStorage calls f for every registered entry, tombstones included.

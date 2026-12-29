@@ -1982,3 +1982,88 @@ ant.Heal     (ant.AntQuery finds bee.Bee, but the query phase left the rows out)
 `,
 	}, "./game")
 }
+
+// D146: Destroy takes away the storages that the world does not declare too.
+func TestDestroyUndeclaredStorages(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"p/p.gone": `package p
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Unit entity { Pos *Pos }
+
+type Extra entity { Pos *Pos }
+
+type W world { Unit }
+
+type Other world { Unit }
+
+type PosQuery query { Pos *Pos }
+
+func count(w ecs.WorldT) (n int) {
+	for range ecs.QuerySeq[PosQuery](w) {
+		n++
+	}
+	return n
+}
+`,
+		"p/p_test.go": `package p
+
+import (
+	"testing"
+
+	"ecs"
+)
+
+func Test(t *testing.T) {
+	ecs.RunQueryRegistrations()
+	other := NewOther()
+	defer other.Destroy()
+	kept := ExtraStorageInOrCreate(other.EcsWorldId()).Make().Ref()
+
+	w := NewW()
+	id := w.EcsWorldId()
+	w.Unit.Make()
+	old := ExtraStorageInOrCreate(id)
+	ref := old.Make().Ref()
+	block := old.Make(3).Ref()
+	if n := count(id); n != 5 {
+		t.Fatalf("%d rows, want 5", n)
+	}
+	w.Destroy()
+	if ref.IsValid() || block.IsValid() || old.EntitiesCount() != 0 {
+		t.Errorf("after Destroy: ref %v, block %v, %d entities", ref.IsValid(), block.IsValid(), old.EntitiesCount())
+	}
+	if ExtraStorageIn(id) != nil {
+		t.Error("the storage is still that of the world")
+	}
+
+	w = NewW()
+	if n := count(id); n != 0 {
+		t.Errorf("a new world has %d rows", n)
+	}
+	// The new storage goes on with the ids of the old one, as that of a declared
+	// entity does (D49): a ref into the old world stays stale.
+	fresh := ExtraStorageInOrCreate(id)
+	if fresh == old {
+		t.Error("the old storage again")
+	}
+	for range 4 {
+		fresh.Make()
+	}
+	if ref.IsValid() || block.IsValid() {
+		t.Error("a ref into the destroyed world finds an entity of the new one")
+	}
+	w.Destroy()
+	w.Destroy() // nothing to do
+
+	if !kept.IsValid() || count(other.EcsWorldId()) != 1 {
+		t.Error("Destroy touched another world")
+	}
+}
+`,
+	}, "./p")
+}

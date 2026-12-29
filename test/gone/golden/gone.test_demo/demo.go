@@ -6986,6 +6986,7 @@ func (_gone_ecs_w *DemoWorld) Destroy() {
 	ecs.UnregisterStorage(_DemoWorldId, _gone_ecs_w.DemoEntity.TypeId(), &_gone_ecs_w.DemoEntity)
 	_gone_ecs_w.Watcher.Reset()
 	ecs.UnregisterStorage(_DemoWorldId, _gone_ecs_w.Watcher.TypeId(), &_gone_ecs_w.Watcher)
+	ecs.DestroyStorages(_DemoWorldId)
 }
 
 func (_gone_ecs_w *DemoWorld) EcsWorldId() ecs.WorldT {
@@ -7078,6 +7079,7 @@ func (_gone_ecs_w *LinkWorld) Destroy() {
 	ecs.UnregisterStorage(_LinkWorldId, _gone_ecs_w.Linker.TypeId(), &_gone_ecs_w.Linker)
 	_gone_ecs_w.Squaddie.Reset()
 	ecs.UnregisterStorage(_LinkWorldId, _gone_ecs_w.Squaddie.TypeId(), &_gone_ecs_w.Squaddie)
+	ecs.DestroyStorages(_LinkWorldId)
 }
 
 func (_gone_ecs_w *LinkWorld) EcsWorldId() ecs.WorldT {
@@ -7170,6 +7172,7 @@ func (_gone_ecs_w *MultiWorld) Destroy() {
 	ecs.UnregisterStorage(_MultiWorldId, _gone_ecs_w.Alpha.TypeId(), &_gone_ecs_w.Alpha)
 	_gone_ecs_w.Beta.Reset()
 	ecs.UnregisterStorage(_MultiWorldId, _gone_ecs_w.Beta.TypeId(), &_gone_ecs_w.Beta)
+	ecs.DestroyStorages(_MultiWorldId)
 }
 
 func (_gone_ecs_w *MultiWorld) EcsWorldId() ecs.WorldT {
@@ -7259,6 +7262,7 @@ func (_gone_ecs_w *OverlayWorld) Destroy() {
 	}
 	_gone_ecs_w.Overlay.Reset()
 	ecs.UnregisterStorage(_OverlayWorldId, _gone_ecs_w.Overlay.TypeId(), &_gone_ecs_w.Overlay)
+	ecs.DestroyStorages(_OverlayWorldId)
 }
 
 func (_gone_ecs_w *OverlayWorld) EcsWorldId() ecs.WorldT {
@@ -7340,6 +7344,7 @@ func (_gone_ecs_w *ScreenWorld) Destroy() {
 	ecs.UnregisterStorage(_ScreenWorldId, _gone_ecs_w.SubScreen.TypeId(), &_gone_ecs_w.SubScreen)
 	_gone_ecs_w.DeepScreen.Reset()
 	ecs.UnregisterStorage(_ScreenWorldId, _gone_ecs_w.DeepScreen.TypeId(), &_gone_ecs_w.DeepScreen)
+	ecs.DestroyStorages(_ScreenWorldId)
 }
 
 func (_gone_ecs_w *ScreenWorld) EcsWorldId() ecs.WorldT {
@@ -7446,6 +7451,7 @@ func (_gone_ecs_w *WidgetsWorld) Destroy() {
 	ecs.UnregisterStorage(_WidgetsWorldId, _gone_ecs_w.Button.TypeId(), &_gone_ecs_w.Button)
 	_gone_ecs_w.Knob.Reset()
 	ecs.UnregisterStorage(_WidgetsWorldId, _gone_ecs_w.Knob.TypeId(), &_gone_ecs_w.Knob)
+	ecs.DestroyStorages(_WidgetsWorldId)
 }
 
 func (_gone_ecs_w *WidgetsWorld) EcsWorldId() ecs.WorldT {
