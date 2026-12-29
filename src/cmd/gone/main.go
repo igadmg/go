@@ -22,6 +22,7 @@
 //	gone test [go test arguments]
 //	gone run [go run arguments]
 //	gone vet [go vet arguments]
+//	gone fmt [packages or files]
 //	gone clean
 //	gone list
 //	gone overlay [packages]
@@ -83,6 +84,8 @@ func main() {
 		err = d.run(args)
 	case "vet":
 		err = d.vet(args)
+	case "fmt":
+		err = d.fmt(args)
 	case "clean":
 		err = d.clean()
 	case "list":
@@ -109,6 +112,8 @@ func usage() {
   gone test   [arguments]    generate the named packages and run go test
   gone run    [arguments]    generate the named package and run go run
   gone vet    [arguments]    generate the named packages and run go vet
+  gone fmt    [packages]     format the .gone and .go files of the packages, or
+                             the named files, and print which ones changed
   gone clean                 remove the GONE cache, the generated files and .gone
   gone list                  show the active generators and packages
   gone overlay [packages]    write the editor overlay (GONE_OVERLAY) and exit

@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-// Command gonefmt formats Go source with the compiler's syntax printer. It
-// does not format GONE source yet.
+// Command gonefmt formats Go source with the compiler's syntax printer. It is
+// a check of that printer; to format .gone files, use gone fmt (D149).
 //
 // It is built from the compiler's own syntax package on purpose: it must
 // understand exactly the same grammar as the compiler. The command lives under
@@ -91,7 +91,7 @@ func formatFile(name string) error {
 		return firstErr
 	}
 	if hasGoneDecl(f) {
-		return fmt.Errorf("%s: formatting GONE files is not supported yet: the syntax printer does not preserve comments or //go:build directives", name)
+		return fmt.Errorf("%s: gonefmt does not format GONE declarations; use gone fmt", name)
 	}
 
 	var buf strings.Builder

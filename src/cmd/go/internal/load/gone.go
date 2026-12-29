@@ -6,6 +6,7 @@ package load
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"cmd/go/internal/base"
@@ -32,4 +33,16 @@ func goneCheckPatterns(patterns []string) {
 		}
 		base.Fatalf("go: %s: a .gone file cannot be named on the command line; name its package (%s)", p, dir)
 	}
+}
+
+// allGoneFiles returns the .gone files of p with those that the build
+// constraints exclude, which go/build has among the other ignored files.
+func (p *Package) allGoneFiles() []string {
+	files := slices.Clone(p.GoneFiles)
+	for _, name := range p.IgnoredOtherFiles {
+		if strings.HasSuffix(name, ".gone") {
+			files = append(files, name)
+		}
+	}
+	return files
 }

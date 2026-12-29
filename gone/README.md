@@ -66,8 +66,8 @@ gone/scripts/ext-demo.sh           # внешние генераторы gog/net
 | `src/cmd/compile/internal/gone/gen/` | встроенные генераторы: `bits`, `ecs`, `enum`, `lazy`, `operator` |
 | `src/cmd/compile/internal/syntax/gone*.go` | разбор и печать GONE-деклараций, директивы `//gone:` |
 | `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
-| `src/cmd/compile/gonefmt/` | форматирует обычный Go; файлы с GONE-декларациями и `-w`/`-o` для файлов с комментариями отклоняет |
-| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `clean`, `list`, `overlay` |
+| `src/cmd/compile/gonefmt/` | проверка принтера компилятора на обычном Go; `.gone` форматирует `gone fmt` |
+| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `test`, `run`, `vet`, `fmt`, `clean`, `list`, `overlay` |
 | `src/ecs/` | рантайм ECS, пакет `ecs` |
 | `tools/`, `extensions/vscode-gone/` | подмодули: gonepls и расширение VS Code |
 | `.vscode/refresh-extension.sh` | ставит расширение из дерева в профиль VS Code; нужны `node` и `npm` |
@@ -134,7 +134,7 @@ GONE-код пишется в файлах `*.gone` рядом с `*.go` тог�
 `entity`, `query`, `world`, `bits`, `void` и `none` — ключевые слова. В `.go`
 остаётся обычный Go. Язык описан в [`doc/01.language.md`](doc/01.language.md).
 Собирают и проверяют такой модуль командой `gone`: `gone build`, `gone test`,
-`gone run`, `gone vet`. Стоковые `gopls`, `go vet`, `gofmt` и `go tool cover` файлы
+`gone run`, `gone vet`, форматируют — `gone fmt`. Инструменты стокового Go файлы
 `.gone` не видят; для редактора есть gonepls
 ([`doc/15.editor.md`](doc/15.editor.md)).
 

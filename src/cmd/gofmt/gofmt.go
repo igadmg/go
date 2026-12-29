@@ -91,7 +91,7 @@ func initParserMode() {
 }
 
 func isGoFilename(name string) bool {
-	return !strings.HasPrefix(name, ".") && strings.HasSuffix(name, ".go")
+	return !strings.HasPrefix(name, ".") && (strings.HasSuffix(name, ".go") || strings.HasSuffix(name, ".gone")) // GONE-HOOK: gone files
 }
 
 // A sequencer performs concurrent tasks that may write output, but emits that
@@ -245,7 +245,8 @@ func processFile(filename string, info fs.FileInfo, in io.Reader, r *reporter) e
 	// If we are formatting stdin, we accept a program fragment in lieu of a
 	// complete source file.
 	fragmentOk := info == nil
-	file, sourceAdj, indentAdj, err := parse(fileSet, filename, src, fragmentOk)
+	goSrc, gone := goneToGo(filename, src) // GONE-HOOK: gone files
+	file, sourceAdj, indentAdj, err := parse(fileSet, filename, goSrc, fragmentOk)
 	if err != nil {
 		return err
 	}
@@ -264,8 +265,11 @@ func processFile(filename string, info fs.FileInfo, in io.Reader, r *reporter) e
 		simplify(file)
 	}
 
-	res, err := format(fileSet, file, sourceAdj, indentAdj, src, printer.Config{Mode: printerMode, Tabwidth: tabWidth})
+	res, err := format(fileSet, file, sourceAdj, indentAdj, goSrc, printer.Config{Mode: printerMode, Tabwidth: tabWidth})
 	if err != nil {
+		return err
+	}
+	if res, err = gone.goToGone(res); err != nil { // GONE-HOOK: gone files
 		return err
 	}
 
