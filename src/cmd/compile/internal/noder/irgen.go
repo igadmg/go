@@ -79,7 +79,8 @@ recheck:
 	}
 	conf.Error = func(err error) {
 		terr := err.(types2.Error)
-		if goneFollowsError(terr.Pos) { // GONE-HOOK: gone follow-on errors
+		terr.Pos = goneDebugSources.SourcePos(terr.Pos) // GONE-HOOK: gone debug source
+		if goneFollowsError(terr.Pos) {                 // GONE-HOOK: gone follow-on errors
 			return
 		}
 		msg := terr.Msg

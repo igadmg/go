@@ -148,6 +148,15 @@ func goneProcess(m *posMap, noders []*noder) {
 			materializeDone()
 		}
 	}
+	if dir := base.Flag.GoneDebugSrc; dir != "" && !goneFailed && !plan.Empty() {
+		// The last step: what is written is what types2 gets.
+		var err error
+		goneDebugSources, err = plan.WriteDebugSources(dir)
+		if err != nil {
+			sink.Errorf(syntax.Pos{}, "writing generated GONE code for the debugger: %v", err)
+		}
+		goneGenerated = plan.Generated()
+	}
 }
 
 // materializePkgPath is the directory/manifest name of a materialized
@@ -384,6 +393,10 @@ var goneSpecs []*gone.Spec
 
 // goneGenerated are the declarations the generators added to the package.
 var goneGenerated []syntax.Decl
+
+// goneDebugSources are the files the generated code is positioned in, with
+// -gone-debug-src. An error in it is still reported at the source.
+var goneDebugSources gone.DebugSources
 
 // goneFailed is whether goneProcess reported errors.
 var goneFailed bool

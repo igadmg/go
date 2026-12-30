@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"cmd/go/internal/base"
@@ -58,6 +59,14 @@ func (b *Builder) goneActionInputs(h io.Writer, p *load.Package) string {
 	io.WriteString(h, state)
 	if goneDumps(p.Internal.Gcflags) {
 		fmt.Fprintf(h, "gone dump %d\n", time.Now().UnixNano())
+	}
+	if dir, id := goneDebugDir(p); dir != "" {
+		fmt.Fprintf(h, "gone debug source %s %s\n", dir, id)
+	}
+	for _, file := range p.GoFiles {
+		if goneDebugVirtual(p, file) {
+			fmt.Fprintf(h, "gone debug file %s\n", fsys.Actual(mkAbs(p.Dir, file)))
+		}
 	}
 	return state
 }
@@ -113,6 +122,72 @@ func goneDumps(gcflags []string) bool {
 	return false
 }
 
+// goneDebugged reports whether p is compiled for a debugger: without
+// optimizations (-N), as dlv debug and dlv test do it, and with the real paths
+// of the files (no -trimpath).
+func goneDebugged(p *load.Package) bool {
+	if cfg.BuildTrimpath {
+		return false
+	}
+	debugged := false
+	for _, f := range p.Internal.Gcflags {
+		name, value, _ := strings.Cut(strings.TrimLeft(f, "-"), "=")
+		if name == "N" {
+			debugged = value != "false" && value != "0"
+		}
+	}
+	return debugged
+}
+
+// goneDebugDir returns the directory for the generated code of p, which the
+// compiler writes there for the debugger to show (-gone-debug-src, D153), and
+// the id of the directory; "" if p is not to be debugged or has no such code.
+func goneDebugDir(p *load.Package) (dir, id string) {
+	if !goneDebugged(p) || p.Standard && len(p.GoneFiles) == 0 {
+		return "", ""
+	}
+	return goneDebugRoot()
+}
+
+// goneDebugRoot is the directory gone-src in the build cache. Its id is part of
+// the action ID of what is compiled with it: when the directory is deleted, the
+// next one has another id, and the packages are compiled again and write their
+// files. It is started anew once in goneDebugAge, since the files of code that
+// is no more are never deleted one by one: a package from the build cache may
+// still name them.
+var goneDebugRoot = sync.OnceValues(func() (dir, id string) {
+	root, _, err := cache.DefaultDir()
+	if err != nil || root == "off" {
+		return "", ""
+	}
+	return goneDebugStart(filepath.Join(root, "gone-src"), time.Now())
+})
+
+const goneDebugAge = 30 * 24 * time.Hour
+
+func goneDebugStart(dir string, now time.Time) (string, string) {
+	name := filepath.Join(dir, "id")
+	if info, err := os.Stat(name); err == nil && now.Sub(info.ModTime()) > goneDebugAge {
+		os.RemoveAll(dir)
+	}
+	if id, err := os.ReadFile(name); err == nil && len(id) > 0 {
+		return dir, string(id)
+	}
+	id := fmt.Sprint(now.UnixNano())
+	if os.MkdirAll(dir, 0o777) != nil || os.WriteFile(name, []byte(id), 0o666) != nil {
+		return "", "" // a cache that cannot be written: debug without the files
+	}
+	return dir, id
+}
+
+// goneDebugVirtual reports whether the source file of p, which is in the overlay
+// only, keeps the name of the file it is read from in the debug information:
+// there is no file for a debugger to show under its name in the package. These
+// are the query files and the generator output of the gone driver (D98).
+func goneDebugVirtual(p *load.Package, file string) bool {
+	return len(p.GoneFiles) > 0 && strings.HasSuffix(file, ".go") && goneDebugged(p) && goneVirtual(p, file)
+}
+
 // goneCompileArgs returns the compiler arguments GONE adds for p: the
 // package source directory, where the ECS generator keeps its state files.
 // The compiler cannot take it from the file names: cgo and -overlay hand it
@@ -130,6 +205,9 @@ func goneCompileArgs(p *load.Package) []any {
 	args := []any{"-gone-pkgdir", p.Dir}
 	if !goneStateWritable(p) {
 		args = append(args, "-gone-state-readonly")
+	}
+	if dir, _ := goneDebugDir(p); dir != "" {
+		args = append(args, "-gone-debug-src", dir)
 	}
 	return args
 }

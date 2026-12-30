@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"cmd/go/internal/load"
 	"cmd/go/internal/modinfo"
@@ -110,6 +111,67 @@ func TestGoneDumps(t *testing.T) {
 		if got := goneDumps(tc.flags); got != tc.want {
 			t.Errorf("goneDumps(%q) = %v, want %v", tc.flags, got, tc.want)
 		}
+	}
+}
+
+// D153: generated code is written to files for a build without optimizations.
+func TestGoneDebugged(t *testing.T) {
+	for _, tc := range []struct {
+		flags []string
+		want  bool
+	}{
+		{nil, false},
+		{[]string{"-l"}, false},
+		{[]string{"-N", "-l"}, true},
+		{[]string{"--N=true"}, true},
+		{[]string{"-N", "-N=false"}, false},
+		{[]string{"-gone-debug-src=N"}, false},
+	} {
+		p := &load.Package{}
+		p.Internal.Gcflags = tc.flags
+		if got := goneDebugged(p); got != tc.want {
+			t.Errorf("goneDebugged(%q) = %v, want %v", tc.flags, got, tc.want)
+		}
+	}
+}
+
+// The directory of these files keeps its id while it is there; another one, or
+// one that was too old, has another id, so what named its files is compiled
+// again.
+func TestGoneDebugStart(t *testing.T) {
+	dir := filepath.Join(gonetest.TempDir(t), "gone-src")
+	now := time.Now()
+	start := func(now time.Time) string {
+		t.Helper()
+		got, id := goneDebugStart(dir, now)
+		if got != dir || id == "" {
+			t.Fatalf("goneDebugStart = %q, %q", got, id)
+		}
+		return id
+	}
+	first := start(now)
+	file := filepath.Join(dir, "x.gen.go")
+	if err := os.WriteFile(file, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if id := start(now.Add(time.Hour)); id != first {
+		t.Errorf("the id changed from %s to %s", first, id)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	second := start(now.Add(2 * time.Hour))
+	if second == first {
+		t.Error("a new directory has the id of the deleted one")
+	}
+	if err := os.WriteFile(file, nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if id := start(now.Add(goneDebugAge + 3*time.Hour)); id == second {
+		t.Error("an old directory was not started anew")
+	}
+	if _, err := os.Stat(file); err == nil {
+		t.Error("a file of the old directory is still there")
 	}
 }
 

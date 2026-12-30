@@ -305,7 +305,7 @@ func (a *Action) trimpath() string {
 			if fsys.Replaced(path) {
 				if isCgo {
 					hasCgoOverlay = true
-				} else {
+				} else if !goneDebugVirtual(a.Package, filename) { // GONE-HOOK: gone debug source
 					rewrite += fsys.Actual(path) + "=>" + filepath.Join(rewriteDir, base) + ";"
 				}
 			} else if isCgo {

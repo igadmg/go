@@ -26,7 +26,7 @@ applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: gone directives|3|a
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.comments|parser field collecting all comments with SaveComments and //gone: directives in Gone mode, for File.Comments (D44, D50)
 applied|src/cmd/compile/internal/syntax/parser.go|GONE-HOOK: parser.goneNext|first //gone: directive not yet attached (D44)
 applied|src/cmd/compile/internal/syntax/printer.go|GONE-HOOK: print gone kind|print GONE declaration kinds so gonefmt can round-trip them
-applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|GONE compiler flags: -gone-dump-gen, -gone-dump-schema, -gone-materialize, -gone-marks, -gone-pkgpath, -gone-pkgdir, -gone-state-readonly
+applied|src/cmd/compile/internal/base/flag.go|GONE-HOOK: gone dump flags|GONE compiler flags: -gone-debug-src, -gone-dump-gen, -gone-dump-schema, -gone-materialize, -gone-marks, -gone-pkgpath, -gone-pkgdir, -gone-state-readonly
 applied|src/cmd/dist/buildtool.go|GONE-HOOK: bootstrap packages|cmd/internal/gonemeta, which the compiler imports, is built by the bootstrap toolchain too (D104)
 applied|src/go/build/deps_test.go|GONE-HOOK: gone std packages|dependency rules for the std packages added by GONE (ecs, lazy, xiter, goex, gamemath, constraints)
 applied|src/cmd/api/main_test.go|GONE-HOOK: skip gone std packages|keep GONE std packages out of the Go 1 API check (see src/cmd/api/gone_test.go)
@@ -69,6 +69,8 @@ applied|src/cmd/go/internal/doc/pkg.go|GONE-HOOK: gone files|3|go doc parses the
 applied|src/cmd/go/internal/doc/pkg.go|GONE-HOOK: gone declarations|4|go doc prints a GONE declaration with its word and the widths of bits (D151)
 applied|src/cmd/go/internal/test/test.go|GONE-HOOK: gone files|go test vets a package of .gone files whose tests are all external (D147)
 applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone overlay rewrite|-trimpath rewrite for an overlaid .gone file, so the compiler sees its package name (D50)
+applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone debug source|an error in generated code that is positioned in a file for the debugger is reported at the source (D153)
+applied|src/cmd/go/internal/work/gc.go|GONE-HOOK: gone debug source|no -trimpath rewrite, in a -N build, for a file that is in the overlay only: a debugger shows the file it is read from (D153)
 applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone follow-on errors|after an error of the GONE front-end, type errors in generated code are not reported: they follow from it
 applied|src/cmd/compile/internal/noder/irgen.go|GONE-HOOK: gone type checks|GONE steps after the full type check: the type of a bits field of an imported type (D51), writes to query and entity fields that are only read (D114, D130, D131), what Commands.Make makes (D142), Free of an entity with OnDispose (D152), writing the schema manifest (D113)
 applied|src/cmd/go/internal/fsys/fsys.go|GONE-HOOK: gone files|IsGoDir: a directory of .gone files is a package directory (D50)

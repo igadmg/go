@@ -130,6 +130,7 @@ type CmdFlags struct {
 	ErrorURL           bool         "help:\"print explanatory URL with error message if applicable\""
 
 	// GONE-HOOK: gone dump flags
+	GoneDebugSrc    string `flag:"gone-debug-src" help:"write generated GONE code to files in directory and position it there, for a debugger"`
 	GoneDumpGen     string `flag:"gone-dump-gen" help:"write the lowered GONE package to directory"`
 	GoneDumpSchema  string `flag:"gone-dump-schema" help:"write the GONE declaration schema to directory"`
 	GoneMaterialize string `flag:"gone-materialize" help:"write the generated GONE package and its materialize.json manifest to directory, then stop"`
