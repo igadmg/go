@@ -93,6 +93,7 @@ job_std() {
 	"$gobin" test -count=1 ecs/...
 	"$gobin" test -count=1 -tags ecscheck ecs
 	"$gobin" vet ecs/... lazy xiter/... goex/... gamemath/... constraints
+	GOARCH=386 "$gobin" build ecs/... # an int of 32 bits
 	"$gobin" test -count=1 lazy xiter/... goex/... gamemath/... constraints
 }
 

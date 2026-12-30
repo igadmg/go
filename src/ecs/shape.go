@@ -6,6 +6,7 @@ package ecs
 
 import (
 	"fmt"
+	"math"
 	"slices"
 )
 
@@ -27,7 +28,7 @@ func (s *BaseStorage) ForgeBlockShape(shape ...int) Id {
 		if n <= 0 {
 			panic(fmt.Sprintf("ecs: ForgeBlockShape: block of %v, want positive sizes", shape))
 		}
-		if length > maxIdNumber/n {
+		if int64(length) > min(maxIdNumber, math.MaxInt)/int64(n) { // an int may have 32 bits
 			panic(fmt.Sprintf("ecs: ForgeBlockShape: a block of %v overflows the %d-bit id", shape, Id_Id_Bits))
 		}
 		length *= n
