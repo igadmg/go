@@ -209,8 +209,8 @@ job_gonepls() {
 	export GO111MODULE=on
 	(cd "$root/tools" && "$gobin" test -count=1 ./internal/gonetext)
 	cd "$root/tools/gopls"
-	"$gobin" test -count=1 ./gonepls ./internal/cache \
-		./internal/cache/parsego ./internal/protocol
+	"$gobin" test -count=1 ./gonepls ./internal/analysis/gonecheck \
+		./internal/cache ./internal/cache/parsego ./internal/protocol
 	"$gobin" test -count=1 -run Gone ./internal/test/integration/misc
 }
 

@@ -29,6 +29,8 @@ func (r *Ref) Store()  { r.Id = 1 }
 `
 
 // Lines that must be reported end in a comment with a part of the message.
+// The same check of gonepls has its test on readEcs and readSource
+// (tools/gopls/internal/analysis/gonecheck).
 const readSource = `package p
 
 import "ecs"
@@ -229,9 +231,11 @@ func writes(q Q, r *Row) *Vel {
 	return q.Vel // cannot use as a value
 }
 
-// An accessor is on the line of the field it reads, as the generator puts it.
+// An accessor is on the line of the field it reads, as the generator puts it,
+// and has its name of the receiver: gonepls, which runs these cases too, goes by
+// that.
 type Bag struct {
-	List []*Other ` + "`ecs:\"a\"`" + `; Tab map[string]int ` + "`ecs:\"a: Table\"`" + `; sub *Other ` + "`ecs:\"a\"`" + `; Own []int ` + "`ecs:\"a\"`" + `; Off []int ` + "`ecs:\"a_\"`" + ` }; func (q BagQ) List() []*Other { return q.Bag.List }; func (q BagQ) GetList(i int) *Other { return q.Bag.List[i] }; func (q BagQ) Table() map[string]int { return q.Bag.Tab }; func (q BagQ) Sub() *Other { return q.Bag.sub }; func (e BagTile) List() []*Other { return e.Bag.List }; func (q BagRW) List() []*Other { return q.Bag.List }; func (q BagOff) List() []*Other { return q.Two.List }; func (q BagQ) Off() []int { return nil }
+	List []*Other ` + "`ecs:\"a\"`" + `; Tab map[string]int ` + "`ecs:\"a: Table\"`" + `; sub *Other ` + "`ecs:\"a\"`" + `; Own []int ` + "`ecs:\"a\"`" + `; Off []int ` + "`ecs:\"a_\"`" + ` }; func (_gone_ecs_q BagQ) List() []*Other { return _gone_ecs_q.Bag.List }; func (_gone_ecs_q BagQ) GetList(i int) *Other { return _gone_ecs_q.Bag.List[i] }; func (_gone_ecs_q BagQ) Table() map[string]int { return _gone_ecs_q.Bag.Tab }; func (_gone_ecs_q BagQ) Sub() *Other { return _gone_ecs_q.Bag.sub }; func (_gone_ecs_e BagTile) List() []*Other { return _gone_ecs_e.Bag.List }; func (_gone_ecs_q BagRW) List() []*Other { return _gone_ecs_q.Bag.List }; func (_gone_ecs_q BagOff) List() []*Other { return _gone_ecs_q.Two.List }; func (_gone_ecs_q BagQ) Off() []int { return nil }
 
 type Two struct{ Bag }
 
@@ -301,8 +305,8 @@ func writesBag(q BagQ, r BagRow, e BagTile, h *BagHeir) {
 	h.List()[0] = nil // cannot assign through h.List(): entity BagTile computes Bag
 }
 
-func generated(q Q) []any {
-	return []any{q.Vel}
+func generated(_gone_ecs_q Q) []any {
+	return []any{_gone_ecs_q.Vel}
 }
 
 func generic[T any](q Q, t T) T {

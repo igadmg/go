@@ -39,6 +39,9 @@ import (
 // A slice, a map or a pointer read out of the component is a value like any
 // other in Go, and what is done with a copy of it is not followed. Neither is a
 // method value or expression that is not called where it is written.
+//
+// gonepls has the same check for the editor, on go/ast (D154): change both,
+// tools/gopls/internal/analysis/gonecheck.
 
 const callsMethod = "cannot call method "
 

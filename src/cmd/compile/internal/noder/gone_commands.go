@@ -19,6 +19,9 @@ import (
 // Free and Dispose of such entities are fine, and so are Commands of one of
 // them, so the type of the parameter is not an error by itself. In a generic
 // function T is not known: Commands.Make panics there when the task has run.
+//
+// gonepls has this check and checkFree too (D154):
+// tools/gopls/internal/analysis/gonecheck.
 func checkCommandsMake(info *types2.Info, sink gone.Sink) {
 	for x, sel := range info.Selections {
 		if x.Sel.Value != "Make" {
