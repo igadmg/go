@@ -20,6 +20,7 @@
 | [`16.install.md`](16.install.md) | установка: `install.sh`/`install.ps1`, архивы и пакеты msi/pkg/deb/rpm, `gonedist` |
 | [`17.gonepls.md`](17.gonepls.md) | сборка gonepls: подмодуль `tools`, `install-gonepls.sh`, кросс-сборка, неполадки |
 | [`19.scheduling.md`](19.scheduling.md) | планировщик тасков: граф по чтению и записи, ресурсы, команды, обработчики, деление обхода; рендер по снимку |
+| [`21.runs-id-m4pro.md`](21.runs-id-m4pro.md) | независимая проверка `ecs.Runs.Id` на Apple M4 Pro: парный A/B и раскладка кода |
 
 Смежное:
 
