@@ -973,9 +973,10 @@ func hasStale(prev, next *generatorState, scope map[string]*listPackage) bool {
 	return false
 }
 
-// buildGenerator builds one generator with this toolchain and returns its
-// path. The generator is rebuilt only when what it is built from changed,
-// as its stamp says (buildTool, D95).
+// buildGenerator builds one generator with this toolchain for the host, which
+// runs it whatever the target is (D156), and returns its path. The generator
+// is rebuilt only when what it is built from changed, as its stamp says
+// (buildTool, D95).
 func (d *driver) buildGenerator(g GeneratorConfig) (string, error) {
 	dir := filepath.Join(d.cache, "tools")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
@@ -987,7 +988,7 @@ func (d *driver) buildGenerator(g GeneratorConfig) (string, error) {
 		runDir = d.root
 	}
 	pkg := g.buildArg(d.root, runDir)
-	env := d.env()
+	env := d.hostEnv()
 	key := hashBytes([]byte("generator\n" + g.Name + "\n" + pkg + "\n" + runDir + "\n" + d.goCmd + "\n" + d.buildEnv(env)))
 	if err := d.buildTool(bin, key, runDir, env, pkg); err != nil {
 		return "", fmt.Errorf("building generator %q: %v", g.Name, err)

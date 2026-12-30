@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -207,6 +208,34 @@ func relevantEnv(env []string) string {
 // the keys of what depends on the environment of a go command.
 func (d *driver) buildEnv(env []string) string {
 	return relevantEnv(env) + "\n" + d.goenvFiles()
+}
+
+// targetEnv are the variables that say how to build for one target, beside
+// GOOS and GOARCH: they do not fit another one.
+var targetEnv = []string{
+	"GO386", "GOAMD64", "GOARM", "GOARM64", "GOMIPS", "GOMIPS64", "GOPPC64", "GORISCV64", "GOWASM",
+	"AR", "CC", "CXX", "FC", "PKG_CONFIG", "PKG_CONFIG_PATH", "PKG_CONFIG_LIBDIR", "PKG_CONFIG_SYSROOT_DIR",
+}
+
+// hostEnv is the environment to build a tool in that the driver runs: d.env()
+// with the host as the target. In a cross build the variables that are meant
+// for the target only are left out, CGO_* too (D156). The host is always
+// named, so that a tool has the same key in a cross build and in a native one,
+// and go env -w GOOS is not used for it.
+func (d *driver) hostEnv() []string {
+	goos, goarch := d.goenv("GOHOSTOS"), d.goenv("GOHOSTARCH")
+	if goos == "" || goarch == "" { // go env failed, go build says why
+		goos, goarch = runtime.GOOS, runtime.GOARCH
+	}
+	cross := d.goenv("GOOS") != goos || d.goenv("GOARCH") != goarch
+	env := slices.DeleteFunc(d.env(), func(kv string) bool {
+		k, v, _ := strings.Cut(kv, "=")
+		if !slices.Contains(targetEnv, k) && !strings.HasPrefix(k, "CGO_") {
+			return false
+		}
+		return cross || v == "" // empty is as not set
+	})
+	return setEnv(setEnv(env, "GOOS", goos), "GOARCH", goarch)
 }
 
 // goenvFiles returns the contents of the files the go command takes its
@@ -693,7 +722,8 @@ func (d *driver) goenv(name string) string {
 		if d.goCmd == "" {
 			return ""
 		}
-		cmd := exec.Command(d.goCmd, "env", "-json", "GOENV", "GOMOD", "GOFLAGS", "GOROOT", "GOTOOLDIR", "GOWORK")
+		cmd := exec.Command(d.goCmd, "env", "-json", "GOENV", "GOMOD", "GOFLAGS", "GOROOT", "GOTOOLDIR", "GOWORK",
+			"GOOS", "GOARCH", "GOHOSTOS", "GOHOSTARCH")
 		cmd.Dir = d.cwd
 		cmd.Env = baseEnv()
 		if out, err := cmd.Output(); err == nil {
