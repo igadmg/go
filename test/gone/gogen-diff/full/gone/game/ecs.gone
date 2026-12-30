@@ -1,12 +1,12 @@
 package game
 
 import (
-	"gamemath/vector2"
 	ecs "ecs"
 	"example.com/gonediff/gfx"
 	"example.com/gonediff/input"
-	"example.com/gonediff/ui"
 	rl "example.com/gonediff/raylib"
+	"example.com/gonediff/ui"
+	"gamemath/vector2"
 )
 
 var _ rl.KeyType
@@ -64,7 +64,7 @@ type ColonyEntity entity {
 }
 
 type CursorComponent struct {
-	XY    vector2.Int          `ecs:"a: Xy, dto" gog:"new"`
+	XY     vector2.Int          `ecs:"a: Xy, dto" gog:"new"`
 	world_ ecs.Ref[WorldEntity] `ecs:"a: World, reference" gog:"new"`
 }
 
@@ -82,7 +82,7 @@ type ControlViewComponent struct {
 }
 
 type ControlModelComponent struct {
-	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	world_ ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
 	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
 	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: 'cursor_xy, world_'"`
 }
@@ -102,7 +102,6 @@ type ControlEntity entity {
 	Model *ControlModelComponent `ecs:"virtual" gog:"new: 'world_, player, cursor_xy'"`
 	Input *ControlInputComponent `gog:""`
 }
-
 
 /*
 	gog:"input: {
@@ -130,7 +129,7 @@ type ScreenViewComponent struct {
 }
 
 type ScreenModelComponent struct {
-	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	world_ ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
 	Player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
 	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: 'cursor_xy, world_'"`
 }
@@ -151,8 +150,6 @@ type ScreenEntity entity {
 	Model *ScreenModelComponent `ecs:"virtual" gog:"new: 'world_, player, cursor_xy'"`
 	Input *ScreenInputComponent `gog:""`
 }
-
-
 
 /*
 	gog:"input: {
@@ -184,15 +181,13 @@ type SubScreenEntity entity {
 	}"`
 }
 
-
-
 type ComplexScreenLayoutComponent struct {
 	ui.LayoutComponent `gog:"new"`
 }
 
 type ComplexScreenViewModelComponent struct {
-	background ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`            // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
-	world_      ecs.Ref[WorldEntity]    `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
+	background ecs.Ref[gfx.DrawEntity] `ecs:"a" gog:"new"`                   // background is transient ref here, because DrawEntity s transient, should be created automaticaly on create transient step
+	world_     ecs.Ref[WorldEntity]    `ecs:"a: World, reference" gog:"new"` // reference components should not be created by default, but also not recreated as transient refs
 	Player     ecs.Ref[PlayerEntity]   `ecs:"a, reference" gog:"new"`
 	Cursor     ecs.Ref[CursorEntity]   `ecs:"a" gog:"new: 'cursor_xy, world_'"`
 }
@@ -203,7 +198,6 @@ type ComplexScreenEntity entity {
 		background: '@.DrawBackground',
 	}"`
 }
-
 
 type SystemControlEntity entity {
 	layout *ControlLayoutComponent `gog:"new: '@'"`
@@ -273,7 +267,7 @@ type TestMapScreenInput struct {
 }
 
 type TestMapScreenModel struct {
-	world_  ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"`
+	world_ ecs.Ref[WorldEntity]  `ecs:"a: World, reference" gog:"new"`
 	player ecs.Ref[PlayerEntity] `ecs:"a, reference" gog:"new"`
 	Cursor ecs.Ref[CursorEntity] `ecs:"a" gog:"new: [cursor_xy, world_]"`
 }
@@ -283,10 +277,6 @@ type TestMapScreenView struct {
 	mapView    ecs.Ref[TestMapViewEntity]         `ecs:"a" gog:"new: 'world_, player, cursor'"`
 	infoView   ecs.Ref[BaseTestMapInfoViewEntity] `ecs:"a" gog:"new: 'world_, player, cursor'"`
 }
-
-
-
-
 
 type TestMapViewEntity entity {
 	BaseTestMapViewEntity `gog:"new"`

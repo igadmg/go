@@ -2,10 +2,10 @@ package goginput
 
 import (
 	"ecs"
+	"gone.test/goginput/rect2"
+	rl "gone.test/goginput/rl"
 	"iter"
 	"slices"
-	rl "gone.test/goginput/rl"
-	"gone.test/goginput/rect2"
 )
 
 // World is the world the generated schemes create trigger entities in;
@@ -95,7 +95,7 @@ func MakeBaseInputScheme[T ecs.Entity[T]](name string, screen ecs.Ref[T]) BaseIn
 }
 
 func (s BaseInputScheme[T]) BaseScheme() InputScheme { return nil }
-func (s BaseInputScheme[T]) Screen() T              { return s.screen.Get() }
+func (s BaseInputScheme[T]) Screen() T               { return s.screen.Get() }
 
 type Group string
 

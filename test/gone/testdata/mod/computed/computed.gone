@@ -56,7 +56,7 @@ type Slot entity {
 
 type Index struct{ I int }
 
-func (Slot) fill_N(i int) Index      { return Index{I: i} }
+func (Slot) fill_N(i int) Index       { return Index{I: i} }
 func (Slot) fill_Cell(i [1]int) Model { return Model{V: -i[0]} }
 
 type Hyper entity {

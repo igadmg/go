@@ -1,4 +1,8 @@
 #!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
 # Run the gogen-ecs MoverUpdate benchmarks on the same four components as
 # test/gone/testdata/ecs-demo and compare them with GONE.
 # Run by hand: test.sh does not call this script.

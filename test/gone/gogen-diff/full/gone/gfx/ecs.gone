@@ -1,8 +1,8 @@
 package gfx
 
 import (
-	"gamemath/rect2"
 	ecs "ecs"
+	"gamemath/rect2"
 )
 
 type LayerId int
@@ -17,12 +17,9 @@ type Layer struct {
 	output int
 }
 
-
 type LayerComponent struct {
 	*Layer
 }
-
-
 
 type DrawEntity entity {
 	Draw  *DrawComponent `gog:"new: drawCall"`
@@ -35,37 +32,35 @@ type DrawAgainComponent struct {
 }
 
 type DoubleDrawEntity entity {
-	DrawEntity  `gog:"new"`
+	DrawEntity `gog:"new"`
 
 	DrawAgain *DrawAgainComponent `gog:"new: drawCall"`
 }
 
 type AnimatedSprite entity {
-	DrawEntity  `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
-	Bound *BoundComponent `gog:"new"`
+	DrawEntity `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
+	Bound      *BoundComponent `gog:"new"`
 }
-
 
 type AnimatedSpriteStrange entity {
-	DrawEntity  `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
-	DrawCall *DrawAgainComponent `gog:"new"`
-	Bound *BoundComponent `gog:"new"`
+	DrawEntity `gog:"new: '@.Draw', prepare: { Layer: 'Named(LayerUI)' }"`
+	DrawCall   *DrawAgainComponent `gog:"new"`
+	Bound      *BoundComponent     `gog:"new"`
 }
-
 
 type BoundComponent struct {
 	Bound rect2.Float32 `gog:"new"`
 }
 
 type BoundDrawEntity entity {
-	DrawEntity  `gog:"new"`
+	DrawEntity `gog:"new"`
 
 	Bound *BoundComponent `gog:"new"`
 }
 
 // Here we removed base class new parameters and expect them to be imported automaticaly
 type BoundDrawEntitySimple entity {
-	DrawEntity  `gog:"new"`
+	DrawEntity `gog:"new"`
 
 	Bound *BoundComponent `gog:"new: bound"`
 }

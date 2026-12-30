@@ -22,9 +22,6 @@ type OverlayEntity entity {
 	view   *TestOverlayViewComponent `gog:"new"`
 }
 
-
-
-
 type SystemViewI interface {
 	DrawMenu()
 	DrawOverlay()
@@ -34,8 +31,6 @@ type SystemEntity entity {
 	View  *SystemViewComponent  `ecs:"virtual"`
 	Input *SystemInputComponent `ecs:"virtual"`
 }
-
-
 
 type SystemViewComponent struct {
 	SystemViewI `ecs:"self"`

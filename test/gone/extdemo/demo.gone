@@ -77,7 +77,7 @@ type Extra struct {
 
 func (x *Extra) Init(n int) { x.N = n }
 func (x *Extra) Prepare()   {}
-func (x *Extra) Dispose()     {}
+func (x *Extra) Dispose()   {}
 
 // Derived inherits Base and adds a component.
 type Derived entity {

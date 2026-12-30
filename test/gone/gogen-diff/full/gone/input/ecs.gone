@@ -1,9 +1,9 @@
 package input
 
 import (
-	"gamemath/rect2"
 	ecs "ecs"
 	rl "example.com/gonediff/raylib"
+	"gamemath/rect2"
 )
 
 type InputScheme interface {
@@ -22,7 +22,6 @@ type InputSchemeQuery query {
 type InputSchemeComponent struct {
 	input InputScheme `gog:""`
 }
-
 
 type KeySet []rl.KeyType
 type KeyChord [][]rl.KeyType // TODO(iga): optimize that to C structure

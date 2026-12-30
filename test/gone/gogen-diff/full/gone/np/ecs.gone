@@ -26,15 +26,15 @@ type NewEcsRefsComponent struct {
 }
 
 type NewEcsRefsNamedComponent struct {
-	Foo ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                  // will generate foo_drawCall gfx.DrawCallFn parameter
-	Bar ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`         // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+	Foo ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                   // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`          // will generate bar ecs.Ref[gfx.DrawEntity] parameter
 	Baz ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int, world_ ecs.Ref[WorldEntity] parameters
 }
 
 type NewEcsRefsNamedOverlapComponent struct {
-	World ecs.Ref[game.WorldEntity]  `ecs:"reference" gog:"new"`         // will generate world_ ecs.Ref[WorldEntity] parameter
-	Foo   ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                  // will generate foo_drawCall gfx.DrawCallFn parameter
-	Bar   ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`         // will generate bar ecs.Ref[gfx.DrawEntity] parameter
+	World ecs.Ref[game.WorldEntity]  `ecs:"reference" gog:"new"`          // will generate world_ ecs.Ref[WorldEntity] parameter
+	Foo   ecs.Ref[gfx.DrawEntity]    `ecs:"" gog:"new"`                   // will generate foo_drawCall gfx.DrawCallFn parameter
+	Bar   ecs.Ref[gfx.DrawEntity]    `ecs:"reference" gog:"new"`          // will generate bar ecs.Ref[gfx.DrawEntity] parameter
 	Baz   ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
 }
 
@@ -52,7 +52,7 @@ type NewInheritedComponentBase2 struct {
 type NewInheritedComponent struct {
 	NewInheritedComponentBase1
 	NewInheritedComponentBase2
-	Baz                        ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
+	Baz ecs.Ref[game.CursorEntity] `ecs:"" gog:"new: [baz_xy, world_]"` // will generate baz_xy vector2.Int and reuse world_ ecs.Ref[WorldEntity]
 }
 
 type NewEcsEntity entity {

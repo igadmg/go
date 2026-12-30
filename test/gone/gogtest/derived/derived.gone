@@ -53,7 +53,7 @@ type OwnView struct {
 var OwnPrepared, OwnDisposed int
 
 func (o *OwnView) Prepare() { OwnPrepared++ }
-func (o *OwnView) Dispose()   { OwnDisposed++ }
+func (o *OwnView) Dispose() { OwnDisposed++ }
 
 // SubView is a subclass component of gfx.VirtualView: its passes chain to
 // the base component's and to OwnView's.
