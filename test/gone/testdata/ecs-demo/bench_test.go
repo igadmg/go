@@ -123,6 +123,29 @@ func BenchmarkMoverUpdateEnum(b *testing.B) {
 	}
 }
 
+// BenchmarkMoverUpdateEnumHalfFree is BenchmarkMoverUpdateEnum with a free slot
+// after every entity.
+func BenchmarkMoverUpdateEnumHalfFree(b *testing.B) {
+	store := NewMoverStorage()
+	var free []Mover
+	for range benchEntities {
+		store.Make().Vel.DX = 1
+		free = append(free, store.Make())
+	}
+	for _, e := range free {
+		store.Free(e)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+
+	for i := 0; i < b.N; i++ {
+		for e := range store.Enum() {
+			e.Pos.X += e.Vel.DX
+			e.Pos.Y += e.Vel.DY
+		}
+	}
+}
+
 // BenchmarkMoverUpdateAccessors is BenchmarkMoverUpdate through the
 // ecs:"a" accessors (D38): they are thin wrappers and must inline into the
 // same field access, so the two benchmarks should match.

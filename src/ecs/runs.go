@@ -89,17 +89,25 @@ func (r *Runs) Take(n int) int {
 
 // Id returns the id of the entity j of the run, or a null one if there is
 // no live entity. It is asked for right before the entity is yielded: the
-// body of the loop may have freed it. It is written to be inlined.
+// body of the loop may have freed it. It is written to be inlined: its cost
+// is part of that of every Enum, which has a budget (07.performance.md).
 func (r *Runs) Id(j int) Id {
+	j += r.loc.Index
 	if r.loop != nil { // the block is whole until the loop leaves it
-		return Id{Value: r.first.Value + uint64(r.loc.Index+j)}
+		return Id{Value: r.first.Value + uint64(j)}
 	}
 	// States is read again every time: the body may replace it by a longer
 	// slice (R80).
-	if i, s := r.loc.Index+j, r.s; i < len(s.States) && s.resets == r.resets {
-		if id := s.States[i]; id.Value&(Id_Allocated_Mask|Id_Stored_Mask) == Id_Allocated_Mask {
-			return id
+	if s := r.s; uint(j) < uint(len(s.States)) && s.resets == r.resets {
+		id := s.States[j]
+		// A conditional move, not a branch: the caller tests the id anyway, and
+		// with a second branch per free slot the speed of the loop depended on
+		// where the linker had put it. Measure a change here at many offsets
+		// of the code (07.performance.md).
+		if id.Value&(Id_Allocated_Mask|Id_Stored_Mask) != Id_Allocated_Mask {
+			id.Value = 0
 		}
+		return id
 	}
 	return Id{}
 }
