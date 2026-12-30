@@ -35,6 +35,18 @@ var entityHooks = map[string]string{
 	"Restore": "OnRestore",
 }
 
+// refHooks are the methods of an entity that a ref to it calls, and the number
+// of their parameters.
+var refHooks = map[string]int{
+	"OnDispose":          0,
+	"OnStore":            0,
+	"OnRestore":          0,
+	"DisposeTransient":   0,
+	"DisposePersistent":  0,
+	"ConstructTransient": 1,
+	"InitTransient":      1,
+}
+
 // checkMethodName returns what is wrong with the method fn of the entity or
 // component typ, or "".
 func checkMethodName(kind, typ string, fn *syntax.FuncDecl) string {
@@ -50,6 +62,12 @@ func checkMethodName(kind, typ string, fn *syntax.FuncDecl) string {
 			return fmt.Sprintf("ecs: method %s of the entity %s is the hook %s now, and nothing calls %s: rename it (D152)", name, typ, hook, name)
 		case (name == "OnDispose" || name == "OnStore" || name == "OnRestore") && !bare:
 			return fmt.Sprintf("ecs: %s of the entity %s has parameters or results, so nothing calls it: the hook is func (e %s) %s() (D152)", name, typ, typ, name)
+		}
+		// A ref looks for its hooks in the value of the entity, which has no
+		// methods with a pointer receiver.
+		params, isHook := refHooks[name]
+		if _, pointer := receiver(fn); pointer && isHook && params == len(fn.Type.ParamList) && len(fn.Type.ResultList) == 0 {
+			return fmt.Sprintf("ecs: %s of the entity %s has a pointer receiver, so a ref to the entity does not call it: declare it on %s (D152)", name, typ, typ)
 		}
 	} else if name == "OnDispose" && noParams {
 		return fmt.Sprintf("ecs: OnDispose is a hook of entities, and nothing calls that of the component %s: name it Dispose (D152)", typ)

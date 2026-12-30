@@ -67,6 +67,29 @@ func TestEntityHooks(t *testing.T) {
 	}
 }
 
+// A ref finds a hook in the value of an entity: one with a pointer receiver would
+// never be called (D152). A component is held by pointer, and a method that is no
+// hook is the user's own.
+func TestEntityHookPointerReceiver(t *testing.T) {
+	plan := gone.NewPlan([]*syntax.File{parse(t, "package demo\n\nimport \"ecs\"\n\n"+
+		"type HP struct{ N int }\n\nfunc (h *HP) Dispose() {}\n\nfunc (h *HP) DisposeTransient() {}\n\n"+
+		"type Unit entity {\n\tHP *HP\n}\n\nfunc (u *Unit) OnDispose() {}\n\nfunc (u *Unit) OnStore() {}\n\nfunc (u *Unit) OnRestore() {}\n\n"+
+		"func (u *Unit) DisposeTransient() {}\n\nfunc (u *Unit) DisposePersistent() {}\n\nfunc (u *Unit) ConstructTransient(rs ecs.ReentrySet) {}\n\nfunc (u *Unit) InitTransient(rs ecs.ReentrySet) {}\n\n"+
+		"type Own entity {\n\tHP *HP\n}\n\nfunc (o *Own) Move() {}\n\nfunc (o *Own) InitTransient(rs ecs.ReentrySet, n int) {}\n\nfunc (o Own) DisposeTransient() {}\n")})
+	plan.Lower(new(allSink))
+	sink := new(allSink)
+	if _, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	var want []string
+	for _, name := range []string{"OnDispose", "OnStore", "OnRestore", "DisposeTransient", "DisposePersistent", "ConstructTransient", "InitTransient"} {
+		want = append(want, "ecs: "+name+" of the entity Unit has a pointer receiver, so a ref to the entity does not call it: declare it on Unit (D152)")
+	}
+	if !slices.Equal(sink.errs, want) {
+		t.Errorf("errors %q, want %q", sink.errs, want)
+	}
+}
+
 // Nothing calls a method under the name it had before D139, so it is an error,
 // also in a .go file; a method that never was one of them is not.
 func TestRenamedMethods(t *testing.T) {
