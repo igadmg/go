@@ -358,6 +358,9 @@ func ok(q bag.BagQuery, f far.FarQuery, w far.WriteQuery) {
 	q.Owner().HP.V = 1
 	q.GetRefs(0).HP.V = 1
 	w.Slots()[0] = 1
+	_ = bag.BagQuery.Items(q)[0]
+	bag.BagQuery.Mine(q)[0] = 1
+	far.WriteQuery.Slots(w)[0] = 1
 }
 
 func bad(q bag.BagQuery, f far.FarQuery) {
@@ -366,6 +369,9 @@ func bad(q bag.BagQuery, f far.FarQuery) {
 	q.Refs()[0] = q.OwnerRef()
 	f.Slots()[0] = 1
 	f.Mine()[0] = 1
+	bag.BagQuery.Slots(q)[0] = 1
+	(bag.BagQuery.Items)(q)[0] = 1
+	(*far.FarQuery).Slots(&f)[0] = 1
 }
 
 func main() {}
@@ -399,15 +405,18 @@ func main() {}
 		cmd.Dir = root
 		data, err := cmd.CombinedOutput()
 		out := string(data)
-		if err == nil || strings.Count(out, "main.go:") != 5 {
-			t.Errorf("go %v: %v, want five errors", args, err)
+		if err == nil || strings.Count(out, "main.go:") != 8 {
+			t.Errorf("go %v: %v, want eight errors", args, err)
 		}
 		for _, want := range []string{
-			"main.go:17:3: cannot assign through q.Items(): query BagQuery only reads Bag",
-			"main.go:18:3: cannot assign through q.Slots()",
-			"main.go:19:3: cannot assign through q.Refs()",
-			"main.go:20:3: cannot assign through f.Slots(): query FarQuery has a copy of Bag",
-			"main.go:21:3: cannot assign through f.Mine()",
+			"main.go:20:3: cannot assign through q.Items(): query BagQuery only reads Bag",
+			"main.go:21:3: cannot assign through q.Slots()",
+			"main.go:22:3: cannot assign through q.Refs()",
+			"main.go:23:3: cannot assign through f.Slots(): query FarQuery has a copy of Bag",
+			"main.go:24:3: cannot assign through f.Mine()",
+			"cannot assign through bag.BagQuery.Slots(q): query BagQuery only reads Bag",
+			"BagQuery.Items)(q): query BagQuery only reads Bag",
+			"FarQuery).Slots(&f): query FarQuery has a copy of Bag",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("go %v: no %q in the errors", args, want)

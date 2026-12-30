@@ -115,3 +115,60 @@ func Logf(format string, args ...any) { fmt.Printf(format, args...) }
 		t.Errorf("gone vet -fix changed lib.gone: %v\n%s", err, data)
 	}
 }
+
+// The row of a query that names a component and a part embedded in it has both
+// from one field of the entity: go test runs vet, which did not like the check
+// of that field for nil twice.
+func TestVetQueryOfPart(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"game/game.gone": `package game
+
+import "ecs"
+
+type Pos struct{ X int }
+
+type Body struct {
+	Pos
+	Mass int
+}
+
+type Rock entity { Body *Body }
+
+type Ghost entity {
+	Pos  *Pos
+	Body *Body
+}
+
+type Bodies query {
+	Pos  *Pos ` + "`ecs:\"read\"`" + `
+	Body *Body
+}
+
+type W world {
+	Rock
+	Ghost
+}
+
+var _ ecs.Id
+`,
+		"game/game_test.go": `package game
+
+import "testing"
+
+func Test(t *testing.T) {
+	w := NewW()
+	defer w.Destroy()
+	w.Rock.Make().Body.X = 1
+	w.Ghost.Make().Pos.X = 2
+	sum := 0
+	for q := range w.Bodies() {
+		sum += q.Pos.X
+	}
+	if sum != 3 {
+		t.Error(sum)
+	}
+}
+`,
+	}, "./...")
+}

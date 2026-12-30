@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,5 +126,55 @@ example.com/m/only/only.gone:3.17,3.30 1 1
 	}
 	if data, _ := os.ReadFile(profile); !strings.Contains(string(data), "lib/lib.gone:23.2,24.15 2 1\n") {
 		t.Errorf("profile of the program:\n%s", data)
+	}
+}
+
+// A .gone file that is only in the overlay of the user is compiled and not
+// covered, as a .go one: cover reads the disk (D148).
+func TestCoverOverlayOnly(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go test")
+	}
+	setGoEnv(t)
+	root, over := tempDir(t), tempDir(t)
+	const test = "import \"testing\"\n\nfunc Test(t *testing.T) {\n\tif V() != 2 {\n\t\tt.Error()\n\t}\n}\n"
+	for name, data := range map[string]string{
+		filepath.Join(root, "go.mod"):          "module example.com/m\n\ngo 1.27\n",
+		filepath.Join(root, "both/p.go"):       "package both\n\nfunc A() int { return V() }\n",
+		filepath.Join(root, "both/q.gone"):     "package both\n\nfunc B() int { return V() }\n",
+		filepath.Join(root, "both/p_test.go"):  "package both\n\n" + test,
+		filepath.Join(root, "alone/p_test.go"): "package alone\n\n" + test,
+		filepath.Join(over, "both.gone"):       "package both\n\nfunc V() int { return 2 }\n",
+		filepath.Join(over, "alone.gone"):      "package alone\n\nfunc V() int { return 2 }\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	overlay, err := json.Marshal(map[string]map[string]string{"Replace": {
+		filepath.Join(root, "both", "virt.gone"):  filepath.Join(over, "both.gone"),
+		filepath.Join(root, "alone", "virt.gone"): filepath.Join(over, "alone.gone"),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, profile := filepath.Join(over, "overlay.json"), filepath.Join(over, "c.out")
+	if err := os.WriteFile(file, overlay, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(testGoCmd(), "test", "-overlay="+file, "-coverprofile="+profile, "./...")
+	cmd.Dir = root
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	data, err := os.ReadFile(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(data); !strings.Contains(got, "both/p.go:") || !strings.Contains(got, "both/q.gone:") || strings.Contains(got, "virt.gone") {
+		t.Errorf("profile:\n%s", got)
 	}
 }

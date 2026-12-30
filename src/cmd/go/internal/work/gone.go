@@ -265,10 +265,15 @@ func goneVirtual(p *load.Package, file string) bool {
 
 // goneCoverFiles adds the .gone files of p to the files cover instruments, and
 // returns the names of the results. They are .gone files as well: the compiler
-// generates for them what it does for the sources.
+// generates for them what it does for the sources. A file that is in the overlay
+// only is not covered, and is compiled as it is.
 func goneCoverFiles(p *load.Package, objdir string, infiles, outfiles *[]string) []string {
 	out := make([]string, len(p.GoneFiles))
 	for i, file := range p.GoneFiles {
+		if goneVirtual(p, file) {
+			out[i] = file
+			continue
+		}
 		out[i] = objdir + strings.TrimSuffix(file, ".gone") + ".cover.gone"
 		*infiles = append(*infiles, mkAbs(p.Dir, file))
 		*outfiles = append(*outfiles, out[i])

@@ -33,10 +33,12 @@ import (
 // is checked in the same way.
 //
 // A generated accessor (ecs:"a", D38) that hands out a field of the component is
-// the same as that field: q.Items()[0] = 1 is q.Inv.Items[0] = 1 (D134).
+// the same as that field: q.Items()[0] = 1 is q.Inv.Items[0] = 1 (D134), and so
+// is Q.Items(q)[0] = 1.
 //
 // A slice, a map or a pointer read out of the component is a value like any
-// other in Go, and what is done with a copy of it is not followed.
+// other in Go, and what is done with a copy of it is not followed. Neither is a
+// method value or expression that is not called where it is written.
 
 const callsMethod = "cannot call method "
 
@@ -72,7 +74,7 @@ func checkReadFields(files []*syntax.File, info *types2.Info, generated []syntax
 		switch sel.Kind() {
 		case types2.FieldVal:
 			u = rows.field(sel)
-		case types2.MethodVal:
+		case types2.MethodVal, types2.MethodExpr: // q.Items() and Q.Items(q)
 			u = rows.accessor(sel.Obj().(*types2.Func))
 		}
 		if u != nil {

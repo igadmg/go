@@ -6,6 +6,7 @@ package gonemeta
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -16,8 +17,13 @@ import (
 func (r Row) Write(b *strings.Builder, indent string, q Query, typ, ecs string) {
 	var conds []string
 	for i, field := range r.Fields {
-		if field != "" && !r.Computed[i] {
-			conds = append(conds, "e."+field+" == nil")
+		if field == "" || r.Computed[i] {
+			continue
+		}
+		// A component and a part embedded in it are of one field: vet, which go
+		// test runs, reports a condition that is there twice.
+		if cond := "e." + field + " == nil"; !slices.Contains(conds, cond) {
+			conds = append(conds, cond)
 		}
 	}
 	if len(conds) > 0 {
