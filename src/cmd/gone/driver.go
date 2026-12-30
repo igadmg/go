@@ -123,6 +123,10 @@ type driver struct {
 	// into .gone/overlay.json for the editor, which reads one manifest.
 	overlayPaths []string
 
+	// runMat are the packages the rounds of the run materialized
+	// (editorText).
+	runMat []*materializedPackage
+
 	// userFlags is the GOFLAGS the user set: the environment variable or, if
 	// it is empty, the go env config file (go env -w). userFlagsOK reports
 	// whether it was read; see userGOFLAGS.

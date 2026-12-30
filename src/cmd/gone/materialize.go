@@ -60,6 +60,11 @@ type materializedPackage struct {
 	pkg      *listPackage
 	dir      string
 	manifest materializedManifest
+
+	// key is the name of its cache entry, and generated the generatedSum
+	// that the text was made with.
+	key       string
+	generated string
 }
 
 // overlay is the overlay file of the driver: Replace is that of go build
@@ -157,6 +162,7 @@ func (d *driver) materialize(patterns []string) ([]*materializedPackage, string,
 			// A used entry is fresh for collectCache.
 			now := time.Now()
 			os.Chtimes(root, now, now)
+			mp.key = keys[p.ImportPath]
 			done[p.ImportPath] = mp
 			continue
 		}
@@ -203,12 +209,7 @@ func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string
 	}
 
 	one := func(p *listPackage) (*materializedPackage, error) {
-		root := filepath.Join(matRoot, keys[p.ImportPath])
-		m, err := d.materializePackage(p, root, objRoot, blanked)
-		if err != nil {
-			return nil, err
-		}
-		return &materializedPackage{pkg: p, dir: filepath.Join(root, objabi.GonePathName(p.ImportPath)), manifest: m}, nil
+		return d.materializeInto(p, matRoot, keys[p.ImportPath], objRoot, blanked)
 	}
 
 	// The go commands of the goroutines read the driver's GOFLAGS, which
@@ -277,6 +278,114 @@ func (d *driver) materializePackages(pkgs, build []*listPackage, keys map[string
 	return out, nil
 }
 
+// materializeInto materializes p into the entry key of matRoot and records
+// there the generated files it was made with.
+func (d *driver) materializeInto(p *listPackage, matRoot, key, objRoot string, blanked map[string]string) (*materializedPackage, error) {
+	root := filepath.Join(matRoot, key)
+	sum := d.generatedSum(p.Dir)
+	m, usedBlank, err := d.materializePackage(p, root, objRoot, blanked)
+	if err != nil {
+		return nil, err
+	}
+	if usedBlank {
+		sum = blankedSum
+	}
+	if err := writeFile(filepath.Join(root, generatedSumFile), []byte(sum)); err != nil {
+		return nil, err
+	}
+	return &materializedPackage{pkg: p, dir: filepath.Join(root, objabi.GonePathName(p.ImportPath)), manifest: m, key: key, generated: sum}, nil
+}
+
+const (
+	// generatedSumFile is the file of a materialize entry with the
+	// generatedSum of its package when the text was made.
+	generatedSumFile = "generated.sum"
+
+	// blankedSum stands there for a text made without the generated files
+	// of the package (blankOverlay). It is no generatedSum.
+	blankedSum = "blanked"
+)
+
+// generatedSum hashes the names and contents of what the external generators
+// wrote for the package in dir, in the tree or in the cache; "" for nothing.
+func (d *driver) generatedSum(dir string) string {
+	dir = filepath.Clean(dir)
+	files := map[string]string{}
+	add := func(name, real string) {
+		if data, err := os.ReadFile(real); err == nil && strings.HasPrefix(string(data), generatedHeader) {
+			files[name] = hashBytes(data)
+		}
+	}
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") {
+				add(e.Name(), filepath.Join(dir, e.Name()))
+			}
+		}
+	}
+	for virtual, real := range d.outFiles {
+		if filepath.Dir(virtual) == dir {
+			add(filepath.Base(virtual), real)
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		fmt.Fprintf(&b, "%s\x00%s\n", name, files[name])
+	}
+	return hashBytes([]byte(b.String()))
+}
+
+// editorText returns the packages of the run whose text was made with other
+// generated files than they have now, materialized with these (D155).
+//
+// The text of a round is made for the generators, before they write. But
+// what the compiler generates for a type depends on the types it is made of,
+// and a generator may declare one of them: a struct with a field of such a
+// type gets EcsRemapIds only when the compiler sees refs in it. The generators
+// keep the text of the round, or their output would be an input of theirs;
+// the editor gets this one.
+//
+// A package that does not materialize now keeps the text of the round: the
+// build reports what is wrong with it.
+func (d *driver) editorText() []*materializedPackage {
+	matRoot := filepath.Join(d.cache, "mat")
+	objRoot := filepath.Join(d.cache, "obj")
+	fresh := make([]*materializedPackage, len(d.runMat))
+	d.goflags() // read before the goroutines start, as in materializePackages
+	sem := make(chan struct{}, materializeJobs())
+	var wg sync.WaitGroup
+	for i, mp := range d.runMat {
+		sum := d.generatedSum(mp.pkg.Dir)
+		if sum == mp.generated {
+			continue
+		}
+		key := hashBytes([]byte(mp.key + "\n" + sum))[:32]
+		root := filepath.Join(matRoot, key)
+		if kept, err := reuseMaterialized(mp.pkg, root); err == nil {
+			now := time.Now()
+			os.Chtimes(root, now, now)
+			fresh[i] = kept
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			// Its imports are compiled: a later round, or this one, built
+			// them with their generated files.
+			if made, err := d.materializeInto(mp.pkg, matRoot, key, objRoot, nil); err == nil {
+				fresh[i] = made
+			}
+		}()
+	}
+	wg.Wait()
+	return slices.DeleteFunc(fresh, func(mp *materializedPackage) bool { return mp == nil })
+}
+
 // materializeJobs is how many materialize builds run at once.
 func materializeJobs() int {
 	return max(1, runtime.GOMAXPROCS(0))
@@ -330,13 +439,14 @@ func (d *driver) writeOverlay(name string, mat []*materializedPackage, blanked m
 // generator made. When that fails, it is tried again with the generated files
 // of p blanked (blankOverlay), as the generators see them: a stale one must not
 // block its own regeneration. Those of its imports stay: an earlier round made
-// them, and the code of the imports may need them (D140).
-func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string, blanked map[string]string) (materializedManifest, error) {
+// them, and the code of the imports may need them (D140). usedBlank reports
+// that the text is of the second try.
+func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string, blanked map[string]string) (m materializedManifest, usedBlank bool, err error) {
 	dst := filepath.Join(matRoot, objabi.GonePathName(p.ImportPath))
 	manifestName := filepath.Join(dst, "materialize.json")
 	gcflags, err := materializeGcflags(p.ImportPath, matRoot)
 	if err != nil {
-		return materializedManifest{}, err
+		return materializedManifest{}, false, err
 	}
 	build := func(overlay string) (string, error) {
 		if err := robustio.RemoveAll(dst); err != nil {
@@ -363,22 +473,24 @@ func (d *driver) materializePackage(p *listPackage, matRoot, objRoot string, bla
 	if err != nil {
 		blank, blankErr := d.blankOverlay(p, blanked)
 		if blankErr != nil {
-			return materializedManifest{}, blankErr
+			return materializedManifest{}, false, blankErr
 		}
 		if blank != "" {
 			// Report the first failure if this one fails too: it is
 			// the build of the tree as it is.
 			build(blank)
+			usedBlank = true
 			data, err = os.ReadFile(manifestName)
 		}
 	}
 	if err != nil {
 		if runErr != nil {
-			return materializedManifest{}, fmt.Errorf("materializing %s: %v\n%s", p.ImportPath, runErr, strings.TrimSpace(out))
+			return materializedManifest{}, false, fmt.Errorf("materializing %s: %v\n%s", p.ImportPath, runErr, strings.TrimSpace(out))
 		}
-		return materializedManifest{}, fmt.Errorf("materializing %s: %v", p.ImportPath, err)
+		return materializedManifest{}, false, fmt.Errorf("materializing %s: %v", p.ImportPath, err)
 	}
-	return parseManifest(manifestName, data)
+	m, err = parseManifest(manifestName, data)
+	return m, usedBlank, err
 }
 
 // parseManifest decodes the materialize.json data read from name.
@@ -431,7 +543,11 @@ func reuseMaterialized(p *listPackage, root string) (*materializedPackage, error
 			}
 		}
 	}
-	return &materializedPackage{pkg: p, dir: dir, manifest: m}, nil
+	sum, err := os.ReadFile(filepath.Join(root, generatedSumFile))
+	if err != nil {
+		return nil, err
+	}
+	return &materializedPackage{pkg: p, dir: dir, manifest: m, generated: string(sum)}, nil
 }
 
 // depExports returns "importPath contentID" for every dependency of own that
@@ -564,9 +680,10 @@ func contentID(buildID string) string {
 //     in. A dependency that builds is keyed by its export data only, so an
 //     edit to it that keeps its API does not rebuild its importers.
 //
-// Files written by an external generator are inputs of the next build, not
-// of materialization: they cannot add .gone declarations, and hashing them
-// would invalidate the cache right after every successful generate run.
+// Files written by an external generator are not in it: the text is what the
+// generators read, and hashing them would invalidate the cache right after
+// every successful generate run. The text of the editor does depend on them
+// (editorText).
 // Packages of the round that the package does not import are not inputs:
 // an edit to one of them leaves its key as it was.
 func (d *driver) packageKeys(pkgs, todo []*listPackage, exports []string) (map[string]string, error) {

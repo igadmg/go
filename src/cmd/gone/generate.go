@@ -92,7 +92,7 @@ func (d *driver) generate(patterns []string) error {
 // true, with the files written so far recorded, when a generated file
 // imports a package outside the run; tried holds those of earlier calls.
 func (d *driver) generateOnce(patterns []string, tried map[string]bool) (again bool, err error) {
-	d.overlayPaths, d.toolBins = nil, nil
+	d.overlayPaths, d.toolBins, d.runMat = nil, nil, nil
 	// The generator output in the cache is part of its packages from the
 	// first go list on (D98).
 	prev, err := d.loadState()
@@ -172,6 +172,7 @@ func (d *driver) generateOnce(patterns []string, tried map[string]bool) (again b
 			return false, err
 		}
 		d.overlayPaths = append(d.overlayPaths, overlayPath)
+		d.runMat = append(d.runMat, mat...)
 		materialized += len(mat)
 		for i, g := range d.cfg.Generators {
 			files, err := d.runGeneratorCached(g, bins[i], overlayPath, round)
@@ -393,6 +394,25 @@ func (d *driver) writeIdeOverlay() error {
 			continue
 		}
 		rounds = append(rounds, ov)
+	}
+	// In place of the text of a round, which numbers its files its own way.
+	if fresh := d.editorText(); len(fresh) > 0 {
+		ov, err := d.buildOverlay(fresh, nil)
+		if err != nil {
+			return err
+		}
+		dirs := make(map[string]bool, len(fresh))
+		for _, mp := range fresh {
+			dirs[filepath.Clean(mp.pkg.Dir)] = true
+		}
+		for _, round := range rounds {
+			maps.DeleteFunc(round.Replace, func(virtual, _ string) bool {
+				base := filepath.Base(virtual)
+				return dirs[filepath.Dir(virtual)] &&
+					(strings.HasPrefix(base, "zz_gone_materialized_") || strings.HasPrefix(base, generatedPartPrefix))
+			})
+		}
+		rounds = append(rounds, *ov)
 	}
 	// The generated part of a plain .go source (buildOverlay) of a package
 	// this run materialized is the one of this run: a source that lost its
