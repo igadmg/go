@@ -125,6 +125,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	// written; before the dumps, the materialized view and types2, which
 	// see plain Go (D83).
 	gone.LowerValueKeywords(plan.Files, sink)
+	goneFailed = goneErrorCount() != 0
 
 	if dir := base.Flag.GoneDumpGen; dir != "" {
 		if err := gone.WritePackage(plan.Files, dir, plan.PkgPath); err != nil {
@@ -383,6 +384,17 @@ var goneSpecs []*gone.Spec
 
 // goneGenerated are the declarations the generators added to the package.
 var goneGenerated []syntax.Decl
+
+// goneFailed is whether goneProcess reported errors.
+var goneFailed bool
+
+// goneFollowsError reports whether a type error at pos only follows from an
+// error goneProcess reported: a generator goes on after an error, and what it
+// makes of a wrong declaration need not compile. The errors it reported fail
+// the build anyway.
+func goneFollowsError(pos syntax.Pos) bool {
+	return goneFailed && pos.IsKnown() && pos.FileBase().Filename() == gone.GeneratedFileName
+}
 
 // goneChecked are the functions to run once the package has passed the type
 // check (gone.Context.AfterCheck).

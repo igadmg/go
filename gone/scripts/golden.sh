@@ -65,10 +65,13 @@ schema="$work/schema"
 (
 	cd "$mod"
 	"$gobin" build -gcflags="gone.test/demo=-gone-dump-gen=$gen" ./...
-	# The ecs runtime itself uses GONE syntax (ecs.Id is a bits type); keep
-	# its lowered form for the optional stock-toolchain check below.
+	# The optional stock-toolchain check below needs the lowered form of every
+	# package of the module, and of the ecs runtime, which itself uses GONE
+	# syntax (ecs.Id is a bits type).
 	if [ -n "${STOCK_GO_BIN:-}" ]; then
+		"$gobin" build -gcflags="gone.test/demo/...=-gone-dump-gen=$work/all-gen" ./...
 		"$gobin" build -gcflags="ecs=-gone-dump-gen=$work/ecs-gen" ecs
+		"$gobin" list ./... >"$work/packages"
 	fi
 	"$gobin" build -gcflags="gone.test/demo=-gone-dump-schema=$schema" ./...
 )
@@ -109,7 +112,7 @@ if grep -REn '^type [A-Za-z_][A-Za-z0-9_]* (entity|query|world|bits)\b' "$gen" >
 	exit 1
 fi
 
-# Optional independent check: build the lowered dump with a stock Go toolchain.
+# Optional independent check: build the lowered module with a stock Go toolchain.
 # Set STOCK_GO_BIN to a go binary outside this GOROOT, for example
 # STOCK_GO_BIN=/usr/lib/golang/bin/go.
 if [ -n "${STOCK_GO_BIN:-}" ]; then
@@ -152,7 +155,18 @@ if [ -n "${STOCK_GO_BIN:-}" ]; then
 
 	stock_work="$work/stock"
 	mkdir -p "$stock_work"
-	cp -R "$gen/$pkgdir/." "$stock_work/"
+	# The dump of a package is a directory named after its import path with _
+	# for /; put it back where the import path says. Not ops: overloaded
+	# operators are resolved by the type checker of this fork, and the dump has
+	# them as written (D33).
+	tr -d '\r' <"$work/packages" | while read -r pkg; do
+		if [ "$pkg" = gone.test/demo/ops ]; then
+			continue
+		fi
+		dst="$stock_work${pkg#gone.test/demo}"
+		mkdir -p "$dst"
+		cp "$work/all-gen/$(printf %s "$pkg" | tr / _)"/*.go "$dst/"
+	done
 	cat >"$stock_work/go.mod" <<EOF2
 module gone.test/demo
 

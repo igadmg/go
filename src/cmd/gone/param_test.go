@@ -2098,6 +2098,61 @@ func TestReservedNameWithoutDeclarations(t *testing.T) {
 	}
 }
 
+// An error in a GONE declaration comes without the type errors of the code
+// generated from it, but with those of the source.
+func TestNoErrorsOfGeneratedCode(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go build")
+	}
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"m.gone": `package m
+
+import "ecs"
+
+type V struct{ N int }
+
+type Other struct{ M int }
+
+type B entity {
+	View *V ` + "`ecs:\"virtual\"`" + `
+}
+
+type S entity {
+	B
+	View *Other
+}
+
+type W world {
+	B
+	S
+}
+
+var _ ecs.Id
+
+var wrong int = "text"
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(testGoCmd(), "build", ".")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	var got []string
+	for line := range strings.Lines(string(out)) {
+		if strings.Contains(line, "m.gone:") {
+			got = append(got, line)
+		}
+	}
+	if err == nil || len(got) != 2 || !strings.Contains(got[0], "*Other does not embed *V") || !strings.Contains(got[1], `cannot use "text"`) {
+		t.Errorf("build: %v\n%s", err, out)
+	}
+}
+
 // D143: Explain tells a query that the query phase left out for an entity from
 // one that finds nothing.
 func TestExplainSkippedQueries(t *testing.T) {

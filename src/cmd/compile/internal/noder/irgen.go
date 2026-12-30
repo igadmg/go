@@ -79,6 +79,9 @@ recheck:
 	}
 	conf.Error = func(err error) {
 		terr := err.(types2.Error)
+		if goneFollowsError(terr.Pos) { // GONE-HOOK: gone follow-on errors
+			return
+		}
 		msg := terr.Msg
 		if versionErrorRx.MatchString(msg) {
 			fileBase := terr.Pos.FileBase()

@@ -117,6 +117,9 @@ func flattenEntity(em *entityMeta, own ownEntity, base *entityMeta, comps *compo
 		}
 		if i, ok := index[o.name]; ok {
 			bf := fields[i]
+			// Also if the override is wrong: that is reported here, and the
+			// field is not a missing one as well.
+			fields[i].abstract = false
 			if !bf.overridable {
 				sink.Errorf(em.pos(), "ecs: entity %s field %s overrides non-virtual %s.%s (mark it ecs:\"virtual\" or ecs:\"abstract\") (D35)", em.name, o.name, base.name, o.name)
 				continue

@@ -132,6 +132,23 @@ type Q query { V *View }`, "query Q: entity A: several fields embed the componen
 	}
 }
 
+// A wrong override of an abstract field is not a missing one as well.
+func TestWrongOverrideOfAbstract(t *testing.T) {
+	_, errs := generateInherit(t, `
+type A entity { V *View `+"`ecs:\"abstract\"`"+` }
+type B entity {
+	A
+	V *Layout
+}
+type C entity {
+	B
+	O *OtherView
+}`)
+	if len(errs) != 1 || !strings.Contains(errs[0], "*Layout does not embed *View") {
+		t.Errorf("errors = %q, want only that Layout does not embed View", errs)
+	}
+}
+
 // An abstract entity has the value, the ref and the storage interface, but
 // no storage; its concrete subclass implements the interface.
 func TestInheritAbstract(t *testing.T) {
