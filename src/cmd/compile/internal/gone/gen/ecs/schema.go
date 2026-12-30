@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"cmd/compile/internal/syntax"
 	"cmd/internal/objabi"
@@ -122,7 +123,14 @@ func descriptorHash(name string, kind uint8, fields []descField) typeHash {
 	fields = schemaFields(fields)
 	return typeHash{
 		sum: hashFields(name, kind, fields, descField.saved),
-		old: hashFields(name, kind, fields, func(f descField) string { return f.typ }),
+		old: hashFields(name, kind, fields, func(f descField) string {
+			if kind == kindQuery {
+				// A query had only pointers then: a field that is a copy now
+				// (D130) was one.
+				return "*" + strings.TrimPrefix(f.typ, "*")
+			}
+			return f.typ
+		}),
 	}
 }
 

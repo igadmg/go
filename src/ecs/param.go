@@ -193,24 +193,23 @@ func queryFinds(q reflect.Type, d *TypeDesc) bool {
 }
 
 // hasColumn reports whether the entity d, which has the component c, stores it:
-// a pointer in a query does not find a computed one (D131). The descriptor has
-// the types of the fields as they are written, so in an entity with computed
-// fields a component that is embedded in another one is not certain.
+// a pointer in a query does not find a computed one (D131). In an entity with
+// computed fields a component that is embedded in another one is not certain.
 func hasColumn(d *TypeDesc, c reflect.Type) bool {
-	computed, stored := false, false
-	for _, f := range d.Fields {
-		typ := strings.TrimPrefix(f.Type, "*")
-		same := typ[strings.LastIndexByte(typ, '.')+1:] == c.Name()
-		if f.Flags.Has(FlagComputed) {
-			if same {
-				return false
-			}
-			computed = true
-		} else if same {
-			stored = true
+	// The types of the fields are as they are written, without the path of the
+	// package. The full names are in Components, which has the component of
+	// every field in the same order, and the parts of these.
+	name, i := typeName(c), 0
+	for _, a := range d.Components {
+		if a.Part {
+			continue
 		}
+		if i < len(d.Fields) && a.Component == name {
+			return !d.Fields[i].Flags.Has(FlagComputed)
+		}
+		i++
 	}
-	return stored || !computed
+	return !slices.ContainsFunc(d.Fields, func(f FieldDesc) bool { return f.Flags.Has(FlagComputed) })
 }
 
 // queryFieldTag returns the options of a query field that say which entities it

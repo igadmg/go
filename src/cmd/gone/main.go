@@ -24,7 +24,7 @@
 //	gone install [go install arguments]
 //	gone vet [go vet arguments]
 //	gone fix [go fix arguments]
-//	gone fmt [packages or files]
+//	gone fmt [packages and files]
 //	gone clean
 //	gone list
 //	gone overlay [packages]
@@ -129,7 +129,7 @@ func usage() {
   gone vet    [arguments]    generate the named packages and run go vet
   gone fix    [arguments]    generate the named packages and run go fix, which
                              leaves the packages with .gone files alone
-  gone fmt    [packages]     format the .gone and .go files of the packages, or
+  gone fmt    [packages]     format the .gone and .go files of the packages, and
                              the named files, and print which ones changed
   gone clean                 remove the GONE cache, the generated files and .gone
   gone list                  show the active generators and packages

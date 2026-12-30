@@ -233,7 +233,23 @@ func TestHasColumn(t *testing.T) {
 		{Name: "At", Type: "game.lostPos", Flags: FlagComputed},
 		{Name: "Vel", Type: "*game.lostVel"},
 	}}
-	stored := &TypeDesc{Fields: d.Fields[1:]}
+	d.Components = []Access{{Component: "ecs.lostPos"}, {Component: "ecs.lostTile", Part: true}, {Component: "ecs.lostVel"}}
+	stored := &TypeDesc{Fields: d.Fields[1:], Components: d.Components[1:]}
+	// Components of other packages have the same names.
+	computedOther := &TypeDesc{
+		Fields: []FieldDesc{
+			{Name: "Other", Type: "far.lostPos", Flags: FlagComputed},
+			{Name: "Pos", Type: "*lostPos"},
+		},
+		Components: []Access{{Component: "far.lostPos"}, {Component: "ecs.lostPos"}},
+	}
+	storedOther := &TypeDesc{
+		Fields: []FieldDesc{
+			{Name: "Vel", Type: "game.lostVel", Flags: FlagComputed},
+			{Name: "Other", Type: "*far.lostPos"},
+		},
+		Components: []Access{{Component: "ecs.lostVel"}, {Component: "ecs.lostPos", Part: true}, {Component: "far.lostPos"}},
+	}
 	for _, c := range []struct {
 		d    *TypeDesc
 		c    reflect.Type
@@ -243,9 +259,11 @@ func TestHasColumn(t *testing.T) {
 		{d, reflect.TypeFor[lostVel](), true},
 		{d, reflect.TypeFor[lostTile](), false}, // embedded in either
 		{stored, reflect.TypeFor[lostTile](), true},
+		{computedOther, reflect.TypeFor[lostPos](), true},
+		{storedOther, reflect.TypeFor[lostPos](), false}, // embedded in either
 	} {
 		if got := hasColumn(c.d, c.c); got != c.want {
-			t.Errorf("hasColumn(%d fields, %v) = %v", len(c.d.Fields), c.c, got)
+			t.Errorf("hasColumn(%v, %v) = %v", c.d.Fields, c.c, got)
 		}
 	}
 }

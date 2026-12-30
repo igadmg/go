@@ -155,3 +155,34 @@ func TestComputedNotInSchema(t *testing.T) {
 		t.Error("the computed field is in the hash")
 	}
 }
+
+// ecs.hasColumn finds the field of a component by its place among those that are
+// not parts of others: Components lists them in the order of Fields.
+func TestDescComponentOrder(t *testing.T) {
+	out, errs := generateFiles(t, nil, tilePrelude+`
+type Body struct { Position }
+type Base entity {
+	Model *Model
+}
+type Tile entity {
+	Base
+	xy   Position
+	Body *Body `+"`ecs:\"a_\"`"+`
+}
+func (Tile) fill_xy(cell vector2.Int) Position { return Position{XY: cell} }
+`)
+	wantErrors(t, errs)
+	for _, want := range []string{
+		`{Name: "Model", Type: "*Model", Flags: 0},
+		{Name: "xy", Type: "Position", Flags: 4096},
+		{Name: "Body", Type: "*Body", Flags: 0}}, Base: "demo.Base"`,
+		`{Component: "demo.Model", Write: true, Part: false},
+		{Component: "demo.Position", Write: true, Part: false},
+		{Component: "demo.Body", Write: true, Part: false},
+		{Component: "demo.Position", Write: true, Part: true}}`,
+	} {
+		if !hasCode(out, want) {
+			t.Errorf("no %s in\n%s", want, out)
+		}
+	}
+}

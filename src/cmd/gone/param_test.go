@@ -1251,6 +1251,10 @@ type Unit entity {
 
 type Boss entity { Unit }
 
+type Crate entity { Data *Data }
+
+func (c Crate) Dispose() { log = append(log, c.Data.N) }
+
 var log []int
 
 func (u Unit) Dispose() {
@@ -1267,6 +1271,7 @@ type W world {
 	Mesh
 	Unit
 	Boss
+	Crate
 }
 `,
 		"game/game_test.go": `package game
@@ -1279,6 +1284,12 @@ import (
 
 	"ecs"
 )
+
+func makeCrate(w *W, n int) ecs.Ref[Crate] {
+	c := w.Crate.Make()
+	c.Data.N = n
+	return c.Ref()
+}
 
 func makeUnit(w *W, x int) Unit {
 	u := w.Unit.Make()
@@ -1398,6 +1409,67 @@ func Test(t *testing.T) {
 	ecs.TaskOf(id, ecs.Dispatch).Run()
 	check("Dispatch", 0, 0, 6)
 
+	// Two parameters: the order is that of the calls, not of the parameters.
+	mixed := func(from int) func(ecs.Commands[Unit], ecs.Commands[Crate]) {
+		u1, u2 := makeUnit(w, from+1).Ref(), makeUnit(w, from+3).Ref()
+		c1, c2, c3 := makeCrate(w, from), makeCrate(w, from+2), makeCrate(w, from+4)
+		return func(units ecs.Commands[Unit], crates ecs.Commands[Crate]) {
+			crates.Dispose(c1)
+			units.Dispose(u1)
+			crates.Dispose(c2)
+			units.Dispose(u2)
+			crates.Dispose(c3)
+		}
+	}
+	run = ecs.MakeWorldIn(id)
+	run.Tasks(mixed(10), mixed(20))
+	run.Update(1)
+	run.Update(1) // the refs are gone
+	check("two parameters", 0, 0, 10, 11, 12, 13, 14, 20, 21, 22, 23, 24)
+	ecs.TaskOf(id, mixed(30)).Run()
+	check("two parameters, Run", 0, 0, 30, 31, 32, 33, 34)
+	both := mixed(40)
+	ecs.CallsOf(id).Add(w.Mesh.Make().Id, ecs.OnTask[int](func(_ int, units ecs.Commands[Unit], crates ecs.Commands[Crate]) { both(units, crates) }), 0)
+	ecs.TaskOf(id, ecs.Dispatch).Run()
+	check("two parameters, Dispatch", 0, 1, 40, 41, 42, 43, 44)
+	w.Mesh.Reset()
+
+	// So it is in a walk in several parts.
+	crates := make([]ecs.Ref[Crate], 3000)
+	for i := range crates {
+		makeUnit(w, i)
+		crates[i] = makeCrate(w, -i-1)
+	}
+	var want []int
+	for u := range w.Unit.Enum() {
+		want = append(want, u.Pos.X, -u.Pos.X-1)
+	}
+	run = ecs.MakeWorldIn(id)
+	kill = false
+	run.Tasks(ecs.Each2(func(p PosQuery, cs ecs.Commands[Crate], units ecs.Commands[Unit]) {
+		if kill {
+			units.Dispose(ecs.MakeRef[Unit](p.Id))
+			cs.Dispose(crates[p.Pos.X])
+			return
+		}
+		n := p.Pos.X
+		for i := range 2000 {
+			n = n*31 + i
+		}
+		if n == 1 {
+			units.Dispose(ecs.Ref[Unit]{})
+		}
+	}))
+	for range 5 {
+		run.Update(1)
+	}
+	kill = true
+	run.Update(1)
+	if !slices.Equal(log, want) || w.Unit.Len() != 0 || w.Crate.Len() != 0 {
+		t.Errorf("Each2: Dispose of %d entities, in the order of the calls: %v; %d units and %d crates left", len(log), slices.Equal(log, want), w.Unit.Len(), w.Crate.Len())
+	}
+	log = nil
+
 	// A panic names the task. What a frame that panicked was asked is
 	// forgotten: its entities are still there.
 	update := func(tasks ...any) (p *ecs.TaskPanic) {
@@ -1422,12 +1494,12 @@ func Test(t *testing.T) {
 	check("a panic of a task", 1, 1)
 
 	// Free would leave what the entity owns: that of T, or of its base.
-	const want = " has a Dispose method, which Free does not call: use Commands.Dispose"
+	const refused = " has a Dispose method, which Free does not call: use Commands.Dispose"
 	for name, task := range map[string]any{
 		"game.Unit": func(units ecs.Commands[Unit]) { units.Free(bad.Ref()) },
 		"game.Boss": func(units ecs.Commands[Boss]) { units.Free(ecs.Ref[Boss]{}) },
 	} {
-		if p := update(task); p == nil || p.Value != "ecs: Commands.Free: "+name+want {
+		if p := update(task); p == nil || p.Value != "ecs: Commands.Free: "+name+refused {
 			t.Errorf("Free of a %s: %v", name, p)
 		}
 	}

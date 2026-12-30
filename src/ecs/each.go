@@ -74,25 +74,25 @@ func Each3[Q HasAccess, A, B, C any](fn func(Q, A, B, C)) RowFunc {
 type splitParam interface {
 	taskParam
 	// fork makes the parameter that of a part of the walk of parent, which is
-	// of the same type and has begun.
-	fork(parent splitParam)
-	// join gives the parent what the part has done.
-	join(parent splitParam)
+	// of the same type and has begun. order is of the part.
+	fork(parent splitParam, order *disposes)
+	// join gives the parent what the part has done. part is its number.
+	join(parent splitParam, part int)
 }
 
-func (r *Rows[Q]) fork(parent splitParam) { *r = *parent.(*Rows[Q]) }
-func (r *Rows[Q]) join(splitParam)        {}
+func (r *Rows[Q]) fork(parent splitParam, _ *disposes) { *r = *parent.(*Rows[Q]) }
+func (r *Rows[Q]) join(splitParam, int)                {}
 
-func (r *Read[C]) fork(parent splitParam) { r.one = parent.(*Read[C]).one }
-func (r *Read[C]) join(splitParam)        {}
+func (r *Read[C]) fork(parent splitParam, _ *disposes) { r.one = parent.(*Read[C]).one }
+func (r *Read[C]) join(splitParam, int)                {}
 
-func (s *Send[E]) fork(splitParam) {
+func (s *Send[E]) fork(splitParam, *disposes) {
 	if s.q.events == nil {
 		s.q.events = new(Events[E])
 	}
 }
 
-func (s *Send[E]) join(parent splitParam) {
+func (s *Send[E]) join(parent splitParam, _ int) {
 	if from := s.q.events; len(from.queue) > 0 {
 		to := parent.(*Send[E]).q.events
 		to.mu.Lock()
@@ -102,13 +102,19 @@ func (s *Send[E]) join(parent splitParam) {
 	}
 }
 
-func (c *Commands[T]) fork(splitParam) {
+func (c *Commands[T]) fork(_ splitParam, order *disposes) {
+	c.order = order
 	if c.list == nil {
 		c.list = new([]command[T])
 	}
 }
 
-func (c *Commands[T]) join(parent splitParam) {
+func (c *Commands[T]) join(parent splitParam, part int) {
+	for i := range *c.list {
+		if cmd := &(*c.list)[i]; cmd.owned != 0 {
+			cmd.owned |= disposeOrder(part) << disposeCallBits
+		}
+	}
 	to := parent.(*Commands[T]).list
 	*to = append(*to, *c.list...)
 	c.clear()
@@ -223,6 +229,7 @@ type rowPart struct {
 	source querySource
 	part   Part
 	params []splitParam
+	order  disposes // of its Commands
 	cost   time.Duration
 	failed *TaskPanic
 }
@@ -293,8 +300,9 @@ func (r *rowWalk[Q]) cut(srcs []querySource, n int) []*rowPart {
 
 func (r *rowWalk[Q]) runParts(parts []*rowPart) {
 	for _, p := range parts {
+		p.order.calls.Store(0)
 		for i, param := range p.params {
-			param.fork(r.params[i])
+			param.fork(r.params[i], &p.order)
 		}
 	}
 	var next atomic.Int64
@@ -323,10 +331,10 @@ func (r *rowWalk[Q]) runParts(parts []*rowPart) {
 		panic(parts[slices.IndexFunc(parts, func(p *rowPart) bool { return p.failed != nil })].failed)
 	}
 	var cost time.Duration
-	for _, p := range parts {
+	for n, p := range parts {
 		cost += p.cost
 		for i, param := range p.params {
-			param.join(r.params[i])
+			param.join(r.params[i], n)
 		}
 	}
 	r.add(cost)

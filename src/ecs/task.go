@@ -220,9 +220,10 @@ type Task struct {
 	main     bool
 	note     string // for Explain
 	barriers barriers
-	after    []Task   // run right after this one: its Commands
-	last     []func() // called after all tasks of the frame: Commands.Dispose
-	split    *split   // of a RowFunc, or nil
+	after    []Task    // run right after this one: its Commands
+	last     []func()  // called after all tasks of the frame: Commands.Dispose
+	disposes *disposes // of all Commands of the task, or nil
+	split    *split    // of a RowFunc, or nil
 }
 
 func (t Task) Id() TaskId {

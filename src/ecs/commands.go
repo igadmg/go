@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"sync/atomic"
 )
 
 // Commands makes and frees entities T of the world after the task: other
@@ -31,14 +32,69 @@ import (
 type Commands[T Entity[T]] struct {
 	world WorldT
 	list  *[]command[T]
-	last  *[]Ref[T] // to Dispose at the end of the frame
+	last  *lastCommands[T] // to Dispose at the end of the frame
+	order *disposes        // of the task, or of a part of its walk
 }
 
 // command makes an entity, if init is not nil, or frees ref.
 type command[T Entity[T]] struct {
 	init  func(T)
 	ref   Ref[T]
-	owned bool // free what the entity owns too: Dispose
+	owned disposeOrder // of Dispose, which frees what the entity owns too, or 0
+}
+
+// lastCommands are the commands of Dispose of one Commands. The first next of
+// them are carried out.
+type lastCommands[T Entity[T]] struct {
+	list []command[T]
+	next int
+}
+
+func (l *lastCommands[T]) reset() { l.list, l.next = l.list[:0], 0 }
+
+func (l *lastCommands[T]) first() disposeOrder {
+	if l.next == len(l.list) {
+		return 0
+	}
+	return l.list[l.next].owned
+}
+
+func (l *lastCommands[T]) dispose() {
+	l.next++
+	l.list[l.next-1].ref.Dispose()
+}
+
+// disposeOrder is the place of a call of Dispose among those of the task,
+// whatever Commands they are of: the part of a split walk (Each), and then the
+// number of the call, from 1.
+type disposeOrder uint64
+
+const disposeCallBits = 40
+
+// disposes puts the calls of Dispose of a task with several Commands in order.
+type disposes struct {
+	calls atomic.Uint64
+	last  []interface {
+		first() disposeOrder // 0 if there is none left
+		dispose()
+	}
+}
+
+// end carries out the commands of Dispose of all Commands, in the order they
+// were given. Nothing runs next to it.
+func (d *disposes) end() {
+	for {
+		next, at := -1, disposeOrder(0)
+		for i, l := range d.last {
+			if o := l.first(); o != 0 && (next < 0 || o < at) {
+				next, at = i, o
+			}
+		}
+		if next < 0 {
+			return
+		}
+		d.last[next].dispose()
+	}
 }
 
 // Make makes an entity and calls init with it. init runs after the task, next
@@ -87,11 +143,16 @@ func panicFreeOwner(name string) {
 //
 // A ref to an entity that is gone by then does nothing.
 func (c Commands[T]) Dispose(ref Ref[T]) {
-	*c.list = append(*c.list, command[T]{ref: ref, owned: true})
+	*c.list = append(*c.list, command[T]{ref: ref, owned: disposeOrder(c.order.calls.Add(1))})
 }
 
 func (c *Commands[T]) bind(t Task, w WorldT) Task {
-	c.world, c.list, c.last = w, new([]command[T]), new([]Ref[T])
+	if t.disposes == nil {
+		t.disposes = new(disposes)
+		t.last = append(t.last, t.disposes.end)
+	}
+	c.world, c.list, c.last, c.order = w, new([]command[T]), new(lastCommands[T]), t.disposes
+	t.disposes.last = append(t.disposes.last, c.last)
 	name := typeName(reflect.TypeFor[T]())
 	after := MakeTask(0, c.apply).Named("Commands[" + shortName(name) + "]")
 	types := derivedTypes(name)
@@ -102,7 +163,6 @@ func (c *Commands[T]) bind(t Task, w WorldT) Task {
 		after = after.Block(id)
 	}
 	t.after = append(t.after, after)
-	t.last = append(t.last, c.end)
 	// A task that takes only Commands has said what it uses.
 	t.addType(reflect.TypeFor[commandsMark](), false)
 	return t
@@ -113,7 +173,8 @@ type commandsMark struct{}
 
 func (c *Commands[T]) begin() {
 	c.clear()
-	*c.last = (*c.last)[:0] // of a frame that panicked
+	c.last.reset()
+	c.order.calls.Store(0)
 }
 
 func (c *Commands[T]) clear() {
@@ -121,7 +182,7 @@ func (c *Commands[T]) clear() {
 	*c.list = (*c.list)[:0]
 }
 
-// apply carries the commands out, but for those of Dispose: end does.
+// apply carries the commands out, but for those of Dispose: disposes.end does.
 func (c *Commands[T]) apply() {
 	if len(*c.list) == 0 {
 		return
@@ -131,8 +192,8 @@ func (c *Commands[T]) apply() {
 	seen := FindTypeIdByName(name)
 	s, _ := StorageFor(c.world, seen).(interface{ Make(size ...int) T })
 	for _, cmd := range *c.list {
-		if cmd.owned {
-			*c.last = append(*c.last, cmd.ref)
+		if cmd.owned != 0 {
+			c.last.list = append(c.last.list, cmd)
 			continue
 		}
 		if cmd.init == nil {
@@ -160,14 +221,6 @@ func (c *Commands[T]) apply() {
 		}
 		cmd.init(s.Make())
 	}
-}
-
-// end carries out the commands of Dispose. Nothing runs next to it.
-func (c *Commands[T]) end() {
-	for _, ref := range *c.last {
-		ref.Dispose()
-	}
-	*c.last = (*c.last)[:0]
 }
 
 // derivedTypes returns the entity types with a storage that are the entity

@@ -5,6 +5,7 @@
 package ecs
 
 import (
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -126,6 +127,28 @@ func TestSchemaVersionBump(t *testing.T) {
 	}
 	if entV3.Version != 2 {
 		t.Fatalf("entity referencing changed component version = %d, want 2", entV3.Version)
+	}
+}
+
+// D130: a query that takes a copy of a component in place of a pointer to it keeps
+// its version, also if the manifest is from before D102.
+func TestQueryHashOfValueField(t *testing.T) {
+	fields := func(value bool) []descField {
+		return queryDescFields("x", []queryField{{name: "Pos", expr: "geo.Pos", key: "far/geo.Pos", value: value}})
+	}
+	pointer, value := descriptorHash("x.Q", kindQuery, fields(false)), descriptorHash("x.Q", kindQuery, fields(true))
+	if pointer != value {
+		t.Errorf("the hashes of a pointer field are %x, of a value %x", pointer, value)
+	}
+	s := newSchemaState("", parse(t, "package x\n"))
+	s.loaded["x.Q"] = schemaEntry{Version: 3, Hash: hex.EncodeToString(pointer.old[:])}
+	if e, _ := s.add("x.Q", kindQuery, fields(true), nil); e.Version != 3 {
+		t.Errorf("the version is %d, want 3", e.Version)
+	}
+	// Only a query may have either: that of a component is another type.
+	a, b := []descField{{name: "P", typ: "*int"}}, []descField{{name: "P", typ: "int"}}
+	if descriptorHash("x.C", kindComponent, a).old == descriptorHash("x.C", kindComponent, b).old {
+		t.Error("a component with *int and one with int have the same old hash")
 	}
 }
 

@@ -138,7 +138,8 @@ type TypeDesc struct {
 	Base string
 
 	// Components are the components of an archetype by full name, with the
-	// parts embedded in them. The barriers of a task that names the entity
+	// parts embedded in them: those that are not parts are in the order of
+	// Fields. The barriers of a task that names the entity
 	// are made of them (Task.Block, D117).
 	Components []Access
 
