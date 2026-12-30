@@ -9,6 +9,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -149,6 +150,59 @@ func TestGone(t *testing.T) {
 	}
 	if _, err := formatGone(t, "a.go", in); err == nil {
 		t.Error("GONE declarations are accepted in a .go file")
+	}
+}
+
+// gofmt -l of a directory names its .gone files as it does the Go files, and
+// says which cannot be read.
+func TestGoneDirectory(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"bad.gone":     "package a\n\ntype  A entity { X int }\n",
+		"good.gone":    "package a\n\ntype B entity { X int }\n",
+		"bad.go":       "package a\n\nvar  x = 1\n",
+		"good.go":      "package a\n\nvar y = 1\n",
+		"sub/bad.gone": "package sub\n\ntype  B bits { a uint8 : 3 }\n",
+		".hidden.gone": "package a\n\nvar  z = 1\n",
+		"notes.txt":    "type  A entity",
+	} {
+		name = filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(src), 0o666); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldArgs, oldList := os.Args, *list
+	defer func() {
+		os.Args, *list = oldArgs, oldList
+		flag.CommandLine.Parse(oldArgs[1:])
+	}()
+	run := func() (names []string, errs string, code int) {
+		os.Args = []string{"gofmt", "-l", dir}
+		var out, errBuf bytes.Buffer
+		s := newSequencer(2<<20, &out, &errBuf)
+		gofmtMain(s)
+		code = s.GetExitCode()
+		for line := range strings.Lines(out.String()) {
+			rel, err := filepath.Rel(dir, strings.TrimSpace(line))
+			if err != nil {
+				t.Fatal(err)
+			}
+			names = append(names, filepath.ToSlash(rel))
+		}
+		return names, errBuf.String(), code
+	}
+	want := []string{"bad.go", "bad.gone", "sub/bad.gone"}
+	if got, errs, code := run(); !slices.Equal(got, want) || errs != "" || code != 0 {
+		t.Errorf("gofmt -l: %q, errors %q, exit code %d, want %q", got, errs, code, want)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.gone"), []byte("package a\n\ntype B entity {\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if got, errs, code := run(); !slices.Equal(got, want) || !strings.Contains(errs, "broken.gone:") || code != 2 {
+		t.Errorf("gofmt -l with a broken file: %q, errors %q, exit code %d", got, errs, code)
 	}
 }
 

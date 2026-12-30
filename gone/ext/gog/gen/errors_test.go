@@ -198,6 +198,25 @@ func TestRenamedMethods(t *testing.T) {
 	wantError(t, comp+"func (c *C) Defer() {}\n", "p.go:7:13: method Defer of C is called Dispose now, and nothing calls Defer: rename it (D139)")
 	wantError(t, comp+"func (c *C) Dispose() {}\nfunc (c *C) BeforeDefer() C { return *c }\n", "method BeforeDefer of C is called BeforeDispose now")
 	wantError(t, comp+"func (c *C) OnDispose() {}\n", "p.go:7:13: OnDispose is a hook of entities, and nothing calls that of the component C: name it Dispose (D152)")
+
+	// One of another package, which need not be GONE, is reported at the field.
+	base := func(method string) string { return "package base\ntype C struct{ N int }\n" + method + "\n" }
+	const user = "package p\nimport (\"base\"; \"ecs\")\nvar _ ecs.Id\n"
+	inEntity := user + ecsEntity("Unit", "\tC *base.C")
+	const inComponent = user + "type D struct {\n\tecs.MetaTag `ecs:\"component\"`\n\tC base.C `gog:\"new\"`\n}\n"
+	for _, tc := range []struct{ src, method, want string }{
+		{inEntity, "func (c *C) Defer() {}", "p.go:8:2: method Defer of C is called Dispose now, and nothing calls Defer: rename it (D139)"},
+		{inEntity, "func (c *C) AfterDefer() {}", "p.go:8:2: method AfterDefer of C is called AfterDispose now"},
+		{inEntity, "func (c *C) OnDispose() {}", "p.go:8:2: OnDispose is a hook of entities"},
+		{inEntity, "func (c *C) Defer(n int) {}", ""},
+		{inEntity, "func (c *C) Dispose() {}", ""},
+		{inComponent, "func (c *C) Defer() {}", "p.go:6:2: method Defer of C is called Dispose now"},
+	} {
+		_, err := runGogOver(t, base(tc.method), tc.src)
+		if tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+			t.Errorf("%s in base: %v, want %q", tc.method, err, tc.want)
+		}
+	}
 	if _, err := runGog(t, comp+"func (c *C) Defer(n int) {}\nfunc (c *C) Dispose() {}\n"); err != nil {
 		t.Errorf("a method that never was one of them: %v", err)
 	}

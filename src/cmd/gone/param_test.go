@@ -1788,6 +1788,8 @@ func TestWrites(t *testing.T) {
 		{"the rest of a part", ecs.TaskOf(id, func(rows) { runner.Get().Goal.Speed++ }), ""},
 		{"the whole of a part", ecs.TaskOf(id, func(ecs.Rows[GoalQuery]) { runner.Get().Goal.X++ }), "writes game.Goal.Pos.X of a game.Runner"},
 		{"a part for writing", ecs.TaskOf(id, func(ecs.Rows[GoalQuery], moved) { runner.Get().Goal.X++ }), ""},
+		{"a part of what is written", ecs.TaskOf(id, func(rows, ecs.Write[Goal]) { runner.Get().Goal.X++ }), ""},
+		{"the part elsewhere", ecs.TaskOf(id, func(rows, ecs.Write[Goal]) { bullet.Get().Pos.X++ }), "writes game.Pos.X of a game.Bullet"},
 		{"the rest, next to it", ecs.TaskOf(id, func(ecs.Rows[GoalQuery], moved) { runner.Get().Goal.Speed++ }), "writes game.Goal.Speed of a game.Runner"},
 		{"an atomic", ecs.TaskOf(id, func(ecs.Rows[UsesQuery]) { door.Get().Uses.N.Add(1) }), ""},
 		{"next to an atomic", ecs.TaskOf(id, func(ecs.Rows[UsesQuery]) { door.Get().Uses.Name += "x" }), "writes game.Uses.Name of a game.Door"},
@@ -2268,6 +2270,98 @@ ant.Heal     (ant.AntQuery finds bee.Bee, but the query phase left the rows out)
 	}, "./game")
 }
 
+// D145: SetMakeTrace hears of what the generated code makes, once each, and of
+// nothing that Load reads or a RefPool gives back: that has the id it had.
+func TestMakeTrace(t *testing.T) {
+	testModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"p/p.gone": `package p
+
+import "ecs"
+
+type Pos struct {
+	X int ` + "`ecs:\"dto\"`" + `
+}
+
+type Unit entity {
+	Pos *Pos ` + "`ecs:\"save\"`" + `
+}
+
+type W world { Unit }
+`,
+		"p/p_test.go": `package p
+
+import (
+	"bytes"
+	"slices"
+	"testing"
+
+	"ecs"
+	"goex/gobex"
+)
+
+func Test(t *testing.T) {
+	type made struct {
+		id ecs.Id
+		n  int
+	}
+	var got []made
+	ecs.SetMakeTrace(func(first ecs.Id, n int) { got = append(got, made{first, n}) })
+	defer ecs.SetMakeTrace(nil)
+	expect := func(what string, want ...made) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: reported %v, want %v", what, got, want)
+		}
+		got = nil
+	}
+
+	w := NewW()
+	defer func() { w.Destroy() }()
+	expect("NewW")
+	one := w.Unit.Make()
+	expect("Make", made{one.Id, 1})
+	block := w.Unit.Make(3)
+	expect("Make(3)", made{block.Id, 3})
+
+	var byTask ecs.Id
+	run := ecs.MakeWorldIn(w.EcsWorldId())
+	run.Tasks(ecs.TaskOf(w.EcsWorldId(), func(c ecs.Commands[Unit]) {
+		c.Make(func(u Unit) { byTask = u.Id })
+	}))
+	run.Update(1)
+	expect("Commands.Make", made{byTask, 1})
+
+	pool := ecs.MakeRefPool().Store(one.Id, block.Id)
+	for _, want := range []ecs.Id{one.Id, block.Id} {
+		if r, ok := ecs.GetFromPoolOf[Unit](&pool, Unit_Type.Id); !ok || r.Id != want || !r.IsValid() {
+			t.Fatalf("from the pool: %v, %v", r, ok)
+		}
+	}
+	expect("RefPool")
+
+	var buf bytes.Buffer
+	defer ecs.BetweenFrames()()
+	if err := w.Save(gobex.NewEncoder(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	n := w.Unit.Len()
+	w.Destroy()
+	w = NewW()
+	if err := w.Load(gobex.NewDecoder(&buf)); err != nil {
+		t.Fatal(err)
+	}
+	if n == 0 || w.Unit.Len() != n {
+		t.Fatalf("%d entities after Load, want %d", w.Unit.Len(), n)
+	}
+	expect("Load")
+	next := w.Unit.Make()
+	expect("Make after Load", made{next.Id, 1})
+}
+`,
+	}, "./p")
+}
+
 // D146: Destroy takes away the storages that the world does not declare too.
 func TestDestroyUndeclaredStorages(t *testing.T) {
 	testModule(t, map[string]string{
@@ -2330,11 +2424,27 @@ func Test(t *testing.T) {
 	if n := count(id); n != 0 {
 		t.Errorf("a new world has %d rows", n)
 	}
+	// Until there is a new storage, the table has the tombstone of the old one,
+	// which is not nil and no storage of the entity.
+	if s := ecs.StorageFor(id, Extra_Type.Id); s == nil {
+		t.Error("StorageFor: no tombstone")
+	} else if _, ok := s.(ExtraStorageI); ok {
+		t.Errorf("StorageFor: %T is a storage", s)
+	}
+	if ExtraStorageIn(id) != nil {
+		t.Error("the new world has a storage that nobody made")
+	}
+	if _, ok := ref.Load(); ok || ref.IsValid() {
+		t.Error("the ref into the destroyed world has an entity")
+	}
 	// The new storage goes on with the ids of the old one, as that of a declared
 	// entity does (D49): a ref into the old world stays stale.
 	fresh := ExtraStorageInOrCreate(id)
 	if fresh == old {
 		t.Error("the old storage again")
+	}
+	if ecs.StorageFor(id, Extra_Type.Id) != any(fresh) || ExtraStorageIn(id) != fresh {
+		t.Error("the new storage is not that of the world")
 	}
 	for range 4 {
 		fresh.Make()
