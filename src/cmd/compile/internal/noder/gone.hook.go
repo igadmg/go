@@ -97,6 +97,7 @@ func goneProcess(m *posMap, noders []*noder) {
 	// Whether or not a generator takes the package: the misspelled key may be
 	// the one it looks for (D132). Before lowering, which adds tags of its own.
 	gone.CheckECSTags(files, sink)
+	gone.CheckReservedNames(files, sink)
 	if !plan.Empty() {
 		// The schema describes the source declarations, before lowering adds
 		// runtime marker fields.

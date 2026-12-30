@@ -162,8 +162,18 @@ func TestBasicUnderlyingRejected(t *testing.T) {
 		"package p\n\ntype Path string\ntype Rel Path\n\n//gone:operator -\nfunc (p Rel) Neg() Rel { return p }\n",
 	} {
 		decls, errs := generate(t, src)
-		if len(decls) != 0 || len(errs) != 1 || !strings.Contains(errs[0], "operators can be declared only on struct and array types") {
+		if len(decls) != 0 || len(errs) != 1 || !strings.Contains(errs[0], "operators cannot be declared on a type with a basic underlying type") {
 			t.Errorf("%q: decls = %q, errs = %q", src, decls, errs)
+		}
+	}
+}
+
+// Every other type may have operators, not only a struct or an array.
+func TestCompositeUnderlying(t *testing.T) {
+	for _, typ := range []string{"struct{ X int }", "[2]int", "[]int", "map[string]int"} {
+		src := "package p\n\ntype T " + typ + "\n\n//gone:operator +\nfunc (t T) Add(o T) T { return t }\n"
+		if decls, errs := generate(t, src); len(decls) != 1 || len(errs) != 0 {
+			t.Errorf("%s: decls = %q, errs = %q", typ, decls, errs)
 		}
 	}
 }

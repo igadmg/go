@@ -2073,6 +2073,31 @@ func Bad(w *land.W, doors ecs.Commands[land.Door], gates ecs.Commands[land.Gate]
 	}
 }
 
+// D70: a .gone file without a GONE declaration may not declare a name with the
+// prefix of generated code either.
+func TestReservedNameWithoutDeclarations(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go build")
+	}
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"p.gone": "package m\n\nvar _gone_x int\n",
+		"q.go":   "package m\n\nvar _gone_y int\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(testGoCmd(), "build", ".")
+	cmd.Dir = root
+	out, err := cmd.CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "p.gone:3:5: _gone_x: names starting with _gone_ are reserved") || strings.Contains(string(out), "_gone_y") {
+		t.Errorf("build: %v\n%s", err, out)
+	}
+}
+
 // D143: Explain tells a query that the query phase left out for an entity from
 // one that finds nothing.
 func TestExplainSkippedQueries(t *testing.T) {

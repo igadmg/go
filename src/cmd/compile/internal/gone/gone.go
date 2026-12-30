@@ -183,7 +183,6 @@ func (p *Plan) Generate(sink Sink) {
 		Checked:  p.Checked,
 	}
 
-	p.checkReservedNames(sink)
 	declared := TopLevelNames(p.Files)
 	// Methods the user wrote win over generated ones with the same receiver
 	// type and name (as in gogen): the generated method is skipped. Two
@@ -269,18 +268,19 @@ func TopLevelNames(files []*syntax.File) map[string]bool {
 // markers of CodeAlias and OuterExpr (D70).
 const ReservedPrefix = "_gone_"
 
-// checkReservedNames reports a name with ReservedPrefix declared in a .gone
+// CheckReservedNames reports a name with ReservedPrefix declared in a .gone
 // file: an import name, a package-level name or a method. It could clash
 // with a name generated code declares or be taken for a marker (R36).
 // Plain .go files are not checked: external generators and
-// -gone-materialize write theirs with such names.
-func (p *Plan) checkReservedNames(sink Sink) {
+// -gone-materialize write theirs with such names. The noder calls it for
+// every package, also for one that no generator takes.
+func CheckReservedNames(files []*syntax.File, sink Sink) {
 	check := func(n *syntax.Name) {
 		if n != nil && strings.HasPrefix(n.Value, ReservedPrefix) {
 			goneErrorf(sink, n.Pos(), "%s: names starting with %s are reserved for generated code (D70)", n.Value, ReservedPrefix)
 		}
 	}
-	for _, f := range p.Files {
+	for _, f := range files {
 		if !IsGoneSource(f) {
 			continue
 		}

@@ -1149,14 +1149,8 @@ var _gone_v, ok = 1, true
 
 type X struct{}
 `)
-	old := generators
-	t.Cleanup(func() { generators = old })
-	generators = nil
-	Register(fakeGenerator{name: "fake", modes: ModeAnnotation, applies: true})
-
-	p := NewPlan([]*syntax.File{src})
 	sink := &allErrorsSink{}
-	p.Generate(sink)
+	CheckReservedNames([]*syntax.File{src}, sink)
 	if len(sink.errs) != 4 {
 		t.Fatalf("errors = %q, want four", sink.errs)
 	}
@@ -1170,9 +1164,8 @@ type X struct{}
 	if err != nil {
 		t.Fatal(err)
 	}
-	p = NewPlan([]*syntax.File{plain})
 	sink = &allErrorsSink{}
-	p.Generate(sink)
+	CheckReservedNames([]*syntax.File{plain}, sink)
 	if len(sink.errs) != 0 {
 		t.Errorf("errors in a .go file = %q, want none", sink.errs)
 	}

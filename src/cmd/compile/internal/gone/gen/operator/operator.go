@@ -286,7 +286,7 @@ func renderHelper(b *strings.Builder, fd *syntax.FuncDecl, d directive, types ma
 		if k&info.builtin != 0 {
 			sink.Errorf(d.pos, "//gone:operator: operator %s is already defined for %s (underlying type %s)", d.op, base, name)
 		} else {
-			sink.Errorf(d.pos, "//gone:operator: %s has underlying type %s; operators can be declared only on struct and array types", base, name)
+			sink.Errorf(d.pos, "//gone:operator: %s has underlying type %s; operators cannot be declared on a type with a basic underlying type", base, name)
 		}
 		return
 	}
