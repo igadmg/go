@@ -115,26 +115,27 @@ func (c Commands[T]) Make(init func(T)) {
 // as Free of the storage does. A ref to an entity that is gone by then does
 // nothing.
 //
-// It does not call a Dispose method, and what the entity owns would stay. So it
-// panics, whatever ref is, if T has that method: use Dispose (D137). If only the
-// entity of ref has it, which is derived from T, the panic comes when the
-// command is carried out (D138).
+// It does not call OnDispose, and what the entity owns would stay. So Free of a T
+// that has this hook is a compile error, and in a generic function, where T is
+// not known, it panics: use Dispose (D137, D152). If only the entity of ref has
+// it, which is derived from T, the panic comes when the command is carried out
+// (D138).
 func (c Commands[T]) Free(ref Ref[T]) {
 	var t T
-	if _, ok := any(t).(IsDisposable); ok {
+	if _, ok := any(t).(DisposeHook); ok {
 		panicFreeOwner(typeName(reflect.TypeFor[T]()))
 	}
 	*c.list = append(*c.list, command[T]{ref: ref})
 }
 
 func panicFreeOwner(name string) {
-	panic(fmt.Sprintf("ecs: Commands.Free: %s has a Dispose method, which Free does not call: use Commands.Dispose", shortName(name)))
+	panic(fmt.Sprintf("ecs: Commands.Free: %s has the hook OnDispose, which Free does not call: use Commands.Dispose", shortName(name)))
 }
 
 // Dispose frees the entity of ref with what it owns, as Ref.Dispose does: with the
-// Dispose method of the entity, also if that is derived from T.
+// OnDispose of the entity, also if that is derived from T.
 //
-// That method may touch anything, so it is called at the end of the frame,
+// That hook may touch anything, so it is called at the end of the frame,
 // after all tasks and before the processes, on the goroutine that called
 // World.Update: in the order of the tasks and, in one, of its commands
 // (D137). Until then the entity is there, and the tasks below this one see it.
@@ -202,7 +203,7 @@ func (c *Commands[T]) apply() {
 				// entities of a type are all alike: one look is enough.
 				if id.GetType() != seen {
 					if e, ok := cmd.ref.whole(); ok {
-						if _, ok := e.(IsDisposable); ok {
+						if _, ok := e.(DisposeHook); ok {
 							panicFreeOwner(RegisteredTypeName(id.GetType()))
 						}
 						seen = id.GetType()

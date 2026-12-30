@@ -120,7 +120,7 @@ func TestInputCascadeSkipsMissingChild(t *testing.T) {
 		t.Error("the cascade did not select the scheme of a live child")
 	}
 
-	child.Free()
+	child.Dispose()
 	panel.SelectInputScheme("desktop")
 	panel.EnableInputScheme()
 }

@@ -30,8 +30,8 @@ const runtimePkgName = "ecs"
 //	    ...
 //	}
 //
-// The runtime import is added to the file (or an existing alias is reused),
-// and TypeDecl.Gone is cleared: from this point on the compiler and the
+// The name of the runtime import of the file is used, a file without the import
+// is an error (D12), and TypeDecl.Gone is cleared: from this point on the compiler and the
 // backend see ordinary Go. The declaration kind stays in Spec.Kind.
 //
 // No type information is used, so lowering runs before types2. If the runtime

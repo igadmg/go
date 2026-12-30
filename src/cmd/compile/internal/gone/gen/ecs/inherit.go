@@ -314,6 +314,10 @@ func renderRef(b *strings.Builder, em *entityMeta, alias string, comps *componen
 	fmt.Fprintf(b, "\treturn %s.MakeRef[%s](e.Id)\n}\n\n", alias, name)
 	fmt.Fprintf(b, "func (e %s) RefFromId(id %s.Id) %s.Ref[%s] {\n", name, alias, alias, name)
 	fmt.Fprintf(b, "\treturn %s.MakeRef[%s](id)\n}\n\n", alias, name)
+	// By the Id, so the entity goes as what it is, also through a value of its
+	// base. What an entity releases is its hook OnDispose (D152).
+	fmt.Fprintf(b, "func (e %s) Dispose() {\n", name)
+	fmt.Fprintf(b, "\t%s.MakeRef[%s](e.Id).Dispose()\n}\n\n", alias, name)
 
 	// ecs.Entity[T]: ecs.Ref[T] reaches the entity through these by Id alone.
 	// An entity without local subclasses has a direct storage, but a

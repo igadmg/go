@@ -42,6 +42,31 @@ func TestUnknownKeyInGoComponent(t *testing.T) {
 	}
 }
 
+// Dispose, Store and Restore of an entity are what a ref does; its hooks have
+// names of their own (D152). A method that nothing would call is an error.
+func TestEntityHooks(t *testing.T) {
+	plan := gone.NewPlan([]*syntax.File{parse(t, "package demo\n\nimport \"ecs\"\n\n"+
+		"type HP struct{ N int }\n\nfunc (h *HP) Dispose() {}\n\nfunc (h *HP) Store() {}\n\nfunc (h *HP) OnDispose() {}\n\n"+
+		"type Good entity {\n\tHP *HP\n}\n\nfunc (g Good) OnDispose() {}\n\nfunc (g Good) OnStore() {}\n\nfunc (g Good) OnRestore() {}\n\nfunc (g Good) Store(n int) {}\n\nfunc (g Good) Restore() bool { return true }\n\n"+
+		"type Old entity {\n\tHP *HP\n}\n\nfunc (o Old) Dispose() {}\n\nfunc (o Old) Store() {}\n\nfunc (o Old) Restore() {}\n\nfunc (o Old) OnDispose(n int) {}\n\nfunc (o Old) OnStore() bool { return true }\n")})
+	plan.Lower(new(allSink))
+	sink := new(allSink)
+	if _, err := New().Generate(&gone.Context{Files: plan.Files, Specs: plan.Specs, DumpOnly: true}, sink); err != nil {
+		t.Fatalf("Generate: %v", err)
+	}
+	want := []string{
+		"ecs: OnDispose is a hook of entities, and nothing calls that of the component HP: name it Dispose (D152)",
+		"ecs: Dispose of the entity Old is generated and frees it: name what it does then OnDispose (D152)",
+		"ecs: method Store of the entity Old is the hook OnStore now, and nothing calls Store: rename it (D152)",
+		"ecs: method Restore of the entity Old is the hook OnRestore now, and nothing calls Restore: rename it (D152)",
+		"ecs: OnDispose of the entity Old has parameters or results, so nothing calls it: the hook is func (e Old) OnDispose() (D152)",
+		"ecs: OnStore of the entity Old has parameters or results, so nothing calls it: the hook is func (e Old) OnStore() (D152)",
+	}
+	if !slices.Equal(sink.errs, want) {
+		t.Errorf("errors %q, want %q", sink.errs, want)
+	}
+}
+
 // Nothing calls a method under the name it had before D139, so it is an error,
 // also in a .go file; a method that never was one of them is not.
 func TestRenamedMethods(t *testing.T) {
@@ -70,7 +95,7 @@ func TestRenamedMethods(t *testing.T) {
 		t.Fatalf("Generate: %v", err)
 	}
 	want := []string{
-		"ecs: method Defer of the entity Unit is called Dispose now, and nothing calls Defer: rename it (D139)",
+		"ecs: method Defer of the entity Unit is the hook OnDispose now, and nothing calls Defer: rename it (D152)",
 		"ecs: method AfterDefer of the entity Rock is called AfterDispose now, and nothing calls AfterDefer: rename it (D139)",
 		"ecs: method AfterDefer of the component Base is called AfterDispose now, and nothing calls AfterDefer: rename it (D139)",
 		"ecs: method DeferTransient of the component HP is called DisposeTransient now, and nothing calls DeferTransient: rename it (D139)",

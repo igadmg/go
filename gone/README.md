@@ -4,19 +4,13 @@
 (IR → SSA → линкер → рантайм) остаётся upstream-овым.
 
 Репозиторий — это **весь** тулчейн: `cmd/go`, `cmd/compile`, стандартная
-библиотека. Язык GONE живёт в двух местах:
+библиотека. Код GONE лежит в новых файлах, правки upstream-файлов перечислены в
+[`hooks.manifest`](hooks.manifest). Программы на чистом Go собираются как в
+upstream.
 
-- новые файлы в `src/cmd/compile/internal/gone/` и
-  `src/cmd/compile/internal/syntax/gone.go`;
-- небольшой набор хуков в upstream-файлах: [`hooks.manifest`](hooks.manifest).
-
-Документация, скрипты и внешние генераторы лежат в этом каталоге (`gone/`),
-чтобы переезд на новый release-branch был дешёвым. Pure-Go поведение
-компилятора не меняется.
-
-Язык, ECS, внешние генераторы `gog`/`net` и редактор работают, `mengine`
-(ветка `main_gone`) собирается на GONE. Этапы и открытые задачи —
-[`doc/06.roadmap.md`](doc/06.roadmap.md).
+Язык, ECS, внешние генераторы `gog`/`net` и редактор работают. Этапы и открытые
+задачи — [`doc/06.roadmap.md`](doc/06.roadmap.md), остальная документация —
+[`doc/README.md`](doc/README.md).
 
 ## Установка
 
@@ -34,10 +28,11 @@ powershell -ExecutionPolicy Bypass -File gone\scripts\install.ps1   # Windows: �
 ## Сборка из дерева
 
 ```sh
+git submodule update --init tools  # исходники gonepls; без них он пропускается
 gone/scripts/rebuild.sh            # тулчейн и gonepls в bin/; повторять после pull
 export GOROOT=/path/to/gone
 export PATH="$GOROOT/bin:$PATH"
-go version                         # go1.27.5
+go version                         # go version go1.27.5 ...
 ```
 
 Проверка и примеры:
@@ -45,7 +40,7 @@ go version                         # go1.27.5
 ```sh
 gone/scripts/test.sh               # все проверки; test.sh -l — список частей
 gone/scripts/ecs-demo.sh           # консольный ECS-пример
-gone/scripts/ecs-dump.sh           # сгенерированный код примера
+gone/scripts/ecs-dump.sh           # сгенерированный код примера — в test/gone/testdata/ecs-demo/gen
 gone/scripts/ext-demo.sh           # внешние генераторы gog/net
 ```
 
@@ -62,22 +57,19 @@ gone/scripts/ext-demo.sh           # внешние генераторы gog/net
 | `gone/hooks.manifest` | список правок upstream-файлов |
 | `gone/upstream.lock` | базовая ветка/коммит/версия upstream |
 | `gone/THIRD_PARTY.md` | сторонний код, перенесённый в `GOROOT/src` |
-| `src/cmd/compile/internal/gone/` | фронтенд: реестр спеков, lowering, эмиссия, дампы, материализация |
+| `src/cmd/compile/internal/gone/` | фронтенд: спеки, lowering, эмиссия, дампы, материализация |
 | `src/cmd/compile/internal/gone/gen/` | встроенные генераторы: `bits`, `ecs`, `enum`, `lazy`, `operator` |
 | `src/cmd/compile/internal/syntax/gone*.go` | разбор и печать GONE-деклараций, директивы `//gone:` |
-| `src/cmd/compile/internal/noder/gone.hook.go` | проводка прохода в конвейер компилятора, регистрация генераторов |
+| `src/cmd/compile/internal/noder/gone*.go` | проводка прохода в конвейер компилятора, регистрация генераторов, проверки после typecheck |
 | `src/cmd/compile/gonefmt/` | проверка принтера компилятора на обычном Go; `.gone` форматирует `gone fmt` |
-| `src/cmd/gone/` | драйвер внешних генераторов: `generate`, `build`, `install`, `test`, `run`, `vet`, `fix`, `fmt`, `clean`, `list`, `overlay`; остальное передаёт в `go` |
+| `src/cmd/gone/` | команда `gone`: драйвер внешних генераторов, остальное передаёт в `go` |
 | `src/ecs/` | рантайм ECS, пакет `ecs` |
+| `src/{lazy,goex,gamemath,xiter,constraints}/` | остальные std-пакеты GONE |
 | `tools/`, `extensions/vscode-gone/` | подмодули: gonepls и расширение VS Code |
 | `.vscode/refresh-extension.sh` | ставит расширение из дерева в профиль VS Code; нужны `node` и `npm` |
 | `test/gone/` | e2e: `testdata/`, `golden/`, `extdemo/`, `gogtest/`, `goginput/`, `gogen-diff/`, `install/` |
 
-Встроенные генераторы работают внутри компилятора: `bits` и `ecs` получают
-новые декларации, `lazy`, `operator` и `enum` — аннотации
-([`doc/02.generator.md`](doc/02.generator.md) §1). `gog` и `net` — внешние: их
-запускает драйвер `gone` на материализованном пакете
-([`doc/14.external-generators.md`](doc/14.external-generators.md)).
+Как это связано — [`doc/00.architecture.md`](doc/00.architecture.md).
 
 ## Пример
 
@@ -130,13 +122,12 @@ for e := range w.Player.Enum() {
 }
 ```
 
-GONE-код пишется в файлах `*.gone` рядом с `*.go` того же пакета; там
-`entity`, `query`, `world`, `bits`, `void` и `none` — ключевые слова. В `.go`
-остаётся обычный Go. Язык описан в [`doc/01.language.md`](doc/01.language.md).
-Собирают и проверяют такой модуль командой `gone`: `gone build`, `gone test`,
-`gone run`, `gone vet`, форматируют — `gone fmt`. Инструменты стокового Go файлы
-`.gone` не видят; для редактора есть gonepls
-([`doc/15.editor.md`](doc/15.editor.md)).
+GONE-код пишется в файлах `*.gone` рядом с `*.go` того же пакета; в `.go` остаётся
+обычный Go. Язык описан в [`doc/01.language.md`](doc/01.language.md). Собирают и
+проверяют такой модуль командой `gone`: `gone build`, `gone test`, `gone run`,
+`gone vet`, форматируют — `gone fmt`; все команды —
+[`doc/14.external-generators.md`](doc/14.external-generators.md) §4. Для редактора
+есть gonepls ([`doc/15.editor.md`](doc/15.editor.md)).
 
 ## Версии и upstream
 

@@ -157,7 +157,7 @@ func testFreeOfBlockAfterPanic(t *testing.T, ids func(*BaseStorage) iter.Seq[Id]
 	}
 }
 
-// Ref.Dispose panics before it calls the Dispose of the entity: that one
+// Ref.Dispose panics before it calls the OnDispose of the entity: that one
 // releases what the entity owns, and would run again after the loop.
 func TestDisposeOfBlockInLoop(t *testing.T) { eachLoop(t, testDisposeOfBlockInLoop) }
 
@@ -181,7 +181,7 @@ func testDisposeOfBlockInLoop(t *testing.T, ids func(*BaseStorage) iter.Seq[Id])
 		}
 	}
 	MakeRef[sleepThing](first).Dispose()
-	if want := []string{"Dispose"}; !equalCalls(sleepCalls, want) || s.IsCurrent(first) {
+	if want := []string{"OnDispose"}; !equalCalls(sleepCalls, want) || s.IsCurrent(first) {
 		t.Fatalf("after the loop Dispose called %v, block current: %v", sleepCalls, s.IsCurrent(first))
 	}
 }

@@ -218,6 +218,7 @@ func asReserved() map[string]bool {
 	return map[string]bool{
 		"Id":         true, // ecs.Archetype / ecs.Query
 		"Ref":        true,
+		"Dispose":    true, // D152
 		"RefFromId":  true,
 		"EcsFields":  true,
 		"EcsLoad":    true, // ecs.Entity[T] (D40)

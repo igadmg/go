@@ -235,6 +235,10 @@ func (_gone_ecs_e ShadowEntity) RefFromId(_gone_ecs_id c.Id) c.Ref[ShadowEntity]
 	return c.MakeRef[ShadowEntity](_gone_ecs_id)
 }
 
+func (_gone_ecs_e ShadowEntity) Dispose() {
+	c.MakeRef[ShadowEntity](_gone_ecs_e.Id).Dispose()
+}
+
 func (ShadowEntity) EcsLoad(_gone_ecs_id c.Id) (ShadowEntity, bool) {
 	switch _gone_ecs_s := c.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *ShadowEntityStorage:

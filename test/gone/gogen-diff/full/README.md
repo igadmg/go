@@ -14,8 +14,8 @@ The port deliberately differs where GONE requires it:
   so the accessor keeps the gogen name;
 - methods are removed: they collide with inherited field accessors and are
   not part of the generated API this tree compares;
-- D39-incompatible save tags/DTOs and the embedded `SaveTag` component are
-  adjusted so the generator accepts the tree.
+- save tags and DTOs that D39 does not allow are adjusted, and the `SaveTag`
+  component is not embedded.
 
 ## Differential
 
@@ -33,5 +33,5 @@ Recorded differences:
   surface and accessors inherited from embedded components.
 
 `check.sh` is part of the `gogen-diff` job of `test.sh`. It fails on a missing
-accessor and on an extra one that these files do not list. gogen itself is not
-run; the smaller fixture is described in [`../README.md`](../README.md).
+accessor and on an extra one that these files do not list. The smaller fixture,
+and why gogen itself is not run, are in [`../README.md`](../README.md).

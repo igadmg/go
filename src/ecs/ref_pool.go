@@ -21,10 +21,7 @@ func MakeRefPool() RefPool {
 	}
 }
 
-func Reuse[T interface {
-	Entity[T]
-	IsFreeable
-}](s []Ref[T]) (p RefPool) {
+func Reuse[T Entity[T]](s []Ref[T]) (p RefPool) {
 	p = MakeRefPool()
 	p.StoreSeq(Ids(s))
 	return

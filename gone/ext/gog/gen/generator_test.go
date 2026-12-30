@@ -67,7 +67,7 @@ type EStorage struct{}
 	out := generate(t, src)
 	for _, want := range []string{
 		"func (e E) Prepare()",
-		"func (e E) Dispose()",
+		"func (e E) OnDispose()",
 		// gogen-gog's protocol: the values go to Init, not to Construct.
 		"func (e E) InitPersistent(rs ecs.ReentrySet, a int) {\n\te.C.Init(a)\n}",
 		"func (e E) Init(rs ecs.ReentrySet, a int) {\n\te.InitPersistent(ecs.ReentrySet{}, a)\n}",
@@ -404,7 +404,7 @@ type E struct {
 type EStorage struct{}
 `
 	out := generate(t, src)
-	for _, name := range []string{"Init", "Prepare", "Dispose"} {
+	for _, name := range []string{"Init", "Prepare", "OnDispose", "Dispose", "Free", "Store", "Restore"} {
 		if strings.Contains(out, "func (e E) "+name+"()") {
 			t.Errorf("empty %s was generated:\n%s", name, out)
 		}
@@ -455,7 +455,7 @@ type EStorage struct{}
 	for _, want := range []string{
 		"func (e *C) Dispose()",
 		"e.DisposePersistent()",
-		"func (e E) Dispose()",
+		"func (e E) OnDispose()",
 		"e.C.Dispose()",
 	} {
 		if !strings.Contains(out, want) {

@@ -55,9 +55,9 @@ func TestLayerLifecycle(t *testing.T) {
 	}
 
 	e.Layer.Layer = &Layer{}
-	e.Dispose()
+	e.OnDispose() // Dispose would free the component too
 	if e.Layer.Layer != nil {
-		t.Fatal("Dispose did not reach DisposePersistent")
+		t.Fatal("OnDispose did not reach DisposePersistent")
 	}
 }
 
@@ -77,7 +77,7 @@ func TestNestedComponent(t *testing.T) {
 		t.Fatal("nested Prepare did not reach the layer")
 	}
 	e.Nested.Layer.Layer = &Layer{}
-	e.Dispose()
+	e.OnDispose()
 	if e.Nested.Layer.Layer != nil {
 		t.Fatal("nested Dispose did not reach the layer")
 	}
@@ -300,7 +300,7 @@ func TestPoolAndBlock(t *testing.T) {
 }
 
 // A component owns the entities of a slice of refs: Prepare prepares each
-// (MarkEntity's own Prepare, which calls GeneratedPrepare), Dispose releases
+// (MarkEntity's own Prepare, which calls GeneratedPrepare), OnDispose releases
 // them all and clears the slice.
 func TestRefSlice(t *testing.T) {
 	w := NewGfxWorld()
@@ -316,9 +316,9 @@ func TestRefSlice(t *testing.T) {
 		t.Fatalf("Prepare: %d entity Prepare, %d component Prepare; want 2 and 2", markEntityPrepared, markPrepared)
 	}
 
-	e.Dispose()
+	e.OnDispose()
 	if e.Marks.Marks != nil {
-		t.Fatal("Dispose did not clear the slice")
+		t.Fatal("OnDispose did not clear the slice")
 	}
 	if _, ok := a.Ref().Load(); ok {
 		t.Fatal("Dispose did not release the owned entities")
@@ -342,9 +342,9 @@ func TestAbstractBase(t *testing.T) {
 	}
 }
 
-// Free through a base handle frees the derived entity in its own storage
+// Dispose through a base handle frees the derived entity in its own storage
 // (R20): the storage is found by the type of the id, not of the handle.
-func TestFreeThroughBase(t *testing.T) {
+func TestDisposeThroughBase(t *testing.T) {
 	w := NewGfxWorld()
 	defer w.Destroy()
 
@@ -353,16 +353,16 @@ func TestFreeThroughBase(t *testing.T) {
 	if base.Id != d.Id {
 		t.Fatalf("base handle id %v, want the derived id %v", base.Id, d.Id)
 	}
-	var f ecs.IsFreeable = base
-	f.Free()
+	var d2 ecs.IsDisposable = base
+	d2.Dispose()
 	if _, ok := ecs.MakeRef[DoubleDrawEntity](d.Id).Load(); ok {
-		t.Fatal("DoubleDrawEntity is still alive after Free through its DrawEntity handle")
+		t.Fatal("DoubleDrawEntity is still alive after Dispose through its DrawEntity handle")
 	}
 
-	// An abstract base: its handle has Free too.
+	// An abstract base: its handle has Dispose too.
 	s := NewPlainScreen(&w.PlainScreen, 3, 7)
-	any(s.ScreenEntity).(ecs.IsFreeable).Free()
+	s.ScreenEntity.Dispose()
 	if _, ok := ecs.MakeRef[PlainScreen](s.Id).Load(); ok {
-		t.Fatal("PlainScreen is still alive after Free through its abstract ScreenEntity handle")
+		t.Fatal("PlainScreen is still alive after Dispose through its abstract ScreenEntity handle")
 	}
 }

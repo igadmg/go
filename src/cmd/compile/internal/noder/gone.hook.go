@@ -390,13 +390,14 @@ var goneChecked []func()
 // goneCheckTypes runs the GONE checks that need types2 information, after
 // the full type check of the package. A bit field of an imported type is
 // known only here (gone.CheckBitsType), and so is what is done with a query
-// field that is only read (checkReadFields), and what a task makes
-// (checkCommandsMake). If all is well, it runs what the generators left for
+// field that is only read (checkReadFields), and what is made and freed
+// (checkCommandsMake, checkFree). If all is well, it runs what the generators left for
 // after the check (goneChecked).
 func goneCheckTypes(m *posMap, files []*syntax.File, info *types2.Info) {
 	sink := goneSink{m: m}
 	checkReadFields(files, info, goneGenerated, sink)
 	checkCommandsMake(info, sink)
+	checkFree(info, sink)
 	sizes := types2.SizesFor("gc", buildcfg.GOARCH)
 	for _, spec := range goneSpecs {
 		if spec == nil || spec.Kind != syntax.GoneBits {

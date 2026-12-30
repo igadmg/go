@@ -14,9 +14,11 @@ End-to-end example of external GONE generators:
   even when there is no GONE declaration;
 - `cmd/app/` is a `main` package with GONE entities: materialization keys it
   by its import path, not by `-p main`;
-- `demo_test.go` checks `New`/`Construct`/`Init`/`Prepare`/`Dispose`, refs,
+- `tools.go` keeps `gone.ext/cmd/gen` in `go.mod`; `go.mod` replaces
+  `gone.ext` with `../../../gone/ext`;
+- `demo_test.go` checks the generated constructors, `Prepare`/`Dispose`, refs,
   inheritance, imported parameter types, an overloaded-operator body,
-  `Rpc_Register` dispatch and a call through the `Remote_Player` proxy.
+  `Rpc_Register` dispatch and calls through the `Remote_Player` proxy.
 
 Run:
 
@@ -29,5 +31,6 @@ cd test/gone/extdemo
 gone test ./...
 ```
 
-No `msh generate`, no network. The `gone.ext` module is linked with
-`replace` to `../../../gone/ext`.
+`gone/scripts/ext-demo.sh` does the same and checks that a second generation
+writes the same files. How to set up a module of your own:
+[`14.external-generators.md`](../../../gone/doc/14.external-generators.md) §8.

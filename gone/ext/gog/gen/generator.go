@@ -18,7 +18,7 @@
 //	Init(rs, params...)        // InitPersistent + InitTransient, BeforeInit/AfterInit
 //	Prepare()                  // BeforePrepare + GeneratedPrepare + AfterPrepare
 //	GeneratedPrepare()         // the members' Prepare (owned ref slices too)
-//	Dispose()                    // component Dispose methods, Before/AfterDispose
+//	OnDispose()                // the components' Dispose, Before/AfterDispose; ref.Dispose calls it
 //
 // The transient passes are what ecs.Ref.Store/Restore call (transient.go):
 // DisposeTransient(), ConstructTransient(rs), InitTransient(rs).

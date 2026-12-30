@@ -22,7 +22,7 @@ func overrideSrc(view, extra string) string {
 import "ecs"
 ` + overrideBase + extra + ecsEntity("Base", "\tView *T `ecs:\"virtual\"`") + `
 func (Base) Prepare() {}
-func (Base) Dispose()   {}
+func (Base) OnDispose()   {}
 ` + ecsEntity("Sub", "\tBase\n\tView "+view+" `ecs:\"virtual\"`")
 }
 
@@ -45,9 +45,9 @@ type C struct {
 		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n\tif e.View != nil {\n\t\tif p, ok := ecs.Interface[interface{ Prepare() }](e.View.M.Mark.Id); ok && e.View.M.Mark.IsValid() {",
 		"func (e Sub) DisposePersistent() {\n\tif e.View != nil {\n\t\te.View.M.Mark = e.View.M.Mark.Dispose()\n\t}\n}",
 		// M's owned Mark sleeps first (D89), then its persistent part goes.
-		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DisposePersistent()\n}",
+		"func (e Sub) OnDispose() {\n\te.Base.OnDispose()\n\tif e.View != nil {\n\t\te.View.M.Mark.Store()\n\t}\n\te.DisposePersistent()\n}",
 	)
-	for _, m := range []string{"GeneratedPrepare", "Dispose"} {
+	for _, m := range []string{"GeneratedPrepare", "OnDispose"} {
 		body := declOf(out, "func (e Sub) "+m+"()")
 		if strings.Contains(body, "e.View.Prepare()") || strings.Contains(body, "e.View.Dispose()") {
 			t.Errorf("Sub.%s runs the whole override, base part included:\n%s", m, body)
@@ -73,7 +73,7 @@ func TestOverrideSameType(t *testing.T) {
 	out := generate(t, overrideSrc("*T", ""))
 	wantAll(t, out,
 		"func (e Sub) GeneratedPrepare() {\n\te.Base.Prepare()\n}",
-		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n}",
+		"func (e Sub) OnDispose() {\n\te.Base.OnDispose()\n}",
 	)
 }
 
@@ -93,8 +93,8 @@ func (c *C) Dispose() {}
 	}
 }
 
-// A base that declares Dispose and DisposeTransient: the subclass's Dispose calls
-// the base's Dispose, which runs the base's transient part; it must not run it
+// A base that declares OnDispose and DisposeTransient: that of the subclass calls
+// the base's OnDispose, which runs the base's transient part; it must not run it
 // again through DisposeTransient.
 func TestBaseDisposeTransientOnce(t *testing.T) {
 	src := `package p
@@ -102,12 +102,12 @@ import "ecs"
 type Tr struct{ N int }
 func (t *Tr) Dispose() {}
 ` + ecsEntity("Base", "\tN int") + `
-func (Base) Dispose()          {}
+func (Base) OnDispose()          {}
 func (Base) DisposeTransient() {}
 ` + ecsEntity("Sub", "\tBase\n\tTr *Tr `ecs:\"transient\"`")
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e Sub) DisposeTransient() {\n\te.Base.DisposeTransient()\n\tif e.Tr != nil {\n\t\te.Tr.Dispose()\n\t\t*e.Tr = Tr{}\n\t}\n}",
-		"func (e Sub) Dispose() {\n\te.Base.Dispose()\n\tif e.Tr != nil {\n\t\te.Tr.Dispose()\n\t\t*e.Tr = Tr{}\n\t}\n}",
+		"func (e Sub) OnDispose() {\n\te.Base.OnDispose()\n\tif e.Tr != nil {\n\t\te.Tr.Dispose()\n\t\t*e.Tr = Tr{}\n\t}\n}",
 	)
 }

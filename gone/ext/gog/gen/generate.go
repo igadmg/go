@@ -120,7 +120,7 @@ func generateEntity(p *printer, b *strings.Builder, e *entity, components map[*t
 	return generateConstructor(p, b, e, components)
 }
 
-// generateLifecycle emits Prepare and the Dispose methods. Construction and
+// generateLifecycle emits Prepare, OnDispose and its parts. Construction and
 // initialization are generateConstructor's.
 func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	if err := generateEntityPrepare(p, b, e, components); err != nil {
@@ -129,26 +129,8 @@ func generateLifecycle(p *printer, b *strings.Builder, e *entity, components map
 	if err := generateEntityDispose(p, b, e, components); err != nil {
 		return err
 	}
-	// gogen entities satisfied ecs.IsFreeable/IsStorable. GONE storage lives in
-	// a world, so Free resolves it through the world and the type of the
-	// entity's id: a handle of a base (abstract too) may hold a derived
-	// entity, which lives in the derived storage (R20). EcsRelease, which the
-	// GONE generator declares on every entity, does exactly that.
-	// Store/Restore are the screen-state hooks and are no-ops here.
-	if hasOwnMethod(e.typ, "EcsRelease") && p.newMethod(e.typ, "Free") {
-		fmt.Fprintf(b, "\nfunc (e %s) Free() {\n\te.EcsRelease(e.Id)\n}\n", e.name)
-	}
-	if e.storage != nil {
-		q := ecsQual(p)
-		if p.newMethod(e.typ, "IsValid") {
-			fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, q)
-		}
-		if p.newMethod(e.typ, "Store") {
-			fmt.Fprintf(b, "\nfunc (e %s) Store() {}\n", e.name)
-		}
-		if p.newMethod(e.typ, "Restore") {
-			fmt.Fprintf(b, "\nfunc (e %s) Restore() {}\n", e.name)
-		}
+	if e.storage != nil && p.newMethod(e.typ, "IsValid") {
+		fmt.Fprintf(b, "\nfunc (e %s) IsValid() bool { return e.Id != %s.InvalidId }\n", e.name, ecsQual(p))
 	}
 	return nil
 }
@@ -239,22 +221,22 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 	return nil
 }
 
-// generateEntityDispose emits Dispose and, when the entity has a transient or
+// generateEntityDispose emits the hook OnDispose and, when the entity has a transient or
 // persistent part, DisposeTransient/DisposePersistent: Store releases the
-// transient part, Dispose calls DisposeTransient then DisposePersistent, as in
-// gogen-gog.
+// transient part, OnDispose calls DisposeTransient then DisposePersistent, as in
+// gogen-gog. The Dispose of an entity, which frees it, is the compiler's (D152).
 func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	baseHandled, baseT := false, false
 	if e.base != nil {
-		if fn := ownMethod(e.base, "Dispose"); fn != nil {
+		if fn := ownMethod(e.base, "OnDispose"); fn != nil {
 			if sig, ok := fn.Type().(*types.Signature); ok && sig.Params().Len() != 0 {
-				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.Dispose has parameters; call it explicitly", e.name, e.base.Obj().Name())
+				return codegen.Errorf(e.typ.Obj().Pos(), "%s: base %s.OnDispose has parameters; call it explicitly", e.name, e.base.Obj().Name())
 			}
 			baseHandled = true
 		}
 		baseT = ownMethod(e.base, "DisposeTransient") != nil
 	}
-	// A base with a split DisposePersistent but no Dispose (a hand-written split
+	// A base with a split DisposePersistent but no OnDispose (a hand-written split
 	// pass, or an imported base) owns its persistent part: the subclass calls
 	// it instead of running the base's fields itself. Own method only: a
 	// promoted one belongs to the base's own base, not to the base's fields.
@@ -269,7 +251,7 @@ func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components
 	basePHandled := baseHandled || baseDP
 	transient := isTransientType(e.typ)
 	// A transient base (gfx.DrawCallEntity) is released whole by Store: its
-	// declared Dispose is the transient part of this entity.
+	// declared OnDispose is the transient part of this entity.
 	baseWholeT := baseHandled && !transient && baseIsTransient(e)
 	if baseWholeT {
 		baseT = false
@@ -311,7 +293,7 @@ func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components
 		fmt.Fprintf(b, "\nfunc (e %s) DisposeTransient() {\n", e.name)
 		switch {
 		case baseWholeT:
-			fmt.Fprintf(b, "\te.%s.Dispose()\n", e.baseField)
+			fmt.Fprintf(b, "\te.%s.OnDispose()\n", e.baseField)
 			// Released whole, as a transient component is: its components
 			// are cleared too, InitTransient initializes them again. A
 			// sleeping view must not keep its draw call (D89).
@@ -322,7 +304,7 @@ func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components
 		renderCalls(p, b, disposeT)
 		b.WriteString("}\n")
 	}
-	if hasOwnMethod(e.typ, "Dispose") {
+	if hasOwnMethod(e.typ, "OnDispose") {
 		return nil
 	}
 
@@ -345,10 +327,10 @@ func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components
 	}
 	switch {
 	case baseHandled && !baseWholeT:
-		// The base's Dispose runs the base's transient part too; the
+		// The base's OnDispose runs the base's transient part too; the
 		// generated DisposeTransient would run it again (e.Base.DisposeTransient),
 		// so only this entity's own transient steps follow.
-		fmt.Fprintf(&body, "\te.%s.Dispose()\n", e.baseField)
+		fmt.Fprintf(&body, "\te.%s.OnDispose()\n", e.baseField)
 		if userDT {
 			body.WriteString("\te.DisposeTransient()\n")
 		} else {
@@ -363,8 +345,8 @@ func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components
 	if hasOwnMethod(e.typ, "AfterDispose") {
 		body.WriteString("\te.AfterDispose()\n")
 	}
-	if body.Len() != 0 && p.newMethod(e.typ, "Dispose") {
-		fmt.Fprintf(b, "\nfunc (e %s) Dispose() {\n%s}\n", e.name, body.String())
+	if body.Len() != 0 && p.newMethod(e.typ, "OnDispose") {
+		fmt.Fprintf(b, "\nfunc (e %s) OnDispose() {\n%s}\n", e.name, body.String())
 	}
 	return nil
 }
@@ -701,7 +683,7 @@ func lowerFirst(s string) string {
 
 // zeroComponents clears the components of entity type t held at path, those
 // of its embedded base entities included: the components a transient base
-// keeps after its Dispose.
+// keeps after its OnDispose.
 func zeroComponents(p *printer, b *strings.Builder, path string, t *types.Named) {
 	st, ok := t.Underlying().(*types.Struct)
 	if !ok {

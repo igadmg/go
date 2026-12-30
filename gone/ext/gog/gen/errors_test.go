@@ -197,6 +197,7 @@ func TestRenamedMethods(t *testing.T) {
 	const comp = "package p\nimport \"ecs\"; var _ ecs.Id\ntype C struct {\n\tecs.MetaTag `ecs:\"component\"`\n\tN int\n}\n"
 	wantError(t, comp+"func (c *C) Defer() {}\n", "p.go:7:13: method Defer of C is called Dispose now, and nothing calls Defer: rename it (D139)")
 	wantError(t, comp+"func (c *C) Dispose() {}\nfunc (c *C) BeforeDefer() C { return *c }\n", "method BeforeDefer of C is called BeforeDispose now")
+	wantError(t, comp+"func (c *C) OnDispose() {}\n", "p.go:7:13: OnDispose is a hook of entities, and nothing calls that of the component C: name it Dispose (D152)")
 	if _, err := runGog(t, comp+"func (c *C) Defer(n int) {}\nfunc (c *C) Dispose() {}\n"); err != nil {
 		t.Errorf("a method that never was one of them: %v", err)
 	}

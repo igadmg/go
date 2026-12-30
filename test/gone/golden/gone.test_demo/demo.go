@@ -1151,6 +1151,10 @@ func (_gone_ecs_e Alpha) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Alpha] {
 	return ecs.MakeRef[Alpha](_gone_ecs_id)
 }
 
+func (_gone_ecs_e Alpha) Dispose() {
+	ecs.MakeRef[Alpha](_gone_ecs_e.Id).Dispose()
+}
+
 func (Alpha) EcsLoad(_gone_ecs_id ecs.Id) (Alpha, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *AlphaStorage:
@@ -1518,6 +1522,10 @@ func (_gone_ecs_e Beta) Ref() ecs.Ref[Beta] {
 
 func (_gone_ecs_e Beta) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Beta] {
 	return ecs.MakeRef[Beta](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Beta) Dispose() {
+	ecs.MakeRef[Beta](_gone_ecs_e.Id).Dispose()
 }
 
 func (Beta) EcsLoad(_gone_ecs_id ecs.Id) (Beta, bool) {
@@ -1905,6 +1913,10 @@ func (_gone_ecs_e Button) Ref() ecs.Ref[Button] {
 
 func (_gone_ecs_e Button) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Button] {
 	return ecs.MakeRef[Button](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Button) Dispose() {
+	ecs.MakeRef[Button](_gone_ecs_e.Id).Dispose()
 }
 
 func (Button) EcsLoad(_gone_ecs_id ecs.Id) (Button, bool) {
@@ -2391,6 +2403,10 @@ func (_gone_ecs_e DeepScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DeepScreen]
 	return ecs.MakeRef[DeepScreen](_gone_ecs_id)
 }
 
+func (_gone_ecs_e DeepScreen) Dispose() {
+	ecs.MakeRef[DeepScreen](_gone_ecs_e.Id).Dispose()
+}
+
 func (DeepScreen) EcsLoad(_gone_ecs_id ecs.Id) (DeepScreen, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DeepScreenStorage:
@@ -2852,6 +2868,10 @@ func (_gone_ecs_e DemoEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[DemoEntity]
 	return ecs.MakeRef[DemoEntity](_gone_ecs_id)
 }
 
+func (_gone_ecs_e DemoEntity) Dispose() {
+	ecs.MakeRef[DemoEntity](_gone_ecs_e.Id).Dispose()
+}
+
 func (DemoEntity) EcsLoad(_gone_ecs_id ecs.Id) (DemoEntity, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *DemoEntityStorage:
@@ -3225,6 +3245,10 @@ func (_gone_ecs_e ImportedData) Ref() ecs.Ref[ImportedData] {
 
 func (_gone_ecs_e ImportedData) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[ImportedData] {
 	return ecs.MakeRef[ImportedData](_gone_ecs_id)
+}
+
+func (_gone_ecs_e ImportedData) Dispose() {
+	ecs.MakeRef[ImportedData](_gone_ecs_e.Id).Dispose()
 }
 
 func (ImportedData) EcsLoad(_gone_ecs_id ecs.Id) (ImportedData, bool) {
@@ -3615,6 +3639,10 @@ func (_gone_ecs_e Knob) Ref() ecs.Ref[Knob] {
 
 func (_gone_ecs_e Knob) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Knob] {
 	return ecs.MakeRef[Knob](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Knob) Dispose() {
+	ecs.MakeRef[Knob](_gone_ecs_e.Id).Dispose()
 }
 
 func (Knob) EcsLoad(_gone_ecs_id ecs.Id) (Knob, bool) {
@@ -4060,6 +4088,10 @@ func (_gone_ecs_e Linker) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Linker] {
 	return ecs.MakeRef[Linker](_gone_ecs_id)
 }
 
+func (_gone_ecs_e Linker) Dispose() {
+	ecs.MakeRef[Linker](_gone_ecs_e.Id).Dispose()
+}
+
 func (Linker) EcsLoad(_gone_ecs_id ecs.Id) (Linker, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *LinkerStorage:
@@ -4428,6 +4460,10 @@ func (_gone_ecs_e Overlay) Ref() ecs.Ref[Overlay] {
 
 func (_gone_ecs_e Overlay) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Overlay] {
 	return ecs.MakeRef[Overlay](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Overlay) Dispose() {
+	ecs.MakeRef[Overlay](_gone_ecs_e.Id).Dispose()
 }
 
 func (Overlay) EcsLoad(_gone_ecs_id ecs.Id) (Overlay, bool) {
@@ -4814,6 +4850,10 @@ func (_gone_ecs_e PairEntity) Ref() ecs.Ref[PairEntity] {
 
 func (_gone_ecs_e PairEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PairEntity] {
 	return ecs.MakeRef[PairEntity](_gone_ecs_id)
+}
+
+func (_gone_ecs_e PairEntity) Dispose() {
+	ecs.MakeRef[PairEntity](_gone_ecs_e.Id).Dispose()
 }
 
 func (PairEntity) EcsLoad(_gone_ecs_id ecs.Id) (PairEntity, bool) {
@@ -5247,6 +5287,10 @@ func (_gone_ecs_e PlainScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[PlainScree
 	return ecs.MakeRef[PlainScreen](_gone_ecs_id)
 }
 
+func (_gone_ecs_e PlainScreen) Dispose() {
+	ecs.MakeRef[PlainScreen](_gone_ecs_e.Id).Dispose()
+}
+
 func (PlainScreen) EcsLoad(_gone_ecs_id ecs.Id) (PlainScreen, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *PlainScreenStorage:
@@ -5472,6 +5516,10 @@ func (_gone_ecs_e Screen) Ref() ecs.Ref[Screen] {
 
 func (_gone_ecs_e Screen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Screen] {
 	return ecs.MakeRef[Screen](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Screen) Dispose() {
+	ecs.MakeRef[Screen](_gone_ecs_e.Id).Dispose()
 }
 
 func (Screen) EcsLoad(_gone_ecs_id ecs.Id) (Screen, bool) {
@@ -5756,6 +5804,10 @@ func (_gone_ecs_e SubScreen) Ref() ecs.Ref[SubScreen] {
 
 func (_gone_ecs_e SubScreen) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[SubScreen] {
 	return ecs.MakeRef[SubScreen](_gone_ecs_id)
+}
+
+func (_gone_ecs_e SubScreen) Dispose() {
+	ecs.MakeRef[SubScreen](_gone_ecs_e.Id).Dispose()
 }
 
 func (SubScreen) EcsLoad(_gone_ecs_id ecs.Id) (SubScreen, bool) {
@@ -6178,6 +6230,10 @@ func (_gone_ecs_e TempEntity) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[TempEntity]
 	return ecs.MakeRef[TempEntity](_gone_ecs_id)
 }
 
+func (_gone_ecs_e TempEntity) Dispose() {
+	ecs.MakeRef[TempEntity](_gone_ecs_e.Id).Dispose()
+}
+
 func (TempEntity) EcsLoad(_gone_ecs_id ecs.Id) (TempEntity, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *TempEntityStorage:
@@ -6522,6 +6578,10 @@ func (_gone_ecs_e Watcher) Ref() ecs.Ref[Watcher] {
 
 func (_gone_ecs_e Watcher) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Watcher] {
 	return ecs.MakeRef[Watcher](_gone_ecs_id)
+}
+
+func (_gone_ecs_e Watcher) Dispose() {
+	ecs.MakeRef[Watcher](_gone_ecs_e.Id).Dispose()
 }
 
 func (Watcher) EcsLoad(_gone_ecs_id ecs.Id) (Watcher, bool) {

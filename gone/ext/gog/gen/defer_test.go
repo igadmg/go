@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// An entity's persistent release steps go to DisposePersistent, and Dispose
+// An entity's persistent release steps go to DisposePersistent, and OnDispose
 // calls both parts, as in gogen-gog.
 func TestEntityDisposePersistent(t *testing.T) {
 	src := `package p
@@ -20,12 +20,12 @@ func (c *C) Dispose() {}
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e E) DisposePersistent() {\n\tif e.C != nil {\n\t\te.C.Dispose()\n\t}\n}",
-		"func (e E) Dispose() {\n\te.DisposePersistent()\n}",
+		"func (e E) OnDispose() {\n\te.DisposePersistent()\n}",
 	)
 }
 
 // A hand-written DisposePersistent replaces the generated one and is called
-// from Dispose.
+// from OnDispose.
 func TestEntityUserDisposePersistent(t *testing.T) {
 	src := `package p
 import "ecs"
@@ -38,10 +38,10 @@ func (E) DisposePersistent() {}
 	if strings.Contains(out, "func (e E) DisposePersistent()") {
 		t.Fatalf("DisposePersistent generated despite the user's method:\n%s", out)
 	}
-	wantAll(t, out, "func (e E) Dispose() {\n\te.DisposePersistent()\n}")
+	wantAll(t, out, "func (e E) OnDispose() {\n\te.DisposePersistent()\n}")
 }
 
-// A base with DisposePersistent but no Dispose owns its persistent part: the
+// A base with DisposePersistent but no OnDispose owns its persistent part: the
 // subclass calls the base's method from its own DisposePersistent.
 func TestBaseDisposePersistent(t *testing.T) {
 	src := `package p
@@ -52,22 +52,22 @@ func (Base) DisposePersistent() {}
 	out := generate(t, src)
 	wantAll(t, out,
 		"func (e Sub) DisposePersistent() {\n\te.Base.DisposePersistent()\n}",
-		"func (e Sub) Dispose() {\n\te.DisposePersistent()\n}",
+		"func (e Sub) OnDispose() {\n\te.DisposePersistent()\n}",
 	)
 }
 
-// A base that declares Dispose owns both parts; the subclass must not call the
+// A base that declares OnDispose owns both parts; the subclass must not call the
 // base's DisposePersistent again.
 func TestBaseDisposeOwnsPersistent(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Base", "") + `
-func (Base) Dispose()          {}
+func (Base) OnDispose()          {}
 func (Base) DisposePersistent() {}
 ` + ecsEntity("Sub", "\tBase")
 	out := generate(t, src)
 	if strings.Contains(out, "e.Base.DisposePersistent()") {
 		t.Fatalf("the subclass calls the base's persistent part twice:\n%s", out)
 	}
-	wantAll(t, out, "func (e Sub) Dispose() {\n\te.Base.Dispose()\n}")
+	wantAll(t, out, "func (e Sub) OnDispose() {\n\te.Base.OnDispose()\n}")
 }

@@ -18,11 +18,11 @@ func (sleepThing) EcsLoad(id Id) (sleepThing, bool) {
 	return sleepThing{t}, ok
 }
 
-func (sleepThing) Store()             { sleepCalls = append(sleepCalls, "Store") }
-func (sleepThing) Restore()           { sleepCalls = append(sleepCalls, "Restore") }
+func (sleepThing) OnStore()           { sleepCalls = append(sleepCalls, "OnStore") }
+func (sleepThing) OnRestore()         { sleepCalls = append(sleepCalls, "OnRestore") }
 func (sleepThing) DisposeTransient()  { sleepCalls = append(sleepCalls, "DisposeTransient") }
 func (sleepThing) DisposePersistent() { sleepCalls = append(sleepCalls, "DisposePersistent") }
-func (sleepThing) Dispose()           { sleepCalls = append(sleepCalls, "Dispose") }
+func (sleepThing) OnDispose()         { sleepCalls = append(sleepCalls, "OnDispose") }
 
 // A sleeping entity (D89: owned by a screen pushed down the stack) is
 // released by Dispose: only its persistent part is left, its transient part
@@ -40,7 +40,7 @@ func TestDisposeReleasesStoredEntity(t *testing.T) {
 	live := r
 	r = r.Dispose()
 
-	want := []string{"Store", "DisposeTransient", "DisposePersistent"}
+	want := []string{"OnStore", "DisposeTransient", "DisposePersistent"}
 	if !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
@@ -51,12 +51,12 @@ func TestDisposeReleasesStoredEntity(t *testing.T) {
 		t.Error("the stored entity was not released")
 	}
 
-	// Awake, Dispose runs the whole Dispose.
+	// Awake, Dispose runs the whole OnDispose.
 	sleepCalls = nil
 	r = MakeRef[sleepThing](s.ForgeId())
 	live = r
 	r.Dispose()
-	if want := []string{"Dispose"}; !equalCalls(sleepCalls, want) {
+	if want := []string{"OnDispose"}; !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
 	if live.IsValid() {
@@ -91,8 +91,8 @@ func (e needsEntity) hook() {
 	}
 }
 
-func (e needsEntity) Store()                        { e.hook() }
-func (e needsEntity) Restore()                      { e.hook() }
+func (e needsEntity) OnStore()                      { e.hook() }
+func (e needsEntity) OnRestore()                    { e.hook() }
 func (e needsEntity) DisposeTransient()             { e.hook() }
 func (e needsEntity) ConstructTransient(ReentrySet) { e.hook() }
 func (e needsEntity) InitTransient(ReentrySet)      { e.hook() }
@@ -148,7 +148,7 @@ func TestEnumSkipsRefsWithoutEntity(t *testing.T) {
 	}
 }
 
-// pairThing owns another entity and releases it in its Dispose.
+// pairThing owns another entity and releases it in its OnDispose.
 type pairThing struct {
 	staleThing
 	id Id
@@ -161,10 +161,10 @@ func (pairThing) EcsLoad(id Id) (pairThing, bool) {
 	return pairThing{t, id}, ok
 }
 
-func (p pairThing) Dispose() {
-	sleepCalls = append(sleepCalls, "Dispose")
+func (p pairThing) OnDispose() {
+	sleepCalls = append(sleepCalls, "OnDispose")
 	if len(sleepCalls) > 100 {
-		panic("Dispose does not end")
+		panic("OnDispose does not end")
 	}
 	pairOf[p.id].Dispose()
 }
@@ -178,7 +178,7 @@ func TestDisposeOfMutualOwners(t *testing.T) {
 	pairOf = map[Id]Ref[pairThing]{a.Id: b, b.Id: a}
 
 	a.Dispose()
-	if want := []string{"Dispose", "Dispose"}; !equalCalls(sleepCalls, want) {
+	if want := []string{"OnDispose", "OnDispose"}; !equalCalls(sleepCalls, want) {
 		t.Fatalf("calls = %v, want %v", sleepCalls, want)
 	}
 	if a.IsValid() || b.IsValid() {
@@ -186,7 +186,7 @@ func TestDisposeOfMutualOwners(t *testing.T) {
 	}
 }
 
-// A Dispose that panics leaves the entity as it was: it can be released again.
+// An OnDispose that panics leaves the entity as it was: it can be released again.
 func TestDisposeAfterPanic(t *testing.T) {
 	s := newStaleStorage(t, 7101, 3)
 	sleepCalls = make([]string, 100)

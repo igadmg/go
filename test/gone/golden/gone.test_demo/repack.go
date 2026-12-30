@@ -286,6 +286,10 @@ func (_gone_ecs_e Squaddie) RefFromId(_gone_ecs_id ecs.Id) ecs.Ref[Squaddie] {
 	return ecs.MakeRef[Squaddie](_gone_ecs_id)
 }
 
+func (_gone_ecs_e Squaddie) Dispose() {
+	ecs.MakeRef[Squaddie](_gone_ecs_e.Id).Dispose()
+}
+
 func (Squaddie) EcsLoad(_gone_ecs_id ecs.Id) (Squaddie, bool) {
 	switch _gone_ecs_s := ecs.StorageFor(_gone_ecs_id.GetWorld(), _gone_ecs_id.GetType()).(type) {
 	case *SquaddieStorage:

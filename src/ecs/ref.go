@@ -46,8 +46,17 @@ type IsTransientInitable interface {
 	InitTransient(rs ReentrySet)
 }
 
+// IsDisposable is what can be released: a system, a World, an entity. The
+// Dispose of an entity is generated and does what Ref.Dispose does.
 type IsDisposable interface {
 	Dispose()
+}
+
+// DisposeHook is implemented by an entity that releases something of its own
+// when it goes. Ref.Dispose calls OnDispose and then frees the entity; nothing
+// else is to call it but the OnDispose of a derived entity (D152).
+type DisposeHook interface {
+	OnDispose()
 }
 
 type IsTransientDisposable interface {
@@ -58,13 +67,16 @@ type IsPersistentDisposable interface {
 	DisposePersistent()
 }
 
-type IsFreeable interface {
-	Free()
+// StoreHook is implemented by an entity with something to do when Ref.Store
+// puts it to sleep (D152).
+type StoreHook interface {
+	OnStore()
 }
 
-type IsStorable interface {
-	Store()
-	Restore()
+// RestoreHook is implemented by an entity with something to do when Ref.Restore
+// wakes it (D152).
+type RestoreHook interface {
+	OnRestore()
 }
 
 // Entity is what Ref[T] needs of T: loading and releasing the entity an Id
@@ -188,7 +200,7 @@ func (r Ref[T]) With(fn func(t T)) bool {
 }
 
 // whole is Load that returns the entity as what it is: r may be a ref to a base
-// of it, and Dispose, Store and Restore are to reach the methods and the
+// of it, and Dispose, Store and Restore are to reach the hooks and the
 // components of the derived entity too (D138).
 func (r Ref[T]) whole() (any, bool) {
 	if r.Id.IsNull() || r.Id.IsRemote() || !r.Id.IsAllocated() {
@@ -208,8 +220,8 @@ func (r Ref[T]) whole() (any, bool) {
 // Dispose deallocates the referenced object and returns the null ref, which
 // the caller stores back: r = r.Dispose(). A stale ref does nothing.
 //
-// The Dispose method it calls is that of the entity itself, also if r is a ref to
-// a base of it; the method of the derived entity calls that of the base (D138).
+// It calls the hook OnDispose of the entity itself, also if r is a ref to a base
+// of it; the hook of the derived entity calls that of the base (D138, D152).
 //
 // A stored entity (asleep with the screen that owns it, see Store) has
 // released its transient part already: only its persistent part is left to
@@ -219,7 +231,7 @@ func (r Ref[T]) whole() (any, bool) {
 // Inside a loop over the members of a block, Dispose of the block panics, as
 // Free does, before anything is released (D101).
 //
-// While the Dispose method of an entity runs, Dispose of a ref to that entity
+// While the OnDispose of an entity runs, Dispose of a ref to that entity
 // does nothing: of two entities that own each other each is released once.
 func (r Ref[T]) Dispose() Ref[T] {
 	if r.Id.IsRemote() || !isCurrentId(r.Id) {
@@ -244,13 +256,13 @@ func (r Ref[T]) Dispose() Ref[T] {
 		if dp, ok := t.(IsPersistentDisposable); ok {
 			dp.DisposePersistent()
 		} else if _, ok := t.(IsTransientDisposable); !ok {
-			// No transient part: Dispose is all persistent.
-			if di, ok := t.(IsDisposable); ok {
-				di.Dispose()
+			// No transient part: OnDispose is all persistent.
+			if di, ok := t.(DisposeHook); ok {
+				di.OnDispose()
 			}
 		}
-	} else if di, ok := t.(IsDisposable); ok {
-		di.Dispose()
+	} else if di, ok := t.(DisposeHook); ok {
+		di.OnDispose()
 	}
 
 	var e T
@@ -259,10 +271,10 @@ func (r Ref[T]) Dispose() Ref[T] {
 	return Ref[T]{}
 }
 
-// Store puts the referenced entity to sleep: the user's Store, then
+// Store puts the referenced entity to sleep: its hook OnStore, then
 // DisposeTransient. The ref keeps the entity and is marked stored until
 // Restore. A ref whose entity is gone becomes the null ref, as in Dispose; a
-// remote ref is left alone: its entity lives elsewhere. The methods are those
+// remote ref is left alone: its entity lives elsewhere. The hooks are those
 // of the entity itself, as in Dispose.
 func (r *Ref[T]) Store() {
 	// Remote before IsStored: the link of a remote id takes that bit.
@@ -275,8 +287,8 @@ func (r *Ref[T]) Store() {
 		*r = Ref[T]{}
 		return
 	}
-	if si, ok := t.(IsStorable); ok {
-		si.Store()
+	if si, ok := t.(StoreHook); ok {
+		si.OnStore()
 	}
 
 	if di, ok := t.(IsTransientDisposable); ok {
@@ -287,13 +299,13 @@ func (r *Ref[T]) Store() {
 }
 
 // Restore rebuilds the transient part Store released: ConstructTransient,
-// the user's Restore, InitTransient. It does not run Prepare, as in
+// the hook OnRestore, InitTransient. It does not run Prepare, as in
 // mengine: whoever activates the entity prepares it (ui's activateScreen
 // after a popped screen's Restore), in scene order, and a pass that needs a
 // prepared part before then takes it itself (gfx's draw pass calls
 // LayerComponent.EnsureLayer).
 //
-// A ref whose entity was freed while it slept becomes the null ref. The methods
+// A ref whose entity was freed while it slept becomes the null ref. The hooks
 // are those of the entity itself, as in Dispose.
 func (r *Ref[T]) Restore() {
 	if r.Id.IsRemote() || !r.Id.IsStored() {
@@ -308,8 +320,8 @@ func (r *Ref[T]) Restore() {
 	if si, ok := t.(IsTransientConstructable); ok {
 		si.ConstructTransient(ReentrySet{})
 	}
-	if si, ok := t.(IsStorable); ok {
-		si.Restore()
+	if si, ok := t.(RestoreHook); ok {
+		si.OnRestore()
 	}
 	if si, ok := t.(IsTransientInitable); ok {
 		si.InitTransient(ReentrySet{})

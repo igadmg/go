@@ -1503,8 +1503,8 @@ func (d *driver) run(args []string) error {
 }
 
 // generateFast generates for a go command that gets the query overlay:
-// build, test and run. It makes the overlay before its go list (D94), and
-// skips generation when nothing changed since the last build of patterns
+// build, install, test, run, vet and fix. It makes the overlay before its go
+// list (D94), and skips generation when nothing changed since the last build of patterns
 // (fastPath, D95).
 func (d *driver) generateFast(patterns []string) error {
 	d.earlyQueries = true

@@ -249,7 +249,7 @@ func (l *blockLoops) find(start int) (found int) {
 }
 
 // checkNotInLoop panics if freeing id, a current id, would free a block that
-// a loop is in. Ref.Dispose calls it before the Dispose of the entity.
+// a loop is in. Ref.Dispose calls it before the OnDispose of the entity.
 func (s *BaseStorage) checkNotInLoop(id Id) {
 	if len(s.blocks) == 0 {
 		return

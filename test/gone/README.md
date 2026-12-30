@@ -1,9 +1,8 @@
 # E2E tests for GONE
 
-Здесь лежит проверка, что компилятор действительно принимает GONE-синтаксис,
-понижает его в обычный Go и что результат можно проверить глазами и собрать
-независимо. Что проверяет каждая часть `gone/scripts/test.sh` —
-[`05.verification.md`](../../gone/doc/05.verification.md).
+Модули, на которых проверяется GONE: компилятор, рантайм `ecs`, драйвер `gone` и
+внешние генераторы. Что проверяет каждая часть `gone/scripts/test.sh` —
+[`05.verification.md`](../../gone/doc/05.verification.md) §6.
 
 ## Раскладка
 
@@ -14,21 +13,19 @@ test/gone/
     plain.go                 # обычный Go в том же пакете
     <подпакеты>/             # то, что проверяется между пакетами: импорт, наследование,
                              # события, операторы, bits, enum, позиции //line
-    0.gone_schema.json       # версии и MD5 сгенерированных типов (пишет компилятор, коммитится)
-    0.gone_meta.json         # entity/query/world metadata для глобальной query-фазы (то же)
+    0.gone_*.json            # файлы состояния: пишет компилятор, коммитятся
     zz_gone_queries.go       # world.XQuery() методы от ecs-querygen.sh (коммитится)
   testdata/ecs-demo/         # консольный ECS-пример: entity/query/world, подпакеты player и enemy
   golden/                    # schema + lowered/generated пакет модуля testdata/mod
   extdemo/                   # внешние генераторы gog и net end-to-end
   gogtest/                   # конформанс gog
   goginput/                  # gog:"input" с заглушками пакетов ввода и raylib
-  gogen-diff/                # сравнение аксессоров с записанным выводом gogen-ecs
+  gogen-diff/                # сравнение с записанным выводом gogen-ecs; bench-gogen — для
+                             # gogen-bench.sh
   install/                   # проверка скриптов установки
 ```
 
-`0.gone_schema.json` и `0.gone_meta.json` компилятор перезаписывает при
-каждой сборке пакета (D28); версии в сгенерированных дескрипторах зависят
-от закоммиченного манифеста.
+Файлы состояния — [`02.generator.md`](../../gone/doc/02.generator.md) §10.
 
 ## Соглашения
 

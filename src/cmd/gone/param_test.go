@@ -1227,7 +1227,7 @@ func main() {
 	}
 }
 
-// D137: Commands.Dispose frees an entity with what it owns. The Dispose method may
+// D137: Commands.Dispose frees an entity with what it owns. The hook OnDispose may
 // touch anything, so it waits for the end of the frame.
 func TestTaskCommandsDispose(t *testing.T) {
 	files := map[string]string{
@@ -1253,11 +1253,14 @@ type Boss entity { Unit }
 
 type Crate entity { Data *Data }
 
-func (c Crate) Dispose() { log = append(log, c.Data.N) }
+// freeAny is Free where the compiler does not know the entity.
+func freeAny[T ecs.Entity[T]](c ecs.Commands[T], r ecs.Ref[T]) { c.Free(r) }
+
+func (c Crate) OnDispose() { log = append(log, c.Data.N) }
 
 var log []int
 
-func (u Unit) Dispose() {
+func (u Unit) OnDispose() {
 	log = append(log, u.Pos.X)
 	if u.Pos.X < 0 {
 		panic("boom")
@@ -1335,7 +1338,7 @@ func Test(t *testing.T) {
 		func(units ecs.Commands[Unit], meshes ecs.Commands[Mesh]) {
 			if frame == 1 {
 				units.Dispose(b)
-				meshes.Free(lone) // it has no Dispose
+				meshes.Free(lone) // it has no OnDispose
 			}
 		},
 		func(rows ecs.Rows[PosQuery]) {
@@ -1493,11 +1496,12 @@ func Test(t *testing.T) {
 	}
 	check("a panic of a task", 1, 1)
 
-	// Free would leave what the entity owns: that of T, or of its base.
-	const refused = " has a Dispose method, which Free does not call: use Commands.Dispose"
+	// Free would leave what the entity owns: that of T, or of its base. Where T is
+	// known the compiler says so (TestFreeOfOwner).
+	const refused = " has the hook OnDispose, which Free does not call: use Commands.Dispose"
 	for name, task := range map[string]any{
-		"game.Unit": func(units ecs.Commands[Unit]) { units.Free(bad.Ref()) },
-		"game.Boss": func(units ecs.Commands[Boss]) { units.Free(ecs.Ref[Boss]{}) },
+		"game.Unit": func(units ecs.Commands[Unit]) { freeAny(units, bad.Ref()) },
+		"game.Boss": func(units ecs.Commands[Boss]) { freeAny(units, ecs.Ref[Boss]{}) },
 	} {
 		if p := update(task); p == nil || p.Value != "ecs: Commands.Free: "+name+refused {
 			t.Errorf("Free of a %s: %v", name, p)
@@ -1511,7 +1515,7 @@ func Test(t *testing.T) {
 	t.Run("off", func(t *testing.T) { testModule(t, files, "./...") })
 }
 
-// D138: a ref to a base reaches the Dispose, Store and Restore of the entity
+// D138: a ref to a base reaches the hooks of Dispose, Store and Restore of the entity
 // itself, which may be of a package that the base does not know.
 func TestLifecycleThroughBase(t *testing.T) {
 	testModule(t, map[string]string{
@@ -1528,11 +1532,11 @@ type Group entity { View }
 
 var Log []string
 
-func (v View) Dispose() { Log = append(Log, "View.Dispose") }
+func (v View) OnDispose() { Log = append(Log, "View.Dispose") }
 
-func (v View) Store() { Log = append(Log, "View.Store") }
+func (v View) OnStore() { Log = append(Log, "View.Store") }
 
-func (v View) Restore() { Log = append(Log, "View.Restore") }
+func (v View) OnRestore() { Log = append(Log, "View.Restore") }
 
 type Bare entity { Size *Size }
 
@@ -1560,26 +1564,31 @@ type Icon entity {
 	Res *Res
 }
 
-func (b Button) Dispose() {
+func (b Button) OnDispose() {
 	ui.Log = append(ui.Log, "Button.Dispose")
 	b.Res.N++
-	b.View.Dispose()
+	if again {
+		b.Dispose()
+	}
+	b.View.OnDispose()
 }
 
 func (b Button) DisposeTransient() { ui.Log = append(ui.Log, "Button.DisposeTransient") }
 
 func (b Button) DisposePersistent() { ui.Log = append(ui.Log, "Button.DisposePersistent") }
 
-func (b Button) Store() {
+func (b Button) OnStore() {
 	ui.Log = append(ui.Log, "Button.Store")
-	b.View.Store()
+	b.View.OnStore()
 }
 
 func (b Button) ConstructTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Button.ConstructTransient") }
 
 func (b Button) InitTransient(ecs.ReentrySet) { ui.Log = append(ui.Log, "Button.InitTransient") }
 
-func (i Icon) Dispose() { ui.Log = append(ui.Log, "Icon.Dispose") }
+func (i Icon) OnDispose() { ui.Log = append(ui.Log, "Icon.Dispose") }
+
+var again bool // Button.OnDispose calls Dispose of the entity
 
 type W world {
 	ui.View
@@ -1629,6 +1638,22 @@ func Test(t *testing.T) {
 	ecs.MakeRef[ui.Bare](w.Icon.Make().Id).Dispose()
 	check("Dispose that the base has not", 0, "Icon.Dispose")
 
+	// Dispose of an entity is that of a ref to it, through a value of its base
+	// and through an interface too (D152).
+	w.Button.Make().Dispose()
+	check("Dispose of an entity", 0, "Button.Dispose", "View.Dispose")
+	w.Button.Make().View.Dispose()
+	check("Dispose of the base of an entity", 0, "Button.Dispose", "View.Dispose")
+	var any ecs.IsDisposable = w.Bare.Make()
+	any.Dispose()
+	check("Dispose of an entity without a hook", 0)
+	any.Dispose()
+	check("Dispose of an entity that is gone", 0)
+	again = true
+	w.Button.Make().Dispose()
+	again = false
+	check("Dispose in OnDispose", 0, "Button.Dispose", "View.Dispose")
+
 	icon := w.Icon.Make()
 	ecs.MakeRef[ui.View](icon.Id).Dispose()
 	check("a ref to what the entity is not", 1)
@@ -1658,7 +1683,7 @@ func Test(t *testing.T) {
 	defer func() {
 		err, _ := recover().(error)
 		var p *ecs.TaskPanic
-		if !errors.As(err, &p) || p.Value != "ecs: Commands.Free: game.Icon has a Dispose method, which Free does not call: use Commands.Dispose" {
+		if !errors.As(err, &p) || p.Value != "ecs: Commands.Free: game.Icon has the hook OnDispose, which Free does not call: use Commands.Dispose" {
 			t.Errorf("Commands.Free of a base: %v", err)
 		}
 		check("Commands.Free of a base", 1)
@@ -1938,6 +1963,114 @@ func Build(tiles ecs.Commands[land.Tile], doors ecs.Commands[land.Door], shapes 
 		"bad/bad.go:15:8: ecs: Commands.Make: Shape is abstract, an abstract entity cannot be created (D35)",
 		"bad/bad.go:16:3: "+tile,
 	)
+}
+
+// D152: Free of an entity with the hook OnDispose, its own or of its base, is a
+// compile error: of a storage and in a task, in another package too.
+func TestFreeOfOwner(t *testing.T) {
+	if testing.Short() {
+		t.Skip("runs go build")
+	}
+	setGoEnv(t)
+	root := tempDir(t)
+	for name, data := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"land/land.gone": `package land
+
+import "ecs"
+
+type Lock struct{ N int }
+
+type Door entity { Lock *Lock }
+
+func (Door) OnDispose() {}
+
+type Gate entity { Door }
+
+type Wall entity { Lock *Lock }
+
+type W world {
+	Door
+	Gate
+	Wall
+}
+
+var _ ecs.Id
+`,
+		"fine/fine.go": `package fine
+
+import (
+	"ecs"
+
+	"example.com/m/land"
+)
+
+func Fine(w *land.W, walls ecs.Commands[land.Wall], doors ecs.Commands[land.Door]) {
+	w.Wall.Free(w.Wall.Make())
+	w.Door.Make().Dispose()
+	walls.Free(ecs.Ref[land.Wall]{})
+	doors.Dispose(ecs.Ref[land.Door]{})
+	new(DoorStorage).Free(land.Door{})
+}
+
+func Generic[T ecs.Entity[T]](c ecs.Commands[T], r ecs.Ref[T]) { c.Free(r) }
+
+type DoorStorage struct{}
+
+func (*DoorStorage) Free(land.Door) {}
+`,
+		"bad/bad.go": `package bad
+
+import (
+	"ecs"
+
+	"example.com/m/land"
+)
+
+func Bad(w *land.W, doors ecs.Commands[land.Door], gates ecs.Commands[land.Gate]) {
+	w.Door.Free(land.Door{})
+	f := w.Gate.Free
+	f(land.Gate{})
+	doors.Free(ecs.Ref[land.Door]{})
+	gates.Free(ecs.Ref[land.Gate]{})
+}
+`,
+	} {
+		name = filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	build := func(pkg string) (string, error) {
+		cmd := exec.Command(testGoCmd(), "build", pkg)
+		cmd.Dir = root
+		out, err := cmd.CombinedOutput()
+		return filepath.ToSlash(string(out)), err
+	}
+	if out, err := build("./fine"); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	out, err := build("./bad")
+	if err == nil {
+		t.Error("Free of an entity with OnDispose is built")
+	}
+	want := []string{
+		"bad/bad.go:10:8: ecs: DoorStorage.Free: Door has the hook OnDispose, which Free does not call: use Dispose of the entity or of a ref to it (D152)",
+		"bad/bad.go:11:13: ecs: GateStorage.Free: Gate has the hook OnDispose",
+		"bad/bad.go:13:7: ecs: Commands.Free: Door has the hook OnDispose, which Free does not call: use Commands.Dispose (D152)",
+		"bad/bad.go:14:7: ecs: Commands.Free: Gate has the hook OnDispose",
+	}
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			t.Errorf("no %q in:\n%s", w, out)
+		}
+	}
+	if n := strings.Count(out, "has the hook OnDispose"); n != len(want) {
+		t.Errorf("%d errors, want %d:\n%s", n, len(want), out)
+	}
 }
 
 // D143: Explain tells a query that the query phase left out for an entity from

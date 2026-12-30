@@ -87,7 +87,7 @@ type Sprite struct {
 		"func (e Unit) InitTransient(rs ecs.ReentrySet) {\n\te.Sprite.InitTransient(rs)\n}",
 		"func (e Unit) DisposeTransient() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DisposeTransient()\n\t}\n}",
 		"func (e Unit) DisposePersistent() {\n\tif e.Sprite != nil {\n\t\te.Sprite.DisposePersistent()\n\t}\n}",
-		"func (e Unit) Dispose() {\n\te.DisposeTransient()\n\te.DisposePersistent()\n}",
+		"func (e Unit) OnDispose() {\n\te.DisposeTransient()\n\te.DisposePersistent()\n}",
 	)
 }
 
@@ -110,7 +110,7 @@ type Panel struct {
 		// A transient field is released by DisposeTransient, and a transient
 		// component cleared whole: InitTransient sets it again.
 		"func (e Unit) DisposeTransient() {\n\tif e.Layer != nil {\n\t\te.Layer.Dispose()\n\t\t*e.Layer = Layer{}\n\t}\n\tif e.Panel != nil {\n\t\t*e.Panel = Panel{}\n\t}\n}",
-		"func (e Unit) Dispose() {\n\te.DisposeTransient()\n}",
+		"func (e Unit) OnDispose() {\n\te.DisposeTransient()\n}",
 	)
 }
 
@@ -143,12 +143,12 @@ func (Sprite) Render() {}
 		// The transient base itself is not split.
 		"func (e Base) InitPersistent(rs ecs.ReentrySet, drawCall DrawFn) {\n\te.Draw.InitPersistent(rs, drawCall)\n}",
 		"func (e Base) DisposePersistent() {\n\tif e.Draw != nil {\n\t\te.Draw.Dispose()\n\t}\n}",
-		"func (e Base) Dispose() {\n\te.DisposePersistent()\n}",
+		"func (e Base) OnDispose() {\n\te.DisposePersistent()\n}",
 		// The derived entity builds and releases it in its transient part.
 		"func (e Sprite) InitTransient(rs ecs.ReentrySet) {\n\te.Draw.InitPersistent(rs, e.Render)\n}",
 		"func (e Sprite) Init(rs ecs.ReentrySet) {\n\te.InitTransient(rs)\n}",
 		"func (e Sprite) DisposeTransient() {\n\tif e.Draw != nil {\n\t\te.Draw.Dispose()\n\t\t*e.Draw = DrawC{}\n\t}\n}",
-		"func (e Sprite) Dispose() {\n\te.DisposeTransient()\n}",
+		"func (e Sprite) OnDispose() {\n\te.DisposeTransient()\n}",
 	)
 	if strings.Contains(out, "func (e Base) DisposeTransient") {
 		t.Errorf("a transient entity has no transient part of its own:\n%s", out)
@@ -161,20 +161,20 @@ func TestTransientParamNotReserved(t *testing.T) {
 	}
 }
 
-// A transient base whose Dispose is declared (as an imported base's is) is
-// released whole by Store: its Dispose is the subclass's DisposeTransient.
+// A transient base whose OnDispose is declared (as an imported base's is) is
+// released whole by Store: its OnDispose is the subclass's DisposeTransient.
 func TestTransientBaseDeclaredDispose(t *testing.T) {
 	src := `package p
 import "ecs"
 ` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`") + `
-func (Draw) Dispose() {}
+func (Draw) OnDispose() {}
 ` + ecsEntity("Bunny", "\tDraw\n\tN int")
 	// ecsEntity gives Draw a second MetaTag line; keep the transient one.
 	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Bunny) DisposeTransient() {\n\te.Draw.Dispose()\n}",
-		"func (e Bunny) Dispose() {\n\te.DisposeTransient()\n}",
+		"func (e Bunny) DisposeTransient() {\n\te.Draw.OnDispose()\n}",
+		"func (e Bunny) OnDispose() {\n\te.DisposeTransient()\n}",
 	)
 }
 
@@ -186,12 +186,12 @@ func TestTransientBaseClearsComponents(t *testing.T) {
 import "ecs"
 type Call struct{ Fn func() }
 ` + ecsEntity("Draw", "\tecs.MetaTag `ecs:\"transient\"`\n\tCall *Call") + `
-func (Draw) Dispose() {}
+func (Draw) OnDispose() {}
 ` + ecsEntity("Bunny", "\tDraw\n\tN int")
 	src = strings.Replace(src, "\tecs.MetaTag `ecs:\"archetype\"`\n\tecs.Archetype\n\tecs.MetaTag `ecs:\"transient\"`", "\tecs.MetaTag `ecs:\"archetype, transient\"`\n\tecs.Archetype", 1)
 	out := generate(t, src)
 	wantAll(t, out,
-		"func (e Bunny) DisposeTransient() {\n\te.Draw.Dispose()\n\tif e.Draw.Call != nil {\n\t\t*e.Draw.Call = Call{}\n\t}\n}",
+		"func (e Bunny) DisposeTransient() {\n\te.Draw.OnDispose()\n\tif e.Draw.Call != nil {\n\t\t*e.Draw.Call = Call{}\n\t}\n}",
 	)
 }
 

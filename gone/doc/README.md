@@ -13,15 +13,13 @@
 | [`09.id-layout.md`](09.id-layout.md) | раскладка `ecs.Id`: флаги, тип, индекс, диапазоны |
 | [`10.operators.md`](10.operators.md) | перегрузка операторов `//gone:operator` (D33) |
 | [`11.inheritance.md`](11.inheritance.md) | наследование сущностей и компонентов, `virtual`/`abstract` (D35) |
-| [`12.defects.md`](12.defects.md) | модель памяти, допущения и известные ограничения рантайма |
+| [`12.defects.md`](12.defects.md) | дефекты, модель памяти, допущения и ограничения рантайма |
 | [`13.save-format.md`](13.save-format.md) | сейвы ECS: формат, схема, DTO, pack, миграции |
 | [`14.external-generators.md`](14.external-generators.md) | внешние генераторы gog/net и драйвер `gone`: материализация, протокол |
 | [`15.editor.md`](15.editor.md) | редактор: gonepls, манифест `.gone/overlay.json` (`GONE_OVERLAY`), расширение VS Code |
 | [`16.install.md`](16.install.md) | установка: `install.sh`/`install.ps1`, архивы и пакеты msi/pkg/deb/rpm, `gonedist` |
 | [`17.gonepls.md`](17.gonepls.md) | сборка gonepls: подмодуль `tools`, `install-gonepls.sh`, кросс-сборка, неполадки |
-| [`18.refactoring-log.md`](18.refactoring-log.md) | лог рефакторинга: что сделано, что оставлено |
 | [`19.scheduling.md`](19.scheduling.md) | планировщик тасков: граф по чтению и записи, ресурсы, команды, обработчики, деление обхода; рендер по снимку |
-| [`20.known-defects-2026-12-29.md`](20.known-defects-2026-12-29.md) | обзор D129–D151: дефекты исправлены, остались пробелы в тестах |
 
 Смежное:
 

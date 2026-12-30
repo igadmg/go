@@ -37,7 +37,8 @@ func (m Mode) String() string {
 
 // Generator is implemented by packages under gen/.
 //
-// Implementations must be deterministic and must not touch the file system.
+// Implementations must be deterministic and must not touch the file system,
+// but for the state files of gen/ecs (0.gone_schema.json, 0.gone_meta.json).
 type Generator interface {
 	// Name is a stable identifier used in diagnostics and golden tests.
 	Name() string

@@ -105,7 +105,7 @@ func TestPrepareThroughBaseRef(t *testing.T) {
 	e.Shelf.Top = ecs.Ref[gfx.MarkEntity]{}
 
 	// A freed entity is not prepared.
-	inList.Free()
+	inList.Dispose()
 	e.Prepare()
 	if inList.Decor.N > 1 {
 		t.Error("a freed entity was prepared")

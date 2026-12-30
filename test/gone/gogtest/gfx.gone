@@ -80,9 +80,8 @@ var rendered int
 
 func (a AnimatedSprite) Render(source rect2.Float32) { rendered++ }
 
-// AnimatedSpriteStrange is the gfx shape adapted to GONE: the original used
-// value components (DrawCall DrawComponent), which GONE entity fields do not
-// support, so they are pointers here, and DrawCall has a type of its own.
+// AnimatedSpriteStrange has a draw call of its own next to that of its base. The
+// base has a DrawComponent, so it is of another type (D107).
 type AnimatedSpriteStrange entity {
 	DrawEntity `gog:"new: '@.Render', prepare: { Layer: 'Named(LayerUI)' }"`
 	DrawCall   *DrawAgainComponent `gog:"new: drawCall"`

@@ -6,14 +6,17 @@ of the GONE toolchain; `cmd/compile` does not import it.
 ```
 sdk/        gone.ext/sdk: driver protocol, go list + go/types, JSON output,
             generated header, _gone_<gen>_ prefix for locals (D70)
+internal/   codegen: the printer, names and errors gog and net share
 gog/        the contract of the generated code; a package comment only, the
             code uses package ecs
-gog/gen/    the gog generator: New/Construct/Init/Prepare/Dispose, gog:"input"
+gog/gen/    the gog generator: New/Construct/Init/Prepare/OnDispose, gog:"input"
             (entity templates on the item types, generated Go, no runtime contract)
 net/        RPC runtime: RpcFunc, RpcFuncsMap, RpcTypeFuncsMap (Dispatch),
-            Codec (CheckSchema), Remote/RemoteCaller, ErrStaleIds/ErrNoRpc (D80)
+            Codec (CheckSchema), Remote/RemoteCaller,
+            ErrStaleIds/ErrNoRpc/ErrNoCaller (D80, D90)
 net/gen/    the net generator: rpc_ methods → params, ids continued along the
-            base-entity chain, Rpc_SchemaHash, registration table (D72)
+            base-entity chain, Rpc_SchemaHash, registration table (D72),
+            Remote_<Entity> proxies
 cmd/        gen (gog and net on one load of the packages), gog-gen, net-gen
 ```
 
