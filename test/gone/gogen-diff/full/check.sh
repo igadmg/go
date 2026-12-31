@@ -1,4 +1,8 @@
 #!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
 # Compare the full GONE port of pkg/gogen-test with the recorded gogen
 # accessor baseline. GONE may generate extra accessors for fields inherited
 # from embedded components (known-extra.txt); it must not miss or change any

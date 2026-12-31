@@ -4,7 +4,7 @@ import (
 	"constraints"
 )
 
-// GCD вычисляет наибольший общий делитель двух чисел с помощью алгоритма Евклида.
+// GCD returns the greatest common divisor of a and b, by Euclid's algorithm.
 func GCD[T constraints.Integer](a, b T) T {
 	for b != 0 {
 		a, b = b, a%b
@@ -12,7 +12,7 @@ func GCD[T constraints.Integer](a, b T) T {
 	return a
 }
 
-// LCM вычисляет наименьшее общее кратное двух чисел.
+// LCMn returns the least common multiple of rest, or 0 if it is empty.
 func LCMn[T constraints.Integer](rest ...T) T {
 	if len(rest) == 0 {
 		return 0
@@ -25,6 +25,8 @@ func LCMn[T constraints.Integer](rest ...T) T {
 	return l
 }
 
+// LCM returns the least common multiple of a and b; if one of them is 0, the
+// other one.
 func LCM[T constraints.Integer](a, b T) T {
 	if a == 0 {
 		return b
@@ -42,9 +44,10 @@ func LCM[T constraints.Integer](a, b T) T {
 	return (a * b) / GCD(a, b)
 }
 
-// LCM вычисляет наименьшее общее кратное двух чисел.
-func WeightedLCM[T constraints.Integer](rest ...T) (gdc T, w []float32) {
-	gdc = LCMn(rest...)
-	w = DivideF(gdc, rest...)
+// WeightedLCM returns the least common multiple of rest and each of them
+// divided by it.
+func WeightedLCM[T constraints.Integer](rest ...T) (lcm T, w []float32) {
+	lcm = LCMn(rest...)
+	w = DivideF(lcm, rest...)
 	return
 }

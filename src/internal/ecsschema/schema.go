@@ -69,4 +69,3 @@ func Combine(base [16]byte, refs map[string][16]byte) [16]byte {
 	copy(out[:], h.Sum(nil))
 	return out
 }
-

@@ -139,8 +139,8 @@ type TypeDesc struct {
 
 	// Components are the components of an archetype by full name, with the
 	// parts embedded in them: those that are not parts are in the order of
-	// Fields. The barriers of a task that names the entity
-	// are made of them (Task.Block, D117).
+	// Fields. The barriers of a task that names the entity are made of them
+	// (Task.Block, D117).
 	Components []Access
 
 	// Hash identifies the structure of the saved data, in hex, with that of

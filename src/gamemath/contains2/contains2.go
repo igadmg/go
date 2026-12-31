@@ -68,7 +68,7 @@ func LineVector[T mathex.SignedNumber](line line2.Of[T], vector vector2.Of[T]) (
 		return Contains, Inside
 	}
 
-	// TODO(iga): Quadrant randmoly chosen, need to check
+	// TODO(iga): Quadrant randomly chosen, need to check
 	if d > 0 {
 		return Exclude, Left
 	} else {

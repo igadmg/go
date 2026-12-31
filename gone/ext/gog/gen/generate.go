@@ -221,10 +221,11 @@ func generateEntityPrepare(p *printer, b *strings.Builder, e *entity, components
 	return nil
 }
 
-// generateEntityDispose emits the hook OnDispose and, when the entity has a transient or
-// persistent part, DisposeTransient/DisposePersistent: Store releases the
-// transient part, OnDispose calls DisposeTransient then DisposePersistent, as in
-// gogen-gog. The Dispose of an entity, which frees it, is the compiler's (D152).
+// generateEntityDispose emits the hook OnDispose and, when the entity has a
+// transient or persistent part, DisposeTransient/DisposePersistent: Store
+// releases the transient part, OnDispose calls DisposeTransient then
+// DisposePersistent, as in gogen-gog. The Dispose of an entity, which frees it,
+// is the compiler's (D152).
 func generateEntityDispose(p *printer, b *strings.Builder, e *entity, components map[*types.Named]*componentInfo) error {
 	baseHandled, baseT := false, false
 	if e.base != nil {

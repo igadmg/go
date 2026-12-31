@@ -20,28 +20,28 @@ func (s *Server) Listen(ctx context.Context) {
 	cfg := net.ListenConfig{}
 	listener, err := cfg.Listen(ctx, "tcp", ":1234")
 	if err != nil {
-		fmt.Println("Ошибка при запуске сервера:", err)
+		fmt.Println("ecs/net: cannot start the server:", err)
 		return
 	}
 	defer listener.Close()
 
-	fmt.Println("Сервер запущен на порту 1234")
+	fmt.Println("ecs/net: listening on port 1234")
 
 	// Closing the listener on cancellation unblocks Accept.
 	stop := context.AfterFunc(ctx, func() { listener.Close() })
 	defer stop()
 
-	// Принимаем соединения и обслуживаем RPC-запросы
+	// Accept connections and serve their RPC requests.
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			if ctx.Err() != nil {
-				fmt.Println("Закрываем сервер. Ожидаем задачи")
+				fmt.Println("ecs/net: closing the server, waiting for its connections")
 				s.wg.Wait()
-				fmt.Println("сервер закрыт")
+				fmt.Println("ecs/net: server closed")
 				return
 			}
-			fmt.Println("Ошибка при принятии соединения:", err)
+			fmt.Println("ecs/net: cannot accept a connection:", err)
 			continue
 		}
 

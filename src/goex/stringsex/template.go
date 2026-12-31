@@ -5,9 +5,10 @@ import (
 	"regexp"
 )
 
-// ProcessStringAny обрабатывает строку, заменяя шаблоны ${key} на значения из mapping
+// ProcessStringAny replaces every template ${key} in input with the value of
+// key in mapping. A template with an unknown key stays as it is, and ok is
+// false.
 func ProcessStringAny(input string, mapping map[string]any) (result string, ok bool) {
-	// Регулярное выражение для поиска шаблонов ${key}
 	re := regexp.MustCompile(`\${([^}]*)}`)
 
 	var toString func(v any) string
@@ -28,18 +29,14 @@ func ProcessStringAny(input string, mapping map[string]any) (result string, ok b
 		return fmt.Sprintf("%v", v)
 	}
 
-	// Функция замены
 	ok = true
 	result = re.ReplaceAllStringFunc(input, func(match string) string {
-		// Извлекаем ключ из шаблона ${key}
-		key := match[2 : len(match)-1] // Убираем ${ и }
+		key := match[2 : len(match)-1] // without ${ and }
 
-		// Ищем значение в мапе
 		if value, exists := mapping[key]; exists {
 			return toString(value)
 		}
 
-		// Если ключ не найден, возвращаем оригинальный шаблон
 		ok = false
 		return match
 	})

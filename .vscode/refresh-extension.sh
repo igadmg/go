@@ -1,4 +1,8 @@
 #!/bin/sh
+# Copyright 2026 The GONE Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style
+# license that can be found in the LICENSE file.
+#
 # Install the local vscode-gone extension from extensions/vscode-gone into the
 # VS Code user profile as an unpacked extension.
 #

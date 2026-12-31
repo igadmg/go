@@ -14,10 +14,9 @@ import (
 
 // checkRenamedMethods reports a method under the name it had before D139, and a
 // component with OnDispose, the hook of entities: gog would not call it, without
-// a word, and what it releases would stay. The
-// compiler has this check for the entities of a package and their components;
-// here are the components of packages without entities, and what comes from
-// packages that are not GONE.
+// a word, and what it releases would stay. The compiler has this check for the
+// entities of a package and their components; here are the components of
+// packages without entities, and what comes from packages that are not GONE.
 func checkRenamedMethods(entities []*entity, components map[*types.Named]*componentInfo) error {
 	check := func(t *types.Named, pos token.Pos) error {
 		for _, old := range []string{"Defer", "DeferTransient", "DeferPersistent", "BeforeDefer", "AfterDefer"} {
